@@ -29,3 +29,6 @@ rustc-ice-*.txt
 # Built web client and captured screenshots.
 /apps/client-web/dist/
 /ci/out/
+
+# Downloaded sources and built tiles; neither belongs in git.
+/data/

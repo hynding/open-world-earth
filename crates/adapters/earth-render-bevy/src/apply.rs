@@ -4,7 +4,7 @@ use crate::host::SharedResource;
 use crate::shared::RenderCommand;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
-use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::pbr::{DistanceFog, FogFalloff};
@@ -19,6 +19,10 @@ use ow_port_render::{
 };
 use std::collections::HashMap;
 
+/// How many samples a picture seen at a shallow angle may take along the
+/// stretched direction. Ground seen towards the horizon needs this to stay
+/// sharp; 8 is within what every WebGPU device offers.
+const ANISOTROPY: u16 = 8;
 /// The fraction of light fog lets through at its half distance.
 const FOG_HALF: f32 = 0.5;
 
@@ -85,21 +89,72 @@ fn build_image(data: TextureData) -> Image {
         height: data.height,
         depth_or_array_layers: 1,
     };
-    let mut image = Image::new(
+    let (pixels, mip_levels) = with_mip_chain(data.pixels, data.width, data.height);
+    let mut image = Image::new_uninit(
         size,
         TextureDimension::D2,
-        data.pixels,
         format,
         RenderAssetUsages::RENDER_WORLD,
     );
-    if data.repeat {
-        image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-            address_mode_u: ImageAddressMode::Repeat,
-            address_mode_v: ImageAddressMode::Repeat,
-            ..ImageSamplerDescriptor::linear()
-        });
-    }
+    image.data = Some(pixels);
+    image.texture_descriptor.mip_level_count = mip_levels;
+    let address_mode = if data.repeat {
+        ImageAddressMode::Repeat
+    } else {
+        ImageAddressMode::ClampToEdge
+    };
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: address_mode,
+        address_mode_v: address_mode,
+        mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: ANISOTROPY,
+        ..ImageSamplerDescriptor::linear()
+    });
     image
+}
+
+/// Appends smaller copies of a four-byte-per-pixel picture, each half the
+/// size of the one before down to a single pixel, and returns the bytes with
+/// the number of levels. Without them a picture seen from far away or at a
+/// shallow angle shimmers.
+///
+/// Each smaller pixel is the plain average of the four it covers. For
+/// colour stored with the sRGB curve that is very slightly darker than an
+/// average of light would be, which is not visible in ground pictures.
+fn with_mip_chain(mut pixels: Vec<u8>, width: u32, height: u32) -> (Vec<u8>, u32) {
+    let (mut w, mut h) = (width as usize, height as usize);
+    if pixels.len() != w * h * 4 || w == 0 || h == 0 {
+        return (pixels, 1);
+    }
+    let mut levels = 1;
+    let mut start = 0;
+    while w > 1 || h > 1 {
+        let (next_w, next_h) = ((w / 2).max(1), (h / 2).max(1));
+        let mut next = Vec::with_capacity(next_w * next_h * 4);
+        for y in 0..next_h {
+            for x in 0..next_w {
+                let (x0, y0) = ((x * 2).min(w - 1), (y * 2).min(h - 1));
+                let (x1, y1) = ((x * 2 + 1).min(w - 1), (y * 2 + 1).min(h - 1));
+                for channel in 0..4 {
+                    let at = |px: usize, py: usize| {
+                        u32::from(
+                            pixels
+                                .get(start + (py * w + px) * 4 + channel)
+                                .copied()
+                                .unwrap_or(0),
+                        )
+                    };
+                    let sum = at(x0, y0) + at(x1, y0) + at(x0, y1) + at(x1, y1);
+                    next.push(((sum + 2) / 4) as u8);
+                }
+            }
+        }
+        start = pixels.len();
+        pixels.extend_from_slice(&next);
+        (w, h) = (next_w, next_h);
+        levels += 1;
+    }
+    (pixels, levels)
 }
 
 fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -> StandardMaterial {
@@ -377,5 +432,32 @@ pub(crate) fn apply_commands(
                 replace_all(&mut commands, &mirror);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_mip_chain;
+
+    #[test]
+    fn a_picture_gains_every_smaller_level_down_to_one_pixel() {
+        // 4 by 2 pixels: left half white, right half black.
+        let mut pixels = Vec::new();
+        for _row in 0..2 {
+            for column in 0..4 {
+                let value = if column < 2 { 255 } else { 0 };
+                pixels.extend_from_slice(&[value, value, value, 255]);
+            }
+        }
+        let (chain, levels) = with_mip_chain(pixels, 4, 2);
+        assert_eq!(levels, 3);
+        assert_eq!(chain.len(), (8 + 2 + 1) * 4);
+        assert_eq!(&chain[32..40], &[255, 255, 255, 255, 0, 0, 0, 255]);
+        assert_eq!(&chain[40..44], &[128, 128, 128, 255]);
+    }
+
+    #[test]
+    fn a_picture_of_the_wrong_length_is_left_alone() {
+        assert_eq!(with_mip_chain(vec![1, 2, 3], 2, 2), (vec![1, 2, 3], 1));
     }
 }

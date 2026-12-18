@@ -4,13 +4,52 @@
 //! them is decided here, once, so the native client, the browser client and
 //! the server stay the same application.
 
+mod options;
+pub mod places;
+
+pub use options::EarthOptions;
+
+use earth_codec_image::ImageCodec;
 use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
+use ow_port_storage::StoragePort;
+use ow_port_telemetry::TelemetryPort;
+use ow_runtime::earth::EarthViewer;
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{ClientPorts, ServerPorts, Simulation};
+use ow_tile_store::TileStore;
 
 /// How many times a second the server advances the world.
 pub const TICK_RATE_HZ: f64 = 60.0;
+
+/// The adapters a client app supplies. Every other port has its null adapter.
+pub struct ClientAdapters {
+    /// Drawing.
+    pub render: Box<dyn RenderPort>,
+    /// The window and input devices.
+    pub platform: Box<dyn PlatformPort>,
+    /// Where the tileset is read from: a folder, or a web address.
+    pub tiles: Box<dyn StoragePort>,
+    /// Where log lines go.
+    pub telemetry: Box<dyn TelemetryPort>,
+}
+
+/// A single-player session showing the Earth: terrain streamed from
+/// `adapters.tiles`, a camera that flies from orbit to eye height, and the
+/// sun and sky for the chosen moment.
+pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> Simulation {
+    let mut client_ports = ClientPorts::null();
+    client_ports.render = adapters.render;
+    client_ports.platform = adapters.platform;
+    client_ports.telemetry = adapters.telemetry;
+    client_ports.geodata = Box::new(TileStore::new(adapters.tiles));
+    client_ports.codec = Box::new(ImageCodec);
+    let mut simulation = Simulation::single_player(ServerPorts::null(), client_ports, TICK_RATE_HZ);
+    if let Some(client) = simulation.client_mut() {
+        client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
+    }
+    simulation
+}
 
 /// A single-player session showing the phase 0 test scene, drawn and driven
 /// through the given adapters. Every other port has its null adapter.
@@ -43,6 +82,7 @@ pub fn dedicated_test_scene() -> Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ow_null::{MemoryStorage, NullPlatform, NullRender, NullTelemetry};
 
     #[test]
     fn the_dedicated_server_ticks_the_test_scene() {
@@ -54,5 +94,21 @@ mod tests {
         assert!(server.clock().tick().0 >= 59);
         assert_eq!(server.world().entity_count(), 3);
         assert!(simulation.client().is_none());
+    }
+
+    #[test]
+    fn the_earth_runs_and_lights_the_sky_even_with_no_tiles() {
+        let adapters = ClientAdapters {
+            render: Box::new(NullRender::new()),
+            platform: Box::new(NullPlatform::new()),
+            tiles: Box::new(MemoryStorage::new()),
+            telemetry: Box::new(NullTelemetry::new()),
+        };
+        let mut simulation = single_player_earth(adapters, &EarthOptions::default());
+        for _ in 0..30 {
+            simulation.advance(1.0 / TICK_RATE_HZ);
+        }
+        let stats = simulation.client().unwrap().ports().render.stats();
+        assert_eq!((stats.lights, stats.instances), (1, 0));
     }
 }

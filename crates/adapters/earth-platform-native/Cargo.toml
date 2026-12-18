@@ -9,6 +9,11 @@ repository.workspace = true
 
 [dependencies]
 ow-port-platform.workspace = true
+ow-port-storage.workspace = true
+ow-port-telemetry.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
 
 [lints]
 workspace = true

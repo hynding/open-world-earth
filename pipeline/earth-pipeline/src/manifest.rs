@@ -1,0 +1,176 @@
+//! The record of what a build was made from.
+
+use crate::region::Region;
+use crate::sources::SourceRecord;
+use ow_null::NullCodec;
+use ow_port_codec::{CodecPort, DataFormat, Value};
+use ow_terrain::TERRAIN_TILE_FORMAT_VERSION;
+
+/// The licence the built tiles are published under. It follows from the
+/// project's decision to publish baked map data under ODbL.
+pub const TILE_LICENCE: &str = "ODbL 1.0";
+
+fn text(value: &str) -> Value {
+    Value::String(value.to_owned())
+}
+
+fn source_value(source: &SourceRecord) -> Value {
+    Value::Map(vec![
+        ("layer".to_owned(), text(&source.layer)),
+        ("name".to_owned(), text(&source.name)),
+        ("version".to_owned(), text(&source.version)),
+        (
+            "date".to_owned(),
+            source.date.as_deref().map_or(Value::Null, text),
+        ),
+        ("licence".to_owned(), text(&source.licence)),
+        ("attribution".to_owned(), text(&source.attribution)),
+        (
+            "urls".to_owned(),
+            Value::Array(source.urls.iter().map(|url| text(url)).collect()),
+        ),
+    ])
+}
+
+/// The credit line shown in the client: every source's attribution.
+pub fn attribution(sources: &[SourceRecord]) -> String {
+    sources
+        .iter()
+        .map(|source| source.attribution.as_str())
+        .collect::<Vec<_>>()
+        .join(". ")
+}
+
+/// Checks the rules every source must meet. Returns what is wrong.
+pub fn problems(region: &Region, sources: &[SourceRecord]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for source in sources {
+        if source.licence.trim().is_empty() {
+            problems.push(format!("{} has no licence", source.name));
+        }
+        if source.attribution.trim().is_empty() {
+            problems.push(format!("{} has no attribution", source.name));
+        }
+        // Dates are YYYY-MM-DD, which compare correctly as text. Imagery is
+        // the layer in this build that the fire changed.
+        if let (Some(limit), "imagery") = (&region.snapshot_before, source.layer.as_str()) {
+            match &source.date {
+                Some(date) if date.as_str() < limit.as_str() => {}
+                Some(date) => problems.push(format!(
+                    "{} is dated {date}, not before {limit}",
+                    source.name
+                )),
+                None => problems.push(format!(
+                    "{} has no date to check against {limit}",
+                    source.name
+                )),
+            }
+        }
+    }
+    problems
+}
+
+/// The manifest as JSON text.
+pub fn to_json(
+    region: &Region,
+    sources: &[SourceRecord],
+    tile_count: u64,
+    finest_level: u8,
+) -> Result<String, String> {
+    let manifest = Value::Map(vec![
+        ("region".to_owned(), text(&region.name)),
+        ("title".to_owned(), text(&region.title)),
+        (
+            "snapshot_before".to_owned(),
+            region.snapshot_before.as_deref().map_or(Value::Null, text),
+        ),
+        (
+            "tile_format_version".to_owned(),
+            Value::Int(i64::from(TERRAIN_TILE_FORMAT_VERSION)),
+        ),
+        (
+            "tile_count".to_owned(),
+            Value::Int(i64::try_from(tile_count).unwrap_or(i64::MAX)),
+        ),
+        (
+            "finest_level".to_owned(),
+            Value::Int(i64::from(finest_level)),
+        ),
+        ("tile_licence".to_owned(), text(TILE_LICENCE)),
+        ("attribution".to_owned(), text(&attribution(sources))),
+        (
+            "notes".to_owned(),
+            Value::Array(vec![
+                text("Heights above sea level are used as heights above the WGS 84 ellipsoid."),
+                text("Ground below sea level is drawn as the sea surface."),
+                text("Ground colour outside the imagery is drawn from heights, not photographed."),
+            ]),
+        ),
+        (
+            "sources".to_owned(),
+            Value::Array(sources.iter().map(source_value).collect()),
+        ),
+    ]);
+    let bytes = NullCodec
+        .encode_data(DataFormat::Json, &manifest)
+        .map_err(|error| error.to_string())?;
+    String::from_utf8(bytes).map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn region() -> Region {
+        Region::parse(include_str!(
+            "../../../regions/santa-monica-palisades.region"
+        ))
+        .unwrap()
+    }
+
+    fn imagery(date: Option<&str>) -> SourceRecord {
+        SourceRecord {
+            layer: "imagery".to_owned(),
+            name: "Scene".to_owned(),
+            version: "v".to_owned(),
+            date: date.map(str::to_owned),
+            licence: "open".to_owned(),
+            attribution: "Imagery: someone".to_owned(),
+            urls: vec!["https://example.org/scene".to_owned()],
+        }
+    }
+
+    #[test]
+    fn imagery_must_be_dated_before_the_snapshot() {
+        assert!(problems(&region(), &[imagery(Some("2024-09-04"))]).is_empty());
+        assert_eq!(problems(&region(), &[imagery(Some("2025-01-01"))]).len(), 1);
+        assert_eq!(problems(&region(), &[imagery(Some("2025-03-09"))]).len(), 1);
+        assert_eq!(problems(&region(), &[imagery(None)]).len(), 1);
+    }
+
+    #[test]
+    fn every_source_needs_a_licence_and_a_credit() {
+        let mut source = imagery(Some("2024-01-01"));
+        source.licence = " ".to_owned();
+        source.attribution = String::new();
+        assert_eq!(problems(&region(), &[source]).len(), 2);
+    }
+
+    #[test]
+    fn the_manifest_is_json_that_reads_back() {
+        let sources = [imagery(Some("2024-09-04"))];
+        let json = to_json(&region(), &sources, 4321, 15).unwrap();
+        let value = NullCodec
+            .decode_data(DataFormat::Json, json.as_bytes())
+            .unwrap();
+        assert_eq!(value.get("tile_count").and_then(Value::as_i64), Some(4321));
+        assert_eq!(
+            value.get("tile_licence").and_then(Value::as_str),
+            Some(TILE_LICENCE)
+        );
+        assert_eq!(
+            value.get("attribution").and_then(Value::as_str),
+            Some("Imagery: someone")
+        );
+    }
+}

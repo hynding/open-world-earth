@@ -11,6 +11,15 @@ repository.workspace = true
 ow-runtime.workspace = true
 ow-port-render.workspace = true
 ow-port-platform.workspace = true
+ow-port-storage.workspace = true
+ow-port-telemetry.workspace = true
+ow-tile-store.workspace = true
+ow-world.workspace = true
+ow-sky.workspace = true
+earth-codec-image.workspace = true
+
+[dev-dependencies]
+ow-null.workspace = true
 
 [lints]
 workspace = true

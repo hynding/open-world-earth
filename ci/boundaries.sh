@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Enforces where third-party libraries may be named.
 #
-#   - Apps and composition crates depend only on ow-* and earth-* crates.
+#   - Apps, composition crates and the pipeline depend only on ow-* and earth-* crates.
 #     The one exception is wasm-bindgen in the browser client, which must be
 #     in the crate that exports the start function (decision record 0002).
 #   - Each third-party library is named by exactly one adapter crate.
@@ -18,7 +18,7 @@ dependencies() {
     ' "$1"
 }
 
-for manifest in apps/*/Cargo.toml crates/composition/*/Cargo.toml; do
+for manifest in apps/*/Cargo.toml crates/composition/*/Cargo.toml pipeline/*/Cargo.toml; do
     for name in $(dependencies "$manifest"); do
         case "$name" in
             ow-*|earth-*) ;;

@@ -1,16 +1,20 @@
 //! The desktop client.
 //!
-//! `earth-client` opens a window on the world. For automated checks,
+//! `earth-client` opens a window on the Earth, drawn from the tileset in
+//! `data/tiles` (or `--tiles FOLDER`). For automated checks,
 //! `earth-client --capture out.png [--frames N] [--size WxH]` draws N frames
 //! of fixed length, saves the last as a PNG and closes.
 
 mod options;
 
-use earth_composition::{TICK_RATE_HZ, single_player_test_scene};
-use earth_platform_native::probe;
+use earth_composition::{
+    ClientAdapters, EarthOptions, TICK_RATE_HZ, single_player_earth, single_player_test_scene,
+};
+use earth_platform_native::{FileStorage, StderrTelemetry, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use options::Options;
 use ow_port_platform::HostPort;
+use ow_port_telemetry::Severity;
 use std::io::Write;
 use std::process::ExitCode;
 
@@ -19,7 +23,12 @@ fn main() -> ExitCode {
     let options = match Options::parse(&arguments) {
         Ok(options) => options,
         Err(problem) => {
-            let _ = writeln!(std::io::stderr(), "{problem}\n{}", Options::USAGE);
+            let _ = writeln!(
+                std::io::stderr(),
+                "{problem}\n{}\n{}",
+                Options::USAGE,
+                EarthOptions::HELP
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -34,7 +43,17 @@ fn main() -> ExitCode {
         });
     }
     let (host, render, platform) = bevy_adapters(config);
-    let simulation = single_player_test_scene(Box::new(render), Box::new(platform));
+    let simulation = if options.test_scene {
+        single_player_test_scene(Box::new(render), Box::new(platform))
+    } else {
+        let adapters = ClientAdapters {
+            render: Box::new(render),
+            platform: Box::new(platform),
+            tiles: Box::new(FileStorage::read_only(&options.tiles)),
+            telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
+        };
+        single_player_earth(adapters, &options.earth)
+    };
     match Box::new(host).run(Box::new(simulation)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {

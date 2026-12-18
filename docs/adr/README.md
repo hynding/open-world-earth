@@ -8,3 +8,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0001](0001-bevy-adapter-shape.md) | One Bevy crate implements the render, platform and host ports; calls are queued and applied at the end of the frame |
 | [0002](0002-adapter-boundaries.md) | Where third-party libraries may be named, and the two exceptions |
 | [0003](0003-toolchain.md) | Both repositories pin the same stable Rust release |
+| [0004](0004-terrain-pipeline-and-sources.md) | The terrain pipeline, its sources, and what the first tileset is not yet |
+| [0005](0005-tiles-through-storage.md) | Tiles reach the client through a storage adapter; shared client options |

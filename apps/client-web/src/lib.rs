@@ -2,21 +2,42 @@
 //!
 //! The page loads this module and it starts by itself: it checks for WebGPU,
 //! finds out what the browser offers and runs the same application as the
-//! desktop client inside the page's canvas. On other targets the crate is
+//! desktop client inside the page's canvas. Tiles are fetched from the
+//! `tiles` folder beside the page. The page address takes the same options
+//! as the desktop command line, for example `?view=pier&quality=high`, and
+//! `?scene=test` shows the phase 0 test scene. On other targets the crate is
 //! empty apart from the constants, so the workspace builds everywhere.
 
 /// The CSS selector of the canvas the page provides.
 pub const CANVAS_SELECTOR: &str = "#world";
 /// The id of the page element that shows a message when the world cannot start.
 pub const MESSAGE_ELEMENT_ID: &str = "message";
+/// Where tiles are fetched from, relative to the page, unless the page
+/// address says otherwise with `?tiles=`.
+pub const DEFAULT_TILES_URL: &str = "tiles";
+/// The options the page address may carry.
+pub const OPTION_NAMES: [&str; 6] = [
+    "view",
+    "time",
+    "time-rate",
+    "quality",
+    "fixed-detail",
+    "tour",
+];
 
 #[cfg(target_arch = "wasm32")]
 mod start {
-    use super::{CANVAS_SELECTOR, MESSAGE_ELEMENT_ID};
-    use earth_composition::single_player_test_scene;
-    use earth_platform_web::{probe, report_panics_to_console, require_webgpu, show_message};
+    use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
+    use earth_composition::{
+        ClientAdapters, EarthOptions, single_player_earth, single_player_test_scene,
+    };
+    use earth_platform_web::{
+        ConsoleTelemetry, FetchStorage, probe, query_parameter, report_panics_to_console,
+        require_webgpu, show_message,
+    };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_platform::HostPort;
+    use ow_port_telemetry::Severity;
     use wasm_bindgen::prelude::wasm_bindgen;
 
     /// Called by the browser when the module has loaded.
@@ -35,7 +56,28 @@ mod start {
         let mut config = BevyHostConfig::new("Open World Earth", probe());
         config.canvas_selector = Some(CANVAS_SELECTOR.to_owned());
         let (host, render, platform) = bevy_adapters(config);
-        let simulation = single_player_test_scene(Box::new(render), Box::new(platform));
+        let simulation = if query_parameter("scene").as_deref() == Some("test") {
+            single_player_test_scene(Box::new(render), Box::new(platform))
+        } else {
+            let mut options = EarthOptions::default();
+            for name in OPTION_NAMES {
+                let Some(value) = query_parameter(name) else {
+                    continue;
+                };
+                if let Err(problem) = options.set(name, &value) {
+                    show_message(MESSAGE_ELEMENT_ID, &problem);
+                    return;
+                }
+            }
+            let tiles = query_parameter("tiles").unwrap_or_else(|| DEFAULT_TILES_URL.to_owned());
+            let adapters = ClientAdapters {
+                render: Box::new(render),
+                platform: Box::new(platform),
+                tiles: Box::new(FetchStorage::new(&tiles)),
+                telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
+            };
+            single_player_earth(adapters, &options)
+        };
         if let Err(problem) = Box::new(host).run(Box::new(simulation)) {
             show_message(MESSAGE_ELEMENT_ID, &problem.to_string());
         }
