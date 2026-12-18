@@ -1,0 +1,17 @@
+[package]
+name = "earth-client"
+description = "The desktop client: a window onto the world."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+earth-composition.workspace = true
+earth-platform-native.workspace = true
+earth-render-bevy.workspace = true
+ow-port-platform.workspace = true
+
+[lints]
+workspace = true

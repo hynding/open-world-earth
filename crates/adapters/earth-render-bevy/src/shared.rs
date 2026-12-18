@@ -1,0 +1,68 @@
+//! The state shared between the ports and the Bevy systems.
+
+use crate::ledger::Ledger;
+use ow_math::{DVec3, Transform};
+use ow_port_platform::{InputEvent, PlatformCapabilities, Viewport};
+use ow_port_render::{
+    CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, MaterialDesc, MeshData,
+    RenderCapabilities, TextureData,
+};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// One render call, waiting to be applied to Bevy at the end of the frame.
+pub(crate) enum RenderCommand {
+    CreateMesh(u64, MeshData),
+    DestroyMesh(u64),
+    CreateTexture(u64, TextureData),
+    DestroyTexture(u64),
+    CreateMaterial(u64, MaterialDesc),
+    DestroyMaterial(u64),
+    SpawnInstance(u64, InstanceDesc),
+    SetInstanceTransform(u64, Transform),
+    SetInstanceVisible(u64, bool),
+    DespawnInstance(u64),
+    SpawnLight(u64, LightDesc),
+    UpdateLight(u64, LightDesc),
+    DespawnLight(u64),
+    SetCamera(CameraDesc),
+    SetEnvironment(EnvironmentDesc),
+    SetOrigin(DVec3),
+}
+
+/// Everything the ports and the Bevy systems both touch.
+pub(crate) struct Shared {
+    pub(crate) ledger: Ledger,
+    pub(crate) commands: Vec<RenderCommand>,
+    pub(crate) render_capabilities: RenderCapabilities,
+    pub(crate) platform_capabilities: PlatformCapabilities,
+    pub(crate) input: Vec<InputEvent>,
+    pub(crate) viewport: Viewport,
+    pub(crate) pointer_capture: Option<bool>,
+    pub(crate) exit_requested: bool,
+}
+
+/// A handle to the shared state that can be cloned into each port and into
+/// Bevy as a resource.
+#[derive(Clone)]
+pub(crate) struct SharedHandle(Arc<Mutex<Shared>>);
+
+impl SharedHandle {
+    pub(crate) fn new(platform_capabilities: PlatformCapabilities, viewport: Viewport) -> Self {
+        Self(Arc::new(Mutex::new(Shared {
+            ledger: Ledger::default(),
+            commands: Vec::new(),
+            render_capabilities: RenderCapabilities::headless("bevy (not started)"),
+            platform_capabilities,
+            input: Vec::new(),
+            viewport,
+            pointer_capture: None,
+            exit_requested: false,
+        })))
+    }
+
+    /// Locks the shared state. A poisoned lock only means another thread
+    /// panicked while holding it; the queues inside are still well formed.
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}

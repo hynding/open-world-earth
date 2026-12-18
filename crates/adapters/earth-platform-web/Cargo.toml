@@ -1,0 +1,19 @@
+[package]
+name = "earth-platform-web"
+description = "The browser platform adapter: device probe, WebGPU check and error reporting to the page."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-platform.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["Window", "Navigator", "Document", "Element", "console"] }
+
+[lints]
+workspace = true

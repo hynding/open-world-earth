@@ -1,0 +1,194 @@
+//! The rendering port, implemented as a checked command queue.
+
+use crate::ledger::require;
+use crate::shared::{RenderCommand, SharedHandle};
+use ow_math::{DVec3, Transform};
+use ow_port_render::{
+    CameraDesc, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc, LightHandle,
+    MaterialDesc, MaterialHandle, MeshData, MeshHandle, RenderCapabilities, RenderError,
+    RenderPort, RenderStats, TextureData, TextureHandle,
+};
+
+/// The rendering port backed by Bevy.
+pub struct BevyRender {
+    pub(crate) shared: SharedHandle,
+}
+
+impl RenderPort for BevyRender {
+    fn capabilities(&self) -> RenderCapabilities {
+        self.shared.lock().render_capabilities.clone()
+    }
+
+    fn create_mesh(&mut self, mesh: MeshData) -> Result<MeshHandle, RenderError> {
+        mesh.validate()?;
+        let mut shared = self.shared.lock();
+        let handle = shared.ledger.allocate();
+        shared
+            .ledger
+            .meshes
+            .insert(handle, mesh.triangle_count() as u64);
+        shared
+            .commands
+            .push(RenderCommand::CreateMesh(handle, mesh));
+        Ok(MeshHandle(handle))
+    }
+
+    fn destroy_mesh(&mut self, mesh: MeshHandle) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        require(shared.ledger.meshes.remove(&mesh.0).is_some(), mesh.0)?;
+        shared.commands.push(RenderCommand::DestroyMesh(mesh.0));
+        Ok(())
+    }
+
+    fn create_texture(&mut self, texture: TextureData) -> Result<TextureHandle, RenderError> {
+        texture.validate()?;
+        let mut shared = self.shared.lock();
+        let handle = shared.ledger.allocate();
+        shared
+            .ledger
+            .textures
+            .insert(handle, texture.pixels.len() as u64);
+        shared
+            .commands
+            .push(RenderCommand::CreateTexture(handle, texture));
+        Ok(TextureHandle(handle))
+    }
+
+    fn destroy_texture(&mut self, texture: TextureHandle) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        require(
+            shared.ledger.textures.remove(&texture.0).is_some(),
+            texture.0,
+        )?;
+        shared
+            .commands
+            .push(RenderCommand::DestroyTexture(texture.0));
+        Ok(())
+    }
+
+    fn create_material(&mut self, material: MaterialDesc) -> Result<MaterialHandle, RenderError> {
+        let mut shared = self.shared.lock();
+        if let Some(texture) = material.base_color_texture {
+            require(shared.ledger.textures.contains_key(&texture.0), texture.0)?;
+        }
+        let handle = shared.ledger.allocate();
+        shared.ledger.materials.insert(handle);
+        shared
+            .commands
+            .push(RenderCommand::CreateMaterial(handle, material));
+        Ok(MaterialHandle(handle))
+    }
+
+    fn destroy_material(&mut self, material: MaterialHandle) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        require(shared.ledger.materials.remove(&material.0), material.0)?;
+        shared
+            .commands
+            .push(RenderCommand::DestroyMaterial(material.0));
+        Ok(())
+    }
+
+    fn spawn_instance(&mut self, instance: InstanceDesc) -> Result<InstanceHandle, RenderError> {
+        let mut shared = self.shared.lock();
+        require(
+            shared.ledger.meshes.contains_key(&instance.mesh.0),
+            instance.mesh.0,
+        )?;
+        require(
+            shared.ledger.materials.contains(&instance.material.0),
+            instance.material.0,
+        )?;
+        let handle = shared.ledger.allocate();
+        shared.ledger.instances.insert(handle);
+        shared
+            .commands
+            .push(RenderCommand::SpawnInstance(handle, instance));
+        Ok(InstanceHandle(handle))
+    }
+
+    fn set_instance_transform(
+        &mut self,
+        instance: InstanceHandle,
+        transform: Transform,
+    ) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        require(shared.ledger.instances.contains(&instance.0), instance.0)?;
+        shared
+            .commands
+            .push(RenderCommand::SetInstanceTransform(instance.0, transform));
+        Ok(())
+    }
+
+    fn set_instance_visible(
+        &mut self,
+        instance: InstanceHandle,
+        visible: bool,
+    ) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        require(shared.ledger.instances.contains(&instance.0), instance.0)?;
+        shared
+            .commands
+            .push(RenderCommand::SetInstanceVisible(instance.0, visible));
+        Ok(())
+    }
+
+    fn despawn_instance(&mut self, instance: InstanceHandle) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        require(shared.ledger.instances.remove(&instance.0), instance.0)?;
+        shared
+            .commands
+            .push(RenderCommand::DespawnInstance(instance.0));
+        Ok(())
+    }
+
+    fn spawn_light(&mut self, light: LightDesc) -> Result<LightHandle, RenderError> {
+        let mut shared = self.shared.lock();
+        let handle = shared.ledger.allocate();
+        shared.ledger.lights.insert(handle);
+        shared
+            .commands
+            .push(RenderCommand::SpawnLight(handle, light));
+        Ok(LightHandle(handle))
+    }
+
+    fn update_light(&mut self, light: LightHandle, desc: LightDesc) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        require(shared.ledger.lights.contains(&light.0), light.0)?;
+        shared
+            .commands
+            .push(RenderCommand::UpdateLight(light.0, desc));
+        Ok(())
+    }
+
+    fn despawn_light(&mut self, light: LightHandle) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        require(shared.ledger.lights.remove(&light.0), light.0)?;
+        shared.commands.push(RenderCommand::DespawnLight(light.0));
+        Ok(())
+    }
+
+    fn set_camera(&mut self, camera: CameraDesc) {
+        self.shared
+            .lock()
+            .commands
+            .push(RenderCommand::SetCamera(camera));
+    }
+
+    fn set_environment(&mut self, environment: EnvironmentDesc) {
+        self.shared
+            .lock()
+            .commands
+            .push(RenderCommand::SetEnvironment(environment));
+    }
+
+    fn set_origin(&mut self, origin: DVec3) {
+        self.shared
+            .lock()
+            .commands
+            .push(RenderCommand::SetOrigin(origin));
+    }
+
+    fn stats(&self) -> RenderStats {
+        self.shared.lock().ledger.stats()
+    }
+}
