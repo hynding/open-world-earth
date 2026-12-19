@@ -21,11 +21,15 @@ ow-geo.workspace = true
 ow-port-audio.workspace = true
 ow-scenario.workspace = true
 ow-rules.workspace = true
+ow-weather.workspace = true
+ow-port-script.workspace = true
+ow-port-physics.workspace = true
 earth-physics-rapier.workspace = true
 earth-codec-image.workspace = true
 
 [dev-dependencies]
 ow-null.workspace = true
+earth-script-rhai.workspace = true
 
 [lints]
 workspace = true

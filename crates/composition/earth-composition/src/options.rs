@@ -3,10 +3,12 @@
 
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use ow_geo::Geodetic;
+use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
 use ow_scenario::{Scenario, built_in};
 use ow_sky::WorldTime;
+use ow_weather::WeatherKind;
 use ow_world::QualityTier;
 
 /// How a client starts: where it looks from, when, and how finely.
@@ -43,6 +45,17 @@ pub struct EarthOptions {
     /// Start the player this far above the ground, in metres, already
     /// falling.
     pub aloft_m: Option<f64>,
+    /// The weather to hold for the whole session, or `None` to let it
+    /// follow the climate, the date and the seed.
+    pub weather: Option<WeatherKind>,
+    /// The seed of the weather. Equal seeds give equal weather.
+    pub weather_seed: u64,
+    /// Rules laid over the presets, under the scenario's own.
+    pub rules: RuleSet,
+    /// Keep a recording of the play session, for playing back on a
+    /// headless server. An app that can save one sets this; it has no
+    /// name in [`EarthOptions::set`].
+    pub record: bool,
 }
 
 /// Where a player starts.
@@ -62,10 +75,21 @@ const WAITING_HEIGHT_M: f64 = 60.0;
 /// The greatest height a player may start at, in metres: about where a
 /// jump aeroplane flies.
 const MAX_ALOFT_M: f64 = 6_000.0;
-/// How far the sun moves round the Earth in an hour, in degrees.
-const DEGREES_PER_HOUR: f64 = 15.0;
 /// The scenario played unless one is named.
 const DEFAULT_SCENARIO: &str = "free-play";
+/// The names the `weather` option takes, with the kind each holds.
+const WEATHER_NAMES: [(&str, WeatherKind); 10] = [
+    ("clear", WeatherKind::Clear),
+    ("partly-cloudy", WeatherKind::PartlyCloudy),
+    ("overcast", WeatherKind::Overcast),
+    ("marine-layer", WeatherKind::MarineLayer),
+    ("fog", WeatherKind::Fog),
+    ("drizzle", WeatherKind::Drizzle),
+    ("rain", WeatherKind::Rain),
+    ("storm", WeatherKind::Storm),
+    ("heat-wave", WeatherKind::HeatWave),
+    ("santa-ana", WeatherKind::SantaAna),
+];
 
 impl Default for EarthOptions {
     /// The default view in the early afternoon of 4 September 2024, the day
@@ -90,11 +114,16 @@ impl Default for EarthOptions {
                 id: DEFAULT_SCENARIO.to_owned(),
                 title: "Free play".to_owned(),
                 start: None,
-                rules: ow_rules::RuleSet::new(),
+                rules: RuleSet::new(),
                 steps: Vec::new(),
+                script: String::new(),
             }),
             arcade: false,
             aloft_m: None,
+            weather: None,
+            weather_seed: 0,
+            rules: RuleSet::new(),
+            record: false,
         }
     }
 }
@@ -107,7 +136,10 @@ impl EarthOptions {
                                              village, pier, palisades, ridge)
                                              or degrees and metres
   time YYYY-MM-DDTHH:MMZ                     the moment, in UTC
-  time-rate N                                world seconds per real second
+  time-rate N                                world seconds per real second;
+                                             when playing, the day, the
+                                             weather and the streets keep
+                                             this pace too
   quality low|medium|high|ultra              the quality tier
   fixed-detail                               never lower detail to save frames
   tour                                       fly the tour from space to the
@@ -128,7 +160,16 @@ impl EarthOptions {
                                              tutorial-driving
   arcade                                     quicker, more forgiving rules
   aloft METRES                               start the player this high over
-                                             the ground, already falling";
+                                             the ground, already falling
+  weather NAME                               hold one kind of weather: clear,
+                                             partly-cloudy, overcast,
+                                             marine-layer, fog, drizzle, rain,
+                                             storm, heat-wave or santa-ana
+  weather-seed N                             which run of weather the days
+                                             follow (default: 0)
+  rule NAME=VALUE                            set one rule of the simulation,
+                                             such as traffic.density=2; may
+                                             be given many times";
 
     /// Sets one option by name. A value that cannot be understood is
     /// reported and changes nothing.
@@ -190,6 +231,45 @@ impl EarthOptions {
                         })?,
                 );
             }
+            "weather" => {
+                self.weather = Some(
+                    WEATHER_NAMES
+                        .iter()
+                        .find(|(name, _)| *name == value)
+                        .map(|(_, kind)| *kind)
+                        .ok_or_else(|| {
+                            let names: Vec<&str> =
+                                WEATHER_NAMES.iter().map(|(name, _)| *name).collect();
+                            format!("weather is one of {}, not {value:?}", names.join(", "))
+                        })?,
+                );
+            }
+            "weather-seed" => {
+                self.weather_seed = value
+                    .parse::<u64>()
+                    .map_err(|_| format!("weather-seed needs a whole number, not {value:?}"))?;
+            }
+            "rule" => {
+                let problem = || format!("rule looks like traffic.density=2, not {value:?}");
+                let (name, number) = value.split_once('=').ok_or_else(problem)?;
+                let name = name.trim();
+                if name.is_empty()
+                    || !name.chars().all(|c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_'
+                    })
+                {
+                    return Err(problem());
+                }
+                let number = number
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|number| number.is_finite())
+                    .ok_or_else(problem)?;
+                self.rules
+                    .set(name, number)
+                    .map_err(|error| format!("rule {value:?}: {error}"))?;
+            }
             other => return Err(format!("unknown option {other:?}")),
         }
         Ok(())
@@ -201,6 +281,24 @@ impl EarthOptions {
             name,
             "tour" | "fixed-detail" | "map" | "no-city" | "no-names" | "arcade"
         )
+    }
+
+    /// Plays the scenario written in `text`, in the scenario file format;
+    /// its script, if it has one, is in the language of the app's script
+    /// adapter.
+    pub fn set_scenario_text(&mut self, text: &str) -> Result<(), String> {
+        self.scenario = Scenario::parse(text)
+            .map_err(|error| format!("the scenario does not read: {error}"))?;
+        Ok(())
+    }
+
+    /// Lays the rules written in `text`, one `name value` pair to a line,
+    /// over the rules set so far.
+    pub fn add_rules_text(&mut self, text: &str) -> Result<(), String> {
+        let rules =
+            RuleSet::parse(text).map_err(|error| format!("the rules do not read: {error}"))?;
+        self.rules.overlay(&rules);
+        Ok(())
     }
 
     /// The viewer configuration these options describe.
@@ -241,10 +339,24 @@ impl EarthOptions {
         config.scenario = self.scenario.clone();
         config.arcade = self.arcade;
         config.aloft_m = self.aloft_m;
-        // The hour by the sun where the player starts: shops keep their
-        // hours by it and the streets fill and empty with it.
-        config.local_hour =
-            (self.time.utc_hours() + start.longitude_deg / DEGREES_PER_HOUR).rem_euclid(24.0);
+        // The sun, the shops' hours, the streets and the weather all keep
+        // the session's clock, which starts at the moment asked for.
+        config.start_time = self.time;
+        config.weather_seed = self.weather_seed;
+        config.record = self.record;
+        config.rules = self.rules.clone();
+        // Options given by name win over the same rule given in a file.
+        let mut named = Vec::new();
+        if (self.time_rate - 1.0).abs() > f64::EPSILON {
+            named.push(("time.speed", self.time_rate));
+        }
+        if let Some(kind) = self.weather {
+            named.push(("weather.fixed", f64::from(kind.number())));
+        }
+        for (name, value) in named {
+            // Both names are well formed, so neither is refused.
+            let _ = config.rules.set(name, value);
+        }
         Some(config)
     }
 }
@@ -378,6 +490,8 @@ mod tests {
         assert_eq!(play.scenario.id, "tutorial-swimming");
         assert!(play.arcade);
         assert_eq!(play.aloft_m, Some(900.0));
+        assert_eq!(play.start_time, options.time);
+        assert!(play.rules.is_empty() && !play.record);
         let viewer = options.viewer_config();
         assert!(viewer.play);
         assert!(
@@ -388,6 +502,41 @@ mod tests {
         let play = options.play_config().unwrap();
         assert!((play.heading_rad - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
         assert!((play.start.latitude_rad.to_degrees() - 34.02).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_time_the_weather_and_the_rules_reach_the_play_session() {
+        let mut options = EarthOptions::default();
+        options.set("play", "street").unwrap();
+        options.set("time", "2024-02-05T01:54Z").unwrap();
+        options.set("time-rate", "240").unwrap();
+        options.set("weather", "storm").unwrap();
+        options.set("weather-seed", "7").unwrap();
+        options
+            .add_rules_text("traffic.density 3\nweather.fixed 0\n")
+            .unwrap();
+        options.set("rule", "traffic.density = 2").unwrap();
+        options.record = true;
+        let play = options.play_config().unwrap();
+        assert_eq!(play.start_time, WorldTime::from_utc(2024, 2, 5, 1, 54, 0.0));
+        assert_eq!(play.weather_seed, 7);
+        assert!(play.record);
+        assert_eq!(play.rules.get("time.speed"), Some(240.0));
+        assert_eq!(play.rules.get("traffic.density"), Some(2.0));
+        assert_eq!(
+            play.rules.get("weather.fixed"),
+            Some(f64::from(WeatherKind::Storm.number())),
+            "the weather named wins over the rule file's"
+        );
+        assert!(options.add_rules_text("traffic.density = 3").is_err());
+
+        options
+            .set_scenario_text(
+                "scenario two-steps\ntitle Two steps\nstep travel 5 | Walk.\nstep travel 5 | Walk on.\n",
+            )
+            .unwrap();
+        assert_eq!(options.play_config().unwrap().scenario.steps.len(), 2);
+        assert!(options.set_scenario_text("step travel").is_err());
     }
 
     #[test]
@@ -411,6 +560,11 @@ mod tests {
             ("play", "34.0"),
             ("play", "91,0"),
             ("scenario", "tutorial-flying"),
+            ("weather", "snow"),
+            ("weather-seed", "-1"),
+            ("rule", "traffic.density"),
+            ("rule", "traffic.density=lots"),
+            ("rule", "=2"),
         ] {
             assert!(options.set(name, value).is_err(), "{name}={value}");
         }

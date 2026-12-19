@@ -10,6 +10,8 @@ repository.workspace = true
 [dependencies]
 earth-composition.workspace = true
 earth-platform-native.workspace = true
+earth-script-rhai.workspace = true
+ow-port-telemetry.workspace = true
 ow-runtime.workspace = true
 ow-port-platform.workspace = true
 

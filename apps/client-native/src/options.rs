@@ -22,6 +22,11 @@ pub(crate) struct Options {
     pub(crate) tiles: String,
     /// Show the phase 0 test scene instead of the Earth.
     pub(crate) test_scene: bool,
+    /// Draw nothing and make no sound: run `frames` frames as fast as
+    /// they will go and close.
+    pub(crate) headless: bool,
+    /// Save a recording of the play session here when the client closes.
+    pub(crate) record_path: Option<String>,
     /// Where to look from, when, and how finely.
     pub(crate) earth: EarthOptions,
 }
@@ -40,6 +45,16 @@ usage: earth-client [options]
                                              shift left right up down
   --size WIDTHxHEIGHT                        the window size (1280x720)
   --test-scene                               show the phase 0 test scene
+  --headless                                 draw nothing and make no sound:
+                                             run --frames frames as fast as
+                                             they will go, then close
+  --scenario-file FILE                       play the scenario in a file; its
+                                             script is written in Rhai
+  --rules FILE                               rules of the simulation, one
+                                             `name value` to a line
+  --record FILE                              save a recording of the play
+                                             session when the client closes,
+                                             for earth-server --replay
 and, each with -- in front:";
     /// The folder tiles are read from unless `--tiles` says otherwise: where
     /// the pipeline writes them.
@@ -61,6 +76,8 @@ and, each with -- in front:";
             script: Vec::new(),
             tiles: Self::DEFAULT_TILES.to_owned(),
             test_scene: false,
+            headless: false,
+            record_path: None,
             earth: EarthOptions::default(),
         };
         let mut rest = arguments.iter();
@@ -105,6 +122,29 @@ and, each with -- in front:";
                 }
                 "--tiles" => options.tiles = value()?.clone(),
                 "--test-scene" => options.test_scene = true,
+                "--headless" => options.headless = true,
+                "--record" => {
+                    options.record_path = Some(value()?.clone());
+                    options.earth.record = true;
+                }
+                "--scenario-file" => {
+                    let file = value()?;
+                    let text = std::fs::read_to_string(file)
+                        .map_err(|error| format!("--scenario-file: {file}: {error}"))?;
+                    options
+                        .earth
+                        .set_scenario_text(&text)
+                        .map_err(|problem| format!("--scenario-file: {file}: {problem}"))?;
+                }
+                "--rules" => {
+                    let file = value()?;
+                    let text = std::fs::read_to_string(file)
+                        .map_err(|error| format!("--rules: {file}: {error}"))?;
+                    options
+                        .earth
+                        .add_rules_text(&text)
+                        .map_err(|problem| format!("--rules: {file}: {problem}"))?;
+                }
                 other => {
                     let name = other
                         .strip_prefix("--")
@@ -120,6 +160,9 @@ and, each with -- in front:";
                         .map_err(|problem| format!("--{name}: {problem}"))?;
                 }
             }
+        }
+        if options.headless && options.capture_path.is_some() {
+            return Err("--headless draws nothing, so there is no frame to --capture".to_owned());
         }
         Ok(options)
     }
@@ -200,6 +243,43 @@ mod tests {
     }
 
     #[test]
+    fn a_recording_a_scenario_file_and_a_rule_file_are_read() {
+        let folder =
+            std::env::temp_dir().join(format!("earth-client-options-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let scenario = folder.join("walk.scenario");
+        std::fs::write(
+            &scenario,
+            "scenario walk\ntitle A walk\nscript\nfn start() { say(\"Off you go.\"); }\nend script\nstep travel 10 | Walk.\n",
+        )
+        .unwrap();
+        let rules = folder.join("busy.rules");
+        std::fs::write(&rules, "traffic.density 3\n").unwrap();
+        let options = parse(&[
+            "--play",
+            "street",
+            "--scenario-file",
+            scenario.to_str().unwrap(),
+            "--rules",
+            rules.to_str().unwrap(),
+            "--record",
+            "run.owrp",
+            "--weather",
+            "rain",
+        ])
+        .unwrap();
+        assert_eq!(options.record_path.as_deref(), Some("run.owrp"));
+        let play = options.earth.play_config().unwrap();
+        assert!(play.record);
+        assert_eq!(play.scenario.id, "walk");
+        assert!(play.scenario.script.contains("Off you go"));
+        assert_eq!(play.rules.get("traffic.density"), Some(3.0));
+        assert!(parse(&["--scenario-file", "/no/such/file"]).is_err());
+        assert!(parse(&["--rules", scenario.to_str().unwrap()]).is_err());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn bad_input_is_refused() {
         assert!(parse(&["--size", "640"]).is_err());
         assert!(parse(&["--frame-seconds", "0"]).is_err());
@@ -207,5 +287,7 @@ mod tests {
         assert!(parse(&["--size", "0x10"]).is_err());
         assert!(parse(&["--frames"]).is_err());
         assert!(parse(&["--what"]).is_err());
+        assert!(parse(&["--headless", "--capture", "a.png"]).is_err());
+        assert!(parse(&["--headless", "--frames", "90"]).unwrap().headless);
     }
 }

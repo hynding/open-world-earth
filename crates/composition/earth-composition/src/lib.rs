@@ -8,17 +8,21 @@ mod options;
 pub mod places;
 
 pub use options::{EarthOptions, PlayStart};
+pub use ow_runtime::play::ReplayOutcome as SessionReplay;
+pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
 
 use earth_codec_image::ImageCodec;
 use earth_physics_rapier::RapierPhysics;
 use ow_port_audio::AudioPort;
 use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
+use ow_port_script::ScriptPort;
 use ow_port_storage::StoragePort;
 use ow_port_telemetry::TelemetryPort;
 use ow_port_ui::UiPort;
 use ow_runtime::earth::EarthViewer;
-use ow_runtime::play::PlayServer;
+use ow_runtime::play::check::{DaySeen, observe_day};
+use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{ClientPorts, ServerPorts, Simulation};
 use ow_tile_store::TileStore;
@@ -45,6 +49,33 @@ pub struct ClientAdapters {
     pub telemetry: Box<dyn TelemetryPort>,
     /// Where the server half's log lines go.
     pub server_telemetry: Box<dyn TelemetryPort>,
+    /// What runs a scenario's script. An app that cannot run scripts
+    /// hands over the null adapter, and scripted scenarios say so.
+    pub script: Box<dyn ScriptPort>,
+}
+
+/// The adapters a headless play session needs: one played back from a
+/// recording, or one watched for a day.
+pub struct HeadlessAdapters {
+    /// Where the tileset is read from.
+    pub tiles: Box<dyn StoragePort>,
+    /// Where log lines go.
+    pub telemetry: Box<dyn TelemetryPort>,
+    /// What runs a scenario's script.
+    pub script: Box<dyn ScriptPort>,
+}
+
+impl HeadlessAdapters {
+    /// The server's adapters: these, Rapier for physics, and the null
+    /// adapter for the rest.
+    fn server_ports(self) -> ServerPorts {
+        let mut ports = ServerPorts::null();
+        ports.telemetry = self.telemetry;
+        ports.script = self.script;
+        ports.physics = Box::new(RapierPhysics::new());
+        ports.geodata = Box::new(TileStore::new(self.tiles));
+        ports
+    }
 }
 
 /// A single-player session showing the Earth: terrain streamed from
@@ -67,6 +98,7 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     server_ports.telemetry = adapters.server_telemetry;
     let play = options.play_config();
     if play.is_some() {
+        server_ports.script = adapters.script;
         server_ports.physics = Box::new(RapierPhysics::new());
         server_ports.geodata = Box::new(TileStore::new(adapters.server_tiles));
     }
@@ -78,6 +110,50 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
         client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
     }
     simulation
+}
+
+/// The recording a session made so far, as the bytes of a recording file,
+/// when the session was started with the `record` option.
+pub fn recording_of(simulation: &Simulation) -> Option<Vec<u8>> {
+    simulation
+        .server()
+        .and_then(|server| server.world().resource::<Recording>())
+        .map(Recording::encode)
+}
+
+/// Plays the recording file `bytes` back on a headless server with Rapier
+/// and the tiles the session was recorded on, as fast as it will go, and
+/// says whether the world came out the same at every digest.
+pub fn replay_session(bytes: &[u8], adapters: HeadlessAdapters) -> Result<ReplayOutcome, String> {
+    let recording = Recording::decode(bytes)
+        .map_err(|error| format!("the recording does not read: {error}"))?;
+    let mut simulation =
+        Simulation::dedicated_server(adapters.server_ports(), recording.tick_rate_hz);
+    let server = simulation.server_mut().ok_or("no server half")?;
+    server.add_module(Box::new(PlayServer::replaying(&recording)?));
+    for _ in 0..recording.ticks.len() {
+        server.tick();
+    }
+    server
+        .world()
+        .resource::<ReplayOutcome>()
+        .cloned()
+        .ok_or_else(|| "the replay left no outcome".to_owned())
+}
+
+/// Lets 24 hours pass, from the moment the options give, for one player
+/// standing at the options' start, on a headless server with Rapier and
+/// real tiles, and says what was there to see each hour. `speed` is the
+/// world seconds that pass in each second simulated.
+pub fn day_on_the_streets(
+    options: &EarthOptions,
+    adapters: HeadlessAdapters,
+    speed: f64,
+) -> Result<DaySeen, String> {
+    let config = options
+        .play_config()
+        .ok_or("a day needs a place to stand: give the play option")?;
+    observe_day(adapters.server_ports(), config, speed)
 }
 
 /// A single-player session showing the phase 0 test scene, drawn and driven
@@ -126,6 +202,28 @@ mod tests {
     }
 
     #[test]
+    fn a_scripted_session_replays_to_the_same_world_on_rapier_and_rhai() {
+        let report = ow_runtime::play::check::check_replay(
+            || Box::new(RapierPhysics::new()),
+            || Box::new(earth_script_rhai::RhaiScript::new()),
+        )
+        .unwrap();
+        assert!(report.ticks > 300 && report.digests >= 5, "{report:?}");
+        assert!(report.money_cents >= 28_000, "{report:?}");
+        assert!(report.change_noticed_after > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_recording_that_does_not_read_is_refused() {
+        let adapters = HeadlessAdapters {
+            tiles: Box::new(MemoryStorage::new()),
+            telemetry: Box::new(NullTelemetry::new()),
+            script: Box::new(ow_null::NullScript::new()),
+        };
+        assert!(replay_session(b"not a recording", adapters).is_err());
+    }
+
+    #[test]
     fn the_earth_runs_and_lights_the_sky_even_with_no_tiles() {
         let adapters = ClientAdapters {
             render: Box::new(NullRender::new()),
@@ -136,6 +234,7 @@ mod tests {
             server_tiles: Box::new(MemoryStorage::new()),
             telemetry: Box::new(NullTelemetry::new()),
             server_telemetry: Box::new(NullTelemetry::new()),
+            script: Box::new(ow_null::NullScript::new()),
         };
         let mut simulation = single_player_earth(adapters, &EarthOptions::default());
         for _ in 0..30 {

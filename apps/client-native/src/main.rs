@@ -4,22 +4,83 @@
 //! `data/tiles` (or `--tiles FOLDER`). For automated checks,
 //! `earth-client --capture out.png [--frames N] [--size WxH]` draws N frames
 //! of fixed length, saves the last as a PNG and closes.
+//! `earth-client --headless --frames N` runs the same session with nothing
+//! drawn and no sound, as fast as it will go, to try a scripted run quickly.
 
 mod options;
 mod script;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, EarthOptions, single_player_earth, single_player_test_scene,
+    ClientAdapters, EarthOptions, recording_of, single_player_earth, single_player_test_scene,
 };
 use earth_platform_native::{FileStorage, StderrTelemetry, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
+use earth_script_rhai::RhaiScript;
 use options::Options;
-use ow_port_platform::{HostPort, PlatformPort};
+use ow_null::{HeadlessHost, NullAudio, NullPlatform, NullRender, NullUi};
+use ow_port_audio::AudioPort;
+use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformPort};
+use ow_port_render::RenderPort;
 use ow_port_telemetry::Severity;
+use ow_port_ui::UiPort;
+use ow_runtime::Simulation;
 use script::ScriptedPlatform;
 use std::io::Write;
 use std::process::ExitCode;
+
+/// A session that saves its recording to a file when it ends.
+struct Recorded {
+    /// The session.
+    simulation: Simulation,
+    /// Where the recording goes.
+    path: String,
+}
+
+impl FrameHandler for Recorded {
+    fn frame(&mut self, elapsed_seconds: f64) -> FrameControl {
+        self.simulation.frame(elapsed_seconds)
+    }
+}
+
+impl Drop for Recorded {
+    fn drop(&mut self) {
+        let saved = match recording_of(&self.simulation) {
+            Some(bytes) => std::fs::write(&self.path, &bytes)
+                .map(|()| {
+                    format!(
+                        "play: recorded the session to {} ({} bytes)",
+                        self.path,
+                        bytes.len()
+                    )
+                })
+                .map_err(|error| format!("the recording was not saved to {}: {error}", self.path)),
+            None => Err(format!(
+                "there is no recording to save to {}: nothing was played",
+                self.path
+            )),
+        };
+        // A closed output is no reason to fail on the way out.
+        let _ = match saved {
+            Ok(line) | Err(line) => writeln!(std::io::stderr(), "{line}"),
+        };
+    }
+}
+
+/// What draws, listens to the keys and makes sound: Bevy and Kira in a
+/// window, or nothing at all.
+struct Front {
+    /// Runs the frames.
+    host: Box<dyn HostPort>,
+    /// Drawing.
+    render: Box<dyn RenderPort>,
+    /// The window and the keys.
+    platform: Box<dyn PlatformPort>,
+    /// Text over the scene.
+    ui: Box<dyn UiPort>,
+    /// Sound.
+    audio: Box<dyn AudioPort>,
+}
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -35,38 +96,69 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut config = BevyHostConfig::new("Open World Earth", probe());
-    config.width_px = options.width_px;
-    config.height_px = options.height_px;
-    if let Some(path) = options.capture_path {
-        config.fixed_frame_seconds = Some(options.frame_seconds);
-        config.capture = Some(Capture {
-            after_frames: options.frames,
-            path,
-        });
-    }
-    let (host, render, platform, ui) = bevy_adapters(config);
-    let platform: Box<dyn PlatformPort> = if options.script.is_empty() {
-        Box::new(platform)
+    let Front {
+        host,
+        render,
+        platform,
+        ui,
+        audio,
+    } = if options.headless {
+        Front {
+            host: Box::new(HeadlessHost::new(
+                u64::from(options.frames),
+                options.frame_seconds,
+            )),
+            render: Box::new(NullRender::new()),
+            platform: Box::new(NullPlatform::new()),
+            ui: Box::new(NullUi::new()),
+            audio: Box::new(NullAudio::new()),
+        }
     } else {
-        Box::new(ScriptedPlatform::new(Box::new(platform), options.script))
-    };
-    let simulation = if options.test_scene {
-        single_player_test_scene(Box::new(render), platform)
-    } else {
-        let adapters = ClientAdapters {
+        let mut config = BevyHostConfig::new("Open World Earth", probe());
+        config.width_px = options.width_px;
+        config.height_px = options.height_px;
+        if let Some(path) = options.capture_path {
+            config.fixed_frame_seconds = Some(options.frame_seconds);
+            config.capture = Some(Capture {
+                after_frames: options.frames,
+                path,
+            });
+        }
+        let (host, render, platform, ui) = bevy_adapters(config);
+        Front {
+            host: Box::new(host),
             render: Box::new(render),
-            platform,
+            platform: Box::new(platform),
             ui: Box::new(ui),
             audio: Box::new(KiraAudio::new()),
+        }
+    };
+    let platform: Box<dyn PlatformPort> = if options.script.is_empty() {
+        platform
+    } else {
+        Box::new(ScriptedPlatform::new(platform, options.script))
+    };
+    let simulation = if options.test_scene {
+        single_player_test_scene(render, platform)
+    } else {
+        let adapters = ClientAdapters {
+            render,
+            platform,
+            ui,
+            audio,
             tiles: Box::new(FileStorage::read_only(&options.tiles)),
             server_tiles: Box::new(FileStorage::read_only(&options.tiles)),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
             server_telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
+            script: Box::new(RhaiScript::new()),
         };
         single_player_earth(adapters, &options.earth)
     };
-    match Box::new(host).run(Box::new(simulation)) {
+    let session: Box<dyn FrameHandler> = match options.record_path {
+        Some(path) => Box::new(Recorded { simulation, path }),
+        None => Box::new(simulation),
+    };
+    match host.run(session) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             let _ = writeln!(std::io::stderr(), "{problem}");

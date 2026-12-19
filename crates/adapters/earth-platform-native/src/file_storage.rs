@@ -34,6 +34,8 @@ pub struct FileStorage {
     jobs: Option<Sender<Job>>,
     answers: Receiver<StorageResponse>,
     immediate: Vec<StorageResponse>,
+    /// How many requests the worker threads hold that have not come back.
+    outstanding: usize,
     cancelled: Arc<Mutex<HashSet<StorageRequestId>>>,
     next_id: u64,
     writable: bool,
@@ -95,6 +97,7 @@ impl FileStorage {
             jobs: Some(jobs),
             answers,
             immediate: Vec::new(),
+            outstanding: 0,
             cancelled,
             next_id: 0,
             writable,
@@ -127,7 +130,9 @@ impl FileStorage {
             .jobs
             .as_ref()
             .is_some_and(|jobs| jobs.send(job).is_ok());
-        if !sent {
+        if sent {
+            self.outstanding += 1;
+        } else {
             self.immediate.push(refuse(StorageError::Io(
                 "the storage threads have stopped".to_owned(),
             )));
@@ -212,7 +217,10 @@ impl StoragePort for FileStorage {
 
     fn poll(&mut self) -> Vec<StorageResponse> {
         let mut finished = std::mem::take(&mut self.immediate);
-        finished.extend(self.answers.try_iter());
+        for answer in self.answers.try_iter() {
+            self.outstanding = self.outstanding.saturating_sub(1);
+            finished.push(answer);
+        }
         if !finished.is_empty() {
             // A request that finished before its cancellation was seen has
             // nothing left to cancel.
@@ -225,5 +233,21 @@ impl StoragePort for FileStorage {
             }
         }
         finished
+    }
+
+    fn settle(&mut self) {
+        // Wait for the worker threads to hand back everything they hold.
+        // If they have all stopped, nothing more will come.
+        while self.outstanding > 0 {
+            let Ok(answer) = self.answers.recv() else {
+                self.outstanding = 0;
+                break;
+            };
+            self.outstanding -= 1;
+            self.immediate.push(answer);
+        }
+        // Answers come back in the order the threads finished; hand them
+        // on in the order they were asked for, which is the same every run.
+        self.immediate.sort_by_key(|answer| answer.id);
     }
 }

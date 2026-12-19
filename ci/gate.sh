@@ -22,12 +22,24 @@
 #      browser's tile memory, and puts a player on the beach.
 #   5. Both still draw the phase 0 test scene.
 #   6. The dedicated server ticks at its rate with no window.
+#   7. The living world: the desktop client stands a player on a street
+#      on a rainy evening and on the same evening held clear, and the
+#      rain must be told, traffic must be out and the wet frame must be
+#      the darker. A scripted scenario written in Rhai is played and
+#      recorded in the desktop client, and the dedicated server must play
+#      the recording back to the same world. The dedicated server lets a
+#      whole day pass on the real streets, and the day must have rain for
+#      part of it, more cars at the rush than at night and people out by
+#      day. And the whole run of the phase 4 gate: from the aeroplane at
+#      the airport to freefall, wingsuit, parachute and the sea.
 #
 #   ci/gate.sh             every part
 #   ci/gate.sh desktop     only the desktop client
 #   ci/gate.sh browser     only the browser client
 #   ci/gate.sh server      only the dedicated server
 #   ci/gate.sh play        only the play steps of both clients
+#   ci/gate.sh living      only the living world: weather, traffic, the
+#                          recorded scenario and the day
 #
 # Needs a tileset in data/tiles (or the folder named by TILES); build one
 # with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
@@ -39,7 +51,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -175,8 +187,7 @@ not_blank "$out/native-map.png"
 check_city pier "$out/native-map.log"
 fi
 
-if wanted desktop || [ "$part" = play ]; then
-step "desktop client: play"
+if wanted desktop || [ "$part" = play ] || [ "$part" = living ]; then
 # Runs a scripted player and checks the log. $1 names the capture, $2 is
 # what the player must end up doing; the rest are client arguments.
 play() {
@@ -222,6 +233,10 @@ said() {
         fi
     done
 }
+fi
+
+if wanted desktop || [ "$part" = play ]; then
+step "desktop client: play"
 play play-beach "on foot" --play beach --frames 260
 play play-village "on foot" --play village --frames 260
 play play-bluff "on foot" --play bluff --frames 260
@@ -327,6 +342,95 @@ tail -n 1 "$out/server.log" | awk '
         if (tick < 270 || tick > 300) { print "server reached tick " tick ", expected about 300" > "/dev/stderr"; exit 1 }
         if (entities < 1) { print "server world is empty" > "/dev/stderr"; exit 1 }
     }'
+fi
+
+if wanted living; then
+step "living world: a street in the rain and in the dry"
+# The evening of 5 February 2024 in the weather of seed 2024, which rains
+# from the afternoon on. The same moment with the weather held clear must
+# be the brighter frame.
+evening="--play street --time 2024-02-06T01:20Z --weather-seed 2024 --rule traffic.density=3 --frames 300"
+# shellcheck disable=SC2086
+play play-rain "on foot" $evening
+said play-rain 'play: it is 17:[0-9][0-9] on 5 February 2024: rain' \
+    'play: [1-9][0-9]* cars are on the roads around the players'
+# shellcheck disable=SC2086
+play play-clear "on foot" $evening --weather clear
+said play-clear 'play: it is 17:[0-9][0-9] on 5 February 2024: clear'
+brightness() { convert "$1" -colorspace Gray -format '%[fx:mean]' info:; }
+wet="$(brightness "$out/native-play-rain.png")"
+dry="$(brightness "$out/native-play-clear.png")"
+if ! awk -v w="$wet" -v d="$dry" 'BEGIN { exit !(w < d * 0.95) }'; then
+    echo "the street in the rain (brightness $wet) is not darker than in the dry ($dry)" >&2
+    exit 1
+fi
+echo "  brightness $wet in the rain, $dry in the dry"
+echo "  $(grep -o 'it is 17:.*' "$out/native-play-rain.log" | head -n 1)"
+echo "  $(grep -o '[0-9]* cars are on the roads.*' "$out/native-play-rain.log" | tail -n 1)"
+
+step "living world: a scripted scenario, recorded and played back"
+# The scenario's script sets the hour, speaks to the player, pays for each
+# step and brings on a storm. The player walks, runs and waits for it.
+rm -f "$out/storm-run.owrp"
+play play-storm "on foot" --play street --scenario-file scenarios/storm-run.scenario \
+    --record "$out/storm-run.owrp" --frame-seconds 0.1 --frames 420 \
+    --script '110:+w 150:+shift 200:-w 200:-shift'
+said play-storm 'play: script: the storm breaks' 'play: the weather turns at .*: a storm' \
+    'play: money is now \$280.00' 'play: recorded the session to '
+echo "  $(grep -o 'recorded the session.*' "$out/native-play-storm.log")"
+target/debug/earth-server --replay "$out/storm-run.owrp" --tiles "$tiles" \
+    > "$out/server-replay.log" 2> "$out/server-replay.err" || {
+    cat "$out/server-replay.log" "$out/server-replay.err" >&2
+    echo "the server did not play the recording back to the same world" >&2
+    exit 1
+}
+if grep -q '^\[\(warning\|error\)\]' "$out/server-replay.err"; then
+    echo "the replay reported problems:" >&2
+    grep '^\[\(warning\|error\)\]' "$out/server-replay.err" >&2
+    exit 1
+fi
+grep -q 'the replay matched the recording' "$out/server-replay.log"
+sed 's/^/  /' "$out/server-replay.log"
+
+step "living world: from the aeroplane to the sea in one run"
+# The first clause of the phase 4 gate, whole: the player runs to the
+# aeroplane at Santa Monica Airport, takes off toward the sea, climbs for
+# four minutes, jumps out over the water, opens the wingsuit, then the
+# parachute, and comes down in the sea.
+play play-plane-to-sea "swimming" --play airport --frame-seconds 0.1 --frames 4300 \
+    --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space 2600:-w 2600:-space 2600:e 2630:f 3050:f'
+went_through play-plane-to-sea "on foot" flying "in freefall" gliding "under a parachute"
+grep 'play: now ' "$out/native-play-plane-to-sea.log" | sed 's/.*play: now /  /'
+
+step "living world: a day on the real streets"
+target/debug/earth-server --day street --time 2024-02-05T07:54Z --weather-seed 2024 \
+    --tiles "$tiles" > "$out/server-day.log" 2> "$out/server-day.err"
+if grep -q '^\[\(warning\|error\)\]' "$out/server-day.err"; then
+    echo "the day reported problems:" >&2
+    grep '^\[\(warning\|error\)\]' "$out/server-day.err" >&2
+    exit 1
+fi
+cat "$out/server-day.log"
+awk '
+    $1 ~ /^[0-9]+$/ {
+        hours += 1
+        # The last five columns are numbers; the weather before them may
+        # be several words.
+        rain = $(NF - 4); people = $(NF - 3); cars = $(NF - 2)
+        if (rain > 0.5) wet += 1; else dry += 1
+        if ($1 >= 1 && $1 <= 4 && cars > night_cars) night_cars = cars
+        if (($1 == 8 || $1 == 17 || $1 == 18) && cars > rush_cars) rush_cars = cars
+        if ($1 >= 1 && $1 <= 4) night_people += people
+        if ($1 >= 11 && $1 <= 14) day_people += people
+    }
+    /the player ended OnFoot/ { ended = 1 }
+    END {
+        if (hours != 24) { print "the day has " hours " hours" > "/dev/stderr"; exit 1 }
+        if (wet < 3 || dry < 3) { print "the day is not part wet and part dry: " wet " wet hours, " dry " dry" > "/dev/stderr"; exit 1 }
+        if (rush_cars < 10 || rush_cars <= 2 * night_cars) { print "traffic: " rush_cars " cars at the rush, " night_cars " at night" > "/dev/stderr"; exit 1 }
+        if (day_people <= night_people) { print "people: " day_people " out around midday, " night_people " before dawn" > "/dev/stderr"; exit 1 }
+        if (!ended) { print "the player did not end the day on foot" > "/dev/stderr"; exit 1 }
+    }' "$out/server-day.log"
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

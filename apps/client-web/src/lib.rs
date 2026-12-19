@@ -88,6 +88,9 @@ mod start {
                 server_tiles: Box::new(FetchStorage::new(&tiles)),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 server_telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
+                // Rhai's adapter runs scripts on a thread of its own, which a
+                // page does not have: scripted scenarios say they cannot run.
+                script: Box::new(ow_null::NullScript::new()),
             };
             single_player_earth(adapters, &options)
         };

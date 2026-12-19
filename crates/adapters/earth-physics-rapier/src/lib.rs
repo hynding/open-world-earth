@@ -599,7 +599,7 @@ impl PhysicsPort for RapierPhysics {
 mod tests {
     use super::*;
     use ow_conformance::check_physics;
-    use ow_runtime::play::check::{check_gear, check_jump, check_play, check_town};
+    use ow_runtime::play::check::{check_day, check_gear, check_jump, check_play, check_town};
 
     #[test]
     fn rapier_passes_the_physics_conformance_checks() {
@@ -646,6 +646,21 @@ mod tests {
         assert!(report.inside_m > 1.0, "{report:?}");
         assert_eq!(report.money_left_cents, 25_000 - report.paid_cents);
         assert!(report.stamina.1 > report.stamina.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_day_passes_with_weather_people_and_traffic_on_rapier() {
+        let report = check_day(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.hours.len(), 24);
+        assert!(report.weather.len() >= 3, "{report:?}");
+        assert!(
+            report.people_in_storm_and_clear.0 < report.people_in_storm_and_clear.1,
+            "{report:?}"
+        );
+        assert!(
+            report.cars_most_and_night.0 > report.cars_most_and_night.1,
+            "{report:?}"
+        );
     }
 
     #[test]
