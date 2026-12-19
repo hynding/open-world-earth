@@ -34,6 +34,8 @@ pub mod collections {
     pub const DIVISIONS: &str = "theme=divisions/type=division";
     /// Structures that are not buildings, such as piers and bridges.
     pub const INFRASTRUCTURE: &str = "theme=base/type=infrastructure";
+    /// Places people go: shops, cafes, stations and the rest.
+    pub const PLACES: &str = "theme=places/type=place";
     /// Natural features of the land, such as peaks.
     pub const LAND: &str = "theme=base/type=land";
 }

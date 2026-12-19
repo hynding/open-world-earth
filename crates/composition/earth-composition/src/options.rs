@@ -62,6 +62,8 @@ const WAITING_HEIGHT_M: f64 = 60.0;
 /// The greatest height a player may start at, in metres: about where a
 /// jump aeroplane flies.
 const MAX_ALOFT_M: f64 = 6_000.0;
+/// How far the sun moves round the Earth in an hour, in degrees.
+const DEGREES_PER_HOUR: f64 = 15.0;
 /// The scenario played unless one is named.
 const DEFAULT_SCENARIO: &str = "free-play";
 
@@ -118,8 +120,8 @@ impl EarthOptions {
   no-names                                   leave out place names
   play NAME|LAT,LON[,HEADING]                play on the ground instead of
                                              flying: a start (street, beach,
-                                             village, bluff, airport) or
-                                             degrees
+                                             village, bluff, airport, shop)
+                                             or degrees
   scenario NAME                              what to play: free-play,
                                              tutorial-on-foot,
                                              tutorial-swimming or
@@ -239,6 +241,10 @@ impl EarthOptions {
         config.scenario = self.scenario.clone();
         config.arcade = self.arcade;
         config.aloft_m = self.aloft_m;
+        // The hour by the sun where the player starts: shops keep their
+        // hours by it and the streets fill and empty with it.
+        config.local_hour =
+            (self.time.utc_hours() + start.longitude_deg / DEGREES_PER_HOUR).rem_euclid(24.0);
         Some(config)
     }
 }

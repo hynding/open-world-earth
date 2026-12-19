@@ -17,6 +17,7 @@ ow-port-codec.workspace = true
 earth-raster-tiff.workspace = true
 earth-table-parquet.workspace = true
 ow-built.workspace = true
+ow-economy.workspace = true
 earth-codec-image.workspace = true
 
 [lints]

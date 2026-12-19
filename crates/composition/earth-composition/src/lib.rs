@@ -43,6 +43,8 @@ pub struct ClientAdapters {
     pub server_tiles: Box<dyn StoragePort>,
     /// Where log lines go.
     pub telemetry: Box<dyn TelemetryPort>,
+    /// Where the server half's log lines go.
+    pub server_telemetry: Box<dyn TelemetryPort>,
 }
 
 /// A single-player session showing the Earth: terrain streamed from
@@ -62,6 +64,7 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     client_ports.geodata = Box::new(TileStore::new(adapters.tiles));
     client_ports.codec = Box::new(ImageCodec);
     let mut server_ports = ServerPorts::null();
+    server_ports.telemetry = adapters.server_telemetry;
     let play = options.play_config();
     if play.is_some() {
         server_ports.physics = Box::new(RapierPhysics::new());
@@ -132,6 +135,7 @@ mod tests {
             tiles: Box::new(MemoryStorage::new()),
             server_tiles: Box::new(MemoryStorage::new()),
             telemetry: Box::new(NullTelemetry::new()),
+            server_telemetry: Box::new(NullTelemetry::new()),
         };
         let mut simulation = single_player_earth(adapters, &EarthOptions::default());
         for _ in 0..30 {

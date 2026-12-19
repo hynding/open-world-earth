@@ -7,7 +7,7 @@ changes and traffic, and a scripted scenario replays identically on the
 headless server.
 
 **The gate is not yet passed.** This page records each stage as it lands.
-Stage 1 covers the first clause, less the shop.
+Stage 1 covers the first clause, less the shop. Stage 2 adds the shop.
 
 ## Stage 1: air, water and traversal gear
 
@@ -97,3 +97,57 @@ bluff, swim, drive) passed again with the same results.
 - Still owed from phase 3: a sweep of the whole region on foot and by car,
   a real building stopping a walker in a capture, far place names showing
   through buildings, and balls on roads looking half sunk.
+
+## Stage 2: people, shops, belongings and finding the way
+
+Run on 2026-12-19 with the whole of `ci/gate.sh`, on the same machine,
+with open-world pinned at 541e60d. The built tiles were rebuilt with
+places in them (format version 2): 2,236 shops with a door, out of 3,824
+places in the region that sell something (decision record 0008).
+
+### The headless check on both adapters
+
+`ow_runtime::play::check::check_town` plays one session in a made-up town:
+the player stops someone on the street and asks the way, walks in through
+a shop's door, buys a bottle of water at the counter, drinks it and gets
+stamina back, and walks out again. Two short sessions follow: one at
+night, when the shop is closed, and one without the starting gear, where
+the jetpack does not start. It passes on the null adapter in open-world and on Rapier
+here (`a_player_asks_the_way_walks_into_a_shop_and_buys_water_on_rapier`),
+where the walk goes in through the doorway and over the shop's floor, not
+through a wall.
+
+### In the region, on the desktop
+
+| Evidence | What was done | Result |
+| --- | --- | --- |
+| `native-play-shop.jpg` | Started outside a general store on the Third Street Promenade, walked in through its door, pressed E at the counter and 1 for the first line | "a player bought a beach towel for $22.90 at Salt Tide Trading Post and has $227.10 left"; 285 shops and 49 people set up around the player |
+| `native-play-find.jpg` | Turned round, pressed T, typed "cafe" and Enter | "the way to Harbor Lantern Cafe: 80 m, about 1 min on foot", with the route drawn on the ground and on the map |
+
+Every earlier desktop step passed again in the same run: the eight views,
+the map, and the fourteen play steps of phase 3 and stage 1, the unbroken
+fall to the sea among them. The server half's log now reaches the client's
+log, and a warning in it fails a step.
+
+The browser client drew its four views and put a player on the beach
+within 177 MB of its 288 MB of tile memory, and the dedicated server kept
+its tick rate.
+
+### What was not shown
+
+- **One shop to a building.** A building with several businesses has the
+  first one only, so 1,588 places have no door.
+- **A shop is a bare room**: a floor at the height of its door, a counter
+  and a keeper, with no light of its own, no shelves and no ceiling. The
+  camera goes through its walls, as the first picture shows.
+- **People on the street have no bodies** and no plans for their day: they
+  walk the pavements, stop for what is in their way, and can be walked
+  through. Talking to one is shown only in the headless check.
+- **Nothing can be sold back**, and there is one till: no panel for
+  selling.
+- **Shop names and place names show through walls**, as the second
+  picture shows.
+- **The shop names are invented** and no real business is named
+  (decision record 0008); the label on the data still needs Steve's word.
+- Everything owed from stage 1 is still owed.
+

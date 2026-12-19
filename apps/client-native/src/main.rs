@@ -62,6 +62,7 @@ fn main() -> ExitCode {
             tiles: Box::new(FileStorage::read_only(&options.tiles)),
             server_tiles: Box::new(FileStorage::read_only(&options.tiles)),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
+            server_telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
         };
         single_player_earth(adapters, &options.earth)
     };

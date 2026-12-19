@@ -11,12 +11,13 @@ use crate::sources::usgs::Elevation;
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use ow_built::{
-    Building, BuiltTile, GeoPoint, Label, LabelKind, Road, RoadKind, RoadPoint, Roof, Tree,
+    Building, BuiltTile, GeoPoint, Label, LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Tree,
     TreeKind,
 };
+use ow_economy::ShopKind;
 use ow_geo::{GeoRect, TileId};
 use ow_world::TilesetIndex;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The coarsest level of the built layer. A tile here is about 10 km across.
 pub const COARSEST_LEVEL: u8 = 11;
@@ -258,6 +259,55 @@ fn point(position: Position) -> GeoPoint {
     GeoPoint::new(position.0, position.1)
 }
 
+/// How far from a place a building is looked for, when the place is not
+/// inside one, in metres.
+const PLACE_REACH_M: f64 = 12.0;
+/// The size of the squares buildings and roads are sorted into to find
+/// the ones near a place, in metres.
+const NEAR_CELL_M: f64 = 80.0;
+/// A point on a street in metres east and north, and how much farther
+/// off it counts as being than it is, in metres.
+type StreetPoint = (f64, f64, f64);
+/// How much farther off a service road counts as being than a street when
+/// a door's wall is chosen, in metres: a shop opens on its street unless
+/// the only way to it is a lane.
+const BACK_LANE_FARTHER_M: f64 = 40.0;
+/// The shortest wall a door is put in, in metres.
+const SHORTEST_DOOR_WALL_M: f64 = 2.6;
+/// The lowest walls a place is put behind, in metres.
+const LOWEST_SHOP_WALL_M: f32 = 2.6;
+/// The smallest building a place is put in, in square metres.
+const SMALLEST_SHOP_M2: f64 = 20.0;
+
+/// A place people go into, in one of the city's buildings.
+#[derive(Debug, Clone, Copy)]
+struct Shopfront {
+    /// Which of the city's buildings, by its position in the list.
+    building: usize,
+    /// The wall the door is in, and how far along it.
+    edge: u16,
+    along: f32,
+    /// The ground at the door, in metres.
+    floor_m: f32,
+    /// The kind of shop, as `ShopKind::index` gives it.
+    kind: u8,
+    seed: u32,
+}
+
+/// The distance from a point to a stretch between two others, in metres,
+/// and how far along the stretch the nearest point is, 0 to 1.
+fn to_stretch(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length2 = dx * dx + dy * dy;
+    let along = if length2 > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let nearest = (a.0 + dx * along, a.1 + dy * along);
+    ((p.0 - nearest.0).hypot(p.1 - nearest.1), along)
+}
+
 /// A building with what the detail chain needs to know about it.
 #[derive(Debug, Clone)]
 struct Sited {
@@ -294,6 +344,10 @@ pub struct Summary {
     pub trees: usize,
     /// Names placed.
     pub labels: usize,
+    /// Places in the source inside the region that sell something.
+    pub places_in_source: usize,
+    /// Places given a door in a building.
+    pub places: usize,
     /// Piers given a deck.
     pub piers: usize,
     /// Tiles written.
@@ -313,6 +367,7 @@ pub struct City<'a> {
     piers: Vec<Vec<Position>>,
     trees: Vec<Tree>,
     labels: Vec<Label>,
+    shopfronts: Vec<Shopfront>,
     summary: Summary,
 }
 
@@ -333,6 +388,7 @@ impl<'a> City<'a> {
             piers: Vec::new(),
             trees: Vec::new(),
             labels: Vec::new(),
+            shopfronts: Vec::new(),
             summary: Summary::default(),
         }
     }
@@ -689,6 +745,177 @@ impl<'a> City<'a> {
         }
     }
 
+    /// Adds the places that sell something, from place rows. Call after
+    /// the buildings and the roads. Each is put in the building it stands
+    /// in, or the nearest within reach, with a door in the wall of that
+    /// building nearest a road. A building takes one place: the first to
+    /// claim it, in the order of the rows.
+    pub fn add_places(&mut self, rows: &[Row]) {
+        let cell = |metres: (f64, f64)| {
+            (
+                (metres.0 / NEAR_CELL_M).floor() as i64,
+                (metres.1 / NEAR_CELL_M).floor() as i64,
+            )
+        };
+        // Buildings by every square their outline touches, and the points
+        // of streets by the square they are in.
+        let mut near_buildings: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+        for (index, sited) in self.buildings.iter().enumerate() {
+            let mut squares: Vec<(i64, i64)> = sited
+                .building
+                .footprint
+                .iter()
+                .map(|p| cell(self.metric.metres((p.longitude_deg, p.latitude_deg))))
+                .collect();
+            squares.push(cell(self.metric.metres(sited.centre)));
+            squares.sort_unstable();
+            squares.dedup();
+            for square in squares {
+                near_buildings.entry(square).or_default().push(index);
+            }
+        }
+        // Each point carries how much farther off it counts as being: a
+        // back lane is where the bins go, not where the customers come in.
+        let mut near_streets: BTreeMap<(i64, i64), Vec<StreetPoint>> = BTreeMap::new();
+        for way in &self.ways {
+            if matches!(
+                way.kind,
+                RoadKind::Motorway | RoadKind::Rail | RoadKind::Runway
+            ) {
+                continue;
+            }
+            let farther_m = if way.kind == RoadKind::Service {
+                BACK_LANE_FARTHER_M
+            } else {
+                0.0
+            };
+            for pair in way.points.windows(2) {
+                let (a, b) = (self.metric.metres(pair[0]), self.metric.metres(pair[1]));
+                let steps = ((a.0 - b.0).hypot(a.1 - b.1) / 10.0).ceil().max(1.0) as usize;
+                for step in 0..=steps {
+                    let t = step as f64 / steps as f64;
+                    let at = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                    near_streets
+                        .entry(cell(at))
+                        .or_default()
+                        .push((at.0, at.1, farther_m));
+                }
+            }
+        }
+        let around = |square: (i64, i64)| {
+            (-1..=1).flat_map(move |dx| (-1..=1).map(move |dy| (square.0 + dx, square.1 + dy)))
+        };
+
+        let mut taken: BTreeSet<usize> = self.shopfronts.iter().map(|s| s.building).collect();
+        for row in rows {
+            let Some(Shape::Point(position)) = shape(row) else {
+                continue;
+            };
+            if !self.within(position) {
+                continue;
+            }
+            let Some(kind) = column(row, "categories")
+                .and_then(|categories| categories.get("primary"))
+                .and_then(Value::as_str)
+                .and_then(ShopKind::from_category)
+            else {
+                continue;
+            };
+            self.summary.places_in_source += 1;
+            let here = self.metric.metres(position);
+            let square = cell(here);
+            // The building it is in, or the nearest wall within reach.
+            let mut best: Option<(f64, usize)> = None;
+            for index in around(square)
+                .filter_map(|s| near_buildings.get(&s))
+                .flatten()
+            {
+                let sited = &self.buildings[*index];
+                if taken.contains(index)
+                    || sited.area_m2 < SMALLEST_SHOP_M2
+                    || sited.building.height_m < LOWEST_SHOP_WALL_M
+                {
+                    continue;
+                }
+                let ring: Vec<Position> = sited
+                    .building
+                    .footprint
+                    .iter()
+                    .map(|p| (p.longitude_deg, p.latitude_deg))
+                    .collect();
+                let distance = if inside(&ring, position) {
+                    0.0
+                } else {
+                    (0..ring.len())
+                        .map(|i| {
+                            to_stretch(
+                                here,
+                                self.metric.metres(ring[i]),
+                                self.metric.metres(ring[(i + 1) % ring.len()]),
+                            )
+                            .0
+                        })
+                        .fold(f64::MAX, f64::min)
+                };
+                if distance <= PLACE_REACH_M && best.is_none_or(|(d, _)| distance < d) {
+                    best = Some((distance, *index));
+                }
+            }
+            let Some((_, index)) = best else {
+                continue;
+            };
+            // The door goes in the wall nearest a street, as near the
+            // place's own point as the wall allows.
+            let footprint = &self.buildings[index].building.footprint;
+            let corner = |i: usize| {
+                let p = footprint[i % footprint.len()];
+                self.metric.metres((p.longitude_deg, p.latitude_deg))
+            };
+            let mut door: Option<(f64, u16, f32)> = None;
+            for edge in 0..footprint.len() {
+                let (a, b) = (corner(edge), corner(edge + 1));
+                if (a.0 - b.0).hypot(a.1 - b.1) < SHORTEST_DOOR_WALL_M {
+                    continue;
+                }
+                let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+                let to_street = around(cell(middle))
+                    .filter_map(|s| near_streets.get(&s))
+                    .flatten()
+                    .map(|p| (p.0 - middle.0).hypot(p.1 - middle.1) + p.2)
+                    .fold(f64::MAX, f64::min);
+                if door.is_none_or(|(d, _, _)| to_street < d) {
+                    let along = to_stretch(here, a, b).1.clamp(0.15, 0.85);
+                    door = Some((to_street, edge as u16, along as f32));
+                }
+            }
+            let Some((_, edge, along)) = door else {
+                continue;
+            };
+            let (a, b) = (
+                footprint[usize::from(edge)],
+                footprint[(usize::from(edge) + 1) % footprint.len()],
+            );
+            let t = f64::from(along);
+            let at = (
+                a.longitude_deg + (b.longitude_deg - a.longitude_deg) * t,
+                a.latitude_deg + (b.latitude_deg - a.latitude_deg) * t,
+            );
+            let floor_m = self
+                .standing_m(at)
+                .max(self.buildings[index].building.base_m);
+            taken.insert(index);
+            self.shopfronts.push(Shopfront {
+                building: index,
+                edge,
+                along,
+                floor_m,
+                kind: kind.index(),
+                seed: seed_of(position) as u32,
+            });
+        }
+        self.summary.places = self.shopfronts.len();
+    }
+
     /// Adds the names of peaks from land rows.
     pub fn add_land(&mut self, rows: &[Row]) {
         for row in rows {
@@ -932,7 +1159,9 @@ impl<'a> City<'a> {
             3 => (600.0, 25.0),
             _ => (2_500.0, 50.0),
         };
-        for sited in &self.buildings {
+        // Where each building went, for the places in them.
+        let mut placed: BTreeMap<usize, (TileId, u32)> = BTreeMap::new();
+        for (number, sited) in self.buildings.iter().enumerate() {
             let building = &sited.building;
             if sited.area_m2 < smallest_m2 && building.height_m < or_taller_m {
                 continue;
@@ -940,6 +1169,7 @@ impl<'a> City<'a> {
             let Some(tile) = tiles.get_mut(&tile_of(sited.centre)) else {
                 continue;
             };
+            placed.insert(number, (tile.id, tile.buildings.len() as u32));
             let mut building = building.clone();
             if steps_up >= 1 {
                 // From this far a roof's shape cannot be made out.
@@ -1008,6 +1238,23 @@ impl<'a> City<'a> {
         }
 
         if steps_up == 0 {
+            // Doors are only cut at the finest level, where the outline
+            // is the one the door was measured on.
+            for front in &self.shopfronts {
+                let Some((id, building)) = placed.get(&front.building) else {
+                    continue;
+                };
+                if let Some(tile) = tiles.get_mut(id) {
+                    tile.places.push(Place {
+                        building: *building,
+                        edge: front.edge,
+                        along: front.along,
+                        floor_m: front.floor_m,
+                        kind: front.kind,
+                        seed: front.seed,
+                    });
+                }
+            }
             for tree in &self.trees {
                 if let Some(tile) = tiles.get_mut(&tile_of((
                     tree.point.longitude_deg,

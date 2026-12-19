@@ -13,8 +13,11 @@
 #      rides the motorcycle, one swims out and takes the boat, one takes
 #      off in the aeroplane from the airport, and one starts high over the
 #      beach, falls, opens the wingsuit and then the parachute, and comes
-#      down in the sea. The client's log must say each happened and that
-#      nobody on the ground is under it or over it.
+#      down in the sea. One walks in through the door of a shop and
+#      buys something, with shops and people out around them, and one
+#      types the name of a kind of place and is shown the way to it. The
+#      client's log must say each happened and that nobody on the ground
+#      is under it or over it.
 #   4. The browser client draws four views in a WebGPU tab, within the
 #      browser's tile memory, and puts a player on the beach.
 #   5. Both still draw the phase 0 test scene.
@@ -208,6 +211,17 @@ went_through() {
         fi
     done
 }
+# Fails unless the log of the capture named $1 has a line matching each
+# of the patterns named after it.
+said() {
+    local name="$1" pattern; shift
+    for pattern in "$@"; do
+        if ! grep -q "$pattern" "$out/native-$name.log"; then
+            echo "$name: the log never says: $pattern" >&2
+            exit 1
+        fi
+    done
+}
 play play-beach "on foot" --play beach --frames 260
 play play-village "on foot" --play village --frames 260
 play play-bluff "on foot" --play bluff --frames 260
@@ -238,6 +252,21 @@ play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds
 play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
     --frames 1500 --script '110:f 500:f'
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
+# Phase 4, stage 2: a real shop on the Third Street Promenade. The player
+# walks in through its door, asks to be served and buys the first thing on
+# the shelves; shops and people are out around them.
+play play-shop "on foot" --play shop --frame-seconds 0.1 --frames 170 \
+    --script '110:+w 127:-w 135:e 150:1'
+said play-shop 'play: around the players [1-9][0-9]* shops have their doors open and [1-9][0-9]* people' \
+    'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left' \
+    'play: money is now \$'
+echo "  $(grep -o 'a player bought .*' "$out/native-play-shop.log" | tail -n 1)"
+# The player turns round, types the name of a kind of place and is shown
+# the way to the nearest one.
+play play-find "on foot" --play shop --frame-seconds 0.1 --frames 165 \
+    --script '110:+left 127:-left 130:t 132:c 134:a 136:f 138:e 140:enter'
+said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
+echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
 fi
 
 if wanted desktop; then

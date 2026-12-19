@@ -367,6 +367,8 @@ fn build_city(
         &["geometry", "subtype", "class", "names", "population"],
     )?);
     city.add_land(&overture.rows(collections::LAND, &area, &["geometry", "class", "names"])?);
+    say("reading places");
+    city.add_places(&overture.rows(collections::PLACES, &area, &["geometry", "categories"])?);
     say("planting trees");
     city.plant_trees();
     city.finish();
@@ -400,7 +402,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
-         {} names, {} piers",
+         {} names, {} piers, {} of {} places that sell something given a door",
         summary.buildings,
         summary.buildings_in_source,
         summary.buildings_with_height,
@@ -408,7 +410,9 @@ fn build_city(
         summary.roads_in_source,
         summary.trees,
         summary.labels,
-        summary.piers
+        summary.piers,
+        summary.places,
+        summary.places_in_source
     ));
     Ok(summary)
 }

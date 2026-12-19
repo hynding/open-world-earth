@@ -14,19 +14,60 @@ pub(crate) struct Stroke {
 }
 
 fn key_named(name: &str) -> Option<Key> {
-    Some(match name.to_ascii_lowercase().as_str() {
-        "w" => Key::W,
-        "a" => Key::A,
-        "s" => Key::S,
-        "d" => Key::D,
-        "e" => Key::E,
-        "c" => Key::C,
-        "f" => Key::F,
-        "g" => Key::G,
-        "v" => Key::V,
-        "m" => Key::M,
+    const LETTERS: [Key; 26] = [
+        Key::A,
+        Key::B,
+        Key::C,
+        Key::D,
+        Key::E,
+        Key::F,
+        Key::G,
+        Key::H,
+        Key::I,
+        Key::J,
+        Key::K,
+        Key::L,
+        Key::M,
+        Key::N,
+        Key::O,
+        Key::P,
+        Key::Q,
+        Key::R,
+        Key::S,
+        Key::T,
+        Key::U,
+        Key::V,
+        Key::W,
+        Key::X,
+        Key::Y,
+        Key::Z,
+    ];
+    const DIGITS: [Key; 10] = [
+        Key::Digit0,
+        Key::Digit1,
+        Key::Digit2,
+        Key::Digit3,
+        Key::Digit4,
+        Key::Digit5,
+        Key::Digit6,
+        Key::Digit7,
+        Key::Digit8,
+        Key::Digit9,
+    ];
+    let name = name.to_ascii_lowercase();
+    if let [only] = name.as_bytes() {
+        return match only {
+            b'a'..=b'z' => LETTERS.get(usize::from(only - b'a')).copied(),
+            b'0'..=b'9' => DIGITS.get(usize::from(only - b'0')).copied(),
+            _ => None,
+        };
+    }
+    Some(match name.as_str() {
         "space" => Key::Space,
         "shift" => Key::ShiftLeft,
+        "enter" => Key::Enter,
+        "escape" => Key::Escape,
+        "backspace" => Key::Backspace,
         "left" => Key::ArrowLeft,
         "right" => Key::ArrowRight,
         "up" => Key::ArrowUp,
@@ -140,9 +181,30 @@ mod tests {
 
     #[test]
     fn a_script_that_makes_no_sense_is_refused() {
-        for bad in ["w", "x:+w", "10:+q", "10:", "10:++w"] {
+        for bad in ["w", "x:+w", "10:+hash", "10:+?", "10:", "10:++w"] {
             assert!(parse_script(bad).is_err(), "{bad}");
         }
         assert_eq!(parse_script("").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn every_letter_and_digit_and_the_keys_that_end_a_line_can_be_scripted() {
+        let keys: Vec<Key> = parse_script("1:+q 2:+7 3:+0 4:+enter 5:+Escape 6:+backspace 7:+T")
+            .unwrap()
+            .into_iter()
+            .map(|stroke| stroke.key)
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                Key::Q,
+                Key::Digit7,
+                Key::Digit0,
+                Key::Enter,
+                Key::Escape,
+                Key::Backspace,
+                Key::T
+            ]
+        );
     }
 }

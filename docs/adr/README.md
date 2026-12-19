@@ -12,3 +12,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0005](0005-tiles-through-storage.md) | Tiles reach the client through a storage adapter; shared client options |
 | [0006](0006-built-layer-sources-and-adapters.md) | The built layer comes from Overture Maps through a Parquet adapter; the Bevy adapter draws text and depth bias |
 | [0007](0007-physics-audio-and-the-sea.md) | Rapier, Kira, play in the clients and a modelled sea floor |
+| [0008](0008-places-doors-and-the-servers-log.md) | Places with doors from Overture Maps, invented shop names, and a log for the server half |

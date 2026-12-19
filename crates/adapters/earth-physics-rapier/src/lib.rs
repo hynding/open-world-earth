@@ -599,7 +599,7 @@ impl PhysicsPort for RapierPhysics {
 mod tests {
     use super::*;
     use ow_conformance::check_physics;
-    use ow_runtime::play::check::{check_gear, check_jump, check_play};
+    use ow_runtime::play::check::{check_gear, check_jump, check_play, check_town};
 
     #[test]
     fn rapier_passes_the_physics_conformance_checks() {
@@ -637,6 +637,15 @@ mod tests {
             report.grapple_lift_m.is_some_and(|lift_m| lift_m > 0.5),
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn a_player_asks_the_way_walks_into_a_shop_and_buys_water_on_rapier() {
+        let report = check_town(|| Box::new(RapierPhysics::new())).unwrap();
+        // Through the doorway and over the shop's floor, not through a wall.
+        assert!(report.inside_m > 1.0, "{report:?}");
+        assert_eq!(report.money_left_cents, 25_000 - report.paid_cents);
+        assert!(report.stamina.1 > report.stamina.0, "{report:?}");
     }
 
     #[test]
