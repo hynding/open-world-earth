@@ -17,6 +17,11 @@ ow-port-telemetry.workspace = true
 ow-tile-store.workspace = true
 ow-world.workspace = true
 ow-sky.workspace = true
+ow-geo.workspace = true
+ow-port-audio.workspace = true
+ow-scenario.workspace = true
+ow-rules.workspace = true
+earth-physics-rapier.workspace = true
 earth-codec-image.workspace = true
 
 [dev-dependencies]

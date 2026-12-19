@@ -1,5 +1,6 @@
 //! The client's command line.
 
+use crate::script::{Stroke, parse_script};
 use earth_composition::EarthOptions;
 
 /// What the command line asked for.
@@ -13,6 +14,10 @@ pub(crate) struct Options {
     pub(crate) width_px: u32,
     /// Window height in logical pixels.
     pub(crate) height_px: u32,
+    /// The length of every frame of a capture, in seconds.
+    pub(crate) frame_seconds: f64,
+    /// Key presses to make by themselves, by frame.
+    pub(crate) script: Vec<Stroke>,
     /// The folder the tileset is read from.
     pub(crate) tiles: String,
     /// Show the phase 0 test scene instead of the Earth.
@@ -28,6 +33,11 @@ usage: earth-client [options]
   --tiles FOLDER                             the tileset to draw (data/tiles)
   --capture FILE.png                         save a frame and close
   --frames N                                 the frame to save (300)
+  --frame-seconds S                          how long each frame of a capture
+                                             stands for (1/60)
+  --script 'F:+KEY F:-KEY F:KEY ...'         press (+), let go (-) or tap keys
+                                             on frame F: w a s d e v m space
+                                             shift left right up down
   --size WIDTHxHEIGHT                        the window size (1280x720)
   --test-scene                               show the phase 0 test scene
 and, each with -- in front:";
@@ -47,6 +57,8 @@ and, each with -- in front:";
             frames: Self::DEFAULT_CAPTURE_FRAMES,
             width_px: Self::DEFAULT_SIZE_PX.0,
             height_px: Self::DEFAULT_SIZE_PX.1,
+            frame_seconds: 1.0 / earth_composition::TICK_RATE_HZ,
+            script: Vec::new(),
             tiles: Self::DEFAULT_TILES.to_owned(),
             test_scene: false,
             earth: EarthOptions::default(),
@@ -64,6 +76,20 @@ and, each with -- in front:";
                     options.frames = text
                         .parse()
                         .map_err(|_| format!("--frames: {text} is not a whole number"))?;
+                }
+                "--frame-seconds" => {
+                    let text = value()?;
+                    options.frame_seconds = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|seconds| (0.001..=1.0).contains(seconds))
+                        .ok_or_else(|| {
+                            format!("--frame-seconds: {text} is not between 0.001 and 1")
+                        })?;
+                }
+                "--script" => {
+                    options.script =
+                        parse_script(value()?).map_err(|problem| format!("--script: {problem}"))?;
                 }
                 "--size" => {
                     let text = value()?;
@@ -155,8 +181,29 @@ mod tests {
     }
 
     #[test]
+    fn a_scripted_capture_of_play_is_read() {
+        let options = parse(&[
+            "--play",
+            "beach",
+            "--scenario",
+            "tutorial-swimming",
+            "--arcade",
+            "--frame-seconds",
+            "0.1",
+            "--script",
+            "200:+w 200:+shift",
+        ])
+        .unwrap();
+        assert!(options.earth.play.is_some() && options.earth.arcade);
+        assert_eq!(options.frame_seconds, 0.1);
+        assert_eq!(options.script.len(), 2);
+    }
+
+    #[test]
     fn bad_input_is_refused() {
         assert!(parse(&["--size", "640"]).is_err());
+        assert!(parse(&["--frame-seconds", "0"]).is_err());
+        assert!(parse(&["--script", "soon:+w"]).is_err());
         assert!(parse(&["--size", "0x10"]).is_err());
         assert!(parse(&["--frames"]).is_err());
         assert!(parse(&["--what"]).is_err());

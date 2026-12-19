@@ -7,15 +7,18 @@
 mod options;
 pub mod places;
 
-pub use options::EarthOptions;
+pub use options::{EarthOptions, PlayStart};
 
 use earth_codec_image::ImageCodec;
+use earth_physics_rapier::RapierPhysics;
+use ow_port_audio::AudioPort;
 use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
 use ow_port_storage::StoragePort;
 use ow_port_telemetry::TelemetryPort;
 use ow_port_ui::UiPort;
 use ow_runtime::earth::EarthViewer;
+use ow_runtime::play::PlayServer;
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{ClientPorts, ServerPorts, Simulation};
 use ow_tile_store::TileStore;
@@ -31,8 +34,13 @@ pub struct ClientAdapters {
     pub platform: Box<dyn PlatformPort>,
     /// Text drawn over the scene: place names and the data credit.
     pub ui: Box<dyn UiPort>,
+    /// Sound.
+    pub audio: Box<dyn AudioPort>,
     /// Where the tileset is read from: a folder, or a web address.
     pub tiles: Box<dyn StoragePort>,
+    /// The same tileset again, for the server half: it reads the ground
+    /// players stand on by itself, as a server on another machine would.
+    pub server_tiles: Box<dyn StoragePort>,
     /// Where log lines go.
     pub telemetry: Box<dyn TelemetryPort>,
 }
@@ -40,15 +48,29 @@ pub struct ClientAdapters {
 /// A single-player session showing the Earth: terrain streamed from
 /// `adapters.tiles`, a camera that flies from orbit to eye height, and the
 /// sun and sky for the chosen moment.
+///
+/// When the options ask to play, the server half simulates a person and a
+/// car with Rapier on the ground it reads from `adapters.server_tiles`, and
+/// the camera follows the player.
 pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> Simulation {
     let mut client_ports = ClientPorts::null();
     client_ports.render = adapters.render;
     client_ports.platform = adapters.platform;
     client_ports.ui = adapters.ui;
+    client_ports.audio = adapters.audio;
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = Box::new(TileStore::new(adapters.tiles));
     client_ports.codec = Box::new(ImageCodec);
-    let mut simulation = Simulation::single_player(ServerPorts::null(), client_ports, TICK_RATE_HZ);
+    let mut server_ports = ServerPorts::null();
+    let play = options.play_config();
+    if play.is_some() {
+        server_ports.physics = Box::new(RapierPhysics::new());
+        server_ports.geodata = Box::new(TileStore::new(adapters.server_tiles));
+    }
+    let mut simulation = Simulation::single_player(server_ports, client_ports, TICK_RATE_HZ);
+    if let (Some(server), Some(play)) = (simulation.server_mut(), play) {
+        server.add_module(Box::new(PlayServer::new(play)));
+    }
     if let Some(client) = simulation.client_mut() {
         client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
     }
@@ -106,7 +128,9 @@ mod tests {
             render: Box::new(NullRender::new()),
             platform: Box::new(NullPlatform::new()),
             ui: Box::new(ow_null::NullUi::new()),
+            audio: Box::new(ow_null::NullAudio::new()),
             tiles: Box::new(MemoryStorage::new()),
+            server_tiles: Box::new(MemoryStorage::new()),
             telemetry: Box::new(NullTelemetry::new()),
         };
         let mut simulation = single_player_earth(adapters, &EarthOptions::default());

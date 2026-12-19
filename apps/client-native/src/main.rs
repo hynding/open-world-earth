@@ -6,15 +6,18 @@
 //! of fixed length, saves the last as a PNG and closes.
 
 mod options;
+mod script;
 
+use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, EarthOptions, TICK_RATE_HZ, single_player_earth, single_player_test_scene,
+    ClientAdapters, EarthOptions, single_player_earth, single_player_test_scene,
 };
 use earth_platform_native::{FileStorage, StderrTelemetry, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use options::Options;
-use ow_port_platform::HostPort;
+use ow_port_platform::{HostPort, PlatformPort};
 use ow_port_telemetry::Severity;
+use script::ScriptedPlatform;
 use std::io::Write;
 use std::process::ExitCode;
 
@@ -36,21 +39,28 @@ fn main() -> ExitCode {
     config.width_px = options.width_px;
     config.height_px = options.height_px;
     if let Some(path) = options.capture_path {
-        config.fixed_frame_seconds = Some(1.0 / TICK_RATE_HZ);
+        config.fixed_frame_seconds = Some(options.frame_seconds);
         config.capture = Some(Capture {
             after_frames: options.frames,
             path,
         });
     }
     let (host, render, platform, ui) = bevy_adapters(config);
+    let platform: Box<dyn PlatformPort> = if options.script.is_empty() {
+        Box::new(platform)
+    } else {
+        Box::new(ScriptedPlatform::new(Box::new(platform), options.script))
+    };
     let simulation = if options.test_scene {
-        single_player_test_scene(Box::new(render), Box::new(platform))
+        single_player_test_scene(Box::new(render), platform)
     } else {
         let adapters = ClientAdapters {
             render: Box::new(render),
-            platform: Box::new(platform),
+            platform,
             ui: Box::new(ui),
+            audio: Box::new(KiraAudio::new()),
             tiles: Box::new(FileStorage::read_only(&options.tiles)),
+            server_tiles: Box::new(FileStorage::read_only(&options.tiles)),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
         };
         single_player_earth(adapters, &options.earth)

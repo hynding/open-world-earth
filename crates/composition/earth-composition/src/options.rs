@@ -1,8 +1,11 @@
 //! The choices a person can make when starting a client, shared by the
 //! command line and the page address.
 
-use crate::places::{DEFAULT_PLACE, PLACES, place};
+use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
+use ow_geo::Geodetic;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
+use ow_runtime::play::PlayConfig;
+use ow_scenario::{Scenario, built_in};
 use ow_sky::WorldTime;
 use ow_world::QualityTier;
 
@@ -31,7 +34,30 @@ pub struct EarthOptions {
     pub names: bool,
     /// Start in the map view.
     pub map: bool,
+    /// Play, starting on the ground here, instead of flying the camera.
+    pub play: Option<PlayStart>,
+    /// The scenario to play.
+    pub scenario: Scenario,
+    /// Play with the arcade rules: quicker, more forgiving.
+    pub arcade: bool,
 }
+
+/// Where a player starts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayStart {
+    /// Latitude in degrees north.
+    pub latitude_deg: f64,
+    /// Longitude in degrees east.
+    pub longitude_deg: f64,
+    /// The compass direction faced, in degrees clockwise from north.
+    pub heading_deg: f64,
+}
+
+/// How far above the ellipsoid the camera waits, in metres, until the
+/// player has been put on the ground.
+const WAITING_HEIGHT_M: f64 = 60.0;
+/// The scenario played unless one is named.
+const DEFAULT_SCENARIO: &str = "free-play";
 
 impl Default for EarthOptions {
     /// The default view in the early afternoon of 4 September 2024, the day
@@ -51,6 +77,15 @@ impl Default for EarthOptions {
             city: true,
             names: true,
             map: false,
+            play: None,
+            scenario: built_in(DEFAULT_SCENARIO).unwrap_or(Scenario {
+                id: DEFAULT_SCENARIO.to_owned(),
+                title: "Free play".to_owned(),
+                start: None,
+                rules: ow_rules::RuleSet::new(),
+                steps: Vec::new(),
+            }),
+            arcade: false,
         }
     }
 }
@@ -73,7 +108,15 @@ impl EarthOptions {
   map                                        start in the map view
   no-city                                    leave out buildings, roads and
                                              trees
-  no-names                                   leave out place names";
+  no-names                                   leave out place names
+  play NAME|LAT,LON[,HEADING]                play on the ground instead of
+                                             flying: a start (street, beach,
+                                             village, bluff) or degrees
+  scenario NAME                              what to play: free-play,
+                                             tutorial-on-foot,
+                                             tutorial-swimming or
+                                             tutorial-driving
+  arcade                                     quicker, more forgiving rules";
 
     /// Sets one option by name. A value that cannot be understood is
     /// reported and changes nothing.
@@ -111,6 +154,16 @@ impl EarthOptions {
             "map" => self.map = true,
             "no-city" => self.city = false,
             "no-names" => self.names = false,
+            "play" => self.play = Some(parse_start(value)?),
+            "scenario" => {
+                self.scenario = built_in(value).ok_or_else(|| {
+                    format!(
+                        "scenario is free-play, tutorial-on-foot, tutorial-swimming \
+                         or tutorial-driving, not {value:?}"
+                    )
+                })?;
+            }
+            "arcade" => self.arcade = true,
             other => return Err(format!("unknown option {other:?}")),
         }
         Ok(())
@@ -120,13 +173,25 @@ impl EarthOptions {
     pub fn is_switch(name: &str) -> bool {
         matches!(
             name,
-            "tour" | "fixed-detail" | "map" | "no-city" | "no-names"
+            "tour" | "fixed-detail" | "map" | "no-city" | "no-names" | "arcade"
         )
     }
 
     /// The viewer configuration these options describe.
     pub fn viewer_config(&self) -> EarthViewerConfig {
+        // When playing, the camera waits over the start until the player
+        // is on the ground, then follows them.
+        let view = self.play.map_or(self.view, |start| {
+            CameraPose::from_degrees(
+                start.latitude_deg,
+                start.longitude_deg,
+                WAITING_HEIGHT_M,
+                start.heading_deg,
+                -15.0,
+            )
+        });
         EarthViewerConfig {
+            play: self.play.is_some(),
             time_rate: self.time_rate,
             tier: self.tier,
             adaptive_detail: self.adaptive_detail,
@@ -135,8 +200,21 @@ impl EarthOptions {
             built: self.city,
             labels: self.names,
             map: self.map,
-            ..EarthViewerConfig::new(self.view, self.time)
+            ..EarthViewerConfig::new(view, self.time)
         }
+    }
+
+    /// The play session these options describe, when they ask for one.
+    pub fn play_config(&self) -> Option<PlayConfig> {
+        let start = self.play?;
+        let mut config = PlayConfig::free_play(
+            Geodetic::from_degrees(start.latitude_deg, start.longitude_deg, 0.0),
+            start.heading_deg.to_radians(),
+        );
+        config.state = self.state.clone();
+        config.scenario = self.scenario.clone();
+        config.arcade = self.arcade;
+        Some(config)
     }
 }
 
@@ -167,6 +245,41 @@ fn parse_view(text: &str) -> Result<CameraPose, String> {
     Ok(CameraPose::from_degrees(
         latitude, longitude, height, heading, pitch,
     ))
+}
+
+fn parse_start(text: &str) -> Result<PlayStart, String> {
+    if let Some(named) = start(text) {
+        return Ok(PlayStart {
+            latitude_deg: named.latitude_deg,
+            longitude_deg: named.longitude_deg,
+            heading_deg: named.heading_deg,
+        });
+    }
+    let problem = || {
+        let names: Vec<&str> = STARTS.iter().map(|start| start.name).collect();
+        format!(
+            "play is a start ({}) or LAT,LON[,HEADING] in degrees, not {text:?}",
+            names.join(", ")
+        )
+    };
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|part| part.trim().parse::<f64>().ok().filter(|n| n.is_finite()))
+        .collect::<Option<_>>()
+        .ok_or_else(problem)?;
+    let (latitude_deg, longitude_deg, heading_deg) = match numbers.as_slice() {
+        [latitude, longitude] => (*latitude, *longitude, 0.0),
+        [latitude, longitude, heading] => (*latitude, *longitude, *heading),
+        _ => return Err(problem()),
+    };
+    if !(-90.0..=90.0).contains(&latitude_deg) || !(-180.0..=180.0).contains(&longitude_deg) {
+        return Err(problem());
+    }
+    Ok(PlayStart {
+        latitude_deg,
+        longitude_deg,
+        heading_deg,
+    })
 }
 
 fn parse_time(text: &str) -> Result<WorldTime, String> {
@@ -222,6 +335,29 @@ mod tests {
     }
 
     #[test]
+    fn play_starts_on_the_ground_at_a_named_start_or_a_position() {
+        let mut options = EarthOptions::default();
+        assert!(options.play_config().is_none());
+        assert!(!options.viewer_config().play);
+        options.set("play", "beach").unwrap();
+        options.set("scenario", "tutorial-swimming").unwrap();
+        options.set("arcade", "").unwrap();
+        let play = options.play_config().unwrap();
+        assert_eq!(play.scenario.id, "tutorial-swimming");
+        assert!(play.arcade);
+        let viewer = options.viewer_config();
+        assert!(viewer.play);
+        assert!(
+            (viewer.start.position.latitude_rad - play.start.latitude_rad).abs() < 1e-12,
+            "the camera waits where the player starts"
+        );
+        options.set("play", "34.02, -118.5, 90").unwrap();
+        let play = options.play_config().unwrap();
+        assert!((play.heading_rad - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert!((play.start.latitude_rad.to_degrees() - 34.02).abs() < 1e-9);
+    }
+
+    #[test]
     fn values_that_make_no_sense_are_reported_and_change_nothing() {
         let mut options = EarthOptions::default();
         let before = options.clone();
@@ -235,6 +371,10 @@ mod tests {
             ("time-rate", "fast"),
             ("quality", "best"),
             ("colour", "blue"),
+            ("play", "the moon"),
+            ("play", "34.0"),
+            ("play", "91,0"),
+            ("scenario", "tutorial-flying"),
         ] {
             assert!(options.set(name, value).is_err(), "{name}={value}");
         }

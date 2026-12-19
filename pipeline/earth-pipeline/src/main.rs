@@ -12,6 +12,7 @@ use earth_pipeline::fetch::{Download, fetch_all};
 use earth_pipeline::manifest;
 use earth_pipeline::plan::{FINEST_LEVEL, FIRST_DETAILED_LEVEL, plan, tiles_of};
 use earth_pipeline::region::Region;
+use earth_pipeline::seafloor::SeaFloor;
 use earth_pipeline::sources::SourceRecord;
 use earth_pipeline::sources::overture::{Box2, Overture, collections};
 use earth_pipeline::sources::sentinel2::{self, Scene};
@@ -208,10 +209,15 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     say("loading imagery");
     let scene = Scene::load(&sentinel2::download(&chosen.scene_path, &cache).path)
         .map_err(|error| error.to_string())?;
+    say("measuring the sea");
+    let sea_floor = SeaFloor::new(&detailed_area, |latitude, longitude| {
+        elevation.sample(latitude, longitude)
+    });
     let sources = Sources {
         elevation,
         terrarium: Terrarium::new(&cache),
         scene,
+        sea_floor,
     };
 
     let only = options.get("only").map(String::as_str);

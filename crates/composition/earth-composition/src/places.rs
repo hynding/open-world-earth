@@ -36,6 +36,58 @@ impl Place {
     }
 }
 
+/// A named place to start playing from, on the ground.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Start {
+    /// The name used on the command line and in the page address.
+    pub name: &'static str,
+    /// What is there.
+    pub description: &'static str,
+    /// Latitude in degrees north.
+    pub latitude_deg: f64,
+    /// Longitude in degrees east.
+    pub longitude_deg: f64,
+    /// The compass direction faced, in degrees clockwise from north.
+    pub heading_deg: f64,
+}
+
+/// The named starts.
+pub const STARTS: [Start; 4] = [
+    Start {
+        name: "street",
+        description: "Wilshire Boulevard in Santa Monica, facing inland along it",
+        latitude_deg: 34.01835,
+        longitude_deg: -118.49927,
+        heading_deg: 45.0,
+    },
+    Start {
+        name: "beach",
+        description: "the sand north of Santa Monica Pier, facing the sea",
+        latitude_deg: 34.01000,
+        longitude_deg: -118.49830,
+        heading_deg: 225.0,
+    },
+    Start {
+        name: "village",
+        description: "Pacific Palisades village, facing up Swarthmore Avenue",
+        latitude_deg: 34.04560,
+        longitude_deg: -118.52570,
+        heading_deg: 20.0,
+    },
+    Start {
+        name: "bluff",
+        description: "Palisades Park on the bluff above the beach, facing the pier",
+        latitude_deg: 34.01640,
+        longitude_deg: -118.50160,
+        heading_deg: 150.0,
+    },
+];
+
+/// The start with the given name.
+pub fn start(name: &str) -> Option<&'static Start> {
+    STARTS.iter().find(|start| start.name == name)
+}
+
 /// The named views, in the order the tour visits them.
 pub const PLACES: [Place; 8] = [
     Place {

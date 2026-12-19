@@ -13,6 +13,7 @@ pub mod plan;
 pub mod ranges;
 pub mod region;
 pub mod relief;
+pub mod seafloor;
 pub mod sources;
 pub mod validate;
 pub mod wkb;

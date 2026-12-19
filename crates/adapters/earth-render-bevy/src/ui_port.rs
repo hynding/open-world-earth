@@ -1,12 +1,15 @@
 //! The interface port, drawn with Bevy's own interface nodes.
 //!
 //! The core submits a flat list of placed widgets each frame. They are kept
-//! in a pool of text nodes that is reused from frame to frame, so a screen
-//! of moving place names does not create and destroy entities.
+//! in pools of text and picture nodes that are reused from frame to frame,
+//! so a screen of moving place names does not create and destroy entities.
 
 use crate::host::SharedResource;
 use crate::shared::SharedHandle;
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::text::FontSize;
 use ow_port_ui::{Anchor, PlacedWidget, UiCapabilities, UiError, UiEvent, UiFrame, UiPort, Widget};
 
@@ -20,8 +23,8 @@ const CONTROL_TEXT_PX: f32 = 16.0;
 
 /// The interface port of the Bevy adapter.
 ///
-/// Text is drawn. Buttons and progress bars are drawn as their text only,
-/// and report no presses yet.
+/// Text and pictures are drawn. Buttons and progress bars are drawn as
+/// their text only, and report no presses yet.
 pub struct BevyUi {
     pub(crate) shared: SharedHandle,
 }
@@ -39,6 +42,7 @@ impl UiPort for BevyUi {
         if frame.widgets.len() > MAX_WIDGETS {
             return Err(UiError::TooManyWidgets(frame.widgets.len()));
         }
+        frame.check_images()?;
         self.shared.lock().ui_frame = Some(frame);
         Ok(())
     }
@@ -48,11 +52,37 @@ impl UiPort for BevyUi {
     }
 }
 
-/// The text nodes that exist, in the order widgets are assigned to them.
+/// A picture node, the picture it shows and which revision of it.
+struct Picture {
+    node: Entity,
+    image: Handle<Image>,
+    /// Width, height and revision of what the image holds.
+    shows: (u32, u32, u64),
+}
+
+/// The nodes that exist, in the order widgets are assigned to them.
 #[derive(Resource, Default)]
 pub(crate) struct UiPool {
     nodes: Vec<Entity>,
+    pictures: Vec<Picture>,
     last: Option<UiFrame>,
+}
+
+/// A picture for the interface from plain red, green, blue and alpha bytes.
+fn build_picture(width_px: u32, height_px: u32, rgba: &[u8]) -> Image {
+    let mut image = Image::new(
+        Extent3d {
+            width: width_px,
+            height: height_px,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        rgba.to_vec(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::linear();
+    image
 }
 
 /// What a widget shows as text, with its size and colour.
@@ -73,6 +103,8 @@ fn shown(widget: &Widget) -> (String, f32, [f32; 4]) {
             CONTROL_TEXT_PX,
             [1.0, 1.0, 1.0, 1.0],
         ),
+        // Pictures have their own nodes.
+        Widget::Image { .. } => (String::new(), CONTROL_TEXT_PX, [0.0; 4]),
     }
 }
 
@@ -110,6 +142,7 @@ fn node_for(placed: &PlacedWidget) -> Node {
 pub(crate) fn apply_ui(
     shared: Res<SharedResource>,
     mut pool: ResMut<UiPool>,
+    mut images: ResMut<Assets<Image>>,
     mut commands: Commands,
 ) {
     let Some(frame) = shared.0.lock().ui_frame.take() else {
@@ -118,7 +151,51 @@ pub(crate) fn apply_ui(
     if pool.last.as_ref() == Some(&frame) {
         return;
     }
-    for (index, placed) in frame.widgets.iter().enumerate() {
+    let pool = &mut *pool;
+    let mut texts = 0;
+    let mut pictures = 0;
+    for placed in &frame.widgets {
+        if let Widget::Image {
+            width_px,
+            height_px,
+            revision,
+            rgba,
+        } = &placed.widget
+        {
+            let shows = (*width_px, *height_px, *revision);
+            let mut node = node_for(placed);
+            node.width = Val::Px(*width_px as f32);
+            node.height = Val::Px(*height_px as f32);
+            match pool.pictures.get_mut(pictures) {
+                Some(picture) => {
+                    if picture.shows != shows {
+                        // A new asset, so the old picture is dropped whole.
+                        picture.image = images.add(build_picture(*width_px, *height_px, rgba));
+                        picture.shows = shows;
+                    }
+                    commands.entity(picture.node).insert((
+                        ImageNode::new(picture.image.clone()),
+                        node,
+                        Visibility::Visible,
+                    ));
+                }
+                None => {
+                    let image = images.add(build_picture(*width_px, *height_px, rgba));
+                    let entity = commands
+                        .spawn((ImageNode::new(image.clone()), node, Visibility::Visible))
+                        .id();
+                    pool.pictures.push(Picture {
+                        node: entity,
+                        image,
+                        shows,
+                    });
+                }
+            }
+            pictures += 1;
+            continue;
+        }
+        let index = texts;
+        texts += 1;
         let (text, size_px, [r, g, b, a]) = shown(&placed.widget);
         let parts = (
             Text::new(text),
@@ -144,8 +221,11 @@ pub(crate) fn apply_ui(
             }
         }
     }
-    for entity in pool.nodes.iter().skip(frame.widgets.len()) {
+    for entity in pool.nodes.iter().skip(texts) {
         commands.entity(*entity).insert(Visibility::Hidden);
+    }
+    for picture in pool.pictures.iter().skip(pictures) {
+        commands.entity(picture.node).insert(Visibility::Hidden);
     }
     pool.last = Some(frame);
 }

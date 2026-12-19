@@ -2,6 +2,7 @@
 
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
+use crate::seafloor::{SEA_AT_OR_BELOW_M, SeaFloor};
 use crate::sources::sentinel2::Scene;
 use crate::sources::terrarium::{self, Terrarium};
 use crate::sources::usgs::Elevation;
@@ -30,6 +31,8 @@ pub struct Sources {
     pub terrarium: Terrarium,
     /// Ground colour for the region.
     pub scene: Scene,
+    /// The modelled sea floor for the region.
+    pub sea_floor: SeaFloor,
 }
 
 /// The zoom at which the global heights are read for a tile level: one
@@ -57,9 +60,23 @@ impl Sources {
             .sample(latitude_deg, longitude_deg, terrarium_zoom(level))
     }
 
+    /// The height of the solid ground in metres at a position in degrees,
+    /// as stored in tiles of a level. In the detailed levels the sea has
+    /// the modelled floor under it; in the coarse ones, which are only seen
+    /// from far away, everything below sea level is the sea's surface.
+    pub fn ground_m(&self, level: u8, latitude_deg: f64, longitude_deg: f64) -> f32 {
+        let height = self.height_m(level, latitude_deg, longitude_deg);
+        if level >= FIRST_DETAILED_LEVEL && height <= SEA_AT_OR_BELOW_M {
+            let depth = self.sea_floor.depth_m(latitude_deg, longitude_deg);
+            if depth > 0.0 {
+                return -depth;
+            }
+        }
+        height.max(0.0)
+    }
+
     /// The heights of a tile: its own grid and the ring around it, in rows
-    /// from south to north. Everything below sea level is drawn as the sea
-    /// surface.
+    /// from south to north.
     fn heights(&self, id: TileId) -> Vec<f32> {
         // Positions come from whole-number steps of one grid shared by every
         // tile of the level, so two tiles that share an edge compute exactly
@@ -74,7 +91,7 @@ impl Sources {
             let latitude = -90.0 + (first_row + row) as f64 * degrees_per_step;
             for column in -1..=samples {
                 let longitude = -180.0 + (first_column + column) as f64 * degrees_per_step;
-                heights.push(self.height_m(id.level, latitude, longitude).max(0.0));
+                heights.push(self.ground_m(id.level, latitude, longitude));
             }
         }
         heights

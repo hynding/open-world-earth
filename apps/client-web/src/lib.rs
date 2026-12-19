@@ -16,7 +16,7 @@ pub const MESSAGE_ELEMENT_ID: &str = "message";
 /// address says otherwise with `?tiles=`.
 pub const DEFAULT_TILES_URL: &str = "tiles";
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 10] = [
+pub const OPTION_NAMES: [&str; 13] = [
     "view",
     "time",
     "time-rate",
@@ -27,11 +27,15 @@ pub const OPTION_NAMES: [&str; 10] = [
     "map",
     "no-city",
     "no-names",
+    "play",
+    "scenario",
+    "arcade",
 ];
 
 #[cfg(target_arch = "wasm32")]
 mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
+    use earth_audio_kira::KiraAudio;
     use earth_composition::{
         ClientAdapters, EarthOptions, single_player_earth, single_player_test_scene,
     };
@@ -78,7 +82,9 @@ mod start {
                 render: Box::new(render),
                 platform: Box::new(platform),
                 ui: Box::new(ui),
+                audio: Box::new(KiraAudio::new()),
                 tiles: Box::new(FetchStorage::new(&tiles)),
+                server_tiles: Box::new(FetchStorage::new(&tiles)),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
             };
             single_player_earth(adapters, &options)

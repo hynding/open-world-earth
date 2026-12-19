@@ -143,7 +143,10 @@ pub fn to_json(
                     "Trees are placed where the ground picture is dark green near buildings; they are not surveyed.",
                 ),
                 text("Heights above sea level are used as heights above the WGS 84 ellipsoid."),
-                text("Ground below sea level is drawn as the sea surface."),
+                text(
+                    "The sea floor in the detailed area is modelled from the distance to the shore, not surveyed: 3 m deeper for every 100 m out to 300 m, then 0.8 m for every 100 m. It rises back to the surface at the edge of the detailed area.",
+                ),
+                text("Elsewhere, ground below sea level is drawn as the sea surface."),
                 text("Ground colour outside the imagery is drawn from heights, not photographed."),
             ]),
         ),
