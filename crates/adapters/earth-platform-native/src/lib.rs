@@ -5,11 +5,13 @@
 //! files under a folder, and [`StderrTelemetry`], log lines on standard
 //! error. It needs nothing beyond the standard library.
 
+mod device_token;
 mod file_storage;
 mod paced_host;
 mod probe;
 mod stderr_telemetry;
 
+pub use device_token::device_token;
 pub use file_storage::FileStorage;
 pub use paced_host::PacedHost;
 pub use probe::probe;

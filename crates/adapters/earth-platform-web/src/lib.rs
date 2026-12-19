@@ -2,8 +2,8 @@
 //!
 //! It finds out what the browser offers, checks that WebGPU is there (the
 //! project draws with WebGPU only), fetches blobs from the web server, reads
-//! the page address's parameters, writes logs to the console and puts error
-//! text on the page. On any
+//! the page address's parameters, writes logs to the console, puts error
+//! text on the page and connects to a session's server by WebSocket. On any
 //! target that is not a browser the same functions exist and report that
 //! there is no browser, so the workspace builds everywhere.
 
@@ -13,9 +13,11 @@ use ow_port_platform::{PlatformCapabilities, PlatformError};
 mod browser;
 mod console_telemetry;
 mod fetch_storage;
+mod web_socket_net;
 
 pub use console_telemetry::ConsoleTelemetry;
 pub use fetch_storage::FetchStorage;
+pub use web_socket_net::{MAX_MESSAGE_BYTES, SERVER, WebSocketNet};
 
 /// The value of the parameter `name` in a query string such as
 /// `?view=pier&tour=1`, with `%XX` escapes and `+` decoded. A parameter
@@ -65,6 +67,20 @@ pub fn query_parameter(name: &str) -> Option<String> {
     {
         let _ = name;
         None
+    }
+}
+
+/// The private number this browser keeps for this site so that a server
+/// knows the device again when it rejoins. It is made on first use and
+/// kept in the site's local storage. Outside a browser it is always 1.
+pub fn device_token() -> u64 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::device_token()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        1
     }
 }
 

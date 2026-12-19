@@ -12,10 +12,11 @@ mod script;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, EarthOptions, recording_of, save_of, single_player_earth,
+    ClientAdapters, EarthOptions, recording_of, remote_earth, save_of, single_player_earth,
     single_player_test_scene,
 };
-use earth_platform_native::{FileStorage, StderrTelemetry, probe};
+use earth_net_tungstenite::WsClient;
+use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, device_token, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use earth_script_rhai::RhaiScript;
 use options::Options;
@@ -116,11 +117,21 @@ fn main() -> ExitCode {
         ui,
         audio,
     } = if options.headless {
-        Front {
-            host: Box::new(HeadlessHost::new(
+        // By itself a headless client runs as fast as it will go. With
+        // a server it keeps the server's time.
+        let host: Box<dyn HostPort> = if options.connect.is_some() {
+            Box::new(
+                PacedHost::new(earth_composition::TICK_RATE_HZ)
+                    .with_max_frames(u64::from(options.frames)),
+            )
+        } else {
+            Box::new(HeadlessHost::new(
                 u64::from(options.frames),
                 options.frame_seconds,
-            )),
+            ))
+        };
+        Front {
+            host,
             render: Box::new(NullRender::new()),
             platform: Box::new(NullPlatform::new()),
             ui: Box::new(NullUi::new()),
@@ -131,7 +142,10 @@ fn main() -> ExitCode {
         config.width_px = options.width_px;
         config.height_px = options.height_px;
         if let Some(path) = options.capture_path {
-            config.fixed_frame_seconds = Some(options.frame_seconds);
+            // With a server, frames last as long as they really take.
+            if options.connect.is_none() {
+                config.fixed_frame_seconds = Some(options.frame_seconds);
+            }
             config.capture = Some(Capture {
                 after_frames: options.frames,
                 path,
@@ -153,6 +167,32 @@ fn main() -> ExitCode {
     };
     let simulation = if options.test_scene {
         single_player_test_scene(render, platform)
+    } else if let Some(address) = &options.connect {
+        let net = match WsClient::connect(address, options.lag_ms / 1000.0) {
+            Ok(net) => net,
+            Err(problem) => {
+                let _ = writeln!(std::io::stderr(), "{problem}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let adapters = ClientAdapters {
+            render,
+            platform,
+            ui,
+            audio,
+            tiles: Box::new(FileStorage::read_only(&options.tiles)),
+            server_tiles: Box::new(FileStorage::read_only(&options.tiles)),
+            telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
+            server_telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
+            script: Box::new(ow_null::NullScript::new()),
+        };
+        remote_earth(
+            adapters,
+            Box::new(net),
+            &options.earth,
+            &options.name,
+            options.token.unwrap_or_else(device_token),
+        )
     } else {
         let adapters = ClientAdapters {
             render,

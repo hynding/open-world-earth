@@ -29,6 +29,15 @@ pub(crate) struct Options {
     pub(crate) record_path: Option<String>,
     /// Save the game here when the client closes.
     pub(crate) save_path: Option<String>,
+    /// The address of a server to join, when playing with others.
+    pub(crate) connect: Option<String>,
+    /// The name to go by on a server.
+    pub(crate) name: String,
+    /// The private number to give a server, in place of this device's own.
+    pub(crate) token: Option<u64>,
+    /// How long every message to and from a server is held back, in
+    /// milliseconds.
+    pub(crate) lag_ms: f64,
     /// Where to look from, when, and how finely.
     pub(crate) earth: EarthOptions,
 }
@@ -62,6 +71,12 @@ usage: earth-client [options]
   --load FILE                                carry on from a saved game: the
                                              place, the hour, what the player
                                              had and what was broken
+  --connect ADDRESS                          play with others on a server,
+                                             such as ws://example.org:7777.
+                                             Enter opens a line to say
+  --name NAME                                the name to go by there (Player)
+  --lag-ms N                                 hold every message to and from
+                                             the server back N milliseconds
 and, each with -- in front:";
     /// The folder tiles are read from unless `--tiles` says otherwise: where
     /// the pipeline writes them.
@@ -86,6 +101,10 @@ and, each with -- in front:";
             headless: false,
             record_path: None,
             save_path: None,
+            connect: None,
+            name: "Player".to_owned(),
+            token: None,
+            lag_ms: 0.0,
             earth: EarthOptions::default(),
         };
         let mut rest = arguments.iter();
@@ -136,6 +155,27 @@ and, each with -- in front:";
                     options.earth.record = true;
                 }
                 "--save" => options.save_path = Some(value()?.clone()),
+                "--connect" => options.connect = Some(value()?.clone()),
+                "--name" => options.name = value()?.clone(),
+                "--token" => {
+                    let text = value()?;
+                    options.token = Some(
+                        text.parse::<u64>()
+                            .ok()
+                            .filter(|token| *token != 0)
+                            .ok_or_else(|| {
+                                format!("--token: {text} is not a whole number above 0")
+                            })?,
+                    );
+                }
+                "--lag-ms" => {
+                    let text = value()?;
+                    options.lag_ms = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|lag| (0.0..=2_000.0).contains(lag))
+                        .ok_or_else(|| format!("--lag-ms: {text} is not between 0 and 2000"))?;
+                }
                 "--load" => {
                     let file = value()?;
                     let bytes =
@@ -179,6 +219,21 @@ and, each with -- in front:";
                 }
             }
         }
+        if options.connect.is_some() {
+            if options.record_path.is_some() || options.save_path.is_some() {
+                return Err(
+                    "--record and --save belong to the server when playing with others".to_owned(),
+                );
+            }
+            // The camera waits where the server's players usually start
+            // until the server says where this one is.
+            if options.earth.play.is_none() {
+                options
+                    .earth
+                    .set("play", "street")
+                    .map_err(|problem| format!("--connect: {problem}"))?;
+            }
+        }
         if options.headless && options.capture_path.is_some() {
             return Err("--headless draws nothing, so there is no frame to --capture".to_owned());
         }
@@ -197,6 +252,29 @@ mod tests {
                 .map(|text| (*text).to_owned())
                 .collect::<Vec<_>>(),
         )
+    }
+
+    #[test]
+    fn joining_a_server_is_read_and_plays() {
+        let options = parse(&[
+            "--connect",
+            "ws://127.0.0.1:7777",
+            "--name",
+            "Ada",
+            "--lag-ms",
+            "150",
+            "--token",
+            "42",
+        ])
+        .unwrap();
+        assert_eq!(options.connect.as_deref(), Some("ws://127.0.0.1:7777"));
+        assert_eq!((options.name.as_str(), options.lag_ms), ("Ada", 150.0));
+        assert_eq!(options.token, Some(42));
+        assert!(options.earth.play.is_some());
+        assert!(parse(&["--connect", "a", "--save", "b"]).is_err());
+        assert!(parse(&["--token", "0"]).is_err());
+        assert!(parse(&["--lag-ms", "many"]).is_err());
+        assert!(parse(&[]).unwrap().connect.is_none());
     }
 
     #[test]

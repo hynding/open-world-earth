@@ -47,7 +47,15 @@
 #      must find them down. A player makes friends with the dog, which
 #      must follow. The submersible is taken to the floor of the bay. A
 #      fish is landed from the beach, the bicycle is ridden, and the
-#      player's car runs into a car in traffic, which must stop.
+#      player's car runs into a car in traffic, which must stop. A wave
+#      is caught and ridden, and the storm surge scenario floats the
+#      player off the beach.
+#  10. Together: the dedicated server listens on a WebSocket with 150 ms
+#      of delay added each way, and eight players join it at once: six
+#      desktop clients with nothing drawn, one drawn desktop client and
+#      one browser tab. The server must count eight, each drawn client
+#      must be told of eight and show the street, and what the server
+#      says must reach a player.
 #
 #   ci/gate.sh             every part
 #   ci/gate.sh desktop     only the desktop client
@@ -60,6 +68,8 @@
 #                          wall and a crash
 #   ci/gate.sh events      only events: a knock-down, the law, the
 #                          earthquake, the dog and the submersible
+#   ci/gate.sh together    only the shared session: a server and eight
+#                          players on desktop and in a browser
 #
 # Needs a tileset in data/tiles (or the folder named by TILES); build one
 # with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
@@ -71,7 +81,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living|damage|events) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage|events|together) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -320,7 +330,7 @@ desktop "$out/native-test-scene.log" --test-scene --capture "$out/native-test-sc
 not_blank "$out/native-test-scene.png"
 fi
 
-if wanted browser || [ "$part" = play ]; then
+if wanted browser || [ "$part" = play ] || [ "$part" = together ]; then
 step "browser client: build"
 ci/build-web.sh > "$out/web-build.log" 2>&1
 echo "built; see $out/web-build.log"
@@ -563,7 +573,7 @@ step "events: the submersible goes to the floor of the bay"
 # The player comes up, swims to it, gets in, takes it down to the sea
 # floor, lifts off and drives on.
 play play-sub "in a submersible" --play 34.0060,-118.5035,45 --frame-seconds 0.1 --frames 520 \
-    --script '100:+space 100:+w 100:+shift 140:-space 230:-w 230:-shift 235:e 245:+c 400:-c 400:+space 412:-space 412:+w'
+    --script '100:+space 100:+w 100:+shift 140:-space 175:-w 175:-shift 180:e 190:+c 400:-c 400:+space 412:-space 412:+w'
 said play-sub 'play: the submersible is moored at ' \
     'play: the submersible settled on the sea floor, [1-9][0-9]* m down'
 echo "  $(grep -o 'the submersible settled.*' "$out/native-play-sub.log")"
@@ -593,6 +603,123 @@ play play-collide "driving" --play street --frame-seconds 0.1 --frames 405 \
 said play-collide 'play: a car ran into a car in traffic at [0-9]* m/s, which ' \
     'play: someone called the police about a player, who was warned'
 echo "  $(grep -o 'a car ran into.*' "$out/native-play-collide.log")"
+
+step "events: a wave caught and ridden at the beach"
+# Down the sand and out through the shallows, round to face the beach,
+# and paddling when a breaker arrives. The frame is taken on the wave.
+play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 720 \
+    --script '100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
+said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
+echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
+
+step "events: what if there were a storm surge"
+# The scenario asks for a sea 3 m over its level. The player walks down
+# the beach and is floated off the sand where they stood.
+play play-surge "swimming" --play beach --frame-seconds 0.1 --frames 400 \
+    --rule surge.rise_seconds=20 --rule surge.hold_seconds=60 \
+    --scenario-file scenarios/what-if-storm-surge.scenario \
+    --script '100:+w 100:+shift 240:-w 240:-shift'
+said play-surge 'play: a storm surge began: the sea rises 3.0 m over 20 s'
+echo "  $(grep -o 'a storm surge began.*' "$out/native-play-surge.log")"
+fi
+
+if wanted together; then
+step "together: a server and eight players, 150 ms away"
+# Everything this part starts, to be stopped however it ends.
+started=""
+console="$out/together-console"
+stop_started() {
+    local pid
+    exec 9>&- 2>/dev/null || true
+    for pid in $started; do kill "$pid" 2>/dev/null || true; done
+    rm -f "$console"
+}
+trap stop_started EXIT
+# Waits until the file $1 has a line matching $2, for at most $3 seconds.
+await_line() {
+    local waited=0
+    until grep -q "$2" "$1" 2>/dev/null; do
+        if [ "$waited" -ge "$3" ]; then
+            echo "together: $1 never said \"$2\" in $3 seconds" >&2
+            exit 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+# The server takes what its operator types from a pipe held open here.
+rm -f "$console" "$out"/together-*.log "$out/native-together.png" "$out/web-together.png"
+mkfifo "$console"
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
+    --name "The gate" --lag-ms 150 < "$console" > "$out/together-server.log" 2>&1 &
+started="$started $!"
+exec 9> "$console"
+await_line "$out/together-server.log" 'listening on ws://' 300
+address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$out/together-server.log" | head -n 1)"
+echo "  the server listens on $address"
+
+# The browser tab first: it is the slowest to arrive. It waits to be told
+# of eight, and for its street to be drawn, before its picture is taken.
+node ci/web-capture.mjs apps/client-web/dist "$out/web-together.png" --tiles "$tiles" \
+    --query "connect=$address&name=Hal&fixed-detail" --wait-for "session: 8 here" --and-for "terrain settled" --seconds 1800 \
+    > "$out/together-web.log" 2>&1 &
+web=$!
+started="$started $web"
+
+# Six with nothing drawn, each walking its own way and back for as long
+# as the part runs.
+turn=0
+for name in Ada Ben Cy Dee Eli Fay; do
+    case $((turn % 3)) in 0) side=a ;; 1) side=d ;; *) side=w ;; esac
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+        --connect "$address" --name "$name" \
+        --script "$((120 + turn * 40)):+w $((120 + turn * 40)):+$side $((300 + turn * 40)):-$side $((600 + turn * 60)):-w" \
+        > "$out/together-$name.log" 2>&1 &
+    started="$started $!"
+    turn=$((turn + 1))
+done
+await_line "$out/together-server.log" 'lobby: Hal joined' 1800
+await_line "$out/together-server.log" '; 7 in the session' 600
+
+# The eighth is drawn on the desktop, and its last frame is kept.
+desktop "$out/native-together.log" --tiles "$tiles" --fixed-detail --connect "$address" --name Gil \
+    --capture "$out/native-together.png" --frames 300 &
+native=$!
+await_line "$out/together-server.log" 'lobby: Gil joined; 8 in the session' 1800
+echo "say Welcome, all eight" >&9
+await_line "$out/together-Ada.log" 'session: the server said: Welcome, all eight' 120
+await_line "$out/together-server.log" ' players 8$' 120
+if ! wait "$web"; then
+    echo "together: the browser tab failed; see $out/together-web.log" >&2
+    exit 1
+fi
+if ! wait "$native"; then
+    echo "together: the drawn desktop client failed; see $out/native-together.log" >&2
+    exit 1
+fi
+stop_started
+trap - EXIT
+
+for log in "$out/together-server.log" "$out/native-together.log" "$out"/together-[A-Z]*.log; do
+    if grep -q '^\[\(warning\|error\)\]' "$log"; then
+        echo "together: $log reports problems:" >&2
+        grep '^\[\(warning\|error\)\]' "$log" >&2
+        exit 1
+    fi
+done
+grep -q 'session: welcomed to "The gate" as Gil' "$out/native-together.log" \
+    || { echo "together: the drawn desktop client was never welcomed" >&2; exit 1; }
+grep -q 'session: 8 here' "$out/native-together.log" \
+    || { echo "together: the drawn desktop client was never told of eight" >&2; exit 1; }
+grep -q 'session: 8 here' "$out/together-web.log" \
+    || { echo "together: the browser tab was never told of eight" >&2; exit 1; }
+on_the_ground "together on the desktop" "$out/native-together.log"
+not_blank "$out/native-together.png"
+not_blank "$out/web-together.png"
+echo "  $(grep -o 'lobby: Gil joined.*' "$out/together-server.log")"
+echo "  $(grep -o 'session: 8 here.*' "$out/native-together.log" | head -n 1)"
+echo "  the browser: $(grep -o 'session: welcomed.*' "$out/together-web.log" | head -n 1)"
+echo "  $(grep ' players 8$' "$out/together-server.log" | tail -n 1)"
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

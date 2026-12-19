@@ -5,7 +5,8 @@
 //! desktop client inside the page's canvas. Tiles are fetched from the
 //! `tiles` folder beside the page. The page address takes the same options
 //! as the desktop command line, for example `?view=pier&quality=high`, and
-//! `?scene=test` shows the phase 0 test scene. On other targets the crate is
+//! `?scene=test` shows the phase 0 test scene.
+//! `?connect=ws://HOST:PORT&name=NAME` joins a session a server keeps. On other targets the crate is
 //! empty apart from the constants, so the workspace builds everywhere.
 
 /// The CSS selector of the canvas the page provides.
@@ -38,11 +39,11 @@ mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        ClientAdapters, EarthOptions, single_player_earth, single_player_test_scene,
+        ClientAdapters, EarthOptions, remote_earth, single_player_earth, single_player_test_scene,
     };
     use earth_platform_web::{
-        ConsoleTelemetry, FetchStorage, probe, query_parameter, report_panics_to_console,
-        require_webgpu, show_message,
+        ConsoleTelemetry, FetchStorage, WebSocketNet, device_token, probe, query_parameter,
+        report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_platform::HostPort;
@@ -92,7 +93,20 @@ mod start {
                 // page does not have: scripted scenarios say they cannot run.
                 script: Box::new(ow_null::NullScript::new()),
             };
-            single_player_earth(adapters, &options)
+            match query_parameter("connect") {
+                Some(address) => {
+                    if options.play.is_none()
+                        && let Err(problem) = options.set("play", "street")
+                    {
+                        show_message(MESSAGE_ELEMENT_ID, &problem);
+                        return;
+                    }
+                    let name = query_parameter("name").unwrap_or_else(|| "Player".to_owned());
+                    let net = WebSocketNet::connect(&address);
+                    remote_earth(adapters, Box::new(net), &options, &name, device_token())
+                }
+                None => single_player_earth(adapters, &options),
+            }
         };
         if let Err(problem) = Box::new(host).run(Box::new(simulation)) {
             show_message(MESSAGE_ELEMENT_ID, &problem.to_string());

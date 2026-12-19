@@ -25,6 +25,7 @@ ow-session.workspace = true
 ow-weather.workspace = true
 ow-port-script.workspace = true
 ow-port-physics.workspace = true
+ow-port-net.workspace = true
 earth-physics-rapier.workspace = true
 earth-codec-image.workspace = true
 

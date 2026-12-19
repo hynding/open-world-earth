@@ -11,6 +11,7 @@ repository.workspace = true
 earth-composition.workspace = true
 earth-audio-kira.workspace = true
 earth-platform-native.workspace = true
+earth-net-tungstenite.workspace = true
 earth-render-bevy.workspace = true
 earth-script-rhai.workspace = true
 ow-runtime.workspace = true

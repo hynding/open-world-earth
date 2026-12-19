@@ -8,12 +8,14 @@ mod options;
 pub mod places;
 
 pub use options::{EarthOptions, PlayStart};
+pub use ow_runtime::AdminRequest;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
 
 use earth_codec_image::ImageCodec;
 use earth_physics_rapier::RapierPhysics;
 use ow_port_audio::AudioPort;
+use ow_port_net::NetPort;
 use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
 use ow_port_script::ScriptPort;
@@ -24,7 +26,7 @@ use ow_runtime::earth::EarthViewer;
 use ow_runtime::play::check::{DaySeen, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
-use ow_runtime::{ClientPorts, ServerPorts, Simulation};
+use ow_runtime::{AdminRequests, ClientPorts, Members, ServerName, ServerPorts, Simulation};
 use ow_tile_store::TileStore;
 
 /// How many times a second the server advances the world.
@@ -107,6 +109,81 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
         server.add_module(Box::new(PlayServer::new(play)));
     }
     if let Some(client) = simulation.client_mut() {
+        client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
+    }
+    simulation
+}
+
+/// A dedicated server for a shared session: the play world of the
+/// options, simulated with Rapier on the tiles of `adapters`, with no
+/// window, serving whoever connects through `net`. `name` is what the
+/// server calls itself to those who join.
+pub fn dedicated_earth(
+    adapters: HeadlessAdapters,
+    net: Box<dyn NetPort>,
+    options: &EarthOptions,
+    name: &str,
+) -> Result<Simulation, String> {
+    let play = options
+        .play_config()
+        .ok_or("a server needs a place for players to start: give the play option")?;
+    let mut ports = adapters.server_ports();
+    ports.net = net;
+    let mut simulation = Simulation::dedicated_server(ports, TICK_RATE_HZ);
+    if let Some(server) = simulation.server_mut() {
+        server
+            .world_mut()
+            .insert_resource(ServerName(name.to_owned()));
+        server.add_module(Box::new(PlayServer::new(play)));
+    }
+    Ok(simulation)
+}
+
+/// Asks the server of a dedicated session to do something for whoever
+/// runs it: put someone out, keep them out, or speak to everyone.
+pub fn ask_server(simulation: &mut Simulation, request: AdminRequest) {
+    if let Some(server) = simulation.server_mut() {
+        let mut requests = server
+            .world_mut()
+            .remove_resource::<AdminRequests>()
+            .unwrap_or_default();
+        requests.0.push(request);
+        server.world_mut().insert_resource(requests);
+    }
+}
+
+/// How many players are in a dedicated session now.
+pub fn players_in(simulation: &Simulation) -> usize {
+    simulation
+        .server()
+        .and_then(|server| server.world().resource::<Members>())
+        .map_or(0, Members::len)
+}
+
+/// A client of a session run elsewhere: it draws the Earth from its own
+/// tiles and plays in the world the server at the other end of `net`
+/// keeps. `name` is what the player asks to be called, and `token` the
+/// private number that lets the server know this device again. The
+/// server and script adapters in `adapters` are not used.
+pub fn remote_earth(
+    adapters: ClientAdapters,
+    net: Box<dyn NetPort>,
+    options: &EarthOptions,
+    name: &str,
+    token: u64,
+) -> Simulation {
+    let mut client_ports = ClientPorts::null();
+    client_ports.render = adapters.render;
+    client_ports.platform = adapters.platform;
+    client_ports.ui = adapters.ui;
+    client_ports.audio = adapters.audio;
+    client_ports.telemetry = adapters.telemetry;
+    client_ports.geodata = Box::new(TileStore::new(adapters.tiles));
+    client_ports.codec = Box::new(ImageCodec);
+    client_ports.net = net;
+    let mut simulation = Simulation::remote_client(client_ports);
+    if let Some(client) = simulation.client_mut() {
+        client.set_identity(name, token);
         client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
     }
     simulation

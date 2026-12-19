@@ -11,9 +11,10 @@
 //! at a start and writes what each hour held.
 
 use earth_composition::{
-    DayOnTheStreets, EarthOptions, HeadlessAdapters, TICK_RATE_HZ, day_on_the_streets,
-    dedicated_test_scene, replay_session,
+    AdminRequest, DayOnTheStreets, EarthOptions, HeadlessAdapters, TICK_RATE_HZ, ask_server,
+    day_on_the_streets, dedicated_earth, dedicated_test_scene, players_in, replay_session,
 };
+use earth_net_tungstenite::WsServer;
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, probe};
 use earth_script_rhai::RhaiScript;
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
@@ -32,11 +33,20 @@ const DEFAULT_DAY_SPEED: f64 = 240.0;
 /// How to call the program.
 const USAGE: &str = "\
 usage: earth-server [--frames N]
+       earth-server --listen ADDRESS --play START [--name NAME] [--frames N]
+                    [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
        earth-server --replay FILE [--tiles FOLDER]
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
                     [--time T] [--weather NAME] [--weather-seed N]
                     [--rule NAME=VALUE]...
-  --frames N       stop the test scene after N frames
+  --frames N       stop after N frames
+  --listen ADDRESS serve a shared session to desktop and browser clients
+                   on this address, such as 0.0.0.0:7777. While it runs,
+                   type `kick NAME`, `ban NAME` or `say WORDS` and Enter
+  --play START     where players of a shared session start (street, beach,
+                   village, bluff, airport, shop) or LAT,LON
+  --name NAME      what the server calls itself to those who join
+  --lag-ms N       hold every message back N milliseconds each way
   --replay FILE    play a recording made with the client's --record back and
                    say whether the world came out the same
   --day START      let 24 hours pass around a player standing at a start
@@ -70,23 +80,59 @@ enum Mode {
         /// World seconds per second simulated.
         speed: f64,
     },
+    /// Serve a shared session.
+    Host {
+        /// Where players start, when and under which rules.
+        earth: Box<EarthOptions>,
+        /// The folder the tileset is read from.
+        tiles: String,
+        /// The address to listen on.
+        listen: String,
+        /// What the server calls itself.
+        name: String,
+        /// The number of frames to run, or `None` to run until stopped.
+        frames: Option<u64>,
+        /// How long every message is held back each way, in milliseconds.
+        lag_ms: f64,
+    },
 }
 
 /// The simulation plus a status line now and then.
 struct ServerLoop {
     simulation: Simulation,
     since_report_seconds: f64,
+    /// What whoever runs a shared session types, a line at a time.
+    console: Option<std::sync::mpsc::Receiver<String>>,
+}
+
+/// What a line typed at the server asks for, if anything.
+fn console_request(line: &str) -> Option<AdminRequest> {
+    let line = line.trim();
+    let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let rest = rest.trim();
+    if rest.is_empty() {
+        return None;
+    }
+    match word {
+        "kick" => Some(AdminRequest::Kick(rest.to_owned())),
+        "ban" => Some(AdminRequest::Ban(rest.to_owned())),
+        "say" => Some(AdminRequest::Say(rest.to_owned())),
+        _ => None,
+    }
 }
 
 impl ServerLoop {
     fn report(&self) {
         if let Some(server) = self.simulation.server() {
-            let line = format!(
+            let mut line = format!(
                 "tick {} entities {} time {:.2} s",
                 server.clock().tick().0,
                 server.world().entity_count(),
                 server.clock().simulated_seconds(),
             );
+            if self.console.is_some() {
+                line.push_str(&format!(" players {}", players_in(&self.simulation)));
+            }
             // A closed output is no reason to stop the world.
             let _ = writeln!(std::io::stdout(), "{line}");
         }
@@ -95,6 +141,22 @@ impl ServerLoop {
 
 impl FrameHandler for ServerLoop {
     fn frame(&mut self, elapsed_seconds: f64) -> FrameControl {
+        let typed: Vec<String> = self
+            .console
+            .as_ref()
+            .map(|console| console.try_iter().collect())
+            .unwrap_or_default();
+        for line in typed {
+            match console_request(&line) {
+                Some(request) => ask_server(&mut self.simulation, request),
+                None => {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "not understood: {line:?}. Type kick NAME, ban NAME or say WORDS."
+                    );
+                }
+            }
+        }
         let control = self.simulation.advance(elapsed_seconds);
         self.since_report_seconds += elapsed_seconds;
         if self.since_report_seconds >= REPORT_INTERVAL_SECONDS {
@@ -119,6 +181,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut tiles = DEFAULT_TILES.to_owned();
     let mut speed = DEFAULT_DAY_SPEED;
     let mut earth = EarthOptions::default();
+    let mut listen = None;
+    let mut name = "Open World Earth".to_owned();
+    let mut lag_ms = 0.0;
     let mut rest = arguments.iter();
     while let Some(argument) = rest.next() {
         let mut value = || {
@@ -134,6 +199,19 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                 );
             }
             "--replay" => replay = Some(value()?.clone()),
+            "--listen" => listen = Some(value()?.clone()),
+            "--name" => name = value()?.clone(),
+            "--play" => earth
+                .set("play", value()?)
+                .map_err(|problem| format!("--play: {problem}"))?,
+            "--lag-ms" => {
+                let text = value()?;
+                lag_ms = text
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|lag| (0.0..=2_000.0).contains(lag))
+                    .ok_or_else(|| format!("--lag-ms: {text} is not between 0 and 2000"))?;
+            }
             "--tiles" => tiles = value()?.clone(),
             "--day" => {
                 earth
@@ -164,6 +242,22 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             }
             other => return Err(format!("unknown option {other}")),
         }
+    }
+    if let Some(listen) = listen {
+        if replay.is_some() || day {
+            return Err("--listen cannot be given with --replay or --day".to_owned());
+        }
+        if earth.play.is_none() {
+            return Err("--listen needs --play START: where the players start".to_owned());
+        }
+        return Ok(Mode::Host {
+            earth: Box::new(earth),
+            tiles,
+            listen,
+            name,
+            frames,
+            lag_ms,
+        });
     }
     match (replay, day) {
         (Some(_), true) => Err("--replay and --day cannot both be given".to_owned()),
@@ -264,6 +358,51 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
     let handler = ServerLoop {
         simulation: dedicated_test_scene(),
         since_report_seconds: 0.0,
+        console: None,
+    };
+    Box::new(host)
+        .run(Box::new(handler))
+        .map_err(|problem| problem.to_string())
+}
+
+/// Serves a shared session until stopped.
+fn host(
+    earth: &EarthOptions,
+    tiles: &str,
+    listen: &str,
+    name: &str,
+    frames: Option<u64>,
+    lag_ms: f64,
+) -> Result<(), String> {
+    let net = WsServer::listen(listen, lag_ms / 1000.0)?;
+    let _ = writeln!(
+        std::io::stdout(),
+        "earth-server \"{name}\" listening on ws://{}, {} ticks a second",
+        net.address(),
+        TICK_RATE_HZ
+    );
+    let simulation = dedicated_earth(headless(tiles), Box::new(net), earth, name)?;
+    // Lines typed at the server, read on a thread of their own so that
+    // waiting for one never holds the world up.
+    let (typed, console) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines() {
+            let Ok(line) = line else {
+                break;
+            };
+            if typed.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut host = PacedHost::new(TICK_RATE_HZ);
+    if let Some(frames) = frames {
+        host = host.with_max_frames(frames);
+    }
+    let handler = ServerLoop {
+        simulation,
+        since_report_seconds: 0.0,
+        console: Some(console),
     };
     Box::new(host)
         .run(Box::new(handler))
@@ -280,6 +419,14 @@ fn main() -> ExitCode {
             tiles,
             speed,
         }) => day(&earth, &tiles, speed),
+        Ok(Mode::Host {
+            earth,
+            tiles,
+            listen,
+            name,
+            frames,
+            lag_ms,
+        }) => host(&earth, &tiles, &listen, &name, frames, lag_ms),
         Err(problem) => Err(format!("{problem}\n{USAGE}")),
     };
     match done {
@@ -350,6 +497,62 @@ mod tests {
         assert!(read(&["--day", "street", "--speed", "0"]).is_err());
         assert!(read(&["--day", "street", "--replay", "a"]).is_err());
         assert!(read(&["--rules", "/no/such/file"]).is_err());
+    }
+
+    #[test]
+    fn a_shared_session_is_read_and_needs_a_start() {
+        let Ok(Mode::Host {
+            earth,
+            listen,
+            name,
+            frames,
+            lag_ms,
+            ..
+        }) = read(&[
+            "--listen",
+            "0.0.0.0:7777",
+            "--play",
+            "beach",
+            "--name",
+            "The bay",
+            "--frames",
+            "600",
+            "--lag-ms",
+            "150",
+            "--rule",
+            "session.max_players=8",
+        ])
+        else {
+            panic!("a shared session was not read");
+        };
+        assert_eq!(
+            (listen.as_str(), name.as_str()),
+            ("0.0.0.0:7777", "The bay")
+        );
+        assert_eq!((frames, lag_ms), (Some(600), 150.0));
+        assert!(earth.play.is_some());
+        assert_eq!(earth.rules.get("session.max_players"), Some(8.0));
+        assert!(read(&["--listen", "0.0.0.0:7777"]).is_err());
+        assert!(read(&["--listen", "a", "--play", "beach", "--day", "street"]).is_err());
+        assert!(read(&["--listen", "a", "--play", "beach", "--lag-ms", "-1"]).is_err());
+    }
+
+    #[test]
+    fn lines_typed_at_the_server_are_understood() {
+        assert_eq!(
+            console_request("kick Ada 2\n"),
+            Some(AdminRequest::Kick("Ada 2".to_owned()))
+        );
+        assert_eq!(
+            console_request("ban Bo"),
+            Some(AdminRequest::Ban("Bo".to_owned()))
+        );
+        assert_eq!(
+            console_request("say Closing soon."),
+            Some(AdminRequest::Say("Closing soon.".to_owned()))
+        );
+        assert_eq!(console_request("kick"), None);
+        assert_eq!(console_request("dance now"), None);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The parts that talk to the browser.
 
 use crate::fetch_storage::Shared;
+use crate::web_socket_net::Happened;
 use ow_port_platform::{PlatformCapabilities, PlatformError};
 use ow_port_storage::{StorageError, StorageRequestId, StorageResponse};
 use ow_port_telemetry::Severity;
@@ -195,4 +196,142 @@ pub(crate) fn fetch(
     if let Err(error) = request.send() {
         fail(describe(error));
     }
+}
+
+thread_local! {
+    /// The page's open sockets with the callbacks that keep them reporting.
+    /// A browser's objects stay on the thread that made them, so the
+    /// network adapter holds only a number into this list.
+    static SOCKETS: std::cell::RefCell<Vec<Option<OpenSocket>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A browser socket and the callbacks attached to it.
+struct OpenSocket {
+    socket: web_sys::WebSocket,
+    _on_open: Closure<dyn FnMut()>,
+    _on_message: Closure<dyn FnMut(web_sys::MessageEvent)>,
+    _on_error: Closure<dyn FnMut()>,
+    _on_close: Closure<dyn FnMut(web_sys::CloseEvent)>,
+}
+
+fn report(shared: &Arc<Mutex<crate::web_socket_net::Shared>>, happened: Happened) {
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .report(happened);
+}
+
+/// Starts a WebSocket to `address`; what happens to it is reported to
+/// `shared`. Gives the socket's number, or `None` when the browser
+/// refused to start one (which is reported too).
+pub(crate) fn open_socket(
+    shared: &Arc<Mutex<crate::web_socket_net::Shared>>,
+    address: &str,
+) -> Option<u32> {
+    let socket = match web_sys::WebSocket::new(address) {
+        Ok(socket) => socket,
+        Err(error) => {
+            report(shared, Happened::Closed(format!("{address}: {error:?}")));
+            return None;
+        }
+    };
+    socket.set_binary_type(web_sys::BinaryType::Arraybuffer);
+    let on_open = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut()>::new(move || report(&shared, Happened::Opened))
+    };
+    let on_message = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
+            if let Ok(buffer) = event.data().dyn_into::<js_sys::ArrayBuffer>() {
+                let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+                report(&shared, Happened::Arrived(bytes));
+            }
+        })
+    };
+    let on_error = {
+        let shared = Arc::clone(shared);
+        let address = address.to_owned();
+        Closure::<dyn FnMut()>::new(move || {
+            let why = format!("{address}: the connection failed");
+            report(&shared, Happened::Closed(why));
+        })
+    };
+    let on_close = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut(web_sys::CloseEvent)>::new(move |event: web_sys::CloseEvent| {
+            let reason = event.reason();
+            let why = if reason.is_empty() {
+                format!("the connection closed (code {})", event.code())
+            } else {
+                reason
+            };
+            report(&shared, Happened::Closed(why));
+        })
+    };
+    socket.set_onopen(Some(on_open.as_ref().unchecked_ref()));
+    socket.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
+    socket.set_onerror(Some(on_error.as_ref().unchecked_ref()));
+    socket.set_onclose(Some(on_close.as_ref().unchecked_ref()));
+    let open = OpenSocket {
+        socket,
+        _on_open: on_open,
+        _on_message: on_message,
+        _on_error: on_error,
+        _on_close: on_close,
+    };
+    SOCKETS.with_borrow_mut(|sockets| {
+        sockets.push(Some(open));
+        u32::try_from(sockets.len() - 1).ok()
+    })
+}
+
+/// Sends one binary message on a socket.
+pub(crate) fn send_on_socket(number: u32, bytes: &[u8]) -> Result<(), String> {
+    SOCKETS.with_borrow(|sockets| {
+        let open = sockets
+            .get(number as usize)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| "the connection is closed".to_owned())?;
+        open.socket
+            .send_with_u8_array(bytes)
+            .map_err(|error| format!("{error:?}"))
+    })
+}
+
+/// Closes a socket and lets go of its callbacks.
+pub(crate) fn close_socket(number: u32) {
+    let open =
+        SOCKETS.with_borrow_mut(|sockets| sockets.get_mut(number as usize).and_then(Option::take));
+    if let Some(open) = open {
+        open.socket.set_onopen(None);
+        open.socket.set_onmessage(None);
+        open.socket.set_onerror(None);
+        open.socket.set_onclose(None);
+        let _ = open.socket.close();
+    }
+}
+
+/// The number this browser keeps for this site so that a server knows the
+/// device again, made on first use. Private browsing may refuse to keep
+/// it; then every visit gets a new one.
+pub(crate) fn device_token() -> u64 {
+    const KEY: &str = "open-world-earth.device-token";
+    let storage = web_sys::window().and_then(|window| window.local_storage().ok().flatten());
+    let kept = storage
+        .as_ref()
+        .and_then(|storage| storage.get_item(KEY).ok().flatten())
+        .and_then(|text| text.parse::<u64>().ok())
+        .filter(|token| *token != 0);
+    if let Some(token) = kept {
+        return token;
+    }
+    // Two draws of 2^26 each: 52 bits, which a JavaScript number holds.
+    let draw = || (js_sys::Math::random() * 67_108_864.0) as u64;
+    let token = ((draw() << 26) | draw()).max(1);
+    if let Some(storage) = storage {
+        let _ = storage.set_item(KEY, &token.to_string());
+    }
+    token
 }

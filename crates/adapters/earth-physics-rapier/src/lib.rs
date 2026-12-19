@@ -602,7 +602,8 @@ mod tests {
     use ow_runtime::play::check::{
         check_breach, check_collide, check_crash, check_cycle, check_damage, check_day, check_fire,
         check_fishing, check_gear, check_jump, check_knock, check_law, check_pet, check_play,
-        check_quake, check_solid, check_sub, check_town,
+        check_quake, check_session, check_solid, check_sub, check_surf, check_surge,
+        check_together, check_town,
     };
 
     #[test]
@@ -784,6 +785,38 @@ mod tests {
         let report = check_solid(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.nearest_m > 0.5, "{report:?}");
         assert!(report.nearest_through_m < 0.3, "{report:?}");
+    }
+
+    #[test]
+    fn a_surfer_catches_a_wave_and_rides_it_in_on_rapier() {
+        let report = check_surf(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.ride_m > report.came_off_after_m, "{report:?}");
+        assert!(report.tallest_face_m > 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn eight_players_share_a_session_over_a_poor_link_on_rapier() {
+        let report = check_together(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.players, 8, "{report:?}");
+        assert!(report.bytes_per_second < 64_000.0, "{report:?}");
+        assert!(report.largest_step_m < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn players_join_talk_leave_and_come_back_on_rapier() {
+        let report = check_session(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.second_name, "Ada 2", "{report:?}");
+        assert!(report.back_within_m < 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_storm_surge_floats_someone_off_the_beach_on_rapier() {
+        let report = check_surge(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.afloat_for_s > 6.0 && report.people_ran >= 1,
+            "{report:?}"
+        );
+        assert!(report.moved_m < 2.0, "{report:?}");
     }
 
     #[test]

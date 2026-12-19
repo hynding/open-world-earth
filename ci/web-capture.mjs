@@ -5,6 +5,7 @@
 //     --query TEXT       the page address's query, such as "view=pier"
 //     --tiles FOLDER     a tileset to serve at tiles/ beside the page
 //     --wait-for TEXT    wait until a console line contains this text
+//     --and-for TEXT     and until another line contains this text too
 //     --seconds N        how long to wait at most (default 60); with no
 //                        --wait-for, how long to wait before the screenshot
 //
@@ -19,7 +20,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const [folder, output, ...rest] = process.argv.slice(2);
-const options = { query: "", tiles: "", "wait-for": "", seconds: "60" };
+const options = { query: "", tiles: "", "wait-for": "", "and-for": "", seconds: "60" };
 for (let index = 0; index < rest.length; index += 2) {
   const name = rest[index].replace(/^--/, "");
   if (!(name in options) || rest[index + 1] === undefined) {
@@ -71,12 +72,14 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 const lines = [];
 let awaited = options["wait-for"] === "";
+let alsoAwaited = options["and-for"] === "";
 page.on("console", (message) => {
   const text = message.text();
   // A tile that does not exist is a normal 404 at the edge of the tileset.
   if (message.type() === "error" && !text.includes("404")) errors.push(text);
   if (text.includes("earth_viewer") || text.includes("terrain")) lines.push(text);
   if (options["wait-for"] && text.includes(options["wait-for"])) awaited = true;
+  if (options["and-for"] && text.includes(options["and-for"])) alsoAwaited = true;
   if (process.env.WEB_CAPTURE_VERBOSE) console.log(`[${message.type()}] ${text}`);
 });
 page.on("pageerror", (error) => {
@@ -85,9 +88,9 @@ page.on("pageerror", (error) => {
 });
 
 await page.goto(address);
-if (options["wait-for"]) {
+if (options["wait-for"] || options["and-for"]) {
   const deadline = Date.now() + waitSeconds * 1000;
-  while (!awaited && Date.now() < deadline) await page.waitForTimeout(250);
+  while (!(awaited && alsoAwaited) && Date.now() < deadline) await page.waitForTimeout(250);
   await page.waitForTimeout(settleSeconds * 1000);
 } else {
   await page.waitForTimeout(waitSeconds * 1000);
@@ -105,6 +108,7 @@ server.close();
 for (const line of lines) console.log(line);
 if (message) errors.push(`the page showed: ${message}`);
 if (!awaited) errors.push(`no console line contained "${options["wait-for"]}" within ${waitSeconds} s`);
+if (!alsoAwaited) errors.push(`no console line contained "${options["and-for"]}" within ${waitSeconds} s`);
 if (errors.length > 0) {
   console.error(errors.join("\n"));
   process.exit(1);
