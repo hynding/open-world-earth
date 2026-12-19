@@ -42,13 +42,14 @@ fn main() -> ExitCode {
             path,
         });
     }
-    let (host, render, platform) = bevy_adapters(config);
+    let (host, render, platform, ui) = bevy_adapters(config);
     let simulation = if options.test_scene {
         single_player_test_scene(Box::new(render), Box::new(platform))
     } else {
         let adapters = ClientAdapters {
             render: Box::new(render),
             platform: Box::new(platform),
+            ui: Box::new(ui),
             tiles: Box::new(FileStorage::read_only(&options.tiles)),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
         };

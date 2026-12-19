@@ -13,7 +13,7 @@ standard library.
 
 | Folder | What is in it |
 | --- | --- |
-| `crates/adapters/` | One crate per wrapped library or platform. `earth-render-bevy` (Bevy: rendering, window, input, frame loop), `earth-platform-native` (files, logs), `earth-platform-web` (fetches, console), `earth-codec-image` (JPEG and PNG), `earth-raster-tiff` (GeoTIFF). |
+| `crates/adapters/` | One crate per wrapped library or platform. `earth-render-bevy` (Bevy: rendering, window, input, frame loop), `earth-platform-native` (files, logs), `earth-platform-web` (fetches, console), `earth-codec-image` (JPEG and PNG), `earth-raster-tiff` (GeoTIFF), `earth-table-parquet` (Parquet tables). |
 | `crates/composition/` | Assembles the application from adapters, shared by every app. |
 | `apps/client-native/` | The desktop client, `earth-client`. |
 | `apps/client-web/` | The browser client, drawn with WebGPU. |
@@ -26,36 +26,51 @@ standard library.
 
 ## Building the world
 
-The ground is streamed from a tileset that the pipeline builds from open
-data. It is not committed; build it once (about 850 MB of downloads, then
-five minutes on four cores):
+The world is streamed from a tileset that the pipeline builds from open
+data. It is not committed; build it once (about 1.4 GB of downloads, then
+six minutes on four cores):
 
 ```sh
 cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
 ```
 
-This writes 5,206 tiles (94 MB) to `data/tiles`: the whole globe coarsely,
-and Santa Monica and Pacific Palisades down to 2.4 m per picture pixel, as
-they were in September 2024.
+This writes two layers to `data/tiles`:
+
+- `terrain`: 5,206 tiles (94 MB), the whole globe coarsely, and Santa
+  Monica and Pacific Palisades down to 2.4 m per picture pixel, as they
+  were in September 2024.
+- `built`: 3,069 tiles (13 MB) holding the region's 80,009 buildings,
+  20,067 roads, railways and paths, 2,634 place and street names, five
+  piers and 118,598 trees, from the Overture Maps release of 18 December
+  2024, the last before the fire. Buildings and roads are as mapped; the
+  trees are placed from the ground picture and are not surveyed.
+
+`--only built` or `--only terrain` rebuilds one layer.
 
 ## Running
 
 ```sh
 cargo run -p earth-client                        # a window on Santa Monica Bay
 cargo run -p earth-client -- --view globe        # start in space
+cargo run -p earth-client -- --view street       # stand on Wilshire Boulevard
+cargo run -p earth-client -- --map               # the map view, north up
 cargo run -p earth-client -- --tour              # fly from space to the Palisades
 cargo run -p earth-server                        # the world with no window
 ```
 
 Fly with W, A, S and D; rise and sink with E and Q; hold a mouse button and
 move it, or use the arrow keys, to look around; the wheel changes height;
-Shift flies faster; Tab starts and stops the tour; Escape closes. Speed
+Shift flies faster; M opens and closes the map view; L shows and hides
+place names; Tab starts and stops the tour; Escape closes. Speed
 grows with height, so the same keys cross a street or an ocean.
 
 Options, as `--name value` on the desktop or `?name=value` in the browser:
-`view` (a place name: `globe`, `california`, `bay`, `pier`, `palisades`,
-`ridge`; or `LAT,LON,HEIGHT[,HEADING,PITCH]`), `time` (`2024-09-04T20:30Z`),
-`time-rate`, `quality` (`low` to `ultra`), `fixed-detail` and `tour`.
+`view` (a place name: `globe`, `california`, `bay`, `street`, `village`,
+`pier`, `palisades`, `ridge`; or `LAT,LON,HEIGHT[,HEADING,PITCH]`), `time`
+(`2024-09-04T20:30Z`), `time-rate`, `quality` (`low` to `ultra`),
+`fixed-detail`, `tour`, `map`, `no-city`, `no-names` and `state` (a named
+version of the world; a state holds only the layers that differ from
+`base`).
 
 For the browser, build the client and serve it with the tiles beside it:
 
@@ -77,8 +92,10 @@ ci/gate.sh         # runs the client, the browser client and the server for real
 ```
 
 `ci/gate.sh` needs the tileset. It saves a screenshot of every named view
-from the desktop client and of three from a browser tab into `ci/out/`, and
-fails if any is blank or was taken before the terrain finished loading.
+and the map from the desktop client and of four views from a browser tab
+into `ci/out/`, and fails if any is blank, was taken before the world
+finished loading, shows no buildings where the city should be, or holds
+more tiles than the quality tier allows.
 
 ## Working on both repositories
 

@@ -21,3 +21,8 @@ imagery sentinel-2-l2a 11/S/LT/2024/9/S2A_11SLT_20240904_0_L2A 2024-09-04
 
 # Heights for the rest of the globe and the surroundings.
 global-elevation terrarium
+
+# Buildings, roads and names from Overture Maps. The release of 18 December
+# 2024 is the last before the fire. Overture itself keeps only recent
+# releases; this one is read from the archive on Source Cooperative.
+built overture 2024-12-18-0

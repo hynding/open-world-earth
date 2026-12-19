@@ -1,5 +1,6 @@
 //! The record of what a build was made from.
 
+use crate::built::Summary;
 use crate::region::Region;
 use crate::sources::SourceRecord;
 use ow_null::NullCodec;
@@ -51,9 +52,10 @@ pub fn problems(region: &Region, sources: &[SourceRecord]) -> Vec<String> {
         if source.attribution.trim().is_empty() {
             problems.push(format!("{} has no attribution", source.name));
         }
-        // Dates are YYYY-MM-DD, which compare correctly as text. Imagery is
-        // the layer in this build that the fire changed.
-        if let (Some(limit), "imagery") = (&region.snapshot_before, source.layer.as_str()) {
+        // Dates are YYYY-MM-DD, which compare correctly as text. Imagery and
+        // the built layer are what the fire changed.
+        if let (Some(limit), "imagery" | "built") = (&region.snapshot_before, source.layer.as_str())
+        {
             match &source.date {
                 Some(date) if date.as_str() < limit.as_str() => {}
                 Some(date) => problems.push(format!(
@@ -76,7 +78,36 @@ pub fn to_json(
     sources: &[SourceRecord],
     tile_count: u64,
     finest_level: u8,
+    built: Option<&Summary>,
 ) -> Result<String, String> {
+    let count = |value: usize| Value::Int(i64::try_from(value).unwrap_or(i64::MAX));
+    let built = built.map_or(Value::Null, |built| {
+        Value::Map(vec![
+            ("tiles".to_owned(), count(built.tiles)),
+            (
+                "bytes".to_owned(),
+                Value::Int(i64::try_from(built.bytes).unwrap_or(i64::MAX)),
+            ),
+            (
+                "buildings_in_source".to_owned(),
+                count(built.buildings_in_source),
+            ),
+            ("buildings".to_owned(), count(built.buildings)),
+            (
+                "buildings_with_height_from_source".to_owned(),
+                count(built.buildings_with_height),
+            ),
+            ("roads_in_source".to_owned(), count(built.roads_in_source)),
+            (
+                "roads_left_out_as_tunnels_or_ferries".to_owned(),
+                count(built.roads_left_out),
+            ),
+            ("roads".to_owned(), count(built.roads)),
+            ("trees".to_owned(), count(built.trees)),
+            ("names".to_owned(), count(built.labels)),
+            ("piers".to_owned(), count(built.piers)),
+        ])
+    });
     let manifest = Value::Map(vec![
         ("region".to_owned(), text(&region.name)),
         ("title".to_owned(), text(&region.title)),
@@ -98,9 +129,19 @@ pub fn to_json(
         ),
         ("tile_licence".to_owned(), text(TILE_LICENCE)),
         ("attribution".to_owned(), text(&attribution(sources))),
+        ("built".to_owned(), built),
         (
             "notes".to_owned(),
             Value::Array(vec![
+                text(
+                    "Building heights missing from the source are estimated from the outline's area.",
+                ),
+                text(
+                    "Roof shapes missing from the source are guessed for small rectangular houses.",
+                ),
+                text(
+                    "Trees are placed where the ground picture is dark green near buildings; they are not surveyed.",
+                ),
                 text("Heights above sea level are used as heights above the WGS 84 ellipsoid."),
                 text("Ground below sea level is drawn as the sea surface."),
                 text("Ground colour outside the imagery is drawn from heights, not photographed."),
@@ -149,6 +190,15 @@ mod tests {
     }
 
     #[test]
+    fn built_data_must_be_dated_before_the_snapshot_too() {
+        let mut source = imagery(Some("2024-12-18"));
+        source.layer = "built".to_owned();
+        assert!(problems(&region(), std::slice::from_ref(&source)).is_empty());
+        source.date = Some("2025-02-19".to_owned());
+        assert_eq!(problems(&region(), &[source]).len(), 1);
+    }
+
+    #[test]
     fn every_source_needs_a_licence_and_a_credit() {
         let mut source = imagery(Some("2024-01-01"));
         source.licence = " ".to_owned();
@@ -159,7 +209,7 @@ mod tests {
     #[test]
     fn the_manifest_is_json_that_reads_back() {
         let sources = [imagery(Some("2024-09-04"))];
-        let json = to_json(&region(), &sources, 4321, 15).unwrap();
+        let json = to_json(&region(), &sources, 4321, 15, None).unwrap();
         let value = NullCodec
             .decode_data(DataFormat::Json, json.as_bytes())
             .unwrap();

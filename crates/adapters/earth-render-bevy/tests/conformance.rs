@@ -4,7 +4,7 @@
 //! run without a window.
 
 use earth_render_bevy::{BevyHostConfig, bevy_adapters};
-use ow_conformance::{check_platform, check_render};
+use ow_conformance::{check_platform, check_render, check_ui};
 use ow_port_platform::PlatformCapabilities;
 
 fn config() -> BevyHostConfig {
@@ -23,12 +23,18 @@ fn config() -> BevyHostConfig {
 
 #[test]
 fn the_render_port_conforms() {
-    let (_host, mut render, _platform) = bevy_adapters(config());
+    let (_host, mut render, _platform, _ui) = bevy_adapters(config());
     check_render(&mut render).into_result().unwrap();
 }
 
 #[test]
 fn the_platform_port_conforms() {
-    let (_host, _render, mut platform) = bevy_adapters(config());
+    let (_host, _render, mut platform, _ui) = bevy_adapters(config());
     check_platform(&mut platform).into_result().unwrap();
+}
+
+#[test]
+fn the_interface_port_conforms() {
+    let (_host, _render, _platform, mut ui) = bevy_adapters(config());
+    check_ui(&mut ui).into_result().unwrap();
 }

@@ -16,13 +16,17 @@ pub const MESSAGE_ELEMENT_ID: &str = "message";
 /// address says otherwise with `?tiles=`.
 pub const DEFAULT_TILES_URL: &str = "tiles";
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 6] = [
+pub const OPTION_NAMES: [&str; 10] = [
     "view",
     "time",
     "time-rate",
     "quality",
     "fixed-detail",
     "tour",
+    "state",
+    "map",
+    "no-city",
+    "no-names",
 ];
 
 #[cfg(target_arch = "wasm32")]
@@ -55,7 +59,7 @@ mod start {
         }
         let mut config = BevyHostConfig::new("Open World Earth", probe());
         config.canvas_selector = Some(CANVAS_SELECTOR.to_owned());
-        let (host, render, platform) = bevy_adapters(config);
+        let (host, render, platform, ui) = bevy_adapters(config);
         let simulation = if query_parameter("scene").as_deref() == Some("test") {
             single_player_test_scene(Box::new(render), Box::new(platform))
         } else {
@@ -73,6 +77,7 @@ mod start {
             let adapters = ClientAdapters {
                 render: Box::new(render),
                 platform: Box::new(platform),
+                ui: Box::new(ui),
                 tiles: Box::new(FetchStorage::new(&tiles)),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
             };

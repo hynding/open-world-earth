@@ -21,6 +21,16 @@ pub struct EarthOptions {
     pub adaptive_detail: bool,
     /// Follow the tour from the start.
     pub tour: bool,
+    /// The named version of the world to show. `base` is the world as
+    /// surveyed; any other state uses its own layers where the tileset has
+    /// them and the base ones elsewhere.
+    pub state: String,
+    /// Draw buildings, roads and trees.
+    pub city: bool,
+    /// Show place names.
+    pub names: bool,
+    /// Start in the map view.
+    pub map: bool,
 }
 
 impl Default for EarthOptions {
@@ -37,6 +47,10 @@ impl Default for EarthOptions {
             tier: None,
             adaptive_detail: true,
             tour: false,
+            state: "base".to_owned(),
+            city: true,
+            names: true,
+            map: false,
         }
     }
 }
@@ -45,15 +59,21 @@ impl EarthOptions {
     /// The names [`EarthOptions::set`] accepts, with what each takes.
     pub const HELP: &'static str = "\
   view NAME|LAT,LON,HEIGHT[,HEADING,PITCH]   where to look from: a place name
-                                             (globe, california, bay, pier,
-                                             palisades, ridge) or degrees and
-                                             metres
+                                             (globe, california, bay, street,
+                                             village, pier, palisades, ridge)
+                                             or degrees and metres
   time YYYY-MM-DDTHH:MMZ                     the moment, in UTC
   time-rate N                                world seconds per real second
   quality low|medium|high|ultra              the quality tier
   fixed-detail                               never lower detail to save frames
   tour                                       fly the tour from space to the
-                                             Palisades";
+                                             Palisades
+  state NAME                                 the version of the world to show
+                                             (default: base)
+  map                                        start in the map view
+  no-city                                    leave out buildings, roads and
+                                             trees
+  no-names                                   leave out place names";
 
     /// Sets one option by name. A value that cannot be understood is
     /// reported and changes nothing.
@@ -76,6 +96,21 @@ impl EarthOptions {
             }
             "fixed-detail" => self.adaptive_detail = false,
             "tour" => self.tour = true,
+            "state" => {
+                if value.is_empty()
+                    || !value
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                {
+                    return Err(format!(
+                        "state is a name of lower-case letters, digits and hyphens, not {value:?}"
+                    ));
+                }
+                self.state = value.to_owned();
+            }
+            "map" => self.map = true,
+            "no-city" => self.city = false,
+            "no-names" => self.names = false,
             other => return Err(format!("unknown option {other:?}")),
         }
         Ok(())
@@ -83,7 +118,10 @@ impl EarthOptions {
 
     /// True for options that are switches and take no value.
     pub fn is_switch(name: &str) -> bool {
-        matches!(name, "tour" | "fixed-detail")
+        matches!(
+            name,
+            "tour" | "fixed-detail" | "map" | "no-city" | "no-names"
+        )
     }
 
     /// The viewer configuration these options describe.
@@ -93,6 +131,10 @@ impl EarthOptions {
             tier: self.tier,
             adaptive_detail: self.adaptive_detail,
             tour: self.tour.then(crate::places::tour),
+            state: self.state.clone(),
+            built: self.city,
+            labels: self.names,
+            map: self.map,
             ..EarthViewerConfig::new(self.view, self.time)
         }
     }

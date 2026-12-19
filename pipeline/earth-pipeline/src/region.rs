@@ -30,6 +30,9 @@ pub struct Region {
     pub imagery: SourceSpec,
     /// Heights for everywhere else.
     pub global_elevation: SourceSpec,
+    /// Buildings, roads and names. A region without this line is built as
+    /// bare terrain.
+    pub built: Option<SourceSpec>,
 }
 
 /// Why a region file could not be read.
@@ -53,7 +56,8 @@ impl Region {
     /// Reads a region file.
     pub fn parse(text: &str) -> Result<Self, RegionError> {
         let (mut name, mut title, mut bounds, mut snapshot_before) = (None, None, None, None);
-        let (mut elevation, mut imagery, mut global_elevation) = (None, None, None);
+        let (mut elevation, mut imagery, mut global_elevation, mut built) =
+            (None, None, None, None);
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -112,6 +116,7 @@ impl Region {
                 "elevation" => elevation = Some(source()?),
                 "imagery" => imagery = Some(source()?),
                 "global-elevation" => global_elevation = Some(source()?),
+                "built" => built = Some(source()?),
                 _ => return Err(fail("unknown key")),
             }
         }
@@ -127,6 +132,7 @@ impl Region {
             elevation: elevation.ok_or_else(|| missing("elevation"))?,
             imagery: imagery.ok_or_else(|| missing("imagery"))?,
             global_elevation: global_elevation.ok_or_else(|| missing("global-elevation"))?,
+            built,
         })
     }
 }
@@ -149,6 +155,9 @@ mod tests {
         );
         assert_eq!(region.snapshot_before.as_deref(), Some("2025-01-01"));
         assert_eq!(region.elevation.kind, "usgs-3dep-13");
+        let built = region.built.unwrap();
+        assert_eq!(built.kind, "overture");
+        assert_eq!(built.arguments, ["2024-12-18-0"]);
         assert_eq!(region.elevation.arguments, ["n35w119", "n34w119"]);
         assert_eq!(
             region.imagery.arguments.last().map(String::as_str),

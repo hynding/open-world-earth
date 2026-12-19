@@ -10,3 +10,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0003](0003-toolchain.md) | Both repositories pin the same stable Rust release |
 | [0004](0004-terrain-pipeline-and-sources.md) | The terrain pipeline, its sources, and what the first tileset is not yet |
 | [0005](0005-tiles-through-storage.md) | Tiles reach the client through a storage adapter; shared client options |
+| [0006](0006-built-layer-sources-and-adapters.md) | The built layer comes from Overture Maps through a Parquet adapter; the Bevy adapter draws text and depth bias |

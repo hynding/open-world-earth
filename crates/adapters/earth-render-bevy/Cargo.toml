@@ -11,6 +11,7 @@ repository.workspace = true
 ow-math.workspace = true
 ow-port-render.workspace = true
 ow-port-platform.workspace = true
+ow-port-ui.workspace = true
 bevy = { workspace = true, features = [
     "std",
     "async_executor",
@@ -33,6 +34,10 @@ bevy = { workspace = true, features = [
     "bevy_render",
     "bevy_core_pipeline",
     "bevy_pbr",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_ui_render",
+    "default_font",
     "tonemapping_luts",
     "ktx2",
     "zstd_rust",

@@ -37,7 +37,7 @@ impl Place {
 }
 
 /// The named views, in the order the tour visits them.
-pub const PLACES: [Place; 6] = [
+pub const PLACES: [Place; 8] = [
     Place {
         name: "globe",
         description: "the whole Earth from space, over the eastern Pacific",
@@ -66,6 +66,26 @@ pub const PLACES: [Place; 6] = [
         height_m: 6_000.0,
         heading_deg: 0.0,
         pitch_deg: -22.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "street",
+        description: "Wilshire Boulevard in Santa Monica, from the pavement",
+        latitude_deg: 34.01835,
+        longitude_deg: -118.49927,
+        height_m: 1.0,
+        heading_deg: 45.0,
+        pitch_deg: 2.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "village",
+        description: "Pacific Palisades village and the streets around it, from low above",
+        latitude_deg: 34.0400,
+        longitude_deg: -118.5290,
+        height_m: 420.0,
+        heading_deg: 20.0,
+        pitch_deg: -24.0,
         travel_seconds: 8.0,
     },
     Place {
@@ -157,7 +177,7 @@ mod tests {
     #[test]
     fn the_tour_starts_in_space_and_ends_at_the_last_place() {
         let tour = tour();
-        assert_eq!(tour.duration_seconds(), 42.0);
+        assert_eq!(tour.duration_seconds(), 58.0);
         let start = tour.pose_at(0.0).unwrap();
         assert!(start.position.height_m > 10_000_000.0);
         let end = tour.pose_at(1_000.0).unwrap();

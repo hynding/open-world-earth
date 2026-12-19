@@ -2,10 +2,13 @@
 # The phase gate: runs the real applications and checks what they produce.
 #
 #   1. The desktop client draws the Earth from the built tileset at every
-#      named view, from space down to the pier, and saves a frame of each.
-#   2. The browser client does the same in a WebGPU tab for three views.
-#   3. Both still draw the phase 0 test scene.
-#   4. The dedicated server ticks at its rate with no window.
+#      named view, from space down to the pavement, and saves a frame of
+#      each. Views of the city must show buildings and stay within the
+#      tier's tile memory.
+#   2. The desktop client draws the map view.
+#   3. The browser client does the same in a WebGPU tab for four views.
+#   4. Both still draw the phase 0 test scene.
+#   5. The dedicated server ticks at its rate with no window.
 #
 #   ci/gate.sh             every part
 #   ci/gate.sh desktop     only the desktop client
@@ -59,9 +62,34 @@ desktop() {
 
 # The frame each desktop capture is taken on. The terrain must have settled
 # before it, which the client's log shows.
-capture_frame=300
-views="globe california bay pier palisades ridge"
-web_views="globe bay palisades"
+capture_frame=200
+views="globe california bay street village pier palisades ridge"
+# The views close enough to the region that its buildings must be drawn.
+city_views="street village pier palisades ridge"
+web_views="globe bay pier palisades"
+
+# For a view of the city: buildings must be drawn, and the tiles held must
+# fit the tier's allowance.
+check_city() {
+    local view="$1" log="$2" shown used allowed
+    case " $city_views " in *" $view "*) ;; *) return 0 ;; esac
+    if [ ! -f "$tiles/built/base/index.txt" ]; then
+        echo "$view: the tileset has no built layer" >&2
+        return 1
+    fi
+    shown="$(sed -n 's/.*built: \([0-9]*\) tiles shown.*/\1/p' "$log")"
+    used="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1/p' "$log")"
+    allowed="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\2/p' "$log")"
+    if [ -z "$shown" ] || [ "$shown" -lt 1 ]; then
+        echo "$view: no built tiles are drawn" >&2
+        return 1
+    fi
+    if [ -z "$used" ] || [ "$used" -gt "$allowed" ]; then
+        echo "$view: tiles use ${used:-?} MB of ${allowed:-?} MB allowed" >&2
+        return 1
+    fi
+    echo "  $shown built tiles drawn; tiles use $used MB of $allowed MB allowed"
+}
 
 cargo build --quiet -p earth-client -p earth-server
 
@@ -87,7 +115,16 @@ for view in $views; do
     fi
     not_blank "$out/native-$view.png"
     echo "  settled at frame ${settled%% *}: ${settled#* }"
+    check_city "$view" "$out/native-$view.log"
 done
+
+step "desktop client: the map view"
+rm -f "$out/native-map.png"
+desktop "$out/native-map.log" --tiles "$tiles" --view 34.0115,-118.4950,1,0,0 --map --fixed-detail \
+    --capture "$out/native-map.png" --frames "$capture_frame"
+grep -q 'terrain settled' "$out/native-map.log" || { echo "map: never settled" >&2; exit 1; }
+not_blank "$out/native-map.png"
+check_city pier "$out/native-map.log"
 
 step "desktop client: the test scene"
 rm -f "$out/native-test-scene.png"
@@ -101,7 +138,7 @@ ci/build-web.sh > "$out/web-build.log" 2>&1
 for view in $web_views; do
     rm -f "$out/web-$view.png"
     node ci/web-capture.mjs apps/client-web/dist "$out/web-$view.png" --tiles "$tiles" \
-        --query "view=$view&fixed-detail" --wait-for "terrain settled" --seconds 240
+        --query "view=$view&fixed-detail" --wait-for "terrain settled" --seconds 1800
     not_blank "$out/web-$view.png"
 done
 

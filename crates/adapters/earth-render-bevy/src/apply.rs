@@ -23,6 +23,14 @@ use std::collections::HashMap;
 /// stretched direction. Ground seen towards the horizon needs this to stay
 /// sharp; 8 is within what every WebGPU device offers.
 const ANISOTROPY: u16 = 8;
+/// How many of the depth buffer's smallest steps make up a surface's whole
+/// distance. Depth is stored as a 32-bit float that shrinks with distance,
+/// and the graphics card measures a bias in steps of the float's last
+/// place, so a bias of this many steps times a fraction moves a surface by
+/// that fraction of its distance, however far away it is.
+const DEPTH_STEPS: f32 = 8_388_608.0;
+/// The largest depth bias honoured, as a fraction of distance.
+const MAX_DEPTH_BIAS_FRACTION: f32 = 0.1;
 /// The fraction of light fog lets through at its half distance.
 const FOG_HALF: f32 = 0.5;
 
@@ -179,6 +187,7 @@ fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -
         } else {
             AlphaMode::Opaque
         },
+        depth_bias: desc.depth_bias_fraction.clamp(0.0, MAX_DEPTH_BIAS_FRACTION) * DEPTH_STEPS,
         ..StandardMaterial::default()
     }
 }

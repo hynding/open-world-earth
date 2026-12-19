@@ -7,6 +7,7 @@ use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, MaterialDesc, MeshData,
     RenderCapabilities, TextureData,
 };
+use ow_port_ui::{UiEvent, UiFrame};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// One render call, waiting to be applied to Bevy at the end of the frame.
@@ -39,6 +40,10 @@ pub(crate) struct Shared {
     pub(crate) viewport: Viewport,
     pub(crate) pointer_capture: Option<bool>,
     pub(crate) exit_requested: bool,
+    /// The interface to draw, when it has changed since it was last drawn.
+    pub(crate) ui_frame: Option<UiFrame>,
+    /// What the player did to the interface since the core last asked.
+    pub(crate) ui_events: Vec<UiEvent>,
 }
 
 /// A handle to the shared state that can be cloned into each port and into
@@ -57,6 +62,8 @@ impl SharedHandle {
             viewport,
             pointer_capture: None,
             exit_requested: false,
+            ui_frame: None,
+            ui_events: Vec::new(),
         })))
     }
 

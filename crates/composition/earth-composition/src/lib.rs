@@ -14,6 +14,7 @@ use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
 use ow_port_storage::StoragePort;
 use ow_port_telemetry::TelemetryPort;
+use ow_port_ui::UiPort;
 use ow_runtime::earth::EarthViewer;
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{ClientPorts, ServerPorts, Simulation};
@@ -28,6 +29,8 @@ pub struct ClientAdapters {
     pub render: Box<dyn RenderPort>,
     /// The window and input devices.
     pub platform: Box<dyn PlatformPort>,
+    /// Text drawn over the scene: place names and the data credit.
+    pub ui: Box<dyn UiPort>,
     /// Where the tileset is read from: a folder, or a web address.
     pub tiles: Box<dyn StoragePort>,
     /// Where log lines go.
@@ -41,6 +44,7 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     let mut client_ports = ClientPorts::null();
     client_ports.render = adapters.render;
     client_ports.platform = adapters.platform;
+    client_ports.ui = adapters.ui;
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = Box::new(TileStore::new(adapters.tiles));
     client_ports.codec = Box::new(ImageCodec);
@@ -101,6 +105,7 @@ mod tests {
         let adapters = ClientAdapters {
             render: Box::new(NullRender::new()),
             platform: Box::new(NullPlatform::new()),
+            ui: Box::new(ow_null::NullUi::new()),
             tiles: Box::new(MemoryStorage::new()),
             telemetry: Box::new(NullTelemetry::new()),
         };

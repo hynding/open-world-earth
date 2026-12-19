@@ -7,6 +7,7 @@ use crate::input::collect_input;
 use crate::platform_port::BevyPlatform;
 use crate::render_port::BevyRender;
 use crate::shared::SharedHandle;
+use crate::ui_port::{BevyUi, UiPool, apply_ui};
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
@@ -35,7 +36,7 @@ pub struct BevyHost {
 }
 
 /// Creates the three Bevy-backed adapters, which share one window and scene.
-pub fn bevy_adapters(config: BevyHostConfig) -> (BevyHost, BevyRender, BevyPlatform) {
+pub fn bevy_adapters(config: BevyHostConfig) -> (BevyHost, BevyRender, BevyPlatform, BevyUi) {
     let viewport = Viewport {
         width_px: config.width_px,
         height_px: config.height_px,
@@ -48,7 +49,10 @@ pub fn bevy_adapters(config: BevyHostConfig) -> (BevyHost, BevyRender, BevyPlatf
     let platform = BevyPlatform {
         shared: shared.clone(),
     };
-    (BevyHost { config, shared }, render, platform)
+    let ui = BevyUi {
+        shared: shared.clone(),
+    };
+    (BevyHost { config, shared }, render, platform, ui)
 }
 
 /// Reads what the graphics device can do, once the renderer has started.
@@ -138,6 +142,7 @@ impl HostPort for BevyHost {
         .insert_resource(FixedFrame(config.fixed_frame_seconds))
         .insert_resource(CaptureState::new(config.capture))
         .init_resource::<Mirror>()
+        .init_resource::<UiPool>()
         .add_systems(Startup, probe_renderer)
         .add_systems(
             Update,
@@ -146,6 +151,7 @@ impl HostPort for BevyHost {
                 sync_window,
                 run_frame,
                 apply_commands,
+                apply_ui,
                 capture_frame,
             )
                 .chain(),

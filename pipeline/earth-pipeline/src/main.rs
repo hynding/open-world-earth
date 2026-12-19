@@ -2,19 +2,23 @@
 //!
 //! ```text
 //! earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
+//!                      [--only terrain|built]
 //! earth-pipeline validate [--out DIR]
 //! ```
 
 use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
+use earth_pipeline::built::{self, City, Summary};
 use earth_pipeline::fetch::{Download, fetch_all};
 use earth_pipeline::manifest;
 use earth_pipeline::plan::{FINEST_LEVEL, FIRST_DETAILED_LEVEL, plan, tiles_of};
 use earth_pipeline::region::Region;
 use earth_pipeline::sources::SourceRecord;
+use earth_pipeline::sources::overture::{Box2, Overture, collections};
 use earth_pipeline::sources::sentinel2::{self, Scene};
 use earth_pipeline::sources::terrarium::{self, Terrarium};
 use earth_pipeline::sources::usgs::{self, Elevation};
 use earth_pipeline::validate::validate;
+use ow_built::BuiltTile;
 use ow_geo::TileId;
 use ow_world::TilesetIndex;
 use std::collections::HashMap;
@@ -26,6 +30,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const USAGE: &str = "usage:
   earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
+                       [--only terrain|built]
   earth-pipeline validate [--out DIR]";
 /// Where downloads are kept unless `--cache` says otherwise.
 const DEFAULT_CACHE: &str = "data/cache";
@@ -70,6 +75,7 @@ struct Chosen {
     elevation_tiles: Vec<String>,
     scene_path: String,
     records: Vec<SourceRecord>,
+    overture: Option<Overture>,
 }
 
 fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
@@ -98,11 +104,25 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
     if elevation_tiles.is_empty() {
         return Err("the elevation line names no tiles".to_owned());
     }
-    let records = vec![
+    let mut records = vec![
         usgs::record(&elevation_tiles, cache),
         sentinel2::record(scene_path, date, cache),
         terrarium::record(),
     ];
+    let overture = match &region.built {
+        None => None,
+        Some(built) => {
+            let [release] = &built.arguments[..] else {
+                return Err("the built line needs one release name".to_owned());
+            };
+            if built.kind != "overture" {
+                return Err(format!("built source {} is not supported", built.kind));
+            }
+            let overture = Overture::new(release, cache);
+            records.push(overture.record());
+            Some(overture)
+        }
+    };
     let problems = manifest::problems(region, &records);
     if !problems.is_empty() {
         return Err(problems.join("; "));
@@ -111,6 +131,7 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
         elevation_tiles,
         scene_path: scene_path.clone(),
         records,
+        overture,
     })
 }
 
@@ -193,6 +214,31 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         scene,
     };
 
+    let only = options.get("only").map(String::as_str);
+    if !matches!(only, None | Some("terrain" | "built")) {
+        return Err("--only needs terrain or built".to_owned());
+    }
+    let built_summary = match (&chosen.overture, only) {
+        (Some(overture), None | Some("built")) => Some(build_city(
+            &region,
+            overture,
+            &sources,
+            &overture.record().attribution,
+            &out,
+        )?),
+        _ => None,
+    };
+    if only == Some("built") {
+        return write_manifest(
+            &out,
+            &region,
+            &chosen.records,
+            &index,
+            tiles.len(),
+            built_summary,
+        );
+    }
+
     say(&format!("building on {threads} threads"));
     let next = AtomicUsize::new(0);
     let failures: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -230,18 +276,198 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     }
 
     write_file(&index_path(&out, &index), index.to_text().as_bytes())?;
-    let json = manifest::to_json(
+    write_manifest(
+        &out,
         &region,
         &chosen.records,
-        tiles.len() as u64,
+        &index,
+        tiles.len(),
+        built_summary,
+    )
+}
+
+fn write_manifest(
+    out: &Path,
+    region: &Region,
+    records: &[SourceRecord],
+    index: &TilesetIndex,
+    tile_count: usize,
+    built: Option<Summary>,
+) -> Result<(), String> {
+    let json = manifest::to_json(
+        region,
+        records,
+        tile_count as u64,
         index.max_level().unwrap_or(0),
+        built.as_ref(),
     )?;
     write_file(&out.join("manifest.json"), json.as_bytes())?;
     write_file(
         &out.join("ATTRIBUTION.txt"),
-        format!("{}\n", manifest::attribution(&chosen.records)).as_bytes(),
+        format!("{}\n", manifest::attribution(records)).as_bytes(),
     )?;
-    check(&out)
+    check(out)
+}
+
+/// Reads the region's buildings, roads and names and writes the built layer.
+fn build_city(
+    region: &Region,
+    overture: &Overture,
+    sources: &Sources,
+    attribution: &str,
+    out: &Path,
+) -> Result<Summary, String> {
+    let area = Box2 {
+        west: region.bounds.west_rad.to_degrees(),
+        south: region.bounds.south_rad.to_degrees(),
+        east: region.bounds.east_rad.to_degrees(),
+        north: region.bounds.north_rad.to_degrees(),
+    };
+    let mut city = City::new(region.bounds, &sources.elevation, &sources.scene);
+    say("reading piers");
+    city.add_infrastructure(&overture.rows(
+        collections::INFRASTRUCTURE,
+        &area,
+        &["geometry", "class", "names"],
+    )?);
+    say("reading buildings");
+    for part in collections::BUILDINGS {
+        city.add_buildings(&overture.rows(
+            part,
+            &area,
+            &[
+                "geometry",
+                "height",
+                "num_floors",
+                "roof_shape",
+                "roof_height",
+                "facade_color",
+                "roof_color",
+                "names",
+                "is_underground",
+            ],
+        )?);
+    }
+    say("reading roads");
+    city.add_segments(&overture.rows(
+        collections::SEGMENTS,
+        &area,
+        &["geometry", "subtype", "class", "names", "road_flags"],
+    )?);
+    say("reading names");
+    city.add_divisions(&overture.rows(
+        collections::DIVISIONS,
+        &area,
+        &["geometry", "subtype", "class", "names", "population"],
+    )?);
+    city.add_land(&overture.rows(collections::LAND, &area, &["geometry", "class", "names"])?);
+    say("planting trees");
+    city.plant_trees();
+    city.finish();
+
+    let index = city.index(attribution);
+    // Remove what an earlier build left, so no stale tile outlives it.
+    let folder = out.join(&index.layer).join(&index.state);
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
+    for level in built::COARSEST_LEVEL..=built::FINEST_LEVEL {
+        let tiles = city.tiles(level);
+        let mut bytes = 0;
+        for tile in &tiles {
+            let encoded = tile.encode();
+            bytes += encoded.len() as u64;
+            write_file(
+                &tile_path(out, &index.layer, &index.state, tile.id),
+                &encoded,
+            )?;
+        }
+        say(&format!(
+            "  level {level}: {} tiles, {:.1} MB",
+            tiles.len(),
+            bytes as f64 / 1.0e6
+        ));
+        city.wrote(tiles.len(), bytes);
+    }
+    write_file(&index_path(out, &index), index.to_text().as_bytes())?;
+    let summary = city.summary();
+    say(&format!(
+        "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
+         {} names, {} piers",
+        summary.buildings,
+        summary.buildings_in_source,
+        summary.buildings_with_height,
+        summary.roads,
+        summary.roads_in_source,
+        summary.trees,
+        summary.labels,
+        summary.piers
+    ));
+    Ok(summary)
+}
+
+/// Reads every tile of the built layer back and counts what the finest
+/// level holds.
+fn check_built(out: &Path) -> Result<(), String> {
+    let path = out.join("built").join("base").join(INDEX_FILE);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(());
+    };
+    let index = TilesetIndex::parse(&text).map_err(|error| error.to_string())?;
+    let finest = index.max_level().unwrap_or(0);
+    let (mut tiles, mut buildings, mut roads, mut trees, mut labels) = (0, 0, 0, 0, 0);
+    let mut problems = Vec::new();
+    // Walk down from the coarsest tiles the index lists.
+    let mut listed = index.roots();
+    let mut next = 0;
+    while let Some(id) = listed.get(next).copied() {
+        next += 1;
+        if let Some(children) = id.children() {
+            listed.extend(children.into_iter().filter(|child| index.contains(*child)));
+        }
+    }
+    for id in listed {
+        let path = tile_path(out, &index.layer, &index.state, id);
+        let tile = std::fs::read(&path)
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| BuiltTile::decode(&bytes).map_err(|error| error.to_string()));
+        match tile {
+            Ok(tile) if tile.id != id => {
+                problems.push(format!("{}: holds another tile", path.display()));
+            }
+            Ok(tile) => {
+                tiles += 1;
+                if id.level == finest {
+                    buildings += tile.buildings.len();
+                    roads += tile.roads.len();
+                    trees += tile.trees.len();
+                    labels += tile.labels.len();
+                }
+                if let Some(children) = id.children() {
+                    let present = children.iter().filter(|c| index.contains(**c)).count();
+                    if present != 0 && present != 4 {
+                        problems.push(format!("{id:?} has {present} of its four children"));
+                    }
+                }
+            }
+            Err(problem) => problems.push(format!("{}: {problem}", path.display())),
+        }
+    }
+    say(&format!(
+        "built layer: {tiles} tiles read back; the finest level holds {buildings} buildings, \
+         {roads} road pieces, {trees} trees and {labels} names; {} problems",
+        problems.len()
+    ));
+    if buildings == 0 || roads == 0 {
+        problems.push("the built layer holds no buildings or no roads".to_owned());
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        problems.truncate(20);
+        Err(problems.join("\n"))
+    }
 }
 
 fn check(out: &Path) -> Result<(), String> {
@@ -258,10 +484,10 @@ fn check(out: &Path) -> Result<(), String> {
         report.bytes as f64 / 1.0e6,
         report.problems.len()
     ));
-    if report.problems.is_empty() {
-        return Ok(());
+    if !report.problems.is_empty() {
+        return Err(report.problems.join("\n"));
     }
-    Err(report.problems.join("\n"))
+    check_built(out)
 }
 
 fn run(arguments: &[String]) -> Result<(), String> {

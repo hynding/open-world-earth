@@ -6,10 +6,13 @@
 //! and a manifest of what they were made from, and checks the result.
 
 pub mod build;
+pub mod built;
 pub mod fetch;
 pub mod manifest;
 pub mod plan;
+pub mod ranges;
 pub mod region;
 pub mod relief;
 pub mod sources;
 pub mod validate;
+pub mod wkb;

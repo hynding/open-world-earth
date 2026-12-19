@@ -1,5 +1,6 @@
 //! The data sources the pipeline can read.
 
+pub mod overture;
 pub mod sentinel2;
 pub mod terrarium;
 pub mod usgs;

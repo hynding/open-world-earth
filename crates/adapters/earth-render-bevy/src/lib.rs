@@ -19,8 +19,10 @@ mod ledger;
 mod platform_port;
 mod render_port;
 mod shared;
+mod ui_port;
 
 pub use config::{BevyHostConfig, Capture};
 pub use host::{BevyHost, bevy_adapters};
 pub use platform_port::BevyPlatform;
 pub use render_port::BevyRender;
+pub use ui_port::BevyUi;

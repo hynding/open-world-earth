@@ -12,20 +12,22 @@ repository = "https://github.com/hynding/open-world-earth"
 [workspace.dependencies]
 # The framework, pinned to one commit of open-world. ci/use-local-core.sh
 # points these at a sibling checkout while both repositories change together.
-ow-math = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-port-render = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-conformance = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-tile-store = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-geo = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-terrain = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-world = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-sky = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-null = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
-ow-runtime = { git = "https://github.com/hynding/open-world", rev = "73bd9202c1a646e488c078bc49ddd72550eee402" }
+ow-math = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-port-render = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-conformance = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-tile-store = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-geo = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-terrain = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-built = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-port-ui = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-world = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-sky = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-null = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
+ow-runtime = { git = "https://github.com/hynding/open-world", rev = "2f9f64d03f162f60364c70e723929008a19316f3" }
 
 # Adapters in this workspace.
 earth-render-bevy = { path = "crates/adapters/earth-render-bevy" }
@@ -33,12 +35,15 @@ earth-platform-native = { path = "crates/adapters/earth-platform-native" }
 earth-platform-web = { path = "crates/adapters/earth-platform-web" }
 earth-raster-tiff = { path = "crates/adapters/earth-raster-tiff" }
 earth-codec-image = { path = "crates/adapters/earth-codec-image" }
+earth-table-parquet = { path = "crates/adapters/earth-table-parquet" }
 earth-composition = { path = "crates/composition/earth-composition" }
 
 # Third-party libraries. Each is named by exactly one adapter crate.
 bevy = { version = "=0.20.1", default-features = false }
 tiff = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
+bytes = "1"
 wasm-bindgen = "0.2"
 web-sys = "0.3"
 js-sys = "0.3"
