@@ -608,10 +608,17 @@ mod tests {
     }
 
     #[test]
-    fn a_player_walks_drives_and_swims_on_rapier() {
+    fn a_player_walks_drives_swims_and_is_stopped_by_a_wall_on_rapier() {
         let report = check_play(Box::new(RapierPhysics::new())).unwrap();
         assert!(report.drove_m > 30.0 && report.swam_m > 3.0, "{report:?}");
-        println!("{report:?}");
+        // The walker is stopped by the wall of the house, about the width
+        // of their own body short of it.
+        assert!(
+            report
+                .wall_gap_m
+                .is_some_and(|gap_m| (0.0..1.0).contains(&gap_m)),
+            "{report:?}"
+        );
     }
 
     #[test]

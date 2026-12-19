@@ -1,0 +1,119 @@
+//! Says what stands around a place in the built tiles, to help choose where
+//! a player starts: the nearest buildings and the nearest stretches of road
+//! with the direction the road runs.
+//! `cargo run --release -p earth-pipeline --example start_peek -- LAT LON`
+
+use ow_built::{BuiltTile, GeoPoint};
+use ow_geo::TileId;
+use std::io::Write;
+use std::path::Path;
+use std::process::ExitCode;
+
+/// The level of the finest built tiles.
+const LEVEL: u8 = 15;
+/// Metres in one degree of latitude.
+const METRES_PER_DEGREE: f64 = 111_320.0;
+
+/// Metres east and north of `from` to `to`.
+fn offset_m(from: GeoPoint, to: GeoPoint) -> (f64, f64) {
+    (
+        (to.longitude_deg - from.longitude_deg)
+            * METRES_PER_DEGREE
+            * from.latitude_deg.to_radians().cos(),
+        (to.latitude_deg - from.latitude_deg) * METRES_PER_DEGREE,
+    )
+}
+
+/// The compass bearing of an offset, in degrees.
+fn bearing_deg(east_m: f64, north_m: f64) -> f64 {
+    east_m.atan2(north_m).to_degrees().rem_euclid(360.0)
+}
+
+fn peek(arguments: &[String]) -> Result<String, String> {
+    let [latitude, longitude] = arguments else {
+        return Err("usage: start_peek LAT LON".to_owned());
+    };
+    let latitude: f64 = latitude
+        .parse()
+        .map_err(|error| format!("{latitude}: {error}"))?;
+    let longitude: f64 = longitude
+        .parse()
+        .map_err(|error| format!("{longitude}: {error}"))?;
+    let here = GeoPoint::new(longitude, latitude);
+    let center = TileId::containing(LEVEL, latitude.to_radians(), longitude.to_radians());
+    let mut buildings = Vec::new();
+    let mut roads = Vec::new();
+    for y in center.y.saturating_sub(1)..=center.y + 1 {
+        for x in center.x.saturating_sub(1)..=center.x + 1 {
+            let path = Path::new("data/tiles/built/base")
+                .join(LEVEL.to_string())
+                .join(x.to_string())
+                .join(format!("{y}.owt"));
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            let tile = BuiltTile::decode(&bytes).map_err(|error| error.to_string())?;
+            for building in &tile.buildings {
+                let nearest = building
+                    .footprint
+                    .iter()
+                    .map(|corner| offset_m(here, *corner))
+                    .map(|(east, north)| (east.hypot(north), bearing_deg(east, north)))
+                    .fold(
+                        (f64::MAX, 0.0),
+                        |best, next| if next.0 < best.0 { next } else { best },
+                    );
+                buildings.push((
+                    nearest.0,
+                    nearest.1,
+                    building.height_m,
+                    building.footprint.len(),
+                ));
+            }
+            for road in &tile.roads {
+                for pair in road.points.windows(2) {
+                    let (east, north) = offset_m(here, pair[0].point);
+                    let (run_east, run_north) = offset_m(pair[0].point, pair[1].point);
+                    roads.push((
+                        east.hypot(north),
+                        pair[0].point,
+                        bearing_deg(run_east, run_north),
+                        road.width_m,
+                        format!("{:?}", road.kind),
+                    ));
+                }
+            }
+        }
+    }
+    buildings.sort_by(|a, b| a.0.total_cmp(&b.0));
+    roads.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut text =
+        String::from("nearest building corners: metres, bearing, wall height, corners\n");
+    for (distance, bearing, height, corners) in buildings.iter().take(8) {
+        text.push_str(&format!(
+            "  {distance:6.1} m at {bearing:3.0} deg, {height:.0} m high, {corners} corners\n"
+        ));
+    }
+    text.push_str("nearest road points: metres, place, the way the road runs, width, kind\n");
+    for (distance, point, runs, width, kind) in roads.iter().take(10) {
+        text.push_str(&format!(
+            "  {distance:6.1} m  {:.5},{:.5}  runs {runs:3.0} deg, {width:.0} m wide, {kind}\n",
+            point.latitude_deg, point.longitude_deg
+        ));
+    }
+    Ok(text)
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match peek(&arguments) {
+        Ok(text) => {
+            let _ = write!(std::io::stdout(), "{text}");
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            let _ = writeln!(std::io::stderr(), "{problem}");
+            ExitCode::FAILURE
+        }
+    }
+}

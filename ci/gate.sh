@@ -6,7 +6,8 @@
 #      each. Views of the city must show buildings and stay within the
 #      tier's tile memory.
 #   2. The desktop client draws the map view.
-#   3. The desktop client plays: a person is put on the beach, a scripted
+#   3. The desktop client plays: a person is put on the beach, in the
+#      village and under the bluff, a scripted
 #      player runs into the sea and swims, and another gets into the car
 #      and drives down the street. The client's log must say each happened
 #      and that nobody is under the ground.
@@ -19,6 +20,7 @@
 #   ci/gate.sh desktop     only the desktop client
 #   ci/gate.sh browser     only the browser client
 #   ci/gate.sh server      only the dedicated server
+#   ci/gate.sh play        only the play steps of both clients
 #
 # Needs a tileset in data/tiles (or the folder named by TILES); build one
 # with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
@@ -30,7 +32,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server) ;; *) echo "usage: ci/gate.sh [desktop|browser|server]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -98,6 +100,38 @@ check_city() {
 
 cargo build --quiet -p earth-client -p earth-server
 
+# Nobody on foot or in a car is ever under the ground or in the air. The
+# client says how high the player is each time what they are doing changes,
+# once the ground there is drawn; $1 names the capture and $2 is its log.
+# A log that never says so fails too.
+on_the_ground() {
+    local above value
+    above="$(sed -n 's/.*play: now \(on foot\|driving\) at .*, \(-\?[0-9.]*\) m above the ground/\2/p' "$2")"
+    if [ -z "$above" ]; then
+        echo "$1: the log never says how high the player stands" >&2
+        exit 1
+    fi
+    for value in $above; do
+        if ! awk -v v="$value" 'BEGIN { exit !(v > -0.5 && v < 3.0) }'; then
+            echo "$1: the player was $value m above the ground" >&2
+            exit 1
+        fi
+    done
+}
+
+# Fails unless the browser capture named $1 kept its tiles within the
+# browser's allowance, as its log reports them.
+fits_browser_memory() {
+    local used allowed
+    used="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1/p' "$out/web-$1.log" | head -n 1)"
+    allowed="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\2/p' "$out/web-$1.log" | head -n 1)"
+    if [ -z "$used" ] || [ "$used" -gt "$allowed" ]; then
+        echo "$1: tiles use ${used:-?} MB of ${allowed:-?} MB allowed in the browser" >&2
+        exit 1
+    fi
+    echo "  tiles use $used MB of $allowed MB allowed"
+}
+
 if wanted desktop; then
 step "desktop client: the Earth at each view"
 for view in $views; do
@@ -130,7 +164,9 @@ desktop "$out/native-map.log" --tiles "$tiles" --view 34.0115,-118.4950,1,0,0 --
 grep -q 'terrain settled' "$out/native-map.log" || { echo "map: never settled" >&2; exit 1; }
 not_blank "$out/native-map.png"
 check_city pier "$out/native-map.log"
+fi
 
+if wanted desktop || [ "$part" = play ]; then
 step "desktop client: play"
 # Runs a scripted player and checks the log. $1 names the capture, $2 is
 # what the player must end up doing; the rest are client arguments.
@@ -148,54 +184,60 @@ play() {
         *"play: now $doing at"*) ;;
         *) echo "$name: the player should end up $doing; the log's last word is: ${last:-nothing}" >&2; exit 1 ;;
     esac
-    # Nobody on foot or in a car is ever under the ground.
-    above="$(sed -n 's/.*play: now \(on foot\|driving\) at .*, \(-\?[0-9.]*\) m above the ground/\2/p' "$log")"
-    for value in $above; do
-        if ! awk -v v="$value" 'BEGIN { exit !(v > -0.5 && v < 3.0) }'; then
-            echo "$name: the player was $value m above the ground" >&2
-            exit 1
-        fi
-    done
+    on_the_ground "$name" "$log"
     not_blank "$out/native-$name.png"
     echo "  ${last#*earth_viewer: }"
 }
 play play-beach "on foot" --play beach --frames 260
+play play-village "on foot" --play village --frames 260
+play play-bluff "on foot" --play bluff --frames 260
 play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
     --script '100:+w 100:+shift'
 play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+fi
 
+if wanted desktop; then
 step "desktop client: the test scene"
 rm -f "$out/native-test-scene.png"
 desktop "$out/native-test-scene.log" --test-scene --capture "$out/native-test-scene.png" --frames 120
 not_blank "$out/native-test-scene.png"
 fi
 
+if wanted browser || [ "$part" = play ]; then
+step "browser client: build"
+ci/build-web.sh > "$out/web-build.log" 2>&1
+echo "built; see $out/web-build.log"
+fi
+
 if wanted browser; then
 step "browser client: the Earth"
-ci/build-web.sh > "$out/web-build.log" 2>&1
 for view in $web_views; do
     rm -f "$out/web-$view.png"
     node ci/web-capture.mjs apps/client-web/dist "$out/web-$view.png" --tiles "$tiles" \
         --query "view=$view&fixed-detail" --wait-for "terrain settled" --seconds 1800 \
         | tee "$out/web-$view.log"
     not_blank "$out/web-$view.png"
-    used="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1/p' "$out/web-$view.log" | head -n 1)"
-    allowed="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\2/p' "$out/web-$view.log" | head -n 1)"
-    if [ -z "$used" ] || [ "$used" -gt "$allowed" ]; then
-        echo "$view: tiles use ${used:-?} MB of ${allowed:-?} MB allowed in the browser" >&2
-        exit 1
-    fi
-    echo "  tiles use $used MB of $allowed MB allowed"
+    fits_browser_memory "$view"
 done
+fi
 
+if wanted browser || [ "$part" = play ]; then
 step "browser client: play"
 rm -f "$out/web-play-beach.png"
 node ci/web-capture.mjs apps/client-web/dist "$out/web-play-beach.png" --tiles "$tiles" \
-    --query "play=beach&fixed-detail" --wait-for "play: now on foot" --seconds 1800 \
+    --query "play=beach&fixed-detail" --wait-for "terrain settled" --seconds 1800 \
     | tee "$out/web-play-beach.log"
 not_blank "$out/web-play-beach.png"
+if ! grep -q 'play: now on foot at' "$out/web-play-beach.log"; then
+    echo "play in the browser: the player never stood on the beach" >&2
+    exit 1
+fi
+on_the_ground "play in the browser" "$out/web-play-beach.log"
+fits_browser_memory play-beach
+fi
 
+if wanted browser; then
 step "browser client: the test scene"
 rm -f "$out/web-test-scene.png"
 node ci/web-capture.mjs apps/client-web/dist "$out/web-test-scene.png" --query "scene=test" --seconds 25
