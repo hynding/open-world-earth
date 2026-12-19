@@ -68,6 +68,8 @@
 #                          wall and a crash
 #   ci/gate.sh events      only events: a knock-down, the law, the
 #                          earthquake, the dog and the submersible
+#   ci/gate.sh servers     only two servers sharing the street, with players
+#                          walking from one to the other
 #   ci/gate.sh together    only the shared session: a server and eight
 #                          players on desktop and in a browser
 #
@@ -81,7 +83,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -753,6 +755,112 @@ play scale-avian "driving" --play street --physics avian --frame-seconds 0.1 --f
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
 said scale-avian 'bodies are simulated by avian'
 said scale-pack 'bodies are simulated by rapier'
+fi
+
+# Phase 7: two servers with half of the street each. One player walks
+# over the edge and back with nothing drawn; another is drawn on the
+# desktop and crosses once.
+if wanted servers; then
+step "servers: two servers share the street, and players walk between them"
+started=""
+west_console="$out/servers-west-console"
+east_console="$out/servers-east-console"
+stop_started() {
+    local pid
+    exec 7>&- 8>&- 2>/dev/null || true
+    for pid in $started; do kill "$pid" 2>/dev/null || true; done
+    rm -f "$west_console" "$east_console"
+}
+trap stop_started EXIT
+await_line() {
+    local waited=0
+    until grep -q "$2" "$1" 2>/dev/null; do
+        if [ "$waited" -ge "$3" ]; then
+            echo "servers: $1 never said \"$2\" in $3 seconds" >&2
+            exit 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+# The edge runs north to south, 15 m east of the street start. The
+# second server's own start is 40 m east of the first's.
+edge=-118.4991074
+west_area="33.9,-118.7,34.2,$edge"
+east_area="33.9,$edge,34.2,-118.3"
+west_port="${SERVERS_PORT:-47801}"
+east_port=$((west_port + 1))
+rm -f "$out"/servers-*.log "$out/native-servers.png" "$west_console" "$east_console"
+# Each server reads its operator's lines from a pipe held open here.
+mkfifo "$west_console" "$east_console"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$west_port" \
+    --play street --name West --area "$west_area" --server-key 7 \
+    --neighbour "East=ws://127.0.0.1:$east_port=$east_area" \
+    < "$west_console" > "$out/servers-west.log" 2>&1 &
+started="$started $!"
+exec 7> "$west_console"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$east_port" \
+    --play 34.01835,-118.4988365,45 --name East --area "$east_area" --server-key 7 \
+    --neighbour "West=ws://127.0.0.1:$west_port=$west_area" \
+    < "$east_console" > "$out/servers-east.log" 2>&1 &
+started="$started $!"
+exec 8> "$east_console"
+await_line "$out/servers-west.log" 'listening on ws://' 300
+await_line "$out/servers-east.log" 'listening on ws://' 300
+
+# Each player has a private number of their own: on one machine they
+# would otherwise share the device's, and be taken for one another.
+# Ben stays on the second server for the others to find there.
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "ws://127.0.0.1:$east_port" --name Ben --token 9001 > "$out/servers-Ben.log" 2>&1 &
+started="$started $!"
+await_line "$out/servers-east.log" 'lobby: Ben joined; 1 in the session' 600
+
+# Ada walks north-east over the edge, then backwards over it again.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 5400 --connect "ws://127.0.0.1:$west_port" --name Ada --token 9002 \
+    --script '200:+w 1500:-w 1500:+s 3600:-s' > "$out/servers-Ada.log" 2>&1 \
+    || { echo "servers: the walking client failed; see $out/servers-Ada.log" >&2; exit 1; }
+await_line "$out/servers-west.log" 'lobby: Ada left' 60
+
+# Gil is drawn, crosses once, and his last frame is kept.
+desktop "$out/native-servers.log" --tiles "$tiles" --fixed-detail \
+    --connect "ws://127.0.0.1:$west_port" --name Gil --token 9003 --script '60:+w 200:-w' \
+    --capture "$out/native-servers.png" --frames 300
+stop_started
+trap - EXIT
+
+for log in "$out"/servers-*.log "$out/native-servers.log"; do
+    if grep -q '^\[\(warning\|error\)\]' "$log" || grep -q 'was lost\|did not take a handover' "$log"; then
+        echo "servers: $log reports problems:" >&2
+        grep '^\[\(warning\|error\)\]\|was lost\|did not take a handover' "$log" >&2
+        exit 1
+    fi
+done
+# In the order they must come, in Ada's own log.
+order="$(grep -o 'welcomed to "[A-Za-z]*" as Ada[a-z ,]*' "$out/servers-Ada.log" | tr '\n' '|')"
+expected='welcomed to "West" as Ada|welcomed to "East" as Ada|welcomed to "West" as Ada, back where they were|'
+if [ "$order" != "$expected" ]; then
+    echo "servers: Ada was welcomed in this order: $order" >&2
+    exit 1
+fi
+grep -q 'session: 2 here: Ben, Ada' "$out/servers-Ada.log" \
+    || { echo "servers: Ada was never told of Ben on the second server" >&2; exit 1; }
+[ "$(grep -c 'play: Ada is handed over to East' "$out/servers-west.log")" = 1 ] \
+    && [ "$(grep -c 'play: Ada is handed over to West' "$out/servers-east.log")" = 1 ] \
+    || { echo "servers: Ada was not handed over once each way" >&2; exit 1; }
+[ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 2 ] \
+    || { echo "servers: the second server did not place two handed players" >&2; exit 1; }
+grep -q 'welcomed to "East" as Gil' "$out/native-servers.log" \
+    || { echo "servers: the drawn client never reached the second server" >&2; exit 1; }
+grep -q 'session: 2 here: Ben, Gil' "$out/native-servers.log" \
+    || { echo "servers: the drawn client was never told of Ben" >&2; exit 1; }
+on_the_ground "servers on the desktop" "$out/native-servers.log"
+not_blank "$out/native-servers.png"
+echo "  $(grep -o 'play: Ada is handed over to East' "$out/servers-west.log")"
+echo "  $(grep -o 'play: Ada is handed over to West' "$out/servers-east.log")"
+echo "  Ada: $order"
+echo "  Gil: $(grep -o 'session: 2 here: Ben, Gil' "$out/native-servers.log" | head -n 1)"
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

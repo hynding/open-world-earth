@@ -8,7 +8,7 @@ use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
 use ow_scenario::{Scenario, built_in};
-use ow_session::SaveGame;
+use ow_session::{Neighbour, SaveGame, ServerArea};
 use ow_sky::WorldTime;
 use ow_weather::WeatherKind;
 use ow_world::QualityTier;
@@ -56,6 +56,14 @@ pub struct EarthOptions {
     pub rules: RuleSet,
     /// Which engine simulates bodies where this app simulates any.
     pub physics: PhysicsChoice,
+    /// The part of the map a dedicated server looks after, when several
+    /// share it.
+    pub area: Option<ServerArea>,
+    /// The other servers of the map, to hand players to.
+    pub neighbours: Vec<Neighbour>,
+    /// The key the servers of one map share; 0 for none, and then no
+    /// player is handed over or taken.
+    pub server_key: u64,
     /// Keep a recording of the play session, for playing back on a
     /// headless server. An app that can save one sets this; it has no
     /// name in [`EarthOptions::set`].
@@ -182,6 +190,9 @@ impl Default for EarthOptions {
             weather_seed: 0,
             rules: RuleSet::new(),
             physics: PhysicsChoice::default(),
+            area: None,
+            neighbours: Vec::new(),
+            server_key: 0,
             record: false,
             load: None,
         }
@@ -193,6 +204,13 @@ impl EarthOptions {
     pub const HELP: &'static str = "\
   physics rapier|avian                       which engine simulates bodies
                                              (rapier unless said)
+  area SOUTH,WEST,NORTH,EAST                 the part of the map a server looks
+                                             after, in degrees
+  neighbour NAME=ADDRESS=SOUTH,WEST,NORTH,EAST
+                                             another server of the map and its
+                                             part; may be given more than once
+  server-key N                               a whole number above 0 that the
+                                             servers of one map share
   view NAME|LAT,LON,HEIGHT[,HEADING,PITCH]   where to look from: a place name
                                              (globe, california, bay, street,
                                              village, pier, palisades, ridge)
@@ -256,6 +274,30 @@ impl EarthOptions {
                 self.physics = PhysicsChoice::named(value).ok_or_else(|| {
                     format!("physics is one of {}, not {value:?}", PhysicsChoice::NAMES)
                 })?;
+            }
+            "area" => self.area = Some(parse_area(value)?),
+            "neighbour" => {
+                let problem =
+                    || format!("neighbour is NAME=ADDRESS=SOUTH,WEST,NORTH,EAST, not {value:?}");
+                let (name, rest) = value.split_once('=').ok_or_else(problem)?;
+                let (address, area) = rest.rsplit_once('=').ok_or_else(problem)?;
+                if name.trim().is_empty() || address.trim().is_empty() {
+                    return Err(problem());
+                }
+                self.neighbours.push(Neighbour {
+                    name: name.trim().to_owned(),
+                    address: address.trim().to_owned(),
+                    area: parse_area(area)?,
+                });
+            }
+            "server-key" => {
+                self.server_key = value
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|key| *key != 0)
+                    .ok_or_else(|| {
+                        format!("server-key is a whole number above 0, not {value:?}")
+                    })?;
             }
             "fixed-detail" => self.adaptive_detail = false,
             "tour" => self.tour = true,
@@ -432,6 +474,8 @@ impl EarthOptions {
         config.record = self.record;
         config.load = self.load.clone();
         config.rules = self.rules.clone();
+        config.area = self.area;
+        config.neighbours = self.neighbours.clone();
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();
         if (self.time_rate - 1.0).abs() > f64::EPSILON {
@@ -475,6 +519,34 @@ fn parse_view(text: &str) -> Result<CameraPose, String> {
     Ok(CameraPose::from_degrees(
         latitude, longitude, height, heading, pitch,
     ))
+}
+
+fn parse_area(text: &str) -> Result<ServerArea, String> {
+    let problem = || {
+        format!(
+            "an area is SOUTH,WEST,NORTH,EAST in degrees, south of north and west of east, \
+             not {text:?}"
+        )
+    };
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|part| part.trim().parse::<f64>().ok().filter(|n| n.is_finite()))
+        .collect::<Option<_>>()
+        .ok_or_else(problem)?;
+    let [south, west, north, east] = numbers[..] else {
+        return Err(problem());
+    };
+    if !(-90.0 <= south && south < north && north <= 90.0)
+        || !(-180.0 <= west && west < east && east <= 180.0)
+    {
+        return Err(problem());
+    }
+    Ok(ServerArea {
+        south_rad: south.to_radians(),
+        west_rad: west.to_radians(),
+        north_rad: north.to_radians(),
+        east_rad: east.to_radians(),
+    })
 }
 
 fn parse_start(text: &str) -> Result<PlayStart, String> {
@@ -658,6 +730,39 @@ mod tests {
         let before = options.clone();
         assert!(options.set_save_bytes(b"not a save").is_err());
         assert_eq!(options, before);
+    }
+
+    #[test]
+    fn a_server_is_given_its_part_of_the_map_and_its_neighbours() {
+        let mut options = EarthOptions::default();
+        options.set("play", "street").unwrap();
+        options.set("area", "34.0,-118.6,34.1,-118.5").unwrap();
+        options
+            .set(
+                "neighbour",
+                "East=ws://east.example:7778=34.0,-118.5,34.1,-118.4",
+            )
+            .unwrap();
+        options.set("server-key", "42").unwrap();
+        let config = options.play_config().unwrap();
+        let area = config.area.unwrap();
+        assert!(area.contains(34.05_f64.to_radians(), (-118.55_f64).to_radians()));
+        assert_eq!(config.neighbours.len(), 1);
+        assert_eq!(config.neighbours[0].address, "ws://east.example:7778");
+        assert!(
+            config.neighbours[0]
+                .area
+                .contains(34.05_f64.to_radians(), (-118.45_f64).to_radians())
+        );
+        assert_eq!(options.server_key, 42);
+        // South must be south of north, and a key of 0 is no key.
+        assert!(options.set("area", "34.1,-118.6,34.0,-118.5").is_err());
+        assert!(
+            options
+                .set("neighbour", "East=34.0,-118.5,34.1,-118.4")
+                .is_err()
+        );
+        assert!(options.set("server-key", "0").is_err());
     }
 
     #[test]

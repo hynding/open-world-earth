@@ -12,12 +12,14 @@
 
 use earth_composition::{
     AdminRequest, DayOnTheStreets, EarthOptions, HeadlessAdapters, TICK_RATE_HZ, ask_server,
-    day_on_the_streets, dedicated_earth, dedicated_test_scene, players_in, replay_session,
+    day_on_the_streets, dedicated_earth, dedicated_test_scene, handovers_from, players_in,
+    replay_session,
 };
 use earth_geodata_pack::open_tiles;
-use earth_net_tungstenite::WsServer;
+use earth_net_tungstenite::{WsClient, WsServer};
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, probe};
 use earth_script_rhai::RhaiScript;
+use ow_port_net::{Delivery, NetEvent, NetPort};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
 use ow_port_telemetry::Severity;
 use ow_runtime::Simulation;
@@ -31,11 +33,16 @@ const DEFAULT_TILES: &str = "data/tiles";
 /// World seconds that pass in each second simulated while a day is
 /// watched, unless `--speed` says otherwise: a day in six minutes.
 const DEFAULT_DAY_SPEED: f64 = 240.0;
+/// How long a handover is given to reach a neighbouring server before
+/// the connection that carries it is given up, in seconds.
+const CARRY_SECONDS: f64 = 10.0;
 /// How to call the program.
 const USAGE: &str = "\
 usage: earth-server [--frames N]
        earth-server --listen ADDRESS --play START [--name NAME] [--frames N]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
+                    [--area S,W,N,E --server-key N
+                     --neighbour NAME=ADDRESS=S,W,N,E]...
        earth-server --replay FILE [--tiles FOLDER]
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
                     [--time T] [--weather NAME] [--weather-seed N]
@@ -49,6 +56,14 @@ usage: earth-server [--frames N]
                    village, bluff, airport, shop) or LAT,LON
   --name NAME      what the server calls itself to those who join
   --lag-ms N       hold every message back N milliseconds each way
+  --area S,W,N,E   the part of the map this server looks after, in degrees,
+                   when several servers share the map
+  --neighbour NAME=ADDRESS=S,W,N,E
+                   another server of the map, where its clients reach it
+                   and its part; a player who walks into its part is
+                   handed to it. May be given more than once
+  --server-key N   a whole number above 0 that all servers of the map are
+                   given; none takes a player from a server without it
   --replay FILE    play a recording made with the client's --record back and
                    say whether the world came out the same
   --day START      let 24 hours pass around a player standing at a start
@@ -105,6 +120,20 @@ struct ServerLoop {
     since_report_seconds: f64,
     /// What whoever runs a shared session types, a line at a time.
     console: Option<std::sync::mpsc::Receiver<String>>,
+    /// Handovers on their way to neighbouring servers.
+    carrying: Vec<Carried>,
+}
+
+/// One handover on its way to a neighbouring server.
+struct Carried {
+    /// What the neighbour calls itself.
+    to: String,
+    /// The connection to the neighbour.
+    link: WsClient,
+    /// The message, until it has been sent.
+    bytes: Option<Vec<u8>>,
+    /// How long the connection has been open, in seconds.
+    age_seconds: f64,
 }
 
 /// What a line typed at the server asks for, if anything.
@@ -124,6 +153,69 @@ fn console_request(line: &str) -> Option<AdminRequest> {
 }
 
 impl ServerLoop {
+    /// Gives each player handed over this frame to the neighbour that
+    /// has them now, over a connection to the neighbour's own address,
+    /// and sees to the connections still open.
+    fn carry(&mut self, elapsed_seconds: f64) {
+        for handover in handovers_from(&mut self.simulation) {
+            match WsClient::connect(&handover.address, 0.0) {
+                Ok(link) => self.carrying.push(Carried {
+                    to: handover.to,
+                    link,
+                    bytes: Some(handover.bytes),
+                    age_seconds: 0.0,
+                }),
+                Err(problem) => {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "a player handed to {} was lost: {problem}",
+                        handover.to
+                    );
+                }
+            }
+        }
+        for carried in &mut self.carrying {
+            carried.age_seconds += elapsed_seconds;
+            let events = carried.link.poll();
+            if carried.bytes.is_some()
+                && !carried.link.is_connecting()
+                && !carried.link.peers().is_empty()
+                && let Some(bytes) = carried.bytes.take()
+                && let Err(error) = carried.link.broadcast(Delivery::ReliableOrdered, bytes)
+            {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "a player handed to {} was lost: {error}",
+                    carried.to
+                );
+            }
+            // The neighbour hangs up once it has the message.
+            if events
+                .iter()
+                .any(|event| matches!(event, NetEvent::Disconnected(..)))
+            {
+                if carried.bytes.is_some() {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "a player handed to {} was lost: the server there hung up",
+                        carried.to
+                    );
+                }
+                carried.age_seconds = f64::INFINITY;
+            }
+        }
+        self.carrying.retain(|carried| {
+            if carried.age_seconds.is_finite() && carried.age_seconds >= CARRY_SECONDS {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "the server {} did not take a handover within {CARRY_SECONDS} s",
+                    carried.to
+                );
+            }
+            carried.age_seconds < CARRY_SECONDS
+        });
+    }
+
     fn report(&self) {
         if let Some(server) = self.simulation.server() {
             let mut line = format!(
@@ -160,6 +252,7 @@ impl FrameHandler for ServerLoop {
             }
         }
         let control = self.simulation.advance(elapsed_seconds);
+        self.carry(elapsed_seconds);
         self.since_report_seconds += elapsed_seconds;
         if self.since_report_seconds >= REPORT_INTERVAL_SECONDS {
             self.since_report_seconds = 0.0;
@@ -237,7 +330,8 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                     .add_rules_text(&text)
                     .map_err(|problem| format!("--rules: {file}: {problem}"))?;
             }
-            name @ ("--time" | "--weather" | "--weather-seed" | "--rule" | "--physics") => {
+            name @ ("--time" | "--weather" | "--weather-seed" | "--rule" | "--physics"
+            | "--area" | "--neighbour" | "--server-key") => {
                 earth
                     .set(name.trim_start_matches('-'), value()?)
                     .map_err(|problem| format!("{name}: {problem}"))?;
@@ -251,6 +345,13 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
         }
         if earth.play.is_none() {
             return Err("--listen needs --play START: where the players start".to_owned());
+        }
+        if !earth.neighbours.is_empty() && (earth.area.is_none() || earth.server_key == 0) {
+            return Err(
+                "--neighbour needs --area, this server's own part of the map, and \
+                 --server-key, the number its neighbours are given too"
+                    .to_owned(),
+            );
         }
         return Ok(Mode::Host {
             earth: Box::new(earth),
@@ -361,6 +462,7 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
         simulation: dedicated_test_scene(),
         since_report_seconds: 0.0,
         console: None,
+        carrying: Vec::new(),
     };
     Box::new(host)
         .run(Box::new(handler))
@@ -405,6 +507,7 @@ fn host(
         simulation,
         since_report_seconds: 0.0,
         console: Some(console),
+        carrying: Vec::new(),
     };
     Box::new(host)
         .run(Box::new(handler))

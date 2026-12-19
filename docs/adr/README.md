@@ -17,3 +17,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0010](0010-websocket-transport.md) | Sessions travel over WebSocket first, on the desktop and in the browser; UDP, WebTransport and TLS are owed |
 | [0011](0011-a-pack-of-tiles-and-a-second-region.md) | A tileset packed into one file is a second geodata adapter; a second region is built from a region file alone |
 | [0012](0012-a-second-physics-engine.md) | A second physics engine, Avian, chosen by an option; Bevy is named by its adapter too (exception for Steve to approve) |
+| [0013](0013-servers-that-share-a-map.md) | Servers that share a map are told their parts and neighbours at start; handovers go to the neighbour's own WebSocket door; clients follow |

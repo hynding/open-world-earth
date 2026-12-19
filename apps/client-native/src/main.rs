@@ -12,8 +12,8 @@ mod script;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, EarthOptions, recording_of, remote_earth, save_of, single_player_earth,
-    single_player_test_scene,
+    ClientAdapters, EarthOptions, Following, recording_of, remote_earth, save_of,
+    single_player_earth, single_player_test_scene,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
@@ -221,6 +221,22 @@ fn main() -> ExitCode {
                 path: options.record_path,
                 save_path: options.save_path,
             })
+        } else if options.connect.is_some() {
+            // The player may walk into another server's part of the map.
+            let lag_seconds = options.lag_ms / 1000.0;
+            Box::new(Following::new(
+                simulation,
+                Box::new(move |address| {
+                    let _ = writeln!(std::io::stderr(), "moving to the server at {address}");
+                    match WsClient::connect(address, lag_seconds) {
+                        Ok(net) => Ok(Box::new(net) as Box<dyn earth_composition::NetPort>),
+                        Err(problem) => {
+                            let _ = writeln!(std::io::stderr(), "{problem}");
+                            Err(problem)
+                        }
+                    }
+                }),
+            ))
         } else {
             Box::new(simulation)
         };

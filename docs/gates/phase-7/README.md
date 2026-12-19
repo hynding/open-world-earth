@@ -70,6 +70,35 @@ thread, takes about 13 s on Rapier and 14 s on Avian. The server's share
 of that alone is not measured. It is a headless check: no hundred-player
 session has been drawn or run over a socket.
 
+## Two servers for one map
+
+`ci/gate.sh servers` starts two server programs with the street cut in
+two along a line 15 m east of its start, each told its half, the other's
+address and a shared key (decision 0013; open-world decision 0032).
+
+- Ben joins the second server and stays.
+- Ada joins the first with nothing drawn and walks north-east. Five
+  metres past the edge the first server hands her to the second and
+  tells her client to move; she is welcomed to "East", is told of Ben,
+  and walks on from where she was. She walks backwards over the edge and
+  is handed back to "West".
+- Gil is drawn on the desktop and crosses once. His last frame, taken on
+  the second server, is `native-servers.jpg`.
+
+![The street as the second server has it, after walking over from the first](native-servers.jpg)
+
+In the core's own check, on a link 150 ms each way, the player is away
+0.35 s between being told to move and standing on the other server, and
+is put 0.8 m from where the first server had them.
+
+What this is not: the two halves are two worlds that meet at a line.
+Nobody sees over the edge. Each server has its own people, cars, animals,
+damage, clock and weather. Only someone on foot crosses, with their
+health, money and belongings; a car stops being theirs at the edge. The
+first run of this step also showed that two clients on one machine share
+the device's private number and are taken for one player, so the step
+gives each its own.
+
 ## What was not shown
 
 - **The paid geodata adapter the roadmap names is not built.** It needs
@@ -78,8 +107,11 @@ session has been drawn or run over a socket.
 - **Bevy is named by two adapters now**, the renderer and Avian's. That
   breaks the letter of the one-library-one-crate rule and is an exception
   waiting for Steve's word (decision 0012, status proposed).
-- **Several servers for one region** are not started. A hundred players
-  is shown headless only, on foot, with nobody driving or fighting.
+- **Several servers**: two, side by side, with areas typed by hand. No
+  sight over the edge, no vehicles across it, nothing shared between the
+  servers but the player handed over, and no browser tab has crossed.
+- A hundred players is shown headless only, on foot, with nobody driving
+  or fighting.
 - Avian: no shared session over a socket, no browser build, no speed
   measured against Rapier, and one drawn step only.
 - Downtown Los Angeles: one drawn step. Its picture shows the place name
@@ -96,5 +128,5 @@ Passed: a second region from configuration alone; a second geodata
 adapter and a second physics adapter with no change to any core
 interface. Not passed as written: the physics swap did need two fixes to
 the core's behaviour, the named paid geodata adapter is not built, a
-hundred players is shown headless only, and several servers is not
-begun. The phase stays open.
+hundred players is shown headless only, and two servers hand a walker
+across an edge that nobody can see over. The phase stays open.

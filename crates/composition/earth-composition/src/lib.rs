@@ -8,6 +8,7 @@ mod options;
 pub mod places;
 
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
+pub use ow_port_net::NetPort;
 pub use ow_runtime::AdminRequest;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
@@ -15,7 +16,6 @@ pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
 use earth_codec_image::ImageCodec;
 use ow_port_audio::AudioPort;
 use ow_port_geodata::GeodataPort;
-use ow_port_net::NetPort;
 use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
 use ow_port_script::ScriptPort;
@@ -25,7 +25,9 @@ use ow_runtime::earth::EarthViewer;
 use ow_runtime::play::check::{DaySeen, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
-use ow_runtime::{AdminRequests, ClientPorts, Members, ServerName, ServerPorts, Simulation};
+use ow_runtime::{
+    AdminRequests, ClientPorts, Handovers, Members, ServerKey, ServerName, ServerPorts, Simulation,
+};
 
 /// How many times a second the server advances the world.
 pub const TICK_RATE_HZ: f64 = 60.0;
@@ -137,9 +139,108 @@ pub fn dedicated_earth(
         server
             .world_mut()
             .insert_resource(ServerName(name.to_owned()));
+        if options.server_key != 0 {
+            server
+                .world_mut()
+                .insert_resource(ServerKey(options.server_key));
+        }
         server.add_module(Box::new(PlayServer::new(play)));
     }
     Ok(simulation)
+}
+
+/// A player on the way from a dedicated server to one of its
+/// neighbours: where the neighbour is reached, and the message to give
+/// it there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandoverToCarry {
+    /// What the neighbour calls itself.
+    pub to: String,
+    /// The neighbour's address, as given in the `neighbour` option.
+    pub address: String,
+    /// The message, to be sent as it is.
+    pub bytes: Vec<u8>,
+}
+
+/// Takes the players a dedicated server has handed to its neighbours
+/// since this was last asked. The app gives each to its neighbour over
+/// a connection to the neighbour's address.
+pub fn handovers_from(simulation: &mut Simulation) -> Vec<HandoverToCarry> {
+    simulation
+        .server_mut()
+        .and_then(|server| server.world_mut().resource_mut::<Handovers>())
+        .map(|handovers| std::mem::take(&mut handovers.outgoing))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|handover| HandoverToCarry {
+            to: handover.to,
+            address: handover.address,
+            bytes: handover.bytes,
+        })
+        .collect()
+}
+
+/// The address of the server a client has been told to move to, once,
+/// when the server it was on has handed its player to another. The app
+/// connects there and gives the connection to [`follow_move`].
+pub fn told_to_move(simulation: &Simulation) -> Option<String> {
+    simulation
+        .client()
+        .and_then(|client| client.session().move_to.as_ref())
+        .map(|to| to.address.clone())
+}
+
+/// Moves a client to the server at the other end of `net`, after
+/// [`told_to_move`] gave its address.
+pub fn follow_move(simulation: &mut Simulation, net: Box<dyn NetPort>) {
+    if let Some(client) = simulation.client_mut() {
+        client.move_to_server(net);
+    }
+}
+
+/// Makes a connection to the server at an address, for a client that
+/// has been told to move there.
+pub type Connect = Box<dyn FnMut(&str) -> Result<Box<dyn NetPort>, String> + Send>;
+
+/// A client's session that follows its player from server to server of
+/// one map: when the server says another has the player now, it
+/// connects there with `connect` and carries on.
+pub struct Following {
+    simulation: Simulation,
+    connect: Connect,
+    /// The address of a server that could not be reached, so that it
+    /// is tried once only.
+    unreachable: Option<String>,
+}
+
+impl Following {
+    /// Follows the player of `simulation`, a client made by
+    /// [`remote_earth`], making connections with `connect`.
+    pub fn new(simulation: Simulation, connect: Connect) -> Self {
+        Self {
+            simulation,
+            connect,
+            unreachable: None,
+        }
+    }
+}
+
+impl ow_port_platform::FrameHandler for Following {
+    fn frame(&mut self, elapsed_seconds: f64) -> ow_port_platform::FrameControl {
+        let control = self.simulation.frame(elapsed_seconds);
+        if let Some(address) = told_to_move(&self.simulation)
+            && self.unreachable.as_deref() != Some(address.as_str())
+        {
+            match (self.connect)(&address) {
+                Ok(net) => {
+                    self.unreachable = None;
+                    follow_move(&mut self.simulation, net);
+                }
+                Err(_) => self.unreachable = Some(address),
+            }
+        }
+        control
+    }
 }
 
 /// Asks the server of a dedicated session to do something for whoever

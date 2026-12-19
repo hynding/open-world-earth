@@ -39,7 +39,8 @@ mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        ClientAdapters, EarthOptions, remote_earth, single_player_earth, single_player_test_scene,
+        ClientAdapters, EarthOptions, Following, NetPort, remote_earth, single_player_earth,
+        single_player_test_scene,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
@@ -47,7 +48,7 @@ mod start {
         report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
-    use ow_port_platform::HostPort;
+    use ow_port_platform::{FrameHandler, HostPort};
     use ow_port_telemetry::Severity;
     use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -67,6 +68,7 @@ mod start {
         let mut config = BevyHostConfig::new("Open World Earth", probe());
         config.canvas_selector = Some(CANVAS_SELECTOR.to_owned());
         let (host, render, platform, ui) = bevy_adapters(config);
+        let mut following = false;
         let simulation = if query_parameter("scene").as_deref() == Some("test") {
             single_player_test_scene(Box::new(render), Box::new(platform))
         } else {
@@ -104,12 +106,24 @@ mod start {
                     }
                     let name = query_parameter("name").unwrap_or_else(|| "Player".to_owned());
                     let net = WebSocketNet::connect(&address);
+                    following = true;
                     remote_earth(adapters, Box::new(net), &options, &name, device_token())
                 }
                 None => single_player_earth(adapters, &options),
             }
         };
-        if let Err(problem) = Box::new(host).run(Box::new(simulation)) {
+        let session: Box<dyn FrameHandler> = if following {
+            // The player may walk into another server's part of the map.
+            Box::new(Following::new(
+                simulation,
+                Box::new(
+                    |address| Ok(Box::new(WebSocketNet::connect(address)) as Box<dyn NetPort>),
+                ),
+            ))
+        } else {
+            Box::new(simulation)
+        };
+        if let Err(problem) = Box::new(host).run(session) {
             show_message(MESSAGE_ELEMENT_ID, &problem.to_string());
         }
     }
