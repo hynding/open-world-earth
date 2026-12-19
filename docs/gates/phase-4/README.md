@@ -167,9 +167,10 @@ Scripts run on Rhai in a new adapter crate, `earth-script-rhai`
 
 `check_day` runs a whole day in the made-up town with weather, people,
 traffic and wildlife, and `check_replay` records the storm scenario and
-plays it back. Both pass on the null adapter in open-world and on Rapier
-with Rhai here (`a_day_passes_with_weather_people_and_traffic_on_rapier`
-and the replay test beside it).
+plays it back. Both pass on the null adapter in open-world. Here the day
+passes on Rapier (`a_day_passes_with_weather_people_and_traffic_on_rapier`)
+and the replay on Rapier with Rhai, in the tests of `earth-script-rhai`
+and `earth-composition`.
 
 ### In the region
 
