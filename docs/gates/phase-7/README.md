@@ -111,19 +111,62 @@ first run of this step also showed that two clients on one machine share
 the device's private number and are taken for one player, so the step
 gives each its own.
 
+## Greater Los Angeles
+
+`regions/greater-los-angeles.region` is a third region file: Malibu to
+East Los Angeles, the San Fernando Valley to Long Beach, about 5,400 km²,
+22 times the first region (decision 0014). `ci/gate.sh greater` builds
+it if it is not there, validates it, and plays in two places that are in
+neither earlier region.
+
+| | Santa Monica and Palisades | Greater Los Angeles |
+|---|---|---|
+| Terrain tiles | 5,206 (94 MB) | 30,118 (523 MB) |
+| Built tiles | 3,069 (15 MB) | 30,008 (295 MB) |
+| Buildings | 80,009 | 2,292,532 |
+| Roads | 20,067 | 423,524 |
+| Trees | 118,598 | 1,496,705 |
+| Build time | about 6 minutes | 13 minutes |
+
+![On foot on Hollywood Boulevard](native-greater-hollywood.jpg)
+
+![On foot in Long Beach, by East Broadway](native-greater-long-beach.jpg)
+
+The first build of it was stopped by the machine for want of memory
+while planting trees: the pipeline kept a table entry for every 3 m cell
+under a roof or a road. It now keeps one bit a cell, and the first
+region's built layer comes out byte for byte the same. The build still
+holds every building of the region at once, 6.5 GB at most for this one.
+
+The region ends in the east and north where its one imagery scene ends,
+so Anaheim, Santa Clarita and everything east of Pasadena are not in it.
+
+## What a hundred players cost the server
+
+The crowd check now times the server's ticks, by a clock the test gives
+it, while the hundred walk. In an optimised build on this machine one
+tick takes 3.8 ms on Rapier (9 ms at most) and 4.7 ms on Avian (15 ms at
+most), of the 16.7 ms a tick has at 60 a second. `ci/gate.sh scale` runs
+it and fails if the mean passes 16.7 ms. This is the check's own small
+coast with no town, traffic or animals, and one thread.
+
 ## What was not shown
 
 - **The paid geodata adapter the roadmap names is not built.** It needs
   an account and money, which are Steve's to give. The pack adapter is a
   second geodata adapter, not that one.
 - **Bevy is named by two adapters now**, the renderer and Avian's. That
-  breaks the letter of the one-library-one-crate rule and is an exception
-  waiting for Steve's word (decision 0012, status proposed).
+  breaks the letter of the one-library-one-crate rule. Steve approved
+  the exception on 2026-12-19 (decision 0012).
 - **Several servers**: two, side by side, with areas typed by hand. Only
   players are seen over the edge, no vehicle crosses it, nothing else is
   shared between the servers, and no browser tab has crossed.
 - A hundred players is shown headless only, on foot, with nobody driving
-  or fighting.
+  or fighting, and timed without a town around them.
+- Greater Los Angeles: two drawn steps, both on foot. A scripted drive
+  in Long Beach ended against a wall and was taken out; nobody has
+  driven there. Not run in the browser, on two
+  servers, or packed into one file. Its tiles are hosted nowhere.
 - Avian: no shared session over a socket, no browser build, no speed
   measured against Rapier, and one drawn step only.
 - Downtown Los Angeles: one drawn step. Its picture shows the place name

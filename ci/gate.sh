@@ -68,6 +68,9 @@
 #                          wall and a crash
 #   ci/gate.sh events      only events: a knock-down, the law, the
 #                          earthquake, the dog and the submersible
+#   ci/gate.sh greater     only greater Los Angeles: the third region, built
+#                          from its region file if it is not there (most
+#                          of an hour), and two places in it
 #   ci/gate.sh servers     only two servers sharing the street, with players
 #                          walking from one to the other
 #   ci/gate.sh together    only the shared session: a server and eight
@@ -83,7 +86,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers|greater) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers|greater]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -228,7 +231,7 @@ not_blank "$out/native-map.png"
 check_city pier "$out/native-map.log"
 fi
 
-if wanted desktop || [ "$part" = play ] || [ "$part" = living ] || [ "$part" = damage ] || [ "$part" = events ] || [ "$part" = scale ]; then
+if wanted desktop || [ "$part" = play ] || [ "$part" = living ] || [ "$part" = damage ] || [ "$part" = events ] || [ "$part" = scale ] || [ "$part" = greater ]; then
 # Runs a scripted player and checks the log. $1 names the capture, $2 is
 # what the player must end up doing; the rest are client arguments.
 play() {
@@ -755,6 +758,30 @@ play scale-avian "driving" --play street --physics avian --frame-seconds 0.1 --f
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
 said scale-avian 'bodies are simulated by avian'
 said scale-pack 'bodies are simulated by rapier'
+
+step "scale: a hundred players, with the server's ticks timed in an optimised build"
+cargo test --release --quiet -p earth-physics-rapier -p earth-physics-avian a_hundred_players \
+    | grep 'test result'
+fi
+
+# Phase 7: a region the size of a city. Its tiles are built here if they
+# are not there yet, which takes most of an hour.
+if wanted greater; then
+third="${GREATER_TILES:-data/tiles-greater-los-angeles}"
+cargo build --quiet --release -p earth-pipeline
+step "greater: greater Los Angeles, built from its region file alone"
+if [ ! -f "$third/terrain/base/index.txt" ] || [ ! -f "$third/built/base/index.txt" ]; then
+    target/release/earth-pipeline build --region regions/greater-los-angeles.region --out "$third"
+fi
+target/release/earth-pipeline validate --out "$third" | tail -n 2
+first="$tiles"
+tiles="$third"
+# Neither place is in the first two regions.
+play greater-hollywood "on foot" --play 34.1016,-118.3387,90 --frame-seconds 0.1 --frames 220 \
+    --script '100:+w 100:+shift 200:-w 200:-shift'
+play greater-long-beach "on foot" --play 33.7692,-118.1920,90 --frame-seconds 0.1 --frames 200 \
+    --script '100:+w 128:-w'
+tiles="$first"
 fi
 
 # Phase 7: two servers with half of the street each. One player is drawn

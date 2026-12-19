@@ -822,10 +822,10 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_breach, check_collide, check_crash, check_crowd, check_cycle, check_damage,
-        check_day, check_fire, check_fishing, check_gear, check_jump, check_knock, check_law,
-        check_pet, check_play, check_quake, check_session, check_solid, check_sub, check_surf,
-        check_surge, check_together, check_town,
+        CROWD, check_breach, check_collide, check_crash, check_crowd_timed, check_cycle,
+        check_damage, check_day, check_fire, check_fishing, check_gear, check_jump, check_knock,
+        check_law, check_pet, check_play, check_quake, check_session, check_solid, check_sub,
+        check_surf, check_surge, check_together, check_town,
     };
 
     #[test]
@@ -1026,11 +1026,29 @@ mod tests {
 
     #[test]
     fn a_hundred_players_share_a_place_on_avian() {
-        let report = check_crowd(|| Box::new(AvianPhysics::new())).unwrap();
+        // The server's ticks are timed by this test's clock while the
+        // crowd walks; the check itself reads none.
+        let began = std::time::Instant::now();
+        let report = check_crowd_timed(
+            || Box::new(AvianPhysics::new()),
+            Box::new(move || began.elapsed().as_secs_f64()),
+        )
+        .unwrap();
         assert_eq!(report.players, CROWD, "{report:?}");
         assert_eq!(report.fewest_shown, CROWD - 1, "{report:?}");
         assert!(report.bytes_per_second.1 < 72_000.0, "{report:?}");
         assert!(report.nearest_apart_m < 2.5, "{report:?}");
+        // An optimised build must keep up: a tick of a hundred players
+        // inside the sixtieth of a second it stands for. An unoptimised
+        // one is not held to it.
+        if !cfg!(debug_assertions) {
+            assert!(
+                report
+                    .server_tick_s
+                    .is_some_and(|(mean_s, _)| mean_s < 1.0 / 60.0),
+                "{report:?}"
+            );
+        }
     }
 
     #[test]

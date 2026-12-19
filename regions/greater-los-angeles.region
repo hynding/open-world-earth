@@ -1,0 +1,30 @@
+# The third region: the greater part of Los Angeles, California.
+#
+# One fact per line. The pipeline needs nothing else to build the region.
+# It takes in the first two regions and what lies between and around
+# them: Malibu to East Los Angeles, the San Fernando Valley to San Pedro
+# and Long Beach.
+
+name greater-los-angeles
+title Greater Los Angeles
+
+# The area built at full detail: west, south, east, north, in degrees.
+# The east and north edges are where the one imagery scene below ends, so
+# Pasadena and Long Beach are in and Anaheim and Santa Clarita are not.
+bounds -118.950 33.700 -118.100 34.320
+
+# Dated like the first region, so all three show the same winter.
+snapshot-before 2025-01-01
+
+# Ground heights at about 10 m, from the USGS 3D Elevation Program.
+elevation usgs-3dep-13 n35w119 n34w119
+
+# Ground colour at 10 m, from one cloud-free Sentinel-2 scene.
+imagery sentinel-2-l2a 11/S/LT/2024/9/S2A_11SLT_20240904_0_L2A 2024-09-04
+
+# Heights for the rest of the globe and the surroundings.
+global-elevation terrarium
+
+# Buildings, roads and names from Overture Maps, the release of
+# 18 December 2024, read from the archive on Source Cooperative.
+built overture 2024-12-18-0

@@ -1,6 +1,6 @@
 # 0012: A second physics engine, and Bevy named twice
 
-Status: proposed, 2026-12-19. The exception below is Steve's to approve.
+Status: accepted. Steve approved the exception below on 2026-12-19.
 
 ## Context
 

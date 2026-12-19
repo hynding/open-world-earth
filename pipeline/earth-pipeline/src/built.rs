@@ -308,6 +308,48 @@ fn to_stretch(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     ((p.0 - nearest.0).hypot(p.1 - nearest.1), along)
 }
 
+/// A set of the cells of a grid, one bit for each.
+struct CellSet {
+    columns: i64,
+    rows: i64,
+    bits: Vec<u64>,
+}
+
+impl CellSet {
+    /// An empty set over a grid of this many columns and rows.
+    fn new(columns: i64, rows: i64) -> Self {
+        let (columns, rows) = (columns.max(0), rows.max(0));
+        Self {
+            columns,
+            rows,
+            bits: vec![0; ((columns * rows) as usize).div_ceil(64)],
+        }
+    }
+
+    fn bit(&self, x: i64, y: i64) -> Option<(usize, u64)> {
+        ((0..self.columns).contains(&x) && (0..self.rows).contains(&y)).then(|| {
+            let index = (y * self.columns + x) as usize;
+            (index / 64, 1 << (index % 64))
+        })
+    }
+
+    /// Puts a cell in the set. A cell off the grid is left out.
+    fn insert(&mut self, x: i64, y: i64) {
+        if let Some((word, mask)) = self.bit(x, y)
+            && let Some(bits) = self.bits.get_mut(word)
+        {
+            *bits |= mask;
+        }
+    }
+
+    /// Whether a cell is in the set. A cell off the grid never is.
+    fn contains(&self, x: i64, y: i64) -> bool {
+        self.bit(x, y)
+            .and_then(|(word, mask)| self.bits.get(word).map(|bits| bits & mask != 0))
+            .unwrap_or(false)
+    }
+}
+
 /// A building with what the detail chain needs to know about it.
 #[derive(Debug, Clone)]
 struct Sited {
@@ -957,7 +999,12 @@ impl<'a> City<'a> {
         };
 
         let mut town: HashSet<(i64, i64)> = HashSet::new();
-        let mut taken: HashSet<(i64, i64)> = HashSet::new();
+        // One bit for each cell of the region, so that a region the size
+        // of a city costs megabytes here and not gigabytes.
+        let mut taken = CellSet::new(
+            (width_m / KEEP_CLEAR_CELL_M).ceil() as i64 + 1,
+            (height_m / KEEP_CLEAR_CELL_M).ceil() as i64 + 1,
+        );
         for sited in &self.buildings {
             town.insert(cell_of(sited.centre, TOWN_CELL_M));
             let ring: Vec<Position> = sited
@@ -983,7 +1030,7 @@ impl<'a> City<'a> {
                         south + (y as f64 + 0.5) * KEEP_CLEAR_CELL_M * north_per_m,
                     );
                     if inside(&ring, middle) || cells.contains(&(x, y)) {
-                        taken.insert((x, y));
+                        taken.insert(x, y);
                     }
                 }
             }
@@ -1003,7 +1050,7 @@ impl<'a> City<'a> {
                     );
                     for dy in -reach..=reach {
                         for dx in -reach..=reach {
-                            taken.insert((x + dx, y + dy));
+                            taken.insert(x + dx, y + dy);
                         }
                     }
                 }
@@ -1025,7 +1072,8 @@ impl<'a> City<'a> {
                 let (tx, ty) = cell_of(position, TOWN_CELL_M);
                 let in_town =
                     (-1..=1).any(|dy| (-1..=1).any(|dx| town.contains(&(tx + dx, ty + dy))));
-                if !in_town || taken.contains(&cell_of(position, KEEP_CLEAR_CELL_M)) {
+                let (kx, ky) = cell_of(position, KEEP_CLEAR_CELL_M);
+                if !in_town || taken.contains(kx, ky) {
                     continue;
                 }
                 let ground = self.ground_m(position);
@@ -1349,6 +1397,22 @@ fn cut_at_tile_edges(line: &[(Position, f32)], tile_degrees: f64) -> Vec<Vec<(Po
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cell_set_holds_what_is_put_in_and_nothing_off_its_grid() {
+        let mut set = CellSet::new(100, 70);
+        set.insert(0, 0);
+        set.insert(99, 69);
+        set.insert(64, 1);
+        set.insert(100, 5);
+        set.insert(-1, 5);
+        set.insert(5, 70);
+        assert!(set.contains(0, 0) && set.contains(99, 69) && set.contains(64, 1));
+        assert!(!set.contains(1, 0) && !set.contains(63, 1) && !set.contains(65, 1));
+        assert!(!set.contains(100, 5) && !set.contains(-1, 5) && !set.contains(5, 70));
+        // (100, 5) must not have wrapped round to the start of row 6.
+        assert!(!set.contains(0, 6));
+    }
 
     #[test]
     fn chances_are_steady_and_spread() {
