@@ -757,7 +757,8 @@ said scale-avian 'bodies are simulated by avian'
 said scale-pack 'bodies are simulated by rapier'
 fi
 
-# Phase 7: two servers with half of the street each. One player walks
+# Phase 7: two servers with half of the street each. One player is drawn
+# on the first and sees a player of the second over the edge. One walks
 # over the edge and back with nothing drawn; another is drawn on the
 # desktop and crosses once.
 if wanted servers; then
@@ -784,13 +785,14 @@ await_line() {
     done
 }
 # The edge runs north to south, 15 m east of the street start. The
-# second server's own start is 40 m east of the first's.
+# second server's own start is 40 m along the street from the first's,
+# straight ahead of someone standing on the first's.
 edge=-118.4991074
 west_area="33.9,-118.7,34.2,$edge"
 east_area="33.9,$edge,34.2,-118.3"
 west_port="${SERVERS_PORT:-47801}"
 east_port=$((west_port + 1))
-rm -f "$out"/servers-*.log "$out/native-servers.png" "$west_console" "$east_console"
+rm -f "$out"/servers-*.log "$out"/native-servers*.png "$west_console" "$east_console"
 # Each server reads its operator's lines from a pipe held open here.
 mkfifo "$west_console" "$east_console"
 target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$west_port" \
@@ -800,7 +802,7 @@ target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$west_port" \
 started="$started $!"
 exec 7> "$west_console"
 target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$east_port" \
-    --play 34.01835,-118.4988365,45 --name East --area "$east_area" --server-key 7 \
+    --play 34.0186015,-118.4989665,45 --name East --area "$east_area" --server-key 7 \
     --neighbour "West=ws://127.0.0.1:$west_port=$west_area" \
     < "$east_console" > "$out/servers-east.log" 2>&1 &
 started="$started $!"
@@ -816,6 +818,15 @@ target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 40
 started="$started $!"
 await_line "$out/servers-east.log" 'lobby: Ben joined; 1 in the session' 600
 
+# The first server is shown Ben, 40 m off on the other side of the edge,
+# and Hal, drawn on the first server, looks up the street at him.
+await_line "$out/servers-west.log" 'the neighbouring servers show 1 of their players' 120
+desktop "$out/native-servers-across.log" --tiles "$tiles" --fixed-detail \
+    --connect "ws://127.0.0.1:$west_port" --name Hal --token 9004 \
+    --capture "$out/native-servers-across.png" --frames 150
+await_line "$out/servers-east.log" 'the neighbouring servers show 1 of their players' 10
+await_line "$out/servers-east.log" 'the neighbouring servers show 0 of their players' 60
+
 # Ada walks north-east over the edge, then backwards over it again.
 timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
     --frames 5400 --connect "ws://127.0.0.1:$west_port" --name Ada --token 9002 \
@@ -830,10 +841,10 @@ desktop "$out/native-servers.log" --tiles "$tiles" --fixed-detail \
 stop_started
 trap - EXIT
 
-for log in "$out"/servers-*.log "$out/native-servers.log"; do
-    if grep -q '^\[\(warning\|error\)\]' "$log" || grep -q 'was lost\|did not take a handover' "$log"; then
+for log in "$out"/servers-*.log "$out"/native-servers*.log; do
+    if grep -q '^\[\(warning\|error\)\]' "$log" || grep -q 'was lost\|cannot be reached' "$log"; then
         echo "servers: $log reports problems:" >&2
-        grep '^\[\(warning\|error\)\]\|was lost\|did not take a handover' "$log" >&2
+        grep '^\[\(warning\|error\)\]\|was lost\|cannot be reached' "$log" >&2
         exit 1
     fi
 done
@@ -856,7 +867,12 @@ grep -q 'welcomed to "East" as Gil' "$out/native-servers.log" \
 grep -q 'session: 2 here: Ben, Gil' "$out/native-servers.log" \
     || { echo "servers: the drawn client was never told of Ben" >&2; exit 1; }
 on_the_ground "servers on the desktop" "$out/native-servers.log"
+on_the_ground "servers, looking over the edge" "$out/native-servers-across.log"
+grep -q 'session: 1 here: Hal' "$out/native-servers-across.log" \
+    || { echo "servers: the player looking over the edge was not alone on the first server" >&2; exit 1; }
 not_blank "$out/native-servers.png"
+not_blank "$out/native-servers-across.png"
+echo "  West: $(grep -o 'the neighbouring servers show 1 of.*' "$out/servers-west.log" | head -n 1)"
 echo "  $(grep -o 'play: Ada is handed over to East' "$out/servers-west.log")"
 echo "  $(grep -o 'play: Ada is handed over to West' "$out/servers-east.log")"
 echo "  Ada: $order"

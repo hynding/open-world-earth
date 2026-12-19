@@ -19,10 +19,14 @@ to the server it is told to move to.
   `--server-key N`, a number every server of the map is given. A
   neighbour needs an area and a key. With none of these a server has the
   whole map, as before.
-- **A handover goes to the neighbour's own door.** The server app opens a
-  WebSocket to the address in `--neighbour`, the same one clients use,
-  sends the one message and waits for the neighbour to hang up. No second
-  listener, port or protocol. The neighbour takes it only with the key.
+- **Servers talk at each other's own door.** The server app keeps one
+  WebSocket open to the address in each `--neighbour`, the same one
+  clients use. Handovers go over it, and so does what the server shows
+  the neighbour of the players near the edge, ten times a second. No
+  second listener, port or protocol. The neighbour takes nothing without
+  the key. The connection is made on a thread of its own and tried again
+  every 5 s, so a neighbour that is down does not hold the world up; a
+  handover that cannot be delivered in 10 s is given up and said so.
 - **A client follows.** `earth-composition` wraps a remote client's
   session in `Following`, which connects to the address the server gives
   and moves the client there. The desktop client uses the tungstenite
@@ -30,9 +34,10 @@ to the server it is told to move to.
   keeps the same tiles; only the server changes.
 
 `ci/gate.sh servers` runs it: two server programs with the street cut 15 m
-east of its start, a player who stays on the second, one who walks over
-the edge and back with nothing drawn, and one drawn on the desktop who
-crosses once.
+east of its start, a player who stays on the second, one drawn on the
+first who sees that player over the edge, one who walks over the edge
+and back with nothing drawn, and one drawn on the desktop who crosses
+once.
 
 ## Consequences and what is owed
 
@@ -40,13 +45,11 @@ crosses once.
   players' devices can reach.
 - The key and everything else cross the network in the clear until
   connections are encrypted (owed from decision 0010).
-- Opening the connection to a neighbour holds the server's frame until
-  the neighbour answers or the attempt gives up. A neighbour that is down
-  costs the players on this server a pause for each player handed to it,
-  and that player is lost between the two.
+- A player handed to a neighbour that stays down is lost between the
+  two: their client is told to move and finds nobody there.
 - The browser client's following is built and not run: no gate step has a
   browser tab cross.
-- What does not cross, and that nobody sees over the edge, is recorded in
-  open-world decision 0032.
+- What does not cross, and that only players are seen over the edge, is
+  recorded in open-world decision 0032.
 - Areas are typed by hand. Nothing cuts a region into parts, starts the
   servers or checks that the parts cover the map without overlap.

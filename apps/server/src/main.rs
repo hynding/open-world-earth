@@ -13,7 +13,7 @@
 use earth_composition::{
     AdminRequest, DayOnTheStreets, EarthOptions, HeadlessAdapters, TICK_RATE_HZ, ask_server,
     day_on_the_streets, dedicated_earth, dedicated_test_scene, handovers_from, players_in,
-    replay_session,
+    replay_session, shown_across_from,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::{WsClient, WsServer};
@@ -33,9 +33,12 @@ const DEFAULT_TILES: &str = "data/tiles";
 /// World seconds that pass in each second simulated while a day is
 /// watched, unless `--speed` says otherwise: a day in six minutes.
 const DEFAULT_DAY_SPEED: f64 = 240.0;
-/// How long a handover is given to reach a neighbouring server before
-/// the connection that carries it is given up, in seconds.
+/// How long a handover waits for a neighbouring server to be reached
+/// before it is given up, in seconds.
 const CARRY_SECONDS: f64 = 10.0;
+/// How long a neighbour that could not be reached is left before it is
+/// tried again, in seconds.
+const RETRY_SECONDS: f64 = 5.0;
 /// How to call the program.
 const USAGE: &str = "\
 usage: earth-server [--frames N]
@@ -120,20 +123,116 @@ struct ServerLoop {
     since_report_seconds: f64,
     /// What whoever runs a shared session types, a line at a time.
     console: Option<std::sync::mpsc::Receiver<String>>,
-    /// Handovers on their way to neighbouring servers.
+    /// The standing connections to neighbouring servers.
     carrying: Vec<Carried>,
 }
 
-/// One handover on its way to a neighbouring server.
+/// The standing connection to one neighbouring server.
 struct Carried {
     /// What the neighbour calls itself.
     to: String,
-    /// The connection to the neighbour.
-    link: WsClient,
-    /// The message, until it has been sent.
-    bytes: Option<Vec<u8>>,
-    /// How long the connection has been open, in seconds.
-    age_seconds: f64,
+    /// Where it is reached.
+    address: String,
+    /// The connection, once made.
+    link: Option<WsClient>,
+    /// The connection being made on another thread.
+    connecting: Option<std::sync::mpsc::Receiver<Result<WsClient, String>>>,
+    /// How long until the neighbour is tried again, in seconds.
+    retry_in_seconds: f64,
+    /// Players handed over and not yet sent, each with how long it has
+    /// waited, in seconds.
+    handovers: Vec<(Vec<u8>, f64)>,
+    /// The newest of what this server shows the neighbour, not yet
+    /// sent.
+    shown: Option<Vec<u8>>,
+    /// Whether it has been said that the neighbour cannot be reached,
+    /// so that it is said once.
+    said_down: bool,
+}
+
+impl Carried {
+    fn carry(&mut self, elapsed_seconds: f64) {
+        self.retry_in_seconds = (self.retry_in_seconds - elapsed_seconds).max(0.0);
+        if let Some(waiting) = &self.connecting {
+            match waiting.try_recv() {
+                Ok(Ok(link)) => {
+                    if self.said_down {
+                        let _ =
+                            writeln!(std::io::stderr(), "the server {} is reached again", self.to);
+                    }
+                    self.said_down = false;
+                    self.link = Some(link);
+                    self.connecting = None;
+                }
+                Ok(Err(problem)) => {
+                    self.down(&problem);
+                    self.connecting = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.connecting = None,
+            }
+        } else if self.link.is_none() && self.retry_in_seconds <= 0.0 {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let address = self.address.clone();
+            std::thread::spawn(move || {
+                // Nobody waiting any more is no fault.
+                let _ = sender.send(WsClient::connect(&address, 0.0));
+            });
+            self.connecting = Some(receiver);
+        }
+        let mut ended = None;
+        if let Some(link) = &mut self.link {
+            for event in link.poll() {
+                if let NetEvent::Disconnected(_, why) = event {
+                    ended = Some(why);
+                }
+            }
+            if ended.is_none() && !link.is_connecting() && !link.peers().is_empty() {
+                for (bytes, _) in self.handovers.drain(..) {
+                    if let Err(error) = link.broadcast(Delivery::ReliableOrdered, bytes) {
+                        ended = Some(error.to_string());
+                    }
+                }
+                if let Some(bytes) = self.shown.take() {
+                    // What is shown is renewed in a moment; one lost is
+                    // no loss.
+                    let _ = link.broadcast(Delivery::Unreliable, bytes);
+                }
+            }
+        }
+        if let Some(why) = ended {
+            self.link = None;
+            self.down(&why);
+        }
+        // A player cannot wait between two servers for ever.
+        let to = &self.to;
+        self.handovers.retain_mut(|(_, waited_seconds)| {
+            *waited_seconds += elapsed_seconds;
+            if *waited_seconds >= CARRY_SECONDS {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "a player handed to {to} was lost: the server there was not reached within \
+                     {CARRY_SECONDS} s"
+                );
+            }
+            *waited_seconds < CARRY_SECONDS
+        });
+    }
+
+    /// Notes that the neighbour cannot be reached, and waits before it
+    /// is tried again.
+    fn down(&mut self, why: &str) {
+        if !self.said_down {
+            let _ = writeln!(
+                std::io::stderr(),
+                "the server {} at {} cannot be reached: {why}",
+                self.to,
+                self.address
+            );
+        }
+        self.said_down = true;
+        self.retry_in_seconds = RETRY_SECONDS;
+    }
 }
 
 /// What a line typed at the server asks for, if anything.
@@ -153,67 +252,48 @@ fn console_request(line: &str) -> Option<AdminRequest> {
 }
 
 impl ServerLoop {
-    /// Gives each player handed over this frame to the neighbour that
-    /// has them now, over a connection to the neighbour's own address,
-    /// and sees to the connections still open.
+    /// Carries what this server has for its neighbours: players handed
+    /// over, and what it shows them of its side of the edge. Each
+    /// neighbour has one standing connection, to its own address, made
+    /// on a thread of its own so that a neighbour that is down does not
+    /// hold up the world.
     fn carry(&mut self, elapsed_seconds: f64) {
         for handover in handovers_from(&mut self.simulation) {
-            match WsClient::connect(&handover.address, 0.0) {
-                Ok(link) => self.carrying.push(Carried {
-                    to: handover.to,
-                    link,
-                    bytes: Some(handover.bytes),
-                    age_seconds: 0.0,
-                }),
-                Err(problem) => {
-                    let _ = writeln!(
-                        std::io::stderr(),
-                        "a player handed to {} was lost: {problem}",
-                        handover.to
-                    );
-                }
-            }
+            self.link_to(&handover.to, &handover.address)
+                .handovers
+                .push((handover.bytes, 0.0));
         }
-        for carried in &mut self.carrying {
-            carried.age_seconds += elapsed_seconds;
-            let events = carried.link.poll();
-            if carried.bytes.is_some()
-                && !carried.link.is_connecting()
-                && !carried.link.peers().is_empty()
-                && let Some(bytes) = carried.bytes.take()
-                && let Err(error) = carried.link.broadcast(Delivery::ReliableOrdered, bytes)
-            {
-                let _ = writeln!(
-                    std::io::stderr(),
-                    "a player handed to {} was lost: {error}",
-                    carried.to
-                );
-            }
-            // The neighbour hangs up once it has the message.
-            if events
-                .iter()
-                .any(|event| matches!(event, NetEvent::Disconnected(..)))
-            {
-                if carried.bytes.is_some() {
-                    let _ = writeln!(
-                        std::io::stderr(),
-                        "a player handed to {} was lost: the server there hung up",
-                        carried.to
-                    );
-                }
-                carried.age_seconds = f64::INFINITY;
-            }
+        for shown in shown_across_from(&mut self.simulation) {
+            self.link_to(&shown.to, &shown.address).shown = Some(shown.bytes);
         }
-        self.carrying.retain(|carried| {
-            if carried.age_seconds.is_finite() && carried.age_seconds >= CARRY_SECONDS {
-                let _ = writeln!(
-                    std::io::stderr(),
-                    "the server {} did not take a handover within {CARRY_SECONDS} s",
-                    carried.to
-                );
+        for link in &mut self.carrying {
+            link.carry(elapsed_seconds);
+        }
+    }
+
+    /// The standing connection to a neighbour, made if there is none.
+    fn link_to(&mut self, to: &str, address: &str) -> &mut Carried {
+        let index = match self
+            .carrying
+            .iter()
+            .position(|link| link.address == address)
+        {
+            Some(index) => index,
+            None => {
+                self.carrying.push(Carried {
+                    to: to.to_owned(),
+                    address: address.to_owned(),
+                    link: None,
+                    connecting: None,
+                    retry_in_seconds: 0.0,
+                    handovers: Vec::new(),
+                    shown: None,
+                    said_down: false,
+                });
+                self.carrying.len() - 1
             }
-            carried.age_seconds < CARRY_SECONDS
-        });
+        };
+        &mut self.carrying[index]
     }
 
     fn report(&self) {

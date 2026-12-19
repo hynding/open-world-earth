@@ -180,6 +180,24 @@ pub fn handovers_from(simulation: &mut Simulation) -> Vec<HandoverToCarry> {
         .collect()
 }
 
+/// Takes what a dedicated server shows each neighbour of its side of
+/// the edge between them: the newest for each, a few times a second.
+/// The app gives each to its neighbour as it does a handover.
+pub fn shown_across_from(simulation: &mut Simulation) -> Vec<HandoverToCarry> {
+    simulation
+        .server_mut()
+        .and_then(|server| server.world_mut().resource_mut::<Handovers>())
+        .map(|handovers| std::mem::take(&mut handovers.across))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|shown| HandoverToCarry {
+            to: shown.to,
+            address: shown.address,
+            bytes: shown.bytes,
+        })
+        .collect()
+}
+
 /// The address of the server a client has been told to move to, once,
 /// when the server it was on has handed its player to another. The app
 /// connects there and gives the connection to [`follow_move`].
