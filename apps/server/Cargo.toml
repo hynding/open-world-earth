@@ -1,0 +1,17 @@
+[package]
+name = "earth-server"
+description = "The dedicated server: the world with no window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+earth-composition.workspace = true
+earth-platform-native.workspace = true
+ow-runtime.workspace = true
+ow-port-platform.workspace = true
+
+[lints]
+workspace = true

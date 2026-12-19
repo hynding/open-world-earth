@@ -1,0 +1,419 @@
+//! The choices a person can make when starting a client, shared by the
+//! command line and the page address.
+
+use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
+use ow_geo::Geodetic;
+use ow_runtime::earth::{CameraPose, EarthViewerConfig};
+use ow_runtime::play::PlayConfig;
+use ow_scenario::{Scenario, built_in};
+use ow_sky::WorldTime;
+use ow_world::QualityTier;
+
+/// How a client starts: where it looks from, when, and how finely.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EarthOptions {
+    /// Where the camera starts.
+    pub view: CameraPose,
+    /// The moment the sun and sky start at.
+    pub time: WorldTime,
+    /// World seconds that pass per real second.
+    pub time_rate: f64,
+    /// The quality tier, or `None` to choose from the device.
+    pub tier: Option<QualityTier>,
+    /// Let detail drop when frames run slow.
+    pub adaptive_detail: bool,
+    /// Follow the tour from the start.
+    pub tour: bool,
+    /// The named version of the world to show. `base` is the world as
+    /// surveyed; any other state uses its own layers where the tileset has
+    /// them and the base ones elsewhere.
+    pub state: String,
+    /// Draw buildings, roads and trees.
+    pub city: bool,
+    /// Show place names.
+    pub names: bool,
+    /// Start in the map view.
+    pub map: bool,
+    /// Play, starting on the ground here, instead of flying the camera.
+    pub play: Option<PlayStart>,
+    /// The scenario to play.
+    pub scenario: Scenario,
+    /// Play with the arcade rules: quicker, more forgiving.
+    pub arcade: bool,
+    /// Start the player this far above the ground, in metres, already
+    /// falling.
+    pub aloft_m: Option<f64>,
+}
+
+/// Where a player starts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayStart {
+    /// Latitude in degrees north.
+    pub latitude_deg: f64,
+    /// Longitude in degrees east.
+    pub longitude_deg: f64,
+    /// The compass direction faced, in degrees clockwise from north.
+    pub heading_deg: f64,
+}
+
+/// How far above the ellipsoid the camera waits, in metres, until the
+/// player has been put on the ground.
+const WAITING_HEIGHT_M: f64 = 60.0;
+/// The greatest height a player may start at, in metres: about where a
+/// jump aeroplane flies.
+const MAX_ALOFT_M: f64 = 6_000.0;
+/// How far the sun moves round the Earth in an hour, in degrees.
+const DEGREES_PER_HOUR: f64 = 15.0;
+/// The scenario played unless one is named.
+const DEFAULT_SCENARIO: &str = "free-play";
+
+impl Default for EarthOptions {
+    /// The default view in the early afternoon of 4 September 2024, the day
+    /// the region's imagery was taken, with time passing at its real rate.
+    fn default() -> Self {
+        Self {
+            view: place(DEFAULT_PLACE).or(PLACES.first()).map_or(
+                CameraPose::from_degrees(34.0, -118.5, 5_000.0, 0.0, -30.0),
+                |p| p.pose(),
+            ),
+            time: WorldTime::from_utc(2024, 9, 4, 20, 30, 0.0),
+            time_rate: 1.0,
+            tier: None,
+            adaptive_detail: true,
+            tour: false,
+            state: "base".to_owned(),
+            city: true,
+            names: true,
+            map: false,
+            play: None,
+            scenario: built_in(DEFAULT_SCENARIO).unwrap_or(Scenario {
+                id: DEFAULT_SCENARIO.to_owned(),
+                title: "Free play".to_owned(),
+                start: None,
+                rules: ow_rules::RuleSet::new(),
+                steps: Vec::new(),
+            }),
+            arcade: false,
+            aloft_m: None,
+        }
+    }
+}
+
+impl EarthOptions {
+    /// The names [`EarthOptions::set`] accepts, with what each takes.
+    pub const HELP: &'static str = "\
+  view NAME|LAT,LON,HEIGHT[,HEADING,PITCH]   where to look from: a place name
+                                             (globe, california, bay, street,
+                                             village, pier, palisades, ridge)
+                                             or degrees and metres
+  time YYYY-MM-DDTHH:MMZ                     the moment, in UTC
+  time-rate N                                world seconds per real second
+  quality low|medium|high|ultra              the quality tier
+  fixed-detail                               never lower detail to save frames
+  tour                                       fly the tour from space to the
+                                             Palisades
+  state NAME                                 the version of the world to show
+                                             (default: base)
+  map                                        start in the map view
+  no-city                                    leave out buildings, roads and
+                                             trees
+  no-names                                   leave out place names
+  play NAME|LAT,LON[,HEADING]                play on the ground instead of
+                                             flying: a start (street, beach,
+                                             village, bluff, airport, shop)
+                                             or degrees
+  scenario NAME                              what to play: free-play,
+                                             tutorial-on-foot,
+                                             tutorial-swimming or
+                                             tutorial-driving
+  arcade                                     quicker, more forgiving rules
+  aloft METRES                               start the player this high over
+                                             the ground, already falling";
+
+    /// Sets one option by name. A value that cannot be understood is
+    /// reported and changes nothing.
+    pub fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
+        let value = value.trim();
+        match name {
+            "view" => self.view = parse_view(value)?,
+            "time" => self.time = parse_time(value)?,
+            "time-rate" => {
+                self.time_rate = value
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|rate| rate.is_finite())
+                    .ok_or_else(|| format!("time-rate needs a number, not {value:?}"))?;
+            }
+            "quality" => {
+                self.tier = Some(QualityTier::from_name(value).ok_or_else(|| {
+                    format!("quality is low, medium, high or ultra, not {value:?}")
+                })?);
+            }
+            "fixed-detail" => self.adaptive_detail = false,
+            "tour" => self.tour = true,
+            "state" => {
+                if value.is_empty()
+                    || !value
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                {
+                    return Err(format!(
+                        "state is a name of lower-case letters, digits and hyphens, not {value:?}"
+                    ));
+                }
+                self.state = value.to_owned();
+            }
+            "map" => self.map = true,
+            "no-city" => self.city = false,
+            "no-names" => self.names = false,
+            "play" => self.play = Some(parse_start(value)?),
+            "scenario" => {
+                self.scenario = built_in(value).ok_or_else(|| {
+                    format!(
+                        "scenario is free-play, tutorial-on-foot, tutorial-swimming \
+                         or tutorial-driving, not {value:?}"
+                    )
+                })?;
+            }
+            "arcade" => self.arcade = true,
+            "aloft" => {
+                self.aloft_m = Some(
+                    value
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|height_m| (1.0..=MAX_ALOFT_M).contains(height_m))
+                        .ok_or_else(|| {
+                            format!(
+                                "aloft is a height in metres from 1 to {MAX_ALOFT_M}, \
+                                 not {value:?}"
+                            )
+                        })?,
+                );
+            }
+            other => return Err(format!("unknown option {other:?}")),
+        }
+        Ok(())
+    }
+
+    /// True for options that are switches and take no value.
+    pub fn is_switch(name: &str) -> bool {
+        matches!(
+            name,
+            "tour" | "fixed-detail" | "map" | "no-city" | "no-names" | "arcade"
+        )
+    }
+
+    /// The viewer configuration these options describe.
+    pub fn viewer_config(&self) -> EarthViewerConfig {
+        // When playing, the camera waits over the start until the player
+        // is on the ground, then follows them.
+        let view = self.play.map_or(self.view, |start| {
+            CameraPose::from_degrees(
+                start.latitude_deg,
+                start.longitude_deg,
+                WAITING_HEIGHT_M + self.aloft_m.unwrap_or(0.0),
+                start.heading_deg,
+                -15.0,
+            )
+        });
+        EarthViewerConfig {
+            play: self.play.is_some(),
+            time_rate: self.time_rate,
+            tier: self.tier,
+            adaptive_detail: self.adaptive_detail,
+            tour: self.tour.then(crate::places::tour),
+            state: self.state.clone(),
+            built: self.city,
+            labels: self.names,
+            map: self.map,
+            ..EarthViewerConfig::new(view, self.time)
+        }
+    }
+
+    /// The play session these options describe, when they ask for one.
+    pub fn play_config(&self) -> Option<PlayConfig> {
+        let start = self.play?;
+        let mut config = PlayConfig::free_play(
+            Geodetic::from_degrees(start.latitude_deg, start.longitude_deg, 0.0),
+            start.heading_deg.to_radians(),
+        );
+        config.state = self.state.clone();
+        config.scenario = self.scenario.clone();
+        config.arcade = self.arcade;
+        config.aloft_m = self.aloft_m;
+        // The hour by the sun where the player starts: shops keep their
+        // hours by it and the streets fill and empty with it.
+        config.local_hour =
+            (self.time.utc_hours() + start.longitude_deg / DEGREES_PER_HOUR).rem_euclid(24.0);
+        Some(config)
+    }
+}
+
+fn parse_view(text: &str) -> Result<CameraPose, String> {
+    if let Some(named) = place(text) {
+        return Ok(named.pose());
+    }
+    let problem = || {
+        format!(
+            "view is a place name or LAT,LON,HEIGHT[,HEADING,PITCH] in degrees and metres, not {text:?}"
+        )
+    };
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|part| part.trim().parse::<f64>().ok().filter(|n| n.is_finite()))
+        .collect::<Option<_>>()
+        .ok_or_else(problem)?;
+    let (latitude, longitude, height, heading, pitch) = match numbers.as_slice() {
+        [latitude, longitude, height] => (*latitude, *longitude, *height, 0.0, -30.0),
+        [latitude, longitude, height, heading, pitch] => {
+            (*latitude, *longitude, *height, *heading, *pitch)
+        }
+        _ => return Err(problem()),
+    };
+    if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
+        return Err(problem());
+    }
+    Ok(CameraPose::from_degrees(
+        latitude, longitude, height, heading, pitch,
+    ))
+}
+
+fn parse_start(text: &str) -> Result<PlayStart, String> {
+    if let Some(named) = start(text) {
+        return Ok(PlayStart {
+            latitude_deg: named.latitude_deg,
+            longitude_deg: named.longitude_deg,
+            heading_deg: named.heading_deg,
+        });
+    }
+    let problem = || {
+        let names: Vec<&str> = STARTS.iter().map(|start| start.name).collect();
+        format!(
+            "play is a start ({}) or LAT,LON[,HEADING] in degrees, not {text:?}",
+            names.join(", ")
+        )
+    };
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|part| part.trim().parse::<f64>().ok().filter(|n| n.is_finite()))
+        .collect::<Option<_>>()
+        .ok_or_else(problem)?;
+    let (latitude_deg, longitude_deg, heading_deg) = match numbers.as_slice() {
+        [latitude, longitude] => (*latitude, *longitude, 0.0),
+        [latitude, longitude, heading] => (*latitude, *longitude, *heading),
+        _ => return Err(problem()),
+    };
+    if !(-90.0..=90.0).contains(&latitude_deg) || !(-180.0..=180.0).contains(&longitude_deg) {
+        return Err(problem());
+    }
+    Ok(PlayStart {
+        latitude_deg,
+        longitude_deg,
+        heading_deg,
+    })
+}
+
+fn parse_time(text: &str) -> Result<WorldTime, String> {
+    let problem = || format!("time looks like 2024-09-04T20:30Z, not {text:?}");
+    let (date, clock) = text
+        .trim_end_matches('Z')
+        .split_once('T')
+        .ok_or_else(problem)?;
+    let number = |part: Option<&str>| part.and_then(|p| p.parse::<u32>().ok());
+    let mut date = date.split('-');
+    let year = date.next().and_then(|p| p.parse::<i32>().ok());
+    let (month, day) = (number(date.next()), number(date.next()));
+    let mut clock = clock.split(':');
+    let (hour, minute) = (number(clock.next()), number(clock.next()));
+    let second = clock.next().map_or(Some(0.0), |p| p.parse::<f64>().ok());
+    match (year, month, day, hour, minute, second) {
+        (
+            Some(year),
+            Some(month @ 1..=12),
+            Some(day @ 1..=31),
+            Some(hour @ 0..=23),
+            Some(minute @ 0..=59),
+            Some(second),
+        ) if (0.0..61.0).contains(&second) => {
+            Ok(WorldTime::from_utc(year, month, day, hour, minute, second))
+        }
+        _ => Err(problem()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_are_set_by_name() {
+        let mut options = EarthOptions::default();
+        options.set("view", "pier").unwrap();
+        assert!((options.view.position.height_m - 350.0).abs() < 1e-9);
+        options.set("view", "34.05, -118.5, 2000, 90, -45").unwrap();
+        assert!((options.view.heading_rad - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        options.set("view", "34.05,-118.5,2000").unwrap();
+        options.set("time", "2024-12-21T16:05:30Z").unwrap();
+        assert_eq!(options.time, WorldTime::from_utc(2024, 12, 21, 16, 5, 30.0));
+        options.set("time-rate", "600").unwrap();
+        options.set("quality", "ultra").unwrap();
+        options.set("fixed-detail", "").unwrap();
+        options.set("tour", "").unwrap();
+        let config = options.viewer_config();
+        assert_eq!(config.tier, Some(QualityTier::Ultra));
+        assert!(!config.adaptive_detail && config.tour.is_some());
+        assert_eq!(config.time_rate, 600.0);
+    }
+
+    #[test]
+    fn play_starts_on_the_ground_at_a_named_start_or_a_position() {
+        let mut options = EarthOptions::default();
+        assert!(options.play_config().is_none());
+        assert!(!options.viewer_config().play);
+        options.set("play", "beach").unwrap();
+        options.set("scenario", "tutorial-swimming").unwrap();
+        options.set("arcade", "").unwrap();
+        options.set("aloft", "900").unwrap();
+        let play = options.play_config().unwrap();
+        assert_eq!(play.scenario.id, "tutorial-swimming");
+        assert!(play.arcade);
+        assert_eq!(play.aloft_m, Some(900.0));
+        let viewer = options.viewer_config();
+        assert!(viewer.play);
+        assert!(
+            (viewer.start.position.latitude_rad - play.start.latitude_rad).abs() < 1e-12,
+            "the camera waits where the player starts"
+        );
+        options.set("play", "34.02, -118.5, 90").unwrap();
+        let play = options.play_config().unwrap();
+        assert!((play.heading_rad - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert!((play.start.latitude_rad.to_degrees() - 34.02).abs() < 1e-9);
+    }
+
+    #[test]
+    fn values_that_make_no_sense_are_reported_and_change_nothing() {
+        let mut options = EarthOptions::default();
+        let before = options.clone();
+        for (name, value) in [
+            ("view", "nowhere"),
+            ("view", "95,0,100"),
+            ("view", "34,-118"),
+            ("view", "34,-118,abc"),
+            ("time", "yesterday"),
+            ("time", "2024-13-01T00:00Z"),
+            ("time-rate", "fast"),
+            ("quality", "best"),
+            ("colour", "blue"),
+            ("aloft", "high"),
+            ("aloft", "0"),
+            ("aloft", "100000"),
+            ("play", "the moon"),
+            ("play", "34.0"),
+            ("play", "91,0"),
+            ("scenario", "tutorial-flying"),
+        ] {
+            assert!(options.set(name, value).is_err(), "{name}={value}");
+        }
+        assert_eq!(options, before);
+    }
+}

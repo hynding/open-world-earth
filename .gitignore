@@ -22,3 +22,13 @@ rustc-ice-*.txt
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# The local override that points the framework at a sibling checkout.
+/.cargo/config.toml
+
+# Built web client and captured screenshots.
+/apps/client-web/dist/
+/ci/out/
+
+# Downloaded sources and built tiles; neither belongs in git.
+/data/

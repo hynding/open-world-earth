@@ -1,0 +1,332 @@
+#!/usr/bin/env bash
+# The phase gate: runs the real applications and checks what they produce.
+#
+#   1. The desktop client draws the Earth from the built tileset at every
+#      named view, from space down to the pavement, and saves a frame of
+#      each. Views of the city must show buildings and stay within the
+#      tier's tile memory.
+#   2. The desktop client draws the map view.
+#   3. The desktop client plays: a person is put on the beach, in the
+#      village and under the bluff, a scripted
+#      player runs into the sea and swims, and another gets into the car
+#      and drives down the street. A player on a jetpack lifts off, one
+#      rides the motorcycle, one swims out and takes the boat, one takes
+#      off in the aeroplane from the airport, and one starts high over the
+#      beach, falls, opens the wingsuit and then the parachute, and comes
+#      down in the sea. One walks in through the door of a shop and
+#      buys something, with shops and people out around them, and one
+#      types the name of a kind of place and is shown the way to it. The
+#      client's log must say each happened and that nobody on the ground
+#      is under it or over it.
+#   4. The browser client draws four views in a WebGPU tab, within the
+#      browser's tile memory, and puts a player on the beach.
+#   5. Both still draw the phase 0 test scene.
+#   6. The dedicated server ticks at its rate with no window.
+#
+#   ci/gate.sh             every part
+#   ci/gate.sh desktop     only the desktop client
+#   ci/gate.sh browser     only the browser client
+#   ci/gate.sh server      only the dedicated server
+#   ci/gate.sh play        only the play steps of both clients
+#
+# Needs a tileset in data/tiles (or the folder named by TILES); build one
+# with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
+#
+# Evidence is left in ci/out/. Without a display, the desktop client runs
+# under xvfb-run; a software Vulkan driver is enough. Needs ImageMagick,
+# Node with Playwright, and what ci/build-web.sh needs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=ci/out
+part="${1:-all}"
+case "$part" in all|desktop|browser|server|play) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play]" >&2; exit 2 ;; esac
+wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
+tiles="${TILES:-data/tiles}"
+mkdir -p "$out"
+step() { printf '\n== %s\n' "$1"; }
+
+if [ ! -f "$tiles/terrain/base/index.txt" ]; then
+    echo "no tileset in $tiles; see the top of this script for how to build one" >&2
+    exit 1
+fi
+
+# Fails unless the image has real variety in it: a blank or single-colour
+# frame has a standard deviation of zero.
+minimum_deviation=0.03
+not_blank() {
+    local deviation
+    deviation="$(convert "$1" -colorspace Gray -format '%[fx:standard_deviation]' info:)"
+    if ! awk -v d="$deviation" -v m="$minimum_deviation" 'BEGIN { exit !(d > m) }'; then
+        echo "$1 looks blank (standard deviation $deviation)" >&2
+        return 1
+    fi
+    echo "$1 drawn (standard deviation $deviation)"
+}
+
+# Runs the desktop client with the given arguments, under a virtual display
+# when there is no real one. The log goes to the file named first.
+desktop() {
+    local log="$1"; shift
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        timeout 1500 target/debug/earth-client "$@" > "$log" 2>&1
+    else
+        timeout 1500 xvfb-run -a -s "-screen 0 1280x720x24" target/debug/earth-client "$@" > "$log" 2>&1
+    fi
+}
+
+# The frame each desktop capture is taken on. The terrain must have settled
+# before it, which the client's log shows.
+capture_frame=200
+views="globe california bay street village pier palisades ridge"
+# The views close enough to the region that its buildings must be drawn.
+city_views="street village pier palisades ridge"
+web_views="globe bay pier palisades"
+
+# For a view of the city: buildings must be drawn, and the tiles held must
+# fit the tier's allowance.
+check_city() {
+    local view="$1" log="$2" shown used allowed
+    case " $city_views " in *" $view "*) ;; *) return 0 ;; esac
+    if [ ! -f "$tiles/built/base/index.txt" ]; then
+        echo "$view: the tileset has no built layer" >&2
+        return 1
+    fi
+    shown="$(sed -n 's/.*built: \([0-9]*\) tiles shown.*/\1/p' "$log")"
+    used="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1/p' "$log")"
+    allowed="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\2/p' "$log")"
+    if [ -z "$shown" ] || [ "$shown" -lt 1 ]; then
+        echo "$view: no built tiles are drawn" >&2
+        return 1
+    fi
+    if [ -z "$used" ] || [ "$used" -gt "$allowed" ]; then
+        echo "$view: tiles use ${used:-?} MB of ${allowed:-?} MB allowed" >&2
+        return 1
+    fi
+    echo "  $shown built tiles drawn; tiles use $used MB of $allowed MB allowed"
+}
+
+cargo build --quiet -p earth-client -p earth-server
+
+# Nobody on foot, in a car or on a motorcycle is ever under the ground or
+# in the air. The client says how high the player is each time what they
+# are doing changes, once the ground there is drawn; $1 names the capture
+# and $2 is its log. A log that never says so fails too, unless $3 is
+# "if-said", for a run that need not touch the ground at all.
+on_the_ground() {
+    local above value
+    above="$(sed -n 's/.*play: now \(on foot\|driving\|riding\) at .*, \(-\?[0-9.]*\) m above the ground/\2/p' "$2")"
+    if [ -z "$above" ]; then
+        [ "${3:-}" = "if-said" ] && return 0
+        echo "$1: the log never says how high the player stands" >&2
+        exit 1
+    fi
+    for value in $above; do
+        if ! awk -v v="$value" 'BEGIN { exit !(v > -0.5 && v < 3.0) }'; then
+            echo "$1: the player was $value m above the ground" >&2
+            exit 1
+        fi
+    done
+}
+
+# Fails unless the browser capture named $1 kept its tiles within the
+# browser's allowance, as its log reports them.
+fits_browser_memory() {
+    local used allowed
+    used="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1/p' "$out/web-$1.log" | head -n 1)"
+    allowed="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\2/p' "$out/web-$1.log" | head -n 1)"
+    if [ -z "$used" ] || [ "$used" -gt "$allowed" ]; then
+        echo "$1: tiles use ${used:-?} MB of ${allowed:-?} MB allowed in the browser" >&2
+        exit 1
+    fi
+    echo "  tiles use $used MB of $allowed MB allowed"
+}
+
+if wanted desktop; then
+step "desktop client: the Earth at each view"
+for view in $views; do
+    rm -f "$out/native-$view.png"
+    desktop "$out/native-$view.log" --tiles "$tiles" --view "$view" --fixed-detail \
+        --capture "$out/native-$view.png" --frames "$capture_frame"
+    settled="$(sed -n 's/.*terrain settled after \([0-9]*\) frames: \(.*\)/\1 \2/p' "$out/native-$view.log")"
+    if [ -z "$settled" ]; then
+        echo "$view: the terrain never settled; see $out/native-$view.log" >&2
+        exit 1
+    fi
+    if [ "${settled%% *}" -ge "$capture_frame" ]; then
+        echo "$view: the terrain settled after the capture (frame ${settled%% *})" >&2
+        exit 1
+    fi
+    if grep -q '^\[\(warning\|error\)\]' "$out/native-$view.log"; then
+        echo "$view: the client reported problems:" >&2
+        grep '^\[\(warning\|error\)\]' "$out/native-$view.log" >&2
+        exit 1
+    fi
+    not_blank "$out/native-$view.png"
+    echo "  settled at frame ${settled%% *}: ${settled#* }"
+    check_city "$view" "$out/native-$view.log"
+done
+
+step "desktop client: the map view"
+rm -f "$out/native-map.png"
+desktop "$out/native-map.log" --tiles "$tiles" --view 34.0115,-118.4950,1,0,0 --map --fixed-detail \
+    --capture "$out/native-map.png" --frames "$capture_frame"
+grep -q 'terrain settled' "$out/native-map.log" || { echo "map: never settled" >&2; exit 1; }
+not_blank "$out/native-map.png"
+check_city pier "$out/native-map.log"
+fi
+
+if wanted desktop || [ "$part" = play ]; then
+step "desktop client: play"
+# Runs a scripted player and checks the log. $1 names the capture, $2 is
+# what the player must end up doing; the rest are client arguments.
+play() {
+    local name="$1" doing="$2" log="$out/native-$1.log" last above; shift 2
+    rm -f "$out/native-$name.png"
+    desktop "$log" --tiles "$tiles" --fixed-detail --capture "$out/native-$name.png" "$@"
+    if grep -q '^\[\(warning\|error\)\]' "$log"; then
+        echo "$name: the client reported problems:" >&2
+        grep '^\[\(warning\|error\)\]' "$log" >&2
+        exit 1
+    fi
+    last="$(grep 'play: now ' "$log" | tail -n 1)"
+    case "$last" in
+        *"play: now $doing at"*) ;;
+        *) echo "$name: the player should end up $doing; the log's last word is: ${last:-nothing}" >&2; exit 1 ;;
+    esac
+    case "$doing" in
+        "on foot"|driving|riding) on_the_ground "$name" "$log" ;;
+        *) on_the_ground "$name" "$log" if-said ;;
+    esac
+    not_blank "$out/native-$name.png"
+    echo "  ${last#*earth_viewer: }"
+}
+# Fails unless the log of the capture named $1 says the player was, at some
+# time, doing each of the things named after it.
+went_through() {
+    local name="$1" doing; shift
+    for doing in "$@"; do
+        if ! grep -q "play: now $doing at" "$out/native-$name.log"; then
+            echo "$name: the player was never $doing" >&2
+            exit 1
+        fi
+    done
+}
+# Fails unless the log of the capture named $1 has a line matching each
+# of the patterns named after it.
+said() {
+    local name="$1" pattern; shift
+    for pattern in "$@"; do
+        if ! grep -q "$pattern" "$out/native-$name.log"; then
+            echo "$name: the log never says: $pattern" >&2
+            exit 1
+        fi
+    done
+}
+play play-beach "on foot" --play beach --frames 260
+play play-village "on foot" --play village --frames 260
+play play-bluff "on foot" --play bluff --frames 260
+play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
+    --script '100:+w 100:+shift'
+play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+# Phase 4, stage 1: the gear, the vehicles and the way down from the sky.
+play play-jetpack "on a jetpack" --play beach --frame-seconds 0.1 --frames 200 \
+    --script '100:f 105:+space 150:-space 150:+w'
+play play-ride "riding" --play street --frame-seconds 0.1 --frames 220 \
+    --script '100:+a 108:-a 112:e 120:+w'
+# The boat is moored in the first water deep enough off the beach. The
+# player runs and swims out, trying the boat every three seconds; once it
+# is under way it will not let them out again.
+play play-boat "boating" --play beach --frame-seconds 0.1 --frames 520 \
+    --script '100:+w 100:+shift 200:e 230:e 260:e 290:e 320:e 350:e 380:e 410:e 440:e'
+went_through play-boat "on foot" swimming
+play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
+    --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
+went_through play-fly "on foot"
+play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
+play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
+    --script '110:f'
+play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds 0.1 \
+    --frames 250 --script '100:f 110:f'
+# One unbroken fall from 1,500 m: freefall, wingsuit, parachute, sea.
+play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
+    --frames 1500 --script '110:f 500:f'
+went_through play-fall-to-sea "in freefall" gliding "under a parachute"
+# Phase 4, stage 2: a real shop on the Third Street Promenade. The player
+# walks in through its door, asks to be served and buys the first thing on
+# the shelves; shops and people are out around them.
+play play-shop "on foot" --play shop --frame-seconds 0.1 --frames 170 \
+    --script '110:+w 127:-w 135:e 150:1'
+said play-shop 'play: around the players [1-9][0-9]* shops have their doors open and [1-9][0-9]* people' \
+    'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left' \
+    'play: money is now \$'
+echo "  $(grep -o 'a player bought .*' "$out/native-play-shop.log" | tail -n 1)"
+# The player turns round, types the name of a kind of place and is shown
+# the way to the nearest one.
+play play-find "on foot" --play shop --frame-seconds 0.1 --frames 165 \
+    --script '110:+left 127:-left 130:t 132:c 134:a 136:f 138:e 140:enter'
+said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
+echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
+fi
+
+if wanted desktop; then
+step "desktop client: the test scene"
+rm -f "$out/native-test-scene.png"
+desktop "$out/native-test-scene.log" --test-scene --capture "$out/native-test-scene.png" --frames 120
+not_blank "$out/native-test-scene.png"
+fi
+
+if wanted browser || [ "$part" = play ]; then
+step "browser client: build"
+ci/build-web.sh > "$out/web-build.log" 2>&1
+echo "built; see $out/web-build.log"
+fi
+
+if wanted browser; then
+step "browser client: the Earth"
+for view in $web_views; do
+    rm -f "$out/web-$view.png"
+    node ci/web-capture.mjs apps/client-web/dist "$out/web-$view.png" --tiles "$tiles" \
+        --query "view=$view&fixed-detail" --wait-for "terrain settled" --seconds 1800 \
+        | tee "$out/web-$view.log"
+    not_blank "$out/web-$view.png"
+    fits_browser_memory "$view"
+done
+fi
+
+if wanted browser || [ "$part" = play ]; then
+step "browser client: play"
+rm -f "$out/web-play-beach.png"
+node ci/web-capture.mjs apps/client-web/dist "$out/web-play-beach.png" --tiles "$tiles" \
+    --query "play=beach&fixed-detail" --wait-for "terrain settled" --seconds 1800 \
+    | tee "$out/web-play-beach.log"
+not_blank "$out/web-play-beach.png"
+if ! grep -q 'play: now on foot at' "$out/web-play-beach.log"; then
+    echo "play in the browser: the player never stood on the beach" >&2
+    exit 1
+fi
+on_the_ground "play in the browser" "$out/web-play-beach.log"
+fits_browser_memory play-beach
+fi
+
+if wanted browser; then
+step "browser client: the test scene"
+rm -f "$out/web-test-scene.png"
+node ci/web-capture.mjs apps/client-web/dist "$out/web-test-scene.png" --query "scene=test" --seconds 25
+not_blank "$out/web-test-scene.png"
+fi
+
+if wanted server; then
+step "dedicated server"
+# Five seconds of frames; the last status line must show the world advancing
+# at the tick rate, give or take a tenth.
+target/debug/earth-server --frames 300 | tee "$out/server.log"
+tail -n 1 "$out/server.log" | awk '
+    { tick = $2; entities = $4 }
+    END {
+        if (tick < 270 || tick > 300) { print "server reached tick " tick ", expected about 300" > "/dev/stderr"; exit 1 }
+        if (entities < 1) { print "server world is empty" > "/dev/stderr"; exit 1 }
+    }'
+fi
+
+printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

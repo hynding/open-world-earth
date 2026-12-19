@@ -1,0 +1,254 @@
+//! Named views of the first region, and the tour through them.
+
+use ow_runtime::earth::{CameraPose, Tour, TourStop};
+
+/// A named place to look from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    /// The name used on the command line and in the page address.
+    pub name: &'static str,
+    /// What the view shows.
+    pub description: &'static str,
+    /// Latitude in degrees north.
+    pub latitude_deg: f64,
+    /// Longitude in degrees east.
+    pub longitude_deg: f64,
+    /// Height above the ellipsoid in metres.
+    pub height_m: f64,
+    /// Compass heading in degrees clockwise from north.
+    pub heading_deg: f64,
+    /// Pitch in degrees above the horizon; negative looks down.
+    pub pitch_deg: f64,
+    /// How long the tour takes to arrive here from the stop before, in seconds.
+    pub travel_seconds: f64,
+}
+
+impl Place {
+    /// The camera pose for this place.
+    pub fn pose(&self) -> CameraPose {
+        CameraPose::from_degrees(
+            self.latitude_deg,
+            self.longitude_deg,
+            self.height_m,
+            self.heading_deg,
+            self.pitch_deg,
+        )
+    }
+}
+
+/// A named place to start playing from, on the ground.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Start {
+    /// The name used on the command line and in the page address.
+    pub name: &'static str,
+    /// What is there.
+    pub description: &'static str,
+    /// Latitude in degrees north.
+    pub latitude_deg: f64,
+    /// Longitude in degrees east.
+    pub longitude_deg: f64,
+    /// The compass direction faced, in degrees clockwise from north.
+    pub heading_deg: f64,
+}
+
+/// The named starts.
+pub const STARTS: [Start; 6] = [
+    Start {
+        name: "street",
+        description: "Wilshire Boulevard in Santa Monica, facing inland along it",
+        latitude_deg: 34.01835,
+        longitude_deg: -118.49927,
+        heading_deg: 45.0,
+    },
+    Start {
+        name: "beach",
+        description: "the sand north of Santa Monica Pier, facing the sea",
+        latitude_deg: 34.01000,
+        longitude_deg: -118.49830,
+        heading_deg: 225.0,
+    },
+    Start {
+        name: "village",
+        description: "Pacific Palisades village, on the street, facing west along it",
+        latitude_deg: 34.04553,
+        longitude_deg: -118.52571,
+        heading_deg: 270.0,
+    },
+    Start {
+        name: "bluff",
+        description: "The coast highway under the Palisades Park bluff, facing the pier",
+        latitude_deg: 34.01640,
+        longitude_deg: -118.50160,
+        heading_deg: 150.0,
+    },
+    Start {
+        name: "shop",
+        description: "a few steps outside the door of a general store on the Third Street \
+                      Promenade in Santa Monica, facing in",
+        latitude_deg: 34.015460,
+        longitude_deg: -118.496450,
+        heading_deg: 316.0,
+    },
+    Start {
+        name: "airport",
+        description: "the north-east end of the Santa Monica Airport runway, facing down it \
+                      toward the sea, beside the aeroplane",
+        latitude_deg: 34.01901,
+        longitude_deg: -118.44697,
+        heading_deg: 225.0,
+    },
+];
+
+/// The start with the given name.
+pub fn start(name: &str) -> Option<&'static Start> {
+    STARTS.iter().find(|start| start.name == name)
+}
+
+/// The named views, in the order the tour visits them.
+pub const PLACES: [Place; 8] = [
+    Place {
+        name: "globe",
+        description: "the whole Earth from space, over the eastern Pacific",
+        latitude_deg: 25.0,
+        longitude_deg: -115.0,
+        height_m: 14_000_000.0,
+        heading_deg: 0.0,
+        pitch_deg: -90.0,
+        travel_seconds: 0.0,
+    },
+    Place {
+        name: "california",
+        description: "southern California from low orbit",
+        latitude_deg: 33.6,
+        longitude_deg: -118.6,
+        height_m: 450_000.0,
+        heading_deg: 0.0,
+        pitch_deg: -90.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "bay",
+        description: "Santa Monica Bay from the south, the mountains behind",
+        latitude_deg: 33.90,
+        longitude_deg: -118.52,
+        height_m: 6_000.0,
+        heading_deg: 0.0,
+        pitch_deg: -22.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "street",
+        description: "Wilshire Boulevard in Santa Monica, from the pavement",
+        latitude_deg: 34.01835,
+        longitude_deg: -118.49927,
+        height_m: 1.0,
+        heading_deg: 45.0,
+        pitch_deg: 2.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "village",
+        description: "Pacific Palisades village and the streets around it, from low above",
+        latitude_deg: 34.0400,
+        longitude_deg: -118.5290,
+        height_m: 420.0,
+        heading_deg: 20.0,
+        pitch_deg: -24.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "pier",
+        description: "Santa Monica Pier and the beach from just offshore",
+        latitude_deg: 34.0030,
+        longitude_deg: -118.5060,
+        height_m: 350.0,
+        heading_deg: 48.0,
+        pitch_deg: -18.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "palisades",
+        description: "Pacific Palisades and the canyons above it, from over the shore",
+        latitude_deg: 34.0250,
+        longitude_deg: -118.5330,
+        height_m: 900.0,
+        heading_deg: 335.0,
+        pitch_deg: -20.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "ridge",
+        description: "the view back to the ocean from above the Santa Monica Mountains",
+        latitude_deg: 34.1000,
+        longitude_deg: -118.5600,
+        height_m: 1_100.0,
+        heading_deg: 165.0,
+        pitch_deg: -12.0,
+        travel_seconds: 10.0,
+    },
+];
+
+/// The place the client opens on when none is asked for.
+pub const DEFAULT_PLACE: &str = "bay";
+
+/// The place with the given name.
+pub fn place(name: &str) -> Option<&'static Place> {
+    PLACES.iter().find(|place| place.name == name)
+}
+
+/// A tour from space down to the Palisades, visiting every named place.
+pub fn tour() -> Tour {
+    let mut at_seconds = 0.0;
+    Tour::new(
+        PLACES
+            .iter()
+            .map(|place| {
+                at_seconds += place.travel_seconds;
+                TourStop {
+                    at_seconds,
+                    pose: place.pose(),
+                }
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_place_has_a_unique_name_and_sits_where_it_should() {
+        for (index, place) in PLACES.iter().enumerate() {
+            assert!(
+                PLACES
+                    .iter()
+                    .skip(index + 1)
+                    .all(|other| other.name != place.name)
+            );
+            assert!((-90.0..=90.0).contains(&place.latitude_deg));
+            assert!(place.height_m > 0.0);
+        }
+        // Everything below orbit is inside the built region's surroundings.
+        for near in PLACES.iter().filter(|place| place.height_m < 100_000.0) {
+            assert!((33.8..34.3).contains(&near.latitude_deg), "{}", near.name);
+            assert!(
+                (-118.8..-118.3).contains(&near.longitude_deg),
+                "{}",
+                near.name
+            );
+        }
+        assert!(place(DEFAULT_PLACE).is_some());
+        assert!(place("atlantis").is_none());
+    }
+
+    #[test]
+    fn the_tour_starts_in_space_and_ends_at_the_last_place() {
+        let tour = tour();
+        assert_eq!(tour.duration_seconds(), 58.0);
+        let start = tour.pose_at(0.0).unwrap();
+        assert!(start.position.height_m > 10_000_000.0);
+        let end = tour.pose_at(1_000.0).unwrap();
+        assert!((end.position.height_m - 1_100.0).abs() < 1e-6);
+    }
+}

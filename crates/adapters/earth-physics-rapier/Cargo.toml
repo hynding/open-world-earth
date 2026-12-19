@@ -1,0 +1,20 @@
+[package]
+name = "earth-physics-rapier"
+description = "The physics port implemented with Rapier."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-port-physics.workspace = true
+rapier3d.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-runtime.workspace = true
+
+[lints]
+workspace = true

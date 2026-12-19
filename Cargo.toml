@@ -1,0 +1,97 @@
+[workspace]
+resolver = "3"
+members = ["crates/adapters/*", "crates/composition/*", "apps/*", "pipeline/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/hynding/open-world-earth"
+
+[workspace.dependencies]
+# The framework, pinned to one commit of open-world. ci/use-local-core.sh
+# points these at a sibling checkout while both repositories change together.
+ow-math = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-port-render = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-conformance = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-tile-store = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-geo = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-terrain = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-built = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-economy = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-port-ui = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-world = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-sky = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-null = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-runtime = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-port-physics = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-port-audio = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-scenario = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+ow-rules = { git = "https://github.com/hynding/open-world", rev = "541e60dc8a35a5f8c8e0ce664e5acf8df4292e85" }
+
+# Adapters in this workspace.
+earth-render-bevy = { path = "crates/adapters/earth-render-bevy" }
+earth-platform-native = { path = "crates/adapters/earth-platform-native" }
+earth-platform-web = { path = "crates/adapters/earth-platform-web" }
+earth-raster-tiff = { path = "crates/adapters/earth-raster-tiff" }
+earth-codec-image = { path = "crates/adapters/earth-codec-image" }
+earth-table-parquet = { path = "crates/adapters/earth-table-parquet" }
+earth-physics-rapier = { path = "crates/adapters/earth-physics-rapier" }
+earth-audio-kira = { path = "crates/adapters/earth-audio-kira" }
+earth-composition = { path = "crates/composition/earth-composition" }
+
+# Third-party libraries. Each is named by exactly one adapter crate.
+bevy = { version = "=0.20.1", default-features = false }
+tiff = "0.11"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
+bytes = "1"
+rapier3d = "0.36"
+kira = { version = "0.12", default-features = false, features = ["cpal", "wav", "pcm"] }
+wasm-bindgen = "0.2"
+web-sys = "0.3"
+js-sys = "0.3"
+
+[workspace.lints.rust]
+missing_docs = "deny"
+unused_must_use = "deny"
+# Adapters may need unsafe where the wrapped library requires it; each use
+# carries a comment explaining why it is sound.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+# Unoptimised engine code is too slow to judge anything by, so dependencies are
+# always optimised and our own code lightly so.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+
+# The browser build: smallest download that still runs fast.
+[profile.web-release]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = false
+debug = false
+panic = "abort"

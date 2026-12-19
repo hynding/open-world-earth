@@ -1,0 +1,16 @@
+//! The platform adapter for desktop computers and servers.
+//!
+//! It finds out what the machine offers and provides [`PacedHost`], a frame
+//! loop with no window for the dedicated server, [`FileStorage`], blobs as
+//! files under a folder, and [`StderrTelemetry`], log lines on standard
+//! error. It needs nothing beyond the standard library.
+
+mod file_storage;
+mod paced_host;
+mod probe;
+mod stderr_telemetry;
+
+pub use file_storage::FileStorage;
+pub use paced_host::PacedHost;
+pub use probe::probe;
+pub use stderr_telemetry::StderrTelemetry;

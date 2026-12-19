@@ -1,0 +1,1433 @@
+//! Building the built layer: buildings, roads, trees and names.
+//!
+//! Map features are read once for the region, given heights from the
+//! detailed ground, and then cut into a chain of tile levels. The finest
+//! level holds everything; each coarser level holds fewer, simpler things,
+//! because it is only drawn from further away.
+
+use crate::sources::overture::{Row, column};
+use crate::sources::sentinel2::Scene;
+use crate::sources::usgs::Elevation;
+use crate::wkb::{self, Position, Shape};
+use earth_table_parquet::Value;
+use ow_built::{
+    Building, BuiltTile, GeoPoint, Label, LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Tree,
+    TreeKind,
+};
+use ow_economy::ShopKind;
+use ow_geo::{GeoRect, TileId};
+use ow_world::TilesetIndex;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+/// The coarsest level of the built layer. A tile here is about 10 km across.
+pub const COARSEST_LEVEL: u8 = 11;
+/// The finest level of the built layer, the same as the terrain's.
+pub const FINEST_LEVEL: u8 = 15;
+/// The value written as `samples` in the built index. It sets the distance
+/// at which each level takes over from the one above: with 17, the finest
+/// level is drawn within about 4 km on a 1080-line screen at medium quality.
+pub const INDEX_SAMPLES: u16 = 17;
+/// Metres in one degree of latitude.
+const METRES_PER_DEGREE: f64 = 111_320.0;
+
+/// Outlines are simplified so that no corner moves more than this, in metres.
+const OUTLINE_TOLERANCE_M: f64 = 0.8;
+/// Outlines smaller than this many square metres are left out.
+const SMALLEST_BUILDING_M2: f64 = 8.0;
+/// The height of one storey, in metres, for buildings that give storeys.
+const STOREY_M: f32 = 3.2;
+/// How far below the lowest ground at its corners a building's walls
+/// start, in metres, so that no gap shows on a slope.
+const FOUNDATION_M: f32 = 0.6;
+/// The tallest roof rise given to a house whose data has none, in metres.
+const HOUSE_ROOF_RISE_M: f32 = 2.4;
+/// Houses up to this height, in metres, get a pitched roof when their
+/// outline is a simple rectangle.
+const HOUSE_MAX_HEIGHT_M: f32 = 9.5;
+/// Houses up to this area, in square metres, get a pitched roof.
+const HOUSE_MAX_AREA_M2: f64 = 450.0;
+
+/// Road points are no further apart than this, in metres, so that a road
+/// follows the ground.
+const ROAD_STEP_M: f64 = 12.0;
+/// The height of a pier's deck above the sea, in metres.
+const PIER_DECK_M: f32 = 7.5;
+
+/// The spacing of places where a tree may stand, in metres.
+const TREE_GRID_M: f64 = 10.0;
+/// The share of suitable places that get a tree.
+const TREE_SHARE: f64 = 0.4;
+/// Trees are planted only on ground at least this high, in metres, which
+/// keeps them off the beach and out of the sea.
+const TREE_MIN_GROUND_M: f32 = 3.0;
+/// The size of the cells used to tell where buildings are, in metres. Trees
+/// are planted only in or next to a cell with a building.
+const TOWN_CELL_M: f64 = 60.0;
+/// The size of the cells used to keep trees off roofs and roads, in metres.
+const KEEP_CLEAR_CELL_M: f64 = 3.0;
+
+/// Stucco, paint and brick colours seen on walls in coastal Los Angeles.
+const WALL_COLORS: [[u8; 3]; 10] = [
+    [236, 230, 218],
+    [226, 216, 196],
+    [214, 204, 186],
+    [240, 238, 232],
+    [205, 196, 182],
+    [222, 208, 188],
+    [198, 200, 198],
+    [228, 214, 200],
+    [210, 190, 170],
+    [186, 178, 168],
+];
+/// Shingle, tile and gravel colours seen on roofs.
+const ROOF_COLORS: [[u8; 3]; 6] = [
+    [120, 116, 112],
+    [146, 100, 78],
+    [98, 96, 96],
+    [168, 160, 150],
+    [132, 112, 98],
+    [190, 186, 178],
+];
+
+/// A number between 0 and 1 that is always the same for the same input.
+fn chance(seed: u64, salt: u64) -> f64 {
+    let mut x = seed ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+    x ^= x >> 33;
+    (x >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+fn seed_of(position: Position) -> u64 {
+    (position.0 * 1.0e7) as i64 as u64 ^ ((position.1 * 1.0e7) as i64 as u64).rotate_left(32)
+}
+
+/// Flat-ground measurements around one latitude.
+#[derive(Debug, Clone, Copy)]
+struct Metric {
+    origin: Position,
+    east_m_per_degree: f64,
+}
+
+impl Metric {
+    fn at(origin: Position) -> Self {
+        Self {
+            origin,
+            east_m_per_degree: METRES_PER_DEGREE * origin.1.to_radians().cos(),
+        }
+    }
+
+    fn metres(&self, position: Position) -> (f64, f64) {
+        (
+            (position.0 - self.origin.0) * self.east_m_per_degree,
+            (position.1 - self.origin.1) * METRES_PER_DEGREE,
+        )
+    }
+
+    fn distance_m(&self, a: Position, b: Position) -> f64 {
+        let (a, b) = (self.metres(a), self.metres(b));
+        (a.0 - b.0).hypot(a.1 - b.1)
+    }
+}
+
+/// Drops the points of a line that lie within `tolerance_m` of the line
+/// through their neighbours (Douglas and Peucker's method).
+fn simplify(metric: &Metric, points: &[Position], tolerance_m: f64) -> Vec<Position> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    let flat: Vec<(f64, f64)> = points.iter().map(|point| metric.metres(*point)).collect();
+    let mut keep = vec![false; points.len()];
+    if let Some(first) = keep.first_mut() {
+        *first = true;
+    }
+    if let Some(last) = keep.last_mut() {
+        *last = true;
+    }
+    let mut spans = vec![(0, points.len() - 1)];
+    while let Some((from, to)) = spans.pop() {
+        let (Some(a), Some(b)) = (flat.get(from), flat.get(to)) else {
+            continue;
+        };
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx.hypot(dy);
+        let mut furthest = (0.0, from);
+        for index in from + 1..to {
+            let Some(p) = flat.get(index) else { continue };
+            let distance = if length > 0.0 {
+                ((p.0 - a.0) * dy - (p.1 - a.1) * dx).abs() / length
+            } else {
+                (p.0 - a.0).hypot(p.1 - a.1)
+            };
+            if distance > furthest.0 {
+                furthest = (distance, index);
+            }
+        }
+        if furthest.0 > tolerance_m {
+            if let Some(flag) = keep.get_mut(furthest.1) {
+                *flag = true;
+            }
+            spans.push((from, furthest.1));
+            spans.push((furthest.1, to));
+        }
+    }
+    points
+        .iter()
+        .zip(keep)
+        .filter_map(|(point, keep)| keep.then_some(*point))
+        .collect()
+}
+
+/// The area of an outline in square metres, without sign.
+fn area_m2(metric: &Metric, ring: &[Position]) -> f64 {
+    let flat: Vec<(f64, f64)> = ring.iter().map(|point| metric.metres(*point)).collect();
+    let mut twice = 0.0;
+    for (index, a) in flat.iter().enumerate() {
+        let b = flat.get((index + 1) % flat.len()).unwrap_or(a);
+        twice += a.0 * b.1 - b.0 * a.1;
+    }
+    (twice / 2.0).abs()
+}
+
+fn centre(ring: &[Position]) -> Position {
+    let count = ring.len().max(1) as f64;
+    let sum = ring
+        .iter()
+        .fold((0.0, 0.0), |sum, point| (sum.0 + point.0, sum.1 + point.1));
+    (sum.0 / count, sum.1 / count)
+}
+
+/// Whether a position is inside an outline.
+fn inside(ring: &[Position], position: Position) -> bool {
+    let mut inside = false;
+    for (index, a) in ring.iter().enumerate() {
+        let b = ring.get((index + 1) % ring.len()).unwrap_or(a);
+        if (a.1 > position.1) != (b.1 > position.1)
+            && position.0 < (b.0 - a.0) * (position.1 - a.1) / (b.1 - a.1) + a.0
+        {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+fn text<'a>(row: &'a Row, name: &str) -> Option<&'a str> {
+    column(row, name).and_then(Value::as_str)
+}
+
+fn number(row: &Row, name: &str) -> Option<f64> {
+    column(row, name).and_then(Value::as_f64)
+}
+
+fn primary_name(row: &Row) -> Option<String> {
+    column(row, "names")?
+        .get("primary")?
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+}
+
+fn shape(row: &Row) -> Option<Shape> {
+    wkb::read(column(row, "geometry")?.as_bytes()?)
+}
+
+/// Whether any text anywhere inside a value equals `wanted`.
+fn mentions(value: &Value, wanted: &str) -> bool {
+    match value {
+        Value::Text(text) => text == wanted,
+        Value::List(items) => items.iter().any(|item| mentions(item, wanted)),
+        Value::Record(fields) => fields.iter().any(|(_, value)| mentions(value, wanted)),
+        Value::Map(pairs) => pairs.iter().any(|(_, value)| mentions(value, wanted)),
+        _ => false,
+    }
+}
+
+/// A colour written as `#rrggbb`.
+fn hex_color(text: &str) -> Option<[u8; 3]> {
+    let digits = text.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.is_ascii() {
+        return None;
+    }
+    let channel = |at: usize| u8::from_str_radix(digits.get(at..at + 2)?, 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
+}
+
+fn point(position: Position) -> GeoPoint {
+    GeoPoint::new(position.0, position.1)
+}
+
+/// How far from a place a building is looked for, when the place is not
+/// inside one, in metres.
+const PLACE_REACH_M: f64 = 12.0;
+/// The size of the squares buildings and roads are sorted into to find
+/// the ones near a place, in metres.
+const NEAR_CELL_M: f64 = 80.0;
+/// A point on a street in metres east and north, and how much farther
+/// off it counts as being than it is, in metres.
+type StreetPoint = (f64, f64, f64);
+/// How much farther off a service road counts as being than a street when
+/// a door's wall is chosen, in metres: a shop opens on its street unless
+/// the only way to it is a lane.
+const BACK_LANE_FARTHER_M: f64 = 40.0;
+/// The shortest wall a door is put in, in metres.
+const SHORTEST_DOOR_WALL_M: f64 = 2.6;
+/// The lowest walls a place is put behind, in metres.
+const LOWEST_SHOP_WALL_M: f32 = 2.6;
+/// The smallest building a place is put in, in square metres.
+const SMALLEST_SHOP_M2: f64 = 20.0;
+
+/// A place people go into, in one of the city's buildings.
+#[derive(Debug, Clone, Copy)]
+struct Shopfront {
+    /// Which of the city's buildings, by its position in the list.
+    building: usize,
+    /// The wall the door is in, and how far along it.
+    edge: u16,
+    along: f32,
+    /// The ground at the door, in metres.
+    floor_m: f32,
+    /// The kind of shop, as `ShopKind::index` gives it.
+    kind: u8,
+    seed: u32,
+}
+
+/// The distance from a point to a stretch between two others, in metres,
+/// and how far along the stretch the nearest point is, 0 to 1.
+fn to_stretch(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length2 = dx * dx + dy * dy;
+    let along = if length2 > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let nearest = (a.0 + dx * along, a.1 + dy * along);
+    ((p.0 - nearest.0).hypot(p.1 - nearest.1), along)
+}
+
+/// A building with what the detail chain needs to know about it.
+#[derive(Debug, Clone)]
+struct Sited {
+    building: Building,
+    area_m2: f64,
+    centre: Position,
+}
+
+/// A road with the class it came with.
+#[derive(Debug, Clone)]
+struct Way {
+    kind: RoadKind,
+    width_m: f32,
+    points: Vec<Position>,
+    on_pier: bool,
+}
+
+/// What a build of the built layer holds, for the manifest and the gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Summary {
+    /// Building outlines read from the source inside the region.
+    pub buildings_in_source: usize,
+    /// Buildings in the finest level.
+    pub buildings: usize,
+    /// Buildings whose height came from the source and was not estimated.
+    pub buildings_with_height: usize,
+    /// Road, rail and path lines read from the source inside the region.
+    pub roads_in_source: usize,
+    /// Lines left out because they are tunnels or ferries.
+    pub roads_left_out: usize,
+    /// Lines in the finest level, before cutting at tile edges.
+    pub roads: usize,
+    /// Trees planted.
+    pub trees: usize,
+    /// Names placed.
+    pub labels: usize,
+    /// Places in the source inside the region that sell something.
+    pub places_in_source: usize,
+    /// Places given a door in a building.
+    pub places: usize,
+    /// Piers given a deck.
+    pub piers: usize,
+    /// Tiles written.
+    pub tiles: usize,
+    /// Bytes written.
+    pub bytes: u64,
+}
+
+/// Everything the built layer of a region is made from.
+pub struct City<'a> {
+    bounds: GeoRect,
+    metric: Metric,
+    elevation: &'a Elevation,
+    scene: &'a Scene,
+    buildings: Vec<Sited>,
+    ways: Vec<Way>,
+    piers: Vec<Vec<Position>>,
+    trees: Vec<Tree>,
+    labels: Vec<Label>,
+    shopfronts: Vec<Shopfront>,
+    summary: Summary,
+}
+
+impl<'a> City<'a> {
+    /// An empty city for a region.
+    pub fn new(bounds: GeoRect, elevation: &'a Elevation, scene: &'a Scene) -> Self {
+        let middle = (
+            ((bounds.west_rad + bounds.east_rad) / 2.0).to_degrees(),
+            ((bounds.south_rad + bounds.north_rad) / 2.0).to_degrees(),
+        );
+        Self {
+            bounds,
+            metric: Metric::at(middle),
+            elevation,
+            scene,
+            buildings: Vec::new(),
+            ways: Vec::new(),
+            piers: Vec::new(),
+            trees: Vec::new(),
+            labels: Vec::new(),
+            shopfronts: Vec::new(),
+            summary: Summary::default(),
+        }
+    }
+
+    /// What has been gathered so far.
+    pub fn summary(&self) -> Summary {
+        self.summary
+    }
+
+    fn within(&self, position: Position) -> bool {
+        self.bounds
+            .contains(position.1.to_radians(), position.0.to_radians())
+    }
+
+    /// The height of the ground at a position, in metres. Ground below sea
+    /// level counts as the sea surface, as it does in the terrain.
+    fn ground_m(&self, position: Position) -> f32 {
+        self.elevation
+            .sample(position.1, position.0)
+            .unwrap_or(0.0)
+            .max(0.0)
+    }
+
+    fn on_pier(&self, position: Position) -> bool {
+        self.piers.iter().any(|pier| inside(pier, position))
+    }
+
+    /// The height things stand on at a position: the ground, or a pier's
+    /// deck.
+    fn standing_m(&self, position: Position) -> f32 {
+        let ground = self.ground_m(position);
+        if self.on_pier(position) {
+            ground.max(PIER_DECK_M)
+        } else {
+            ground
+        }
+    }
+
+    /// Adds piers from infrastructure rows. Call before the buildings and
+    /// roads, which stand on the decks. A pier becomes a low flat block.
+    pub fn add_infrastructure(&mut self, rows: &[Row]) {
+        for row in rows {
+            if text(row, "class") != Some("pier") {
+                continue;
+            }
+            let Some(Shape::Areas(areas)) = shape(row) else {
+                continue;
+            };
+            for rings in areas {
+                let Some(outline) = rings.first() else {
+                    continue;
+                };
+                let mut ring = outline.clone();
+                if ring.first() == ring.last() {
+                    ring.pop();
+                }
+                let ring = simplify(&self.metric, &ring, OUTLINE_TOLERANCE_M);
+                if ring.len() < 3 || !self.within(centre(&ring)) {
+                    continue;
+                }
+                let middle = centre(&ring);
+                self.buildings.push(Sited {
+                    area_m2: area_m2(&self.metric, &ring),
+                    centre: middle,
+                    building: Building {
+                        footprint: ring.iter().map(|p| point(*p)).collect(),
+                        base_m: -FOUNDATION_M,
+                        height_m: PIER_DECK_M + FOUNDATION_M - 0.3,
+                        roof: Roof::Flat,
+                        roof_height_m: 0.0,
+                        wall_color: [112, 96, 80],
+                        roof_color: [150, 132, 110],
+                    },
+                });
+                if let Some(name) = primary_name(row) {
+                    self.labels.push(Label {
+                        point: point(middle),
+                        height_m: PIER_DECK_M,
+                        text: name,
+                        kind: LabelKind::Landmark,
+                        rank: 2,
+                    });
+                }
+                self.piers.push(ring);
+                self.summary.piers += 1;
+            }
+        }
+    }
+
+    /// Adds buildings from building rows.
+    pub fn add_buildings(&mut self, rows: &[Row]) {
+        for row in rows {
+            if column(row, "is_underground").and_then(Value::as_bool) == Some(true) {
+                continue;
+            }
+            let Some(Shape::Areas(areas)) = shape(row) else {
+                continue;
+            };
+            for rings in areas {
+                let Some(outline) = rings.first() else {
+                    continue;
+                };
+                let mut ring = outline.clone();
+                if ring.first() == ring.last() {
+                    ring.pop();
+                }
+                if ring.len() < 3 || !self.within(centre(&ring)) {
+                    continue;
+                }
+                self.summary.buildings_in_source += 1;
+                let ring = simplify(&self.metric, &ring, OUTLINE_TOLERANCE_M);
+                let area = area_m2(&self.metric, &ring);
+                if ring.len() < 3 || area < SMALLEST_BUILDING_M2 {
+                    continue;
+                }
+                let sited = self.building(row, ring, area);
+                self.buildings.push(sited);
+            }
+        }
+        self.summary.buildings = self.buildings.len() - self.summary.piers;
+    }
+
+    fn building(&mut self, row: &Row, ring: Vec<Position>, area: f64) -> Sited {
+        let middle = centre(&ring);
+        let seed = seed_of(middle);
+        let given = number(row, "height").filter(|height| *height > 1.0);
+        if given.is_some() {
+            self.summary.buildings_with_height += 1;
+        }
+        let total = given.map(|height| height as f32).unwrap_or_else(|| {
+            match number(row, "num_floors").filter(|floors| *floors >= 1.0) {
+                Some(floors) => floors as f32 * STOREY_M + 1.0,
+                None if area < 60.0 => 3.2,
+                None if area < 400.0 => 4.5 + 2.0 * chance(seed, 1) as f32,
+                None => 7.0 + 3.0 * chance(seed, 1) as f32,
+            }
+        });
+        let simple_house =
+            ring.len() == 4 && total <= HOUSE_MAX_HEIGHT_M && area <= HOUSE_MAX_AREA_M2;
+        let roof = match text(row, "roof_shape") {
+            Some("gabled" | "gambrel" | "saltbox") => Roof::Gabled,
+            Some("hipped" | "half_hipped" | "mansard") => Roof::Hipped,
+            Some("pyramidal" | "dome" | "onion" | "cone") => Roof::Pyramid,
+            Some(_) => Roof::Flat,
+            None if simple_house && area >= 40.0 => {
+                if chance(seed, 2) < 0.55 {
+                    Roof::Hipped
+                } else {
+                    Roof::Gabled
+                }
+            }
+            None => Roof::Flat,
+        };
+        let rise = if roof == Roof::Flat {
+            0.0
+        } else {
+            let short_side = ring
+                .iter()
+                .zip(ring.iter().cycle().skip(1))
+                .map(|(a, b)| self.metric.distance_m(*a, *b))
+                .fold(f64::INFINITY, f64::min);
+            number(row, "roof_height")
+                .map(|rise| rise as f32)
+                .unwrap_or((short_side as f32 * 0.28).min(HOUSE_ROOF_RISE_M))
+                .clamp(0.3, total * 0.6)
+        };
+        let stands: Vec<f32> = ring.iter().map(|p| self.standing_m(*p)).collect();
+        let lowest = stands.iter().copied().fold(f32::INFINITY, f32::min);
+        let highest = stands.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let base = lowest - FOUNDATION_M;
+        // The height in the data is from the ground to the top of the roof.
+        let wall = (highest - base) + (total - rise).max(2.0);
+
+        let wall_color = text(row, "facade_color")
+            .and_then(hex_color)
+            .or_else(|| {
+                WALL_COLORS
+                    .get((chance(seed, 3) * WALL_COLORS.len() as f64) as usize)
+                    .copied()
+            })
+            .unwrap_or([226, 216, 196]);
+        let palette = ROOF_COLORS
+            .get((chance(seed, 4) * ROOF_COLORS.len() as f64) as usize)
+            .copied()
+            .unwrap_or([120, 116, 112]);
+        let roof_color = text(row, "roof_color")
+            .and_then(hex_color)
+            .unwrap_or_else(|| {
+                // What the roof looks like from above is in the picture of the
+                // ground; lean on it more for large roofs, which fill a pixel.
+                let seen = self
+                    .scene
+                    .sample(middle.1.to_radians(), middle.0.to_radians(), 10.0)
+                    .filter(|(_, trust)| *trust > 0.5)
+                    .map(|(color, _)| color);
+                match seen {
+                    Some(seen) => {
+                        let lean = if area >= 400.0 { 0.75 } else { 0.45 };
+                        std::array::from_fn(|i| {
+                            let own = f32::from(palette.get(i).copied().unwrap_or(120));
+                            let photo = seen.get(i).copied().unwrap_or(own);
+                            (own + (photo - own) * lean).round().clamp(0.0, 255.0) as u8
+                        })
+                    }
+                    None => palette,
+                }
+            });
+        if let Some(name) = primary_name(row)
+            && (area >= 1_500.0 || total >= 25.0)
+        {
+            // Only the tallest carry their name far; the rest are read from
+            // the street.
+            let rank = if total >= 45.0 { 4 } else { 5 };
+            self.labels.push(Label {
+                point: point(middle),
+                height_m: base + wall + rise,
+                text: name,
+                kind: LabelKind::Landmark,
+                rank,
+            });
+        }
+        Sited {
+            building: Building {
+                footprint: ring.iter().map(|p| point(*p)).collect(),
+                base_m: base,
+                height_m: wall,
+                roof,
+                roof_height_m: rise,
+                wall_color,
+                roof_color,
+            },
+            area_m2: area,
+            centre: middle,
+        }
+    }
+
+    /// Adds roads, railways and paths from transportation segment rows.
+    pub fn add_segments(&mut self, rows: &[Row]) {
+        // The longest named stretch of each road in each neighbourhood-sized
+        // area carries the road's name.
+        let mut named: HashMap<(String, TileId), (f64, Position, u8)> = HashMap::new();
+        for row in rows {
+            let Some(Shape::Lines(lines)) = shape(row) else {
+                continue;
+            };
+            let class = text(row, "class").unwrap_or("");
+            let subtype = text(row, "subtype").unwrap_or("");
+            let (kind, width_m, name_rank) = match (subtype, class) {
+                ("rail", _) => (RoadKind::Rail, 3.0, None),
+                ("road", "motorway") => (RoadKind::Motorway, 14.0, Some(4)),
+                ("road", "trunk") => (RoadKind::Major, 13.0, Some(4)),
+                ("road", "primary") => (RoadKind::Major, 12.0, Some(4)),
+                ("road", "secondary") => (RoadKind::Minor, 10.5, Some(4)),
+                ("road", "tertiary") => (RoadKind::Minor, 9.0, Some(5)),
+                ("road", "residential" | "unclassified" | "living_street") => {
+                    (RoadKind::Residential, 7.5, Some(5))
+                }
+                ("road", "service") => (RoadKind::Service, 4.0, None),
+                (
+                    "road",
+                    "footway" | "path" | "pedestrian" | "steps" | "cycleway" | "track"
+                    | "bridleway",
+                ) => (RoadKind::Path, 2.0, None),
+                ("road", _) => (RoadKind::Service, 4.0, None),
+                _ => {
+                    self.summary.roads_in_source += lines.len();
+                    self.summary.roads_left_out += lines.len();
+                    continue;
+                }
+            };
+            let tunnel =
+                column(row, "road_flags").is_some_and(|flags| mentions(flags, "is_tunnel"));
+            for line in lines {
+                if line.len() < 2 || !line.iter().any(|p| self.within(*p)) {
+                    continue;
+                }
+                self.summary.roads_in_source += 1;
+                if tunnel {
+                    self.summary.roads_left_out += 1;
+                    continue;
+                }
+                let length: f64 = line
+                    .windows(2)
+                    .map(|pair| match pair {
+                        [a, b] => self.metric.distance_m(*a, *b),
+                        _ => 0.0,
+                    })
+                    .sum();
+                if let (Some(rank), Some(name)) = (name_rank, primary_name(row)) {
+                    let middle = line.get(line.len() / 2).copied().unwrap_or((0.0, 0.0));
+                    let area_level = if rank <= 4 { 13 } else { 14 };
+                    let area = TileId::containing(
+                        area_level,
+                        middle.1.to_radians(),
+                        middle.0.to_radians(),
+                    );
+                    let entry = named.entry((name, area)).or_insert((0.0, middle, rank));
+                    if length > entry.0 {
+                        *entry = (length, middle, rank);
+                    }
+                }
+                let on_pier = self.on_pier(line.get(line.len() / 2).copied().unwrap_or((0.0, 0.0)));
+                self.ways.push(Way {
+                    kind,
+                    width_m,
+                    points: line,
+                    on_pier,
+                });
+            }
+        }
+        self.summary.roads = self.ways.len();
+        let mut names: Vec<_> = named.into_iter().collect();
+        names.sort_by(|a, b| (&a.0.0, a.0.1).cmp(&(&b.0.0, b.0.1)));
+        for ((name, _), (_, middle, rank)) in names {
+            if self.within(middle) {
+                self.labels.push(Label {
+                    point: point(middle),
+                    height_m: self.standing_m(middle),
+                    text: name,
+                    kind: LabelKind::Road,
+                    rank,
+                });
+            }
+        }
+    }
+
+    /// Adds the names of cities and neighbourhoods from division rows.
+    pub fn add_divisions(&mut self, rows: &[Row]) {
+        for row in rows {
+            let (Some(Shape::Point(position)), Some(name)) = (shape(row), primary_name(row)) else {
+                continue;
+            };
+            if !self.within(position) {
+                continue;
+            }
+            let population = number(row, "population").unwrap_or(0.0);
+            let (kind, rank) = match (text(row, "subtype"), text(row, "class")) {
+                (Some("locality"), Some("city")) if population >= 500_000.0 => (LabelKind::City, 0),
+                (Some("locality"), Some("city" | "town")) => (LabelKind::City, 1),
+                (Some("locality"), Some("hamlet" | "village")) => (LabelKind::Neighbourhood, 3),
+                (Some("locality"), _) => (LabelKind::City, 2),
+                (Some("macrohood"), _) => (LabelKind::Neighbourhood, 2),
+                (Some("neighborhood"), _) => (LabelKind::Neighbourhood, 3),
+                (Some("microhood"), _) => (LabelKind::Neighbourhood, 4),
+                _ => continue,
+            };
+            self.labels.push(Label {
+                point: point(position),
+                height_m: self.ground_m(position),
+                text: name,
+                kind,
+                rank,
+            });
+        }
+    }
+
+    /// Adds the places that sell something, from place rows. Call after
+    /// the buildings and the roads. Each is put in the building it stands
+    /// in, or the nearest within reach, with a door in the wall of that
+    /// building nearest a road. A building takes one place: the first to
+    /// claim it, in the order of the rows.
+    pub fn add_places(&mut self, rows: &[Row]) {
+        let cell = |metres: (f64, f64)| {
+            (
+                (metres.0 / NEAR_CELL_M).floor() as i64,
+                (metres.1 / NEAR_CELL_M).floor() as i64,
+            )
+        };
+        // Buildings by every square their outline touches, and the points
+        // of streets by the square they are in.
+        let mut near_buildings: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+        for (index, sited) in self.buildings.iter().enumerate() {
+            let mut squares: Vec<(i64, i64)> = sited
+                .building
+                .footprint
+                .iter()
+                .map(|p| cell(self.metric.metres((p.longitude_deg, p.latitude_deg))))
+                .collect();
+            squares.push(cell(self.metric.metres(sited.centre)));
+            squares.sort_unstable();
+            squares.dedup();
+            for square in squares {
+                near_buildings.entry(square).or_default().push(index);
+            }
+        }
+        // Each point carries how much farther off it counts as being: a
+        // back lane is where the bins go, not where the customers come in.
+        let mut near_streets: BTreeMap<(i64, i64), Vec<StreetPoint>> = BTreeMap::new();
+        for way in &self.ways {
+            if matches!(
+                way.kind,
+                RoadKind::Motorway | RoadKind::Rail | RoadKind::Runway
+            ) {
+                continue;
+            }
+            let farther_m = if way.kind == RoadKind::Service {
+                BACK_LANE_FARTHER_M
+            } else {
+                0.0
+            };
+            for pair in way.points.windows(2) {
+                let (a, b) = (self.metric.metres(pair[0]), self.metric.metres(pair[1]));
+                let steps = ((a.0 - b.0).hypot(a.1 - b.1) / 10.0).ceil().max(1.0) as usize;
+                for step in 0..=steps {
+                    let t = step as f64 / steps as f64;
+                    let at = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                    near_streets
+                        .entry(cell(at))
+                        .or_default()
+                        .push((at.0, at.1, farther_m));
+                }
+            }
+        }
+        let around = |square: (i64, i64)| {
+            (-1..=1).flat_map(move |dx| (-1..=1).map(move |dy| (square.0 + dx, square.1 + dy)))
+        };
+
+        let mut taken: BTreeSet<usize> = self.shopfronts.iter().map(|s| s.building).collect();
+        for row in rows {
+            let Some(Shape::Point(position)) = shape(row) else {
+                continue;
+            };
+            if !self.within(position) {
+                continue;
+            }
+            let Some(kind) = column(row, "categories")
+                .and_then(|categories| categories.get("primary"))
+                .and_then(Value::as_str)
+                .and_then(ShopKind::from_category)
+            else {
+                continue;
+            };
+            self.summary.places_in_source += 1;
+            let here = self.metric.metres(position);
+            let square = cell(here);
+            // The building it is in, or the nearest wall within reach.
+            let mut best: Option<(f64, usize)> = None;
+            for index in around(square)
+                .filter_map(|s| near_buildings.get(&s))
+                .flatten()
+            {
+                let sited = &self.buildings[*index];
+                if taken.contains(index)
+                    || sited.area_m2 < SMALLEST_SHOP_M2
+                    || sited.building.height_m < LOWEST_SHOP_WALL_M
+                {
+                    continue;
+                }
+                let ring: Vec<Position> = sited
+                    .building
+                    .footprint
+                    .iter()
+                    .map(|p| (p.longitude_deg, p.latitude_deg))
+                    .collect();
+                let distance = if inside(&ring, position) {
+                    0.0
+                } else {
+                    (0..ring.len())
+                        .map(|i| {
+                            to_stretch(
+                                here,
+                                self.metric.metres(ring[i]),
+                                self.metric.metres(ring[(i + 1) % ring.len()]),
+                            )
+                            .0
+                        })
+                        .fold(f64::MAX, f64::min)
+                };
+                if distance <= PLACE_REACH_M && best.is_none_or(|(d, _)| distance < d) {
+                    best = Some((distance, *index));
+                }
+            }
+            let Some((_, index)) = best else {
+                continue;
+            };
+            // The door goes in the wall nearest a street, as near the
+            // place's own point as the wall allows.
+            let footprint = &self.buildings[index].building.footprint;
+            let corner = |i: usize| {
+                let p = footprint[i % footprint.len()];
+                self.metric.metres((p.longitude_deg, p.latitude_deg))
+            };
+            let mut door: Option<(f64, u16, f32)> = None;
+            for edge in 0..footprint.len() {
+                let (a, b) = (corner(edge), corner(edge + 1));
+                if (a.0 - b.0).hypot(a.1 - b.1) < SHORTEST_DOOR_WALL_M {
+                    continue;
+                }
+                let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+                let to_street = around(cell(middle))
+                    .filter_map(|s| near_streets.get(&s))
+                    .flatten()
+                    .map(|p| (p.0 - middle.0).hypot(p.1 - middle.1) + p.2)
+                    .fold(f64::MAX, f64::min);
+                if door.is_none_or(|(d, _, _)| to_street < d) {
+                    let along = to_stretch(here, a, b).1.clamp(0.15, 0.85);
+                    door = Some((to_street, edge as u16, along as f32));
+                }
+            }
+            let Some((_, edge, along)) = door else {
+                continue;
+            };
+            let (a, b) = (
+                footprint[usize::from(edge)],
+                footprint[(usize::from(edge) + 1) % footprint.len()],
+            );
+            let t = f64::from(along);
+            let at = (
+                a.longitude_deg + (b.longitude_deg - a.longitude_deg) * t,
+                a.latitude_deg + (b.latitude_deg - a.latitude_deg) * t,
+            );
+            let floor_m = self
+                .standing_m(at)
+                .max(self.buildings[index].building.base_m);
+            taken.insert(index);
+            self.shopfronts.push(Shopfront {
+                building: index,
+                edge,
+                along,
+                floor_m,
+                kind: kind.index(),
+                seed: seed_of(position) as u32,
+            });
+        }
+        self.summary.places = self.shopfronts.len();
+    }
+
+    /// Adds the names of peaks from land rows.
+    pub fn add_land(&mut self, rows: &[Row]) {
+        for row in rows {
+            if text(row, "class") != Some("peak") {
+                continue;
+            }
+            let (Some(Shape::Point(position)), Some(name)) = (shape(row), primary_name(row)) else {
+                continue;
+            };
+            if self.within(position) {
+                self.labels.push(Label {
+                    point: point(position),
+                    height_m: self.ground_m(position),
+                    text: name,
+                    kind: LabelKind::Peak,
+                    rank: 3,
+                });
+            }
+        }
+    }
+
+    /// Plants trees where the picture of the ground is dark green, near
+    /// buildings, and clear of roofs and roads. Call after the buildings
+    /// and roads are in.
+    pub fn plant_trees(&mut self) {
+        let west = self.bounds.west_rad.to_degrees();
+        let south = self.bounds.south_rad.to_degrees();
+        let width_m = (self.bounds.east_rad - self.bounds.west_rad).to_degrees()
+            * self.metric.east_m_per_degree;
+        let height_m =
+            (self.bounds.north_rad - self.bounds.south_rad).to_degrees() * METRES_PER_DEGREE;
+        let east_per_m = 1.0 / self.metric.east_m_per_degree;
+        let north_per_m = 1.0 / METRES_PER_DEGREE;
+        let cell_of = |position: Position, size: f64| -> (i64, i64) {
+            (
+                ((position.0 - west) / east_per_m / size).floor() as i64,
+                ((position.1 - south) / north_per_m / size).floor() as i64,
+            )
+        };
+
+        let mut town: HashSet<(i64, i64)> = HashSet::new();
+        let mut taken: HashSet<(i64, i64)> = HashSet::new();
+        for sited in &self.buildings {
+            town.insert(cell_of(sited.centre, TOWN_CELL_M));
+            let ring: Vec<Position> = sited
+                .building
+                .footprint
+                .iter()
+                .map(|p| (p.longitude_deg, p.latitude_deg))
+                .collect();
+            let cells: Vec<(i64, i64)> = ring
+                .iter()
+                .map(|p| cell_of(*p, KEEP_CLEAR_CELL_M))
+                .collect();
+            let (x0, x1) = cells
+                .iter()
+                .fold((i64::MAX, i64::MIN), |r, c| (r.0.min(c.0), r.1.max(c.0)));
+            let (y0, y1) = cells
+                .iter()
+                .fold((i64::MAX, i64::MIN), |r, c| (r.0.min(c.1), r.1.max(c.1)));
+            for y in y0 - 1..=y1 + 1 {
+                for x in x0 - 1..=x1 + 1 {
+                    let middle = (
+                        west + (x as f64 + 0.5) * KEEP_CLEAR_CELL_M * east_per_m,
+                        south + (y as f64 + 0.5) * KEEP_CLEAR_CELL_M * north_per_m,
+                    );
+                    if inside(&ring, middle) || cells.contains(&(x, y)) {
+                        taken.insert((x, y));
+                    }
+                }
+            }
+        }
+        for way in &self.ways {
+            let reach = (f64::from(way.width_m) / 2.0 / KEEP_CLEAR_CELL_M).ceil() as i64;
+            for pair in way.points.windows(2) {
+                let [a, b] = pair else { continue };
+                let steps = (self.metric.distance_m(*a, *b) / KEEP_CLEAR_CELL_M)
+                    .ceil()
+                    .max(1.0) as i64;
+                for step in 0..=steps {
+                    let t = step as f64 / steps as f64;
+                    let (x, y) = cell_of(
+                        (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t),
+                        KEEP_CLEAR_CELL_M,
+                    );
+                    for dy in -reach..=reach {
+                        for dx in -reach..=reach {
+                            taken.insert((x + dx, y + dy));
+                        }
+                    }
+                }
+            }
+        }
+
+        let columns = (width_m / TREE_GRID_M) as i64;
+        let rows = (height_m / TREE_GRID_M) as i64;
+        for row in 0..rows {
+            for column in 0..columns {
+                let seed = (column as u64) << 32 | row as u64;
+                if chance(seed, 10) > TREE_SHARE {
+                    continue;
+                }
+                let position = (
+                    west + (column as f64 + chance(seed, 11)) * TREE_GRID_M * east_per_m,
+                    south + (row as f64 + chance(seed, 12)) * TREE_GRID_M * north_per_m,
+                );
+                let (tx, ty) = cell_of(position, TOWN_CELL_M);
+                let in_town =
+                    (-1..=1).any(|dy| (-1..=1).any(|dx| town.contains(&(tx + dx, ty + dy))));
+                if !in_town || taken.contains(&cell_of(position, KEEP_CLEAR_CELL_M)) {
+                    continue;
+                }
+                let ground = self.ground_m(position);
+                if ground < TREE_MIN_GROUND_M {
+                    continue;
+                }
+                let Some(([red, green, blue], trust)) =
+                    self.scene
+                        .sample(position.1.to_radians(), position.0.to_radians(), 10.0)
+                else {
+                    continue;
+                };
+                let greenness = green - (red + blue) / 2.0;
+                let brightness = (red + green + blue) / 3.0;
+                if trust < 0.5 || greenness < 5.0 || brightness > 105.0 {
+                    continue;
+                }
+                let (kind, height, crown) = match chance(seed, 13) {
+                    c if c < 0.12 => (TreeKind::Palm, 12.0 + 9.0 * chance(seed, 14), 2.0),
+                    c if c < 0.2 => (
+                        TreeKind::Conifer,
+                        9.0 + 8.0 * chance(seed, 14),
+                        2.0 + 1.2 * chance(seed, 15),
+                    ),
+                    _ => (
+                        TreeKind::Broadleaf,
+                        5.5 + 8.0 * chance(seed, 14),
+                        2.2 + 2.3 * chance(seed, 15),
+                    ),
+                };
+                self.trees.push(Tree {
+                    point: point(position),
+                    base_m: ground - 0.2,
+                    height_m: height as f32,
+                    crown_radius_m: crown as f32,
+                    kind,
+                });
+            }
+        }
+        self.summary.trees = self.trees.len();
+    }
+
+    /// The index of the built layer: the finest level covers the region in
+    /// whole families of four, and each coarser level holds their parents.
+    pub fn index(&self, attribution: &str) -> TilesetIndex {
+        let mut index = TilesetIndex::new("built", "base", INDEX_SAMPLES, attribution);
+        for (level, (x0, y0, x1, y1)) in self.ranges() {
+            index.add_range(level, x0, y0, x1, y1);
+        }
+        index
+    }
+
+    fn ranges(&self) -> Vec<(u8, (u32, u32, u32, u32))> {
+        let mut ranges = Vec::new();
+        let (mut x0, mut y0, mut x1, mut y1) = TileId::range_covering(COARSEST_LEVEL, &self.bounds);
+        ranges.push((COARSEST_LEVEL, (x0, y0, x1, y1)));
+        for level in COARSEST_LEVEL + 1..=FINEST_LEVEL {
+            (x0, y0, x1, y1) = (x0 * 2, y0 * 2, x1 * 2 + 1, y1 * 2 + 1);
+            ranges.push((level, (x0, y0, x1, y1)));
+        }
+        ranges
+    }
+
+    /// A road as points with heights, no further apart than the road step.
+    fn laid(&self, way: &Way, tolerance_m: f64) -> Vec<(Position, f32)> {
+        let line = if tolerance_m > 0.0 {
+            simplify(&self.metric, &way.points, tolerance_m)
+        } else {
+            way.points.clone()
+        };
+        let mut laid = Vec::new();
+        for (index, pair) in line.windows(2).enumerate() {
+            let [a, b] = pair else { continue };
+            let length = self.metric.distance_m(*a, *b);
+            let steps = if tolerance_m > 0.0 {
+                1
+            } else {
+                (length / ROAD_STEP_M).ceil().max(1.0) as usize
+            };
+            for step in usize::from(index > 0)..=steps {
+                let t = step as f64 / steps as f64;
+                let position = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                let height = if way.on_pier {
+                    self.ground_m(position).max(PIER_DECK_M)
+                } else {
+                    // A road is flat across its width while the ground is
+                    // not, so lay it level with its higher edge.
+                    let (dx, dy) = self.metric.metres(*b);
+                    let (ax, ay) = self.metric.metres(*a);
+                    let (dx, dy) = (dx - ax, dy - ay);
+                    let span = dx.hypot(dy).max(1.0e-6);
+                    let half = f64::from(way.width_m) / 2.0;
+                    let side = (
+                        -dy / span * half / self.metric.east_m_per_degree,
+                        dx / span * half / METRES_PER_DEGREE,
+                    );
+                    let centre = self.ground_m(position);
+                    let left = self.ground_m((position.0 + side.0, position.1 + side.1));
+                    let right = self.ground_m((position.0 - side.0, position.1 - side.1));
+                    (centre + left.max(right).max(centre)) / 2.0
+                };
+                laid.push((position, height));
+            }
+        }
+        laid
+    }
+
+    /// Builds every tile of one level. Tiles with nothing in them are
+    /// included, empty, because the index promises every tile in its range.
+    pub fn tiles(&self, level: u8) -> Vec<BuiltTile> {
+        let mut tiles: BTreeMap<TileId, BuiltTile> = BTreeMap::new();
+        if let Some((_, (x0, y0, x1, y1))) = self.ranges().into_iter().find(|(l, _)| *l == level) {
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    if let Some(id) = TileId::new(level, x, y) {
+                        tiles.insert(id, BuiltTile::empty(id));
+                    }
+                }
+            }
+        }
+        let tile_of = |position: Position| {
+            TileId::containing(level, position.1.to_radians(), position.0.to_radians())
+        };
+        let steps_up = FINEST_LEVEL.saturating_sub(level);
+
+        // Buildings: every one near by, only the large or tall from afar,
+        // and without roof shapes once they are too small to see.
+        let (smallest_m2, or_taller_m) = match steps_up {
+            0 | 1 => (0.0, 0.0),
+            2 => (150.0, 12.0),
+            3 => (600.0, 25.0),
+            _ => (2_500.0, 50.0),
+        };
+        // Where each building went, for the places in them.
+        let mut placed: BTreeMap<usize, (TileId, u32)> = BTreeMap::new();
+        for (number, sited) in self.buildings.iter().enumerate() {
+            let building = &sited.building;
+            if sited.area_m2 < smallest_m2 && building.height_m < or_taller_m {
+                continue;
+            }
+            let Some(tile) = tiles.get_mut(&tile_of(sited.centre)) else {
+                continue;
+            };
+            placed.insert(number, (tile.id, tile.buildings.len() as u32));
+            let mut building = building.clone();
+            if steps_up >= 1 {
+                // From this far a roof's shape cannot be made out.
+                building.height_m += building.roof_height_m / 2.0;
+                building.roof = Roof::Flat;
+                building.roof_height_m = 0.0;
+                let ring: Vec<Position> = building
+                    .footprint
+                    .iter()
+                    .map(|p| (p.longitude_deg, p.latitude_deg))
+                    .collect();
+                let simpler = simplify(&self.metric, &ring, 2.0 * f64::from(steps_up));
+                if simpler.len() >= 3 {
+                    building.footprint = simpler.iter().map(|p| point(*p)).collect();
+                }
+            }
+            tile.buildings.push(building);
+        }
+
+        // Roads: fewer kinds and straighter lines from afar.
+        let tolerance_m = match steps_up {
+            0 => 0.0,
+            1 => 2.0,
+            2 => 5.0,
+            3 => 10.0,
+            _ => 20.0,
+        };
+        let tile_degrees = 180.0 / f64::from(1_u32 << level);
+        for way in &self.ways {
+            let kept = match steps_up {
+                0 => true,
+                1 => !matches!(way.kind, RoadKind::Path | RoadKind::Service),
+                2 => matches!(
+                    way.kind,
+                    RoadKind::Motorway | RoadKind::Major | RoadKind::Minor | RoadKind::Rail
+                ),
+                3 => matches!(way.kind, RoadKind::Motorway | RoadKind::Major),
+                _ => way.kind == RoadKind::Motorway,
+            };
+            if !kept {
+                continue;
+            }
+            for piece in cut_at_tile_edges(&self.laid(way, tolerance_m), tile_degrees) {
+                let (Some(first), Some(second)) = (piece.first(), piece.get(1)) else {
+                    continue;
+                };
+                let middle = (
+                    (first.0.0 + second.0.0) / 2.0,
+                    (first.0.1 + second.0.1) / 2.0,
+                );
+                let Some(tile) = tiles.get_mut(&tile_of(middle)) else {
+                    continue;
+                };
+                tile.roads.push(Road {
+                    points: piece
+                        .iter()
+                        .map(|(position, height)| RoadPoint {
+                            point: point(*position),
+                            height_m: *height,
+                        })
+                        .collect(),
+                    width_m: way.width_m,
+                    kind: way.kind,
+                });
+            }
+        }
+
+        if steps_up == 0 {
+            // Doors are only cut at the finest level, where the outline
+            // is the one the door was measured on.
+            for front in &self.shopfronts {
+                let Some((id, building)) = placed.get(&front.building) else {
+                    continue;
+                };
+                if let Some(tile) = tiles.get_mut(id) {
+                    tile.places.push(Place {
+                        building: *building,
+                        edge: front.edge,
+                        along: front.along,
+                        floor_m: front.floor_m,
+                        kind: front.kind,
+                        seed: front.seed,
+                    });
+                }
+            }
+            for tree in &self.trees {
+                if let Some(tile) = tiles.get_mut(&tile_of((
+                    tree.point.longitude_deg,
+                    tree.point.latitude_deg,
+                ))) {
+                    tile.trees.push(*tree);
+                }
+            }
+        }
+
+        // Names: a level carries the names that can be read from the
+        // distances it is drawn at.
+        let last_rank = match steps_up {
+            0 => u8::MAX,
+            1 => 4,
+            2 => 3,
+            _ => 2,
+        };
+        for label in &self.labels {
+            if label.rank > last_rank {
+                continue;
+            }
+            if let Some(tile) = tiles.get_mut(&tile_of((
+                label.point.longitude_deg,
+                label.point.latitude_deg,
+            ))) {
+                tile.labels.push(label.clone());
+            }
+        }
+        tiles.into_values().collect()
+    }
+
+    /// Counts the names, for the summary. Call when everything is added.
+    pub fn finish(&mut self) {
+        self.summary.labels = self.labels.len();
+    }
+
+    /// Records what was written.
+    pub fn wrote(&mut self, tiles: usize, bytes: u64) {
+        self.summary.tiles += tiles;
+        self.summary.bytes += bytes;
+    }
+}
+
+/// Cuts a line wherever it crosses the edge of a tile, so that each piece
+/// lies in one tile. Pieces share the point on the edge.
+fn cut_at_tile_edges(line: &[(Position, f32)], tile_degrees: f64) -> Vec<Vec<(Position, f32)>> {
+    let cell = |position: Position| {
+        (
+            ((position.0 + 180.0) / tile_degrees).floor(),
+            ((position.1 + 90.0) / tile_degrees).floor(),
+        )
+    };
+    let mut pieces = Vec::new();
+    let mut piece: Vec<(Position, f32)> = Vec::new();
+    for pair in line.windows(2) {
+        let [a, b] = pair else { continue };
+        if piece.is_empty() {
+            piece.push(*a);
+        }
+        let (from, to) = (cell(a.0), cell(b.0));
+        let mut crossings: Vec<f64> = Vec::new();
+        let mut edges = |start: f64, end: f64, from: f64, to: f64, offset: f64| {
+            let (low, high) = (from.min(to) as i64, from.max(to) as i64);
+            for edge in low + 1..=high {
+                let at = edge as f64 * tile_degrees - offset;
+                if (end - start).abs() > 0.0 {
+                    crossings.push((at - start) / (end - start));
+                }
+            }
+        };
+        edges(a.0.0, b.0.0, from.0, to.0, 180.0);
+        edges(a.0.1, b.0.1, from.1, to.1, 90.0);
+        crossings.retain(|t| *t > 0.0 && *t < 1.0);
+        crossings.sort_by(f64::total_cmp);
+        for t in crossings {
+            let at = (
+                (a.0.0 + (b.0.0 - a.0.0) * t, a.0.1 + (b.0.1 - a.0.1) * t),
+                a.1 + (b.1 - a.1) * t as f32,
+            );
+            piece.push(at);
+            pieces.push(std::mem::replace(&mut piece, vec![at]));
+        }
+        piece.push(*b);
+    }
+    if piece.len() >= 2 {
+        pieces.push(piece);
+    }
+    pieces
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chances_are_steady_and_spread() {
+        assert_eq!(chance(7, 1), chance(7, 1));
+        assert_ne!(chance(7, 1), chance(7, 2));
+        let mean = (0..1_000).map(|seed| chance(seed, 3)).sum::<f64>() / 1_000.0;
+        assert!((mean - 0.5).abs() < 0.05, "{mean}");
+    }
+
+    #[test]
+    fn simplifying_keeps_corners_and_drops_points_on_straight_sides() {
+        let metric = Metric::at((-118.5, 34.0));
+        let step = 10.0 / METRES_PER_DEGREE;
+        let line = [
+            (-118.5, 34.0),
+            (-118.5, 34.0 + step),
+            (-118.5, 34.0 + 2.0 * step),
+            (-118.5 + step, 34.0 + 2.0 * step),
+        ];
+        let simple = simplify(&metric, &line, 0.4);
+        assert_eq!(simple.len(), 3);
+        assert_eq!(simple[1], line[2]);
+        assert!(
+            (area_m2(&metric, &[line[0], line[2], line[3]])
+                - 10.0 * 20.0 * 34.0_f64.to_radians().cos() / 2.0)
+                .abs()
+                < 1.0
+        );
+    }
+
+    #[test]
+    fn inside_tells_a_square_from_its_surroundings() {
+        let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
+        assert!(inside(&square, (1.0, 1.0)));
+        assert!(!inside(&square, (3.0, 1.0)));
+        assert!(!inside(&square, (1.0, -0.5)));
+    }
+
+    #[test]
+    fn colours_read_from_hex_and_nothing_else() {
+        assert_eq!(hex_color("#ff8000"), Some([255, 128, 0]));
+        assert_eq!(hex_color("ff8000"), None);
+        assert_eq!(hex_color("#ff80"), None);
+        assert_eq!(hex_color("#gg8000"), None);
+    }
+
+    #[test]
+    fn a_line_is_cut_where_it_leaves_a_tile_and_heights_are_carried_across() {
+        // Tiles one degree wide: the line crosses x = -118 and y = 35.
+        let line = [
+            ((-118.5, 34.5), 10.0),
+            ((-117.5, 34.5), 20.0),
+            ((-117.5, 35.5), 40.0),
+        ];
+        let pieces = cut_at_tile_edges(&line, 1.0);
+        assert_eq!(pieces.len(), 3);
+        assert_eq!(pieces[0].last().unwrap().0, (-118.0, 34.5));
+        assert!((pieces[0].last().unwrap().1 - 15.0).abs() < 1e-4);
+        assert_eq!(pieces[1].first(), pieces[0].last());
+        assert_eq!(pieces[2].first().unwrap().0, (-117.5, 35.0));
+        assert!((pieces[2].first().unwrap().1 - 30.0).abs() < 1e-4);
+        // A line inside one tile stays whole.
+        assert_eq!(cut_at_tile_edges(&line[..1], 1.0).len(), 0);
+        assert_eq!(
+            cut_at_tile_edges(&[line[1], ((-117.4, 34.6), 0.0)], 1.0).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn tunnels_are_found_wherever_the_flag_is_nested() {
+        let flags = Value::List(vec![Value::Record(vec![
+            (
+                "values".to_owned(),
+                Value::List(vec![Value::Text("is_tunnel".to_owned())]),
+            ),
+            ("between".to_owned(), Value::Null),
+        ])]);
+        assert!(mentions(&flags, "is_tunnel"));
+        assert!(!mentions(&flags, "is_bridge"));
+    }
+}

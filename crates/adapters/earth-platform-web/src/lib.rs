@@ -1,0 +1,141 @@
+//! The platform adapter for browsers.
+//!
+//! It finds out what the browser offers, checks that WebGPU is there (the
+//! project draws with WebGPU only), fetches blobs from the web server, reads
+//! the page address's parameters, writes logs to the console and puts error
+//! text on the page. On any
+//! target that is not a browser the same functions exist and report that
+//! there is no browser, so the workspace builds everywhere.
+
+use ow_port_platform::{PlatformCapabilities, PlatformError};
+
+#[cfg(target_arch = "wasm32")]
+mod browser;
+mod console_telemetry;
+mod fetch_storage;
+
+pub use console_telemetry::ConsoleTelemetry;
+pub use fetch_storage::FetchStorage;
+
+/// The value of the parameter `name` in a query string such as
+/// `?view=pier&tour=1`, with `%XX` escapes and `+` decoded. A parameter
+/// with no value gives an empty string.
+pub fn parse_query(search: &str, name: &str) -> Option<String> {
+    search
+        .trim_start_matches('?')
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .find_map(|pair| {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (key == name).then(|| percent_decode(value))
+        })
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while let Some(byte) = bytes.get(index).copied() {
+        let escaped = (byte == b'%')
+            .then(|| text.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match escaped {
+            Some(value) => {
+                decoded.push(value);
+                index += 3;
+            }
+            None => {
+                decoded.push(if byte == b'+' { b' ' } else { byte });
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+/// The value of the page address's query parameter `name`, if it has one.
+/// Always `None` outside a browser.
+pub fn query_parameter(name: &str) -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::query_parameter(name)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = name;
+        None
+    }
+}
+
+/// Describes the browser: processor threads, an estimate of memory, and
+/// whether touch is the main input.
+pub fn probe() -> PlatformCapabilities {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::probe()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        PlatformCapabilities {
+            adapter_name: "web (not running in a browser)".to_owned(),
+            worker_threads: 1,
+            memory_bytes: None,
+            local_files: false,
+            touch: false,
+            browser: false,
+        }
+    }
+}
+
+/// Checks that the browser offers WebGPU.
+pub fn require_webgpu() -> Result<(), PlatformError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::require_webgpu()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Err(PlatformError::Unsupported(
+            "WebGPU outside a browser".to_owned(),
+        ))
+    }
+}
+
+/// Shows a message to the person in the page element with the given id, and
+/// writes it to the browser console. Does nothing outside a browser.
+pub fn show_message(element_id: &str, text: &str) {
+    #[cfg(target_arch = "wasm32")]
+    browser::show_message(element_id, text);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (element_id, text);
+    }
+}
+
+/// Sends the text of any later panic to the browser console, where it can be
+/// read; without this a panic in a browser is silent. Does nothing outside a
+/// browser.
+pub fn report_panics_to_console() {
+    #[cfg(target_arch = "wasm32")]
+    browser::report_panics_to_console();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_query;
+
+    #[test]
+    fn query_parameters_are_found_and_decoded() {
+        let search = "?view=34.01%2C-118.5,600,0,-20&tour&quality=high+tier";
+        assert_eq!(
+            parse_query(search, "view").as_deref(),
+            Some("34.01,-118.5,600,0,-20")
+        );
+        assert_eq!(parse_query(search, "tour").as_deref(), Some(""));
+        assert_eq!(parse_query(search, "quality").as_deref(), Some("high tier"));
+        assert_eq!(parse_query(search, "missing"), None);
+        assert_eq!(parse_query("", "view"), None);
+        assert_eq!(parse_query("?a=%zz", "a").as_deref(), Some("%zz"));
+    }
+}

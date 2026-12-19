@@ -1,0 +1,19 @@
+[package]
+name = "earth-platform-native"
+description = "The desktop and server platform adapter: device probe and a real-time paced host."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-platform.workspace = true
+ow-port-storage.workspace = true
+ow-port-telemetry.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+
+[lints]
+workspace = true
