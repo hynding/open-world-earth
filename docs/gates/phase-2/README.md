@@ -63,6 +63,18 @@ against an allowance of 576 MB at the default detail tier.
   tiles are missing, or whose tile memory exceeds the allowance. The first
   run failed on the street view (746 MB of 576 MB); buildings, roads and
   trees now share vertices and the same view takes 406 MB.
+- **In the browser**, the same four views were drawn from fetched tiles
+  with the same tile counts as the desktop: globe (5 MB), bay (204 MB),
+  Palisades (253 MB), all within the browser's 288 MB allowance. Without a
+  graphics card a city view takes about ten minutes to load and draw in a
+  browser tab, so the gate script now waits up to thirty.
+- **The pier in the browser broke its budget**: 437 MB against 288 MB. The
+  picture (`web-pier.jpg`) is right, but nothing stopped the tiles in view
+  from taking more than the tier allows. The streamer in the core has since
+  been changed to draw coarser until the tiles in use fit, and to give the
+  detail back when there is room (open-world, `ow-world`, with a test). That
+  change is not in the pinned revision these pictures were made with; it is
+  re-shown in the browser at the phase 3 gate.
 - The headless tests draw the city through the null adapters, check that
   orbit asks for no city tiles, that a missing state falls back, and that
   the map view looks straight down.
@@ -73,9 +85,8 @@ against an allowance of 576 MB at the default detail tier.
   no graphics card, so the targets (60 frames a second native, 30 on the
   web) are still unmeasured. A city view takes five to seven minutes to
   settle and capture here.
-- **Other tiers and the browser's budget.** Memory was measured at the
-  default tier only. The browser's allowance is half the desktop's (288 MB);
-  see the browser rows below for what it showed there.
+- **Other tiers.** Memory was measured at the default tier only, on the
+  desktop (576 MB allowed) and in the browser (288 MB allowed).
 - **The view to Catalina Island.** The mountains are in the bay, ridge and
   Palisades pictures. No capture looks out to sea toward Catalina, so that
   part is unchecked.
