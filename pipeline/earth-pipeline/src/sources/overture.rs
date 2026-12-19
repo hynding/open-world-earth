@@ -123,6 +123,21 @@ impl Overture {
         area: &Box2,
         columns: &[&str],
     ) -> Result<Vec<Row>, String> {
+        let mut rows = Vec::new();
+        self.each_group(collection, area, columns, &mut |group| rows.extend(group))?;
+        Ok(rows)
+    }
+
+    /// Hands `take` the rows of a collection whose rectangle touches `area`,
+    /// one row group of the archive at a time and in the order [`Self::rows`]
+    /// gives them, so that a city's worth of rows is never held at once.
+    pub fn each_group(
+        &self,
+        collection: &str,
+        area: &Box2,
+        columns: &[&str],
+        take: &mut dyn FnMut(Vec<Row>),
+    ) -> Result<(), String> {
         let folder = self.folder(collection);
         let metadata = Download {
             url: self.url(collection, "_metadata"),
@@ -174,7 +189,6 @@ impl Overture {
         if !with_box.contains(&"bbox") {
             with_box.push("bbox");
         }
-        let mut rows = Vec::new();
         for (file, groups) in wanted {
             let source = HttpRanges::open(
                 &self.url(collection, &file),
@@ -189,14 +203,12 @@ impl Overture {
                         table.rows_in_group(group)
                     ));
                 }
-                for row in table.read_group(group, &with_box).map_err(describe)? {
-                    if row_box(&row).is_some_and(|rectangle| rectangle.touches(area)) {
-                        rows.push(row);
-                    }
-                }
+                let mut rows = table.read_group(group, &with_box).map_err(describe)?;
+                rows.retain(|row| row_box(row).is_some_and(|rectangle| rectangle.touches(area)));
+                take(rows);
             }
         }
-        Ok(rows)
+        Ok(())
     }
 
     /// The record of this source for the manifest.

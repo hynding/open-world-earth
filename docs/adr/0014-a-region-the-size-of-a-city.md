@@ -13,45 +13,62 @@ clients hold up when a region is twenty times that.
 
 - **`regions/greater-los-angeles.region` is the third region**, and like
   the second it is a region file and nothing else. Its bounds are
-  -118.95, 33.70 to -118.10, 34.32: Malibu to East Los Angeles, the San
-  Fernando Valley to San Pedro and Long Beach, about 5,400 km². It takes
-  in both earlier regions.
-- **Its east and north edges are where one imagery scene ends.** A region
-  file names one Sentinel-2 scene, and scene 11SLT stops near 118.08° W
-  and 34.33° N. Pasadena and Long Beach are in; Anaheim, Santa Clarita
-  and everything east are not. A region across several scenes needs the
-  pipeline to take several, which is owed.
+  -118.95, 33.70 to -117.65, 34.45: Malibu to Pomona, Santa Clarita and
+  the San Gabriel Mountains to San Pedro, Long Beach and Anaheim, about
+  10,000 km². It takes in both earlier regions.
+- **A region file may name several imagery scenes**, one `imagery` line
+  each. Neighbouring Sentinel-2 scenes overlap by some kilometres and
+  each already fades out over its last 6 km, so where two cover a place
+  their colours are mixed by how far each is trusted there. This region
+  names four scenes from one pass on 4 September 2024, so no seam of
+  season or light shows between them. A region with one scene builds
+  byte for byte as before. Scenes of one kind are credited once.
+  The region was first built on one scene (5,400 km², ending near
+  118.10° W and 34.32° N) and widened once this was in.
 - **Tree planting keeps one bit for each 3 m cell of the region** in
   place of a table entry for each cell under a roof or a road. The first
   build of this region was stopped by the machine for want of memory
-  while planting trees. The first region's built layer comes out byte
-  for byte as it did before the change.
+  while planting trees.
+- **Buildings are read from the archive one row group at a time** and
+  each group is dropped once its buildings are sited. Reading all the
+  rows of the region at once was where the memory went: 1.7 GB before
+  reading buildings and 6.3 GB after, for the 5,400 km² region. Read by
+  the group, that region's built layer peaks at 3.4 GB and comes out
+  byte for byte the same. Roads are still read whole, because a road's
+  name goes on its longest stretch.
 
-Measured on this machine (4 cores, 15 GB, software rendering), sources
-already downloaded but for the buildings:
+The first region's built layer comes out byte for byte as it did before
+each of these changes.
+
+Measured on this machine (4 cores, 15 GB, software rendering):
 
 | | Santa Monica and Palisades | Greater Los Angeles |
 |---|---|---|
-| Area | 245 km² | 5,400 km² |
-| Terrain tiles | 5,206 (94 MB) | 30,118 (523 MB) |
-| Built tiles | 3,069 (15 MB) | 30,008 (295 MB) |
-| Buildings | 80,009 | 2,292,532 |
-| Roads | 20,067 | 423,524 |
-| Trees | 118,598 | 1,496,705 |
-| Build time | about 6 minutes | 13 minutes |
-| Most memory | not measured | 6.5 GB |
+| Area | 245 km² | 10,000 km² |
+| Imagery scenes | 1 | 4 |
+| Terrain tiles | 5,206 (94 MB) | 51,038 (992 MB) |
+| Built tiles | 3,069 (15 MB) | 49,104 (612 MB) |
+| Buildings | 80,009 | 3,603,034 |
+| Roads | 20,067 | 743,873 |
+| Trees | 118,598 | 2,682,341 |
+| Build time | about 6 minutes | 30 minutes, with 3 GB of sources to fetch |
+| Most memory | not measured | 6.3 GB |
 
 `ci/gate.sh greater` builds the region if it is not there, validates it
-and plays in two places that are in neither earlier region: on foot on
-Hollywood Boulevard and on foot by East Broadway in Long Beach.
+and plays on foot in four places that are in neither earlier region:
+Hollywood Boulevard, East Broadway in Long Beach, the middle of Pomona
+and Valencia in Santa Clarita. The last two are each coloured from a
+different scene than the first two.
 
 ## Consequences and what is owed
 
-- The build holds every building and road of the region in memory at
-  once: 6.5 GB for this one. A region much larger, or a machine with
-  8 GB, needs the built layer made a piece at a time.
-- One imagery scene to a region, as above.
-- The tiles are built here and hosted nowhere (941 MB on disk). A
+- The build still holds every sited building, road and tree of the
+  region until the tiles are written, and four scenes take 1.9 GB:
+  6.3 GB for this region. A region several times larger, or a machine
+  with 8 GB, needs the built layer written a piece at a time.
+- A scene is chosen by hand and named in the region file. Scenes from
+  different days would show a change of light where they meet.
+- The tiles are built here and hosted nowhere (1.7 GB on disk). A
   browser cannot reach them until Steve has a place to put them.
 - Nothing was measured on a real graphics card.
 - The two servers of decision 0013 were not run on this region.

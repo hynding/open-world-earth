@@ -781,6 +781,11 @@ play greater-hollywood "on foot" --play 34.1016,-118.3387,90 --frame-seconds 0.1
     --script '100:+w 100:+shift 200:-w 200:-shift'
 play greater-long-beach "on foot" --play 33.7692,-118.1920,90 --frame-seconds 0.1 --frames 200 \
     --script '100:+w 128:-w'
+# Each of these is coloured from a different scene than the two above.
+play greater-pomona "on foot" --play 34.0553,-117.7500,90 --frame-seconds 0.1 --frames 200 \
+    --script '100:+w 128:-w'
+play greater-santa-clarita "on foot" --play 34.4164,-118.5560,90 --frame-seconds 0.1 --frames 200 \
+    --script '100:+w 128:-w'
 tiles="$first"
 fi
 

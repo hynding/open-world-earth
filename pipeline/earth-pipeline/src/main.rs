@@ -15,7 +15,7 @@ use earth_pipeline::region::Region;
 use earth_pipeline::seafloor::SeaFloor;
 use earth_pipeline::sources::SourceRecord;
 use earth_pipeline::sources::overture::{Box2, Overture, collections};
-use earth_pipeline::sources::sentinel2::{self, Scene};
+use earth_pipeline::sources::sentinel2::{self, Mosaic, Scene};
 use earth_pipeline::sources::terrarium::{self, Terrarium};
 use earth_pipeline::sources::usgs::{self, Elevation};
 use earth_pipeline::validate::validate;
@@ -75,7 +75,7 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// The detailed sources named by the region file, checked and recorded.
 struct Chosen {
     elevation_tiles: Vec<String>,
-    scene_path: String,
+    scene_paths: Vec<String>,
     records: Vec<SourceRecord>,
     overture: Option<Overture>,
 }
@@ -87,11 +87,12 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             region.elevation.kind
         ));
     }
-    if region.imagery.kind != "sentinel-2-l2a" {
-        return Err(format!(
-            "imagery source {} is not supported",
-            region.imagery.kind
-        ));
+    if let Some(other) = region
+        .imagery
+        .iter()
+        .find(|imagery| imagery.kind != "sentinel-2-l2a")
+    {
+        return Err(format!("imagery source {} is not supported", other.kind));
     }
     if region.global_elevation.kind != "terrarium" {
         return Err(format!(
@@ -99,18 +100,24 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             region.global_elevation.kind
         ));
     }
-    let [scene_path, date] = &region.imagery.arguments[..] else {
-        return Err("the imagery line needs a scene path and a date".to_owned());
-    };
+    let mut scenes = Vec::new();
+    for imagery in &region.imagery {
+        let [scene_path, date] = &imagery.arguments[..] else {
+            return Err("an imagery line needs a scene path and a date".to_owned());
+        };
+        scenes.push((scene_path.clone(), date.clone()));
+    }
     let elevation_tiles = region.elevation.arguments.clone();
     if elevation_tiles.is_empty() {
         return Err("the elevation line names no tiles".to_owned());
     }
-    let mut records = vec![
-        usgs::record(&elevation_tiles, cache),
-        sentinel2::record(scene_path, date, cache),
-        terrarium::record(),
-    ];
+    let mut records = vec![usgs::record(&elevation_tiles, cache)];
+    records.extend(
+        scenes
+            .iter()
+            .map(|(scene_path, date)| sentinel2::record(scene_path, date, cache)),
+    );
+    records.push(terrarium::record());
     let overture = match &region.built {
         None => None,
         Some(built) => {
@@ -131,7 +138,10 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
     }
     Ok(Chosen {
         elevation_tiles,
-        scene_path: scene_path.clone(),
+        scene_paths: scenes
+            .into_iter()
+            .map(|(scene_path, _)| scene_path)
+            .collect(),
         records,
         overture,
     })
@@ -178,7 +188,12 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         .iter()
         .map(|tile| usgs::download(tile, &cache))
         .collect();
-    downloads.push(sentinel2::download(&chosen.scene_path, &cache));
+    downloads.extend(
+        chosen
+            .scene_paths
+            .iter()
+            .map(|scene_path| sentinel2::download(scene_path, &cache)),
+    );
     downloads.extend(
         terrarium_tiles_for(&tiles)
             .into_iter()
@@ -208,8 +223,14 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
         .map_err(|error| error.to_string())?;
     say("loading imagery");
-    let scene = Scene::load(&sentinel2::download(&chosen.scene_path, &cache).path)
-        .map_err(|error| error.to_string())?;
+    let mut scenes = Vec::new();
+    for scene_path in &chosen.scene_paths {
+        scenes.push(
+            Scene::load(&sentinel2::download(scene_path, &cache).path)
+                .map_err(|error| format!("{scene_path}: {error}"))?,
+        );
+    }
+    let scene = Mosaic::new(scenes);
     say("measuring the sea");
     let sea_floor = SeaFloor::new(&detailed_area, |latitude, longitude| {
         elevation.sample(latitude, longitude)
@@ -339,7 +360,7 @@ fn build_city(
     )?);
     say("reading buildings");
     for part in collections::BUILDINGS {
-        city.add_buildings(&overture.rows(
+        overture.each_group(
             part,
             &area,
             &[
@@ -353,9 +374,12 @@ fn build_city(
                 "names",
                 "is_underground",
             ],
-        )?);
+            &mut |rows| city.add_buildings(&rows),
+        )?;
     }
     say("reading roads");
+    // Roads are read whole: a road's name goes on its longest stretch, which
+    // can only be chosen with every stretch in hand.
     city.add_segments(&overture.rows(
         collections::SEGMENTS,
         &area,

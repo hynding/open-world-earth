@@ -114,32 +114,42 @@ gives each its own.
 ## Greater Los Angeles
 
 `regions/greater-los-angeles.region` is a third region file: Malibu to
-East Los Angeles, the San Fernando Valley to Long Beach, about 5,400 km²,
-22 times the first region (decision 0014). `ci/gate.sh greater` builds
-it if it is not there, validates it, and plays in two places that are in
-neither earlier region.
+Pomona, Santa Clarita and the San Gabriel Mountains to Long Beach and
+Anaheim, about 10,000 km², 40 times the first region (decision 0014).
+`ci/gate.sh greater` builds it if it is not there, validates it, and
+plays in four places that are in neither earlier region.
 
 | | Santa Monica and Palisades | Greater Los Angeles |
 |---|---|---|
-| Terrain tiles | 5,206 (94 MB) | 30,118 (523 MB) |
-| Built tiles | 3,069 (15 MB) | 30,008 (295 MB) |
-| Buildings | 80,009 | 2,292,532 |
-| Roads | 20,067 | 423,524 |
-| Trees | 118,598 | 1,496,705 |
-| Build time | about 6 minutes | 13 minutes |
+| Imagery scenes | 1 | 4 |
+| Terrain tiles | 5,206 (94 MB) | 51,038 (992 MB) |
+| Built tiles | 3,069 (15 MB) | 49,104 (612 MB) |
+| Buildings | 80,009 | 3,603,034 |
+| Roads | 20,067 | 743,873 |
+| Trees | 118,598 | 2,682,341 |
+| Build time | about 6 minutes | 30 minutes |
 
 ![On foot on Hollywood Boulevard](native-greater-hollywood.jpg)
 
 ![On foot in Long Beach, by East Broadway](native-greater-long-beach.jpg)
 
-The first build of it was stopped by the machine for want of memory
-while planting trees: the pipeline kept a table entry for every 3 m cell
-under a roof or a road. It now keeps one bit a cell, and the first
-region's built layer comes out byte for byte the same. The build still
-holds every building of the region at once, 6.5 GB at most for this one.
+![On foot in the middle of Pomona](native-greater-pomona.jpg)
 
-The region ends in the east and north where its one imagery scene ends,
-so Anaheim, Santa Clarita and everything east of Pasadena are not in it.
+![On foot in Valencia, Santa Clarita](native-greater-santa-clarita.jpg)
+
+It was built twice. The first time it was 5,400 km² and ended where one
+imagery scene ends, short of Anaheim and Santa Clarita. A region file may
+now name several scenes, which are blended where they overlap; this one
+names four from one pass, and Pomona and Santa Clarita above are each
+coloured from a different scene than Hollywood.
+
+The first build of all was stopped by the machine for want of memory
+while planting trees: the pipeline kept a table entry for every 3 m cell
+under a roof or a road. It now keeps one bit a cell. It also read every
+building row of the region before siting any, which took 4.6 GB for the
+smaller region; it now reads them a group at a time. The larger region
+builds in 6.3 GB at most, less than the smaller one did before, and the
+first region's built layer comes out byte for byte the same.
 
 ## What a hundred players cost the server
 
@@ -163,7 +173,7 @@ coast with no town, traffic or animals, and one thread.
   shared between the servers, and no browser tab has crossed.
 - A hundred players is shown headless only, on foot, with nobody driving
   or fighting, and timed without a town around them.
-- Greater Los Angeles: two drawn steps, both on foot. A scripted drive
+- Greater Los Angeles: four drawn steps, all on foot. A scripted drive
   in Long Beach ended against a wall and was taken out; nobody has
   driven there. Not run in the browser, on two
   servers, or packed into one file. Its tiles are hosted nowhere.

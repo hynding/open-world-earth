@@ -27,7 +27,7 @@ pub struct Region {
     /// Detailed ground heights for the region.
     pub elevation: SourceSpec,
     /// Ground colour for the region.
-    pub imagery: SourceSpec,
+    pub imagery: Vec<SourceSpec>,
     /// Heights for everywhere else.
     pub global_elevation: SourceSpec,
     /// Buildings, roads and names. A region without this line is built as
@@ -57,7 +57,7 @@ impl Region {
     pub fn parse(text: &str) -> Result<Self, RegionError> {
         let (mut name, mut title, mut bounds, mut snapshot_before) = (None, None, None, None);
         let (mut elevation, mut imagery, mut global_elevation, mut built) =
-            (None, None, None, None);
+            (None, Vec::new(), None, None);
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -114,7 +114,7 @@ impl Region {
                     bounds = Some(GeoRect::from_degrees(west, south, east, north));
                 }
                 "elevation" => elevation = Some(source()?),
-                "imagery" => imagery = Some(source()?),
+                "imagery" => imagery.push(source()?),
                 "global-elevation" => global_elevation = Some(source()?),
                 "built" => built = Some(source()?),
                 _ => return Err(fail("unknown key")),
@@ -130,7 +130,11 @@ impl Region {
             bounds: bounds.ok_or_else(|| missing("bounds"))?,
             snapshot_before,
             elevation: elevation.ok_or_else(|| missing("elevation"))?,
-            imagery: imagery.ok_or_else(|| missing("imagery"))?,
+            imagery: if imagery.is_empty() {
+                return Err(missing("imagery"));
+            } else {
+                imagery
+            },
             global_elevation: global_elevation.ok_or_else(|| missing("global-elevation"))?,
             built,
         })
@@ -160,9 +164,27 @@ mod tests {
         assert_eq!(built.arguments, ["2024-12-18-0"]);
         assert_eq!(region.elevation.arguments, ["n35w119", "n34w119"]);
         assert_eq!(
-            region.imagery.arguments.last().map(String::as_str),
+            region.imagery[0].arguments.last().map(String::as_str),
             Some("2024-09-04")
         );
+    }
+
+    #[test]
+    fn a_region_may_name_several_scenes() {
+        let wider = FILE.replace(
+            "\nglobal-elevation",
+            "\nimagery sentinel-2-l2a 11/S/MT/2024/9/S2A_11SMT_20240904_0_L2A 2024-09-04\n\
+             global-elevation",
+        );
+        let region = Region::parse(&wider).unwrap();
+        assert_eq!(region.imagery.len(), 2);
+        assert!(region.imagery[1].arguments[0].ends_with("S2A_11SMT_20240904_0_L2A"));
+        let none: String = FILE
+            .lines()
+            .filter(|line| !line.starts_with("imagery"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_eq!(Region::parse(&none).unwrap_err().line, 0);
     }
 
     #[test]

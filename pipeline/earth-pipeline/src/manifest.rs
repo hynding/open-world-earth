@@ -35,11 +35,15 @@ fn source_value(source: &SourceRecord) -> Value {
 
 /// The credit line shown in the client: every source's attribution.
 pub fn attribution(sources: &[SourceRecord]) -> String {
-    sources
-        .iter()
-        .map(|source| source.attribution.as_str())
-        .collect::<Vec<_>>()
-        .join(". ")
+    // Several sources of one kind, such as neighbouring scenes, are
+    // credited once.
+    let mut lines: Vec<&str> = Vec::new();
+    for source in sources {
+        if !lines.contains(&source.attribution.as_str()) {
+            lines.push(&source.attribution);
+        }
+    }
+    lines.join(". ")
 }
 
 /// Checks the rules every source must meet. Returns what is wrong.
@@ -182,6 +186,18 @@ mod tests {
             attribution: "Imagery: someone".to_owned(),
             urls: vec!["https://example.org/scene".to_owned()],
         }
+    }
+
+    #[test]
+    fn sources_with_one_credit_are_credited_once() {
+        let mut other = imagery(Some("2024-09-04"));
+        other.attribution = "Heights: someone else".to_owned();
+        let scene = imagery(Some("2024-09-04"));
+        let credit = attribution(&[scene.clone(), other, scene.clone()]);
+        assert_eq!(
+            credit,
+            format!("{}. Heights: someone else", scene.attribution)
+        );
     }
 
     #[test]

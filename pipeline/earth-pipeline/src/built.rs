@@ -6,7 +6,7 @@
 //! because it is only drawn from further away.
 
 use crate::sources::overture::{Row, column};
-use crate::sources::sentinel2::Scene;
+use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Elevation;
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
@@ -403,7 +403,7 @@ pub struct City<'a> {
     bounds: GeoRect,
     metric: Metric,
     elevation: &'a Elevation,
-    scene: &'a Scene,
+    scene: &'a Mosaic,
     buildings: Vec<Sited>,
     ways: Vec<Way>,
     piers: Vec<Vec<Position>>,
@@ -415,7 +415,7 @@ pub struct City<'a> {
 
 impl<'a> City<'a> {
     /// An empty city for a region.
-    pub fn new(bounds: GeoRect, elevation: &'a Elevation, scene: &'a Scene) -> Self {
+    pub fn new(bounds: GeoRect, elevation: &'a Elevation, scene: &'a Mosaic) -> Self {
         let middle = (
             ((bounds.west_rad + bounds.east_rad) / 2.0).to_degrees(),
             ((bounds.south_rad + bounds.north_rad) / 2.0).to_degrees(),

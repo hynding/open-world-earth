@@ -3,7 +3,7 @@
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
 use crate::seafloor::{SEA_AT_OR_BELOW_M, SeaFloor};
-use crate::sources::sentinel2::Scene;
+use crate::sources::sentinel2::Mosaic;
 use crate::sources::terrarium::{self, Terrarium};
 use crate::sources::usgs::Elevation;
 use earth_codec_image::{RgbImage, encode_jpeg};
@@ -30,7 +30,7 @@ pub struct Sources {
     /// Heights for everywhere else.
     pub terrarium: Terrarium,
     /// Ground colour for the region.
-    pub scene: Scene,
+    pub scene: Mosaic,
     /// The modelled sea floor for the region.
     pub sea_floor: SeaFloor,
 }

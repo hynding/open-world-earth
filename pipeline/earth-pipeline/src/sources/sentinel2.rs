@@ -216,18 +216,76 @@ impl Scene {
     }
 }
 
+/// Several scenes laid side by side, read as one picture of the ground.
+///
+/// Neighbouring scenes overlap by some kilometres and each fades out towards
+/// its own edge, so where two cover a place their colours are mixed by how
+/// far each can be trusted there, and no seam shows.
+#[derive(Debug)]
+pub struct Mosaic {
+    scenes: Vec<Scene>,
+}
+
+impl Mosaic {
+    /// A mosaic of the given scenes. One scene alone reads exactly as that
+    /// scene does.
+    pub fn new(scenes: Vec<Scene>) -> Self {
+        Self { scenes }
+    }
+
+    /// The colour of the ground at a position in radians, as red, green and
+    /// blue from 0 to 255, with how much to trust it from 0 to 1.
+    ///
+    /// `footprint_m` is the width of ground the answer should average over.
+    /// The answer is `None` outside every scene. Where no scene can be
+    /// trusted the colour is that of the first scene covering the place,
+    /// with a trust of 0.
+    pub fn sample(
+        &self,
+        latitude_rad: f64,
+        longitude_rad: f64,
+        footprint_m: f64,
+    ) -> Option<([f32; 3], f32)> {
+        let mut seen = self
+            .scenes
+            .iter()
+            .filter_map(|scene| scene.sample(latitude_rad, longitude_rad, footprint_m));
+        let first = seen.next()?;
+        let Some(second) = seen.next() else {
+            return Some(first);
+        };
+        let (mut mixed, mut weight) = ([0.0_f32; 3], 0.0_f32);
+        for (color, trust) in [first, second].into_iter().chain(seen) {
+            for (sum, channel) in mixed.iter_mut().zip(color) {
+                *sum += channel * trust;
+            }
+            weight += trust;
+        }
+        if weight <= 0.0 {
+            return Some((first.0, 0.0));
+        }
+        Some((mixed.map(|sum| sum / weight), weight.min(1.0)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn checker() -> Scene {
+        painted(350_000.0, [200, 100, 50], [100, 200, 150])
+    }
+
+    /// A scene of two colours in a checkerboard whose left edge is at
+    /// `left` metres east.
+    fn painted(left: f64, even: [u8; 3], odd: [u8; 3]) -> Scene {
         let (width, height) = (2048, 2048);
         let pixels = (0..width * height)
             .flat_map(|index: u32| {
                 if (index % width + index / width).is_multiple_of(2) {
-                    [200, 100, 50]
+                    even
                 } else {
-                    [100, 200, 150]
+                    odd
                 }
             })
             .collect();
@@ -246,7 +304,7 @@ mod tests {
             }
             .projection(),
             placement: Georeference {
-                left: 350_000.0,
+                left,
                 top: 3_780_000.0,
                 pixel_width: 10.0,
                 pixel_height: 10.0,
@@ -294,6 +352,53 @@ mod tests {
         assert!((trust - 0.1).abs() < 0.01, "{trust}");
         let (latitude, longitude) = position(&scene, 349_000.0, 3_770_000.0);
         assert!(scene.sample(latitude, longitude, 10.0).is_none());
+    }
+
+    #[test]
+    fn one_scene_in_a_mosaic_reads_as_itself() {
+        let (scene, mosaic) = (checker(), Mosaic::new(vec![checker()]));
+        for easting in [349_000.0, 350_600.0, 360_005.0] {
+            let (latitude, longitude) = position(&scene, easting, 3_769_995.0);
+            assert_eq!(
+                mosaic.sample(latitude, longitude, 10.0),
+                scene.sample(latitude, longitude, 10.0)
+            );
+        }
+    }
+
+    #[test]
+    fn overlapping_scenes_are_mixed_by_trust() {
+        // The second scene starts 15 km east of the first, so they share
+        // the first scene's last 5.48 km.
+        let red = painted(350_000.0, [200, 0, 0], [200, 0, 0]);
+        let blue = painted(365_000.0, [0, 0, 200], [0, 0, 200]);
+        let places =
+            [360_005.0, 368_000.0, 378_000.0, 349_000.0].map(|e| position(&red, e, 3_769_995.0));
+        let place = |index: usize| places[index];
+        let mosaic = Mosaic::new(vec![red, blue]);
+
+        // Only the first scene: its colour.
+        let (latitude, longitude) = place(0);
+        let (color, trust) = mosaic.sample(latitude, longitude, 10.0).unwrap();
+        assert_eq!((color, trust), ([200.0, 0.0, 0.0], 1.0));
+
+        // 3 km into the second and 2.48 km from the first one's edge: more
+        // of the second, and together they are trusted nearly in full.
+        let (latitude, longitude) = place(1);
+        let (color, trust) = mosaic.sample(latitude, longitude, 10.0).unwrap();
+        assert!(color[2] > color[0] && color[0] > 50.0, "{color:?}");
+        assert!((color[0] + color[2] - 200.0).abs() < 0.5, "{color:?}");
+        assert!(
+            (trust - (3_000.0 + 2_480.0) / 6_000.0).abs() < 0.01,
+            "{trust}"
+        );
+
+        // Past the first scene: the second alone.
+        let (latitude, longitude) = place(2);
+        let (color, _) = mosaic.sample(latitude, longitude, 10.0).unwrap();
+        assert_eq!(color, [0.0, 0.0, 200.0]);
+        let (latitude, longitude) = place(3);
+        assert!(mosaic.sample(latitude, longitude, 10.0).is_none());
     }
 
     #[test]
