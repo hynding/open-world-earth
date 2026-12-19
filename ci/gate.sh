@@ -39,6 +39,15 @@
 #      timber shop and must knock a hole in it, and a fourth drives into
 #      a masonry wall in town, which must hold and leave the car the
 #      worse for it.
+#   9. Events: a car knocks someone down on a real street, who is thrown,
+#      lies and is fined for. A player pushes a passer-by over with the
+#      law set to answer at once, and an officer must come on foot and
+#      hand out the penalty. The earthquake scenario shakes the street,
+#      walls must come down, and a second run carried on from its save
+#      must find them down. A player makes friends with the dog, which
+#      must follow. The submersible is taken to the floor of the bay. A
+#      fish is landed from the beach, the bicycle is ridden, and the
+#      player's car runs into a car in traffic, which must stop.
 #
 #   ci/gate.sh             every part
 #   ci/gate.sh desktop     only the desktop client
@@ -49,6 +58,8 @@
 #                          recorded scenario and the day
 #   ci/gate.sh damage      only damage: a felled tree, a save, a hole in a
 #                          wall and a crash
+#   ci/gate.sh events      only events: a knock-down, the law, the
+#                          earthquake, the dog and the submersible
 #
 # Needs a tileset in data/tiles (or the folder named by TILES); build one
 # with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
@@ -60,7 +71,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living|damage) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage|events) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -205,7 +216,7 @@ not_blank "$out/native-map.png"
 check_city pier "$out/native-map.log"
 fi
 
-if wanted desktop || [ "$part" = play ] || [ "$part" = living ] || [ "$part" = damage ]; then
+if wanted desktop || [ "$part" = play ] || [ "$part" = living ] || [ "$part" = damage ] || [ "$part" = events ]; then
 # Runs a scripted player and checks the log. $1 names the capture, $2 is
 # what the player must end up doing; the rest are client arguments.
 play() {
@@ -490,6 +501,98 @@ play play-crash "driving" --play street --frame-seconds 0.1 --frames 500 \
 said play-crash 'play: a car at [0-9]* m/s struck the wall of a building, which held'
 said play-crash 'play: a car going [0-9]* m/s lost [0-9]* m/s in a crash and has [0-9]*% of its strength left'
 grep -o 'a car going .*' "$out/native-play-crash.log" | sed 's/^/  /'
+fi
+
+if wanted events; then
+step "events: a car knocks someone down on Wilshire Boulevard"
+# The same way into the car as the other drives, then at someone on the
+# street. The frame is taken with them on the ground in front of the car.
+play play-knock "driving" --play street --rule traffic.density=0 --frame-seconds 0.1 --frames 232 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 150:+a 156:-a 166:+d 172:-d 195:-w 195:+s'
+said play-knock 'play: a car at [0-9]* m/s knocked someone down; [0-9]* people ran; the driver was fined \$75.00' \
+    'play: someone knocked down came to rest [0-9]* m on' \
+    'play: someone called the police about a player, who was warned'
+echo "  $(grep -o 'a car at .* knocked someone down.*' "$out/native-play-knock.log")"
+echo "  $(grep -o 'someone knocked down came to rest.*' "$out/native-play-knock.log")"
+
+step "events: a push, an officer and a penalty"
+# With the rules as shipped the first push earns a warning and it takes
+# several to send an officer, which the headless check shows. Here the
+# law is set to send one at the first push, so one passer-by is enough.
+# The player walks up the pavement pressing the push control until
+# someone is in front of them, then stands and waits.
+pushes=""
+for frame in $(seq 125 4 300); do pushes="$pushes $frame:q"; done
+play play-push "on foot" --play street --rule traffic.density=0 --rule law.sought_at=1 \
+    --frame-seconds 0.1 --frames 575 --script "100:+d 106:-d 106:+w$pushes 300:-w"
+said play-push 'play: a player pushed someone over' \
+    'play: an officer set out on foot [0-9]* m from a player' \
+    'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$250.00'
+echo "  $(grep -o 'an officer who set out.*' "$out/native-play-push.log")"
+
+step "events: what if there were an earthquake"
+rm -f "$out/shaken.owsv"
+play play-quake "on foot" --play street --frame-seconds 0.1 --frames 320 \
+    --scenario-file scenarios/what-if-earthquake.scenario --save "$out/shaken.owsv" \
+    --script '230:+w 300:-w'
+said play-quake 'play: an earthquake of magnitude 6.7 began 10 km below the players' \
+    'play: the earthquake is over: [1-9][0-9]* wall sections have come down in this session' \
+    'earth_viewer: [1-9][0-9]* things in the world are not as built' \
+    'play: saved the game to '
+echo "  $(grep -o 'an earthquake of magnitude .*' "$out/native-play-quake.log")"
+echo "  $(grep -o 'the earthquake is over.*' "$out/native-play-quake.log")"
+
+step "events: carrying on from the save, the walls are still down"
+play play-quake-again "on foot" --load "$out/shaken.owsv" --frames 200
+said play-quake-again 'play: carrying on from a save: [1-9][0-9]* things in the world are not as built'
+if grep -q 'an earthquake' "$out/native-play-quake-again.log"; then
+    echo "play-quake-again: the ground shook again; the walls should have been down from the start" >&2
+    exit 1
+fi
+echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-quake-again.log")"
+
+step "events: making friends with the dog"
+# The stray sits behind the start and to its left. The player backs up
+# to it, makes friends and walks up the street.
+play play-dog "on foot" --play street --frame-seconds 0.1 --frames 212 \
+    --script '100:+s 111:-s 111:+a 117:-a 120:e 130:+w 200:-w'
+said play-dog 'play: a player made friends with a dog' 'play: the dog is now following'
+
+step "events: the submersible goes to the floor of the bay"
+# A start out in the bay, where the submersible is moored 20 m away.
+# The player comes up, swims to it, gets in, takes it down to the sea
+# floor, lifts off and drives on.
+play play-sub "in a submersible" --play 34.0060,-118.5035,45 --frame-seconds 0.1 --frames 520 \
+    --script '100:+space 100:+w 100:+shift 140:-space 230:-w 230:-shift 235:e 245:+c 400:-c 400:+space 412:-space 412:+w'
+said play-sub 'play: the submersible is moored at ' \
+    'play: the submersible settled on the sea floor, [1-9][0-9]* m down'
+echo "  $(grep -o 'the submersible settled.*' "$out/native-play-sub.log")"
+
+step "events: a cast from the beach and a fish landed"
+# Down the sand to the water's edge, a cast into the surf, a wait for
+# the bite, and a strike.
+play play-fish "on foot" --play beach --frame-seconds 0.1 --frames 392 \
+    --script '100:+w 100:+shift 270:-w 270:-shift 275:e 378:e'
+said play-fish 'play: a player cast a line into [0-9.]* m of water' \
+    "play: a fish took a player's bait" \
+    'play: a player landed a .* cm and let it go'
+echo "  $(grep -o 'a player landed.*' "$out/native-play-fish.log")"
+
+step "events: a ride on the bicycle"
+# The bicycle is parked behind the start and to its left. The player
+# walks to it, gets on, pedals up the street and sprints.
+play play-cycle "riding" --play street --frame-seconds 0.1 --frames 300 \
+    --script '100:+s 106:-s 106:+a 127:-a 130:e 140:+w 200:+shift'
+said play-cycle 'play: a player got on a bicycle'
+
+step "events: a crash with a car in traffic"
+# Into the car, up to speed along Wilshire Boulevard, and off the
+# throttle: the car runs into the traffic ahead.
+play play-collide "driving" --play street --frame-seconds 0.1 --frames 405 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 190:-w'
+said play-collide 'play: a car ran into a car in traffic at [0-9]* m/s, which ' \
+    'play: someone called the police about a player, who was warned'
+echo "  $(grep -o 'a car ran into.*' "$out/native-play-collide.log")"
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

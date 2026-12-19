@@ -1,0 +1,33 @@
+scenario what-if-earthquake
+title What if: an earthquake
+script
+// A magnitude 6.7 earthquake straight below the player, six seconds in.
+// The server decides what gives way; this only asks for it and watches.
+
+fn start() {
+    say("A quiet afternoon. Stay where you are for a moment.");
+}
+
+fn tick(seconds) {
+    if seconds >= 6 && seconds < 7 {
+        if quake(6.7) {
+            log("the earthquake is asked for");
+        }
+    }
+}
+
+fn shaking_felt() {
+    shaking() > 0.1
+}
+
+fn shaking_over() {
+    seconds() > 8.0 && shaking() == 0.0
+}
+
+fn finished() {
+    say("It is over. Walls are down along the street.");
+}
+end script
+step script shaking_felt | Wait.
+step script shaking_over | An earthquake. Keep clear of the walls until it stops.
+step travel 15 | Walk up the street and see what has come down.

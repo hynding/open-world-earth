@@ -63,3 +63,76 @@ between the blow and the save.
   drawn with a crown the colour of flame.
 - A save does not say which build of the tiles it was made on.
 - Everything owed from phase 4 is still owed.
+
+## Stages 2 to 5: knock-downs, the law, an earthquake, a dog, a submersible, fishing, a bicycle and crashes in traffic
+
+Run on 2026-12-19 with `ci/gate.sh damage` and `ci/gate.sh events`, on
+the same machine and tilesets, with open-world pinned at 2c26b22.
+`ci/check.sh` passed on the same tree. The designs are decision records
+0016 to 0024 in open-world. The stage 1 steps were run again at this pin
+and passed; its pictures here are from this run.
+
+### The headless checks on both adapters
+
+Each passes on the null adapter in open-world and on Rapier here
+(`cargo test -p earth-physics-rapier on_rapier`: 18 passed).
+
+| Check | What it does |
+| --- | --- |
+| `check_knock` | A car knocks someone down; they are thrown, lie, get up and walk back; people near run; the driver is fined |
+| `check_law` | A push is seen, an officer sets out on foot, reaches the player and hands out the penalty; running makes it worse; it is forgotten in time |
+| `check_sub` | A submersible is boarded afloat, dives, settles on the sea floor, uses air and comes up |
+| `check_quake` | A strong earthquake brings walls down and throws people; a moderate one only frightens them; the same session shakes the same way twice; switched off, nothing happens |
+| `check_pet` | A stray dog is made friends with, follows, waits at the water's edge and is told to stay |
+| `check_fishing` | A cast from the shore, a wait that depends on the hour, a bite, a strike in time and one missed |
+| `check_cycle` | A bicycle is mounted, pedalled, sprinted until the rider is winded, and coasts |
+| `check_collide` | The player's car runs into a car in traffic: both slow, the struck car sits and drives on, or is a wreck and is towed; the law hears of it |
+| `check_solid` | A walker comes up against people standing in the street and goes round; with the rule off, through |
+
+### In the region, on the desktop
+
+| Evidence | What was done | Result |
+| --- | --- | --- |
+| `native-play-knock.jpg` | Drove up Wilshire Boulevard at someone on the pavement edge, with no traffic | "a car at 18 m/s knocked someone down; 1 people ran; the driver was fined $75.00"; they came to rest 30 m on |
+| `native-play-push.jpg` | Pushed a passer-by over, with the law set to answer at once (`law.sought_at=1`) | "an officer who set out 120 m away reached a player after 26 s; the penalty was $250.00" |
+| `native-play-quake.jpg` | Ran `scenarios/what-if-earthquake.scenario` on the street and saved on the way out | Magnitude 6.7, 10 km down: the ground moved at up to 0.50 m/s for 16 s; of 1,030 buildings in reach 96 lost part of a wall; 116 wall sections came down; nobody lost their footing and 23 people ran |
+| `native-play-quake-again.jpg` | A new run carried on from that save | "carrying on from a save: 96 things in the world are not as built"; the ground did not shake again |
+| `native-play-dog.jpg` | Backed up to the stray behind the start, made friends and walked up the street | "a player made friends with a dog"; "the dog is now following" |
+| `native-play-sub.jpg` | Started in the bay, swam 20 m to the moored submersible, got in and dived | "the submersible settled on the sea floor, 9 m down", then lifted off and drove on |
+| `native-play-fish.jpg` | Walked down the sand at the beach start into the shallows, cast, waited and struck | "You landed a California corbina of 38 cm and let it go." |
+| `native-play-cycle.jpg` | Backed up to the bicycle, got on and rode up the street, sprinting | Riding at 34 km/h with stamina falling (50% when the frame was taken) |
+| `native-play-collide.jpg` | Drove up Wilshire Boulevard into the back of a car in traffic | "a car ran into a car in traffic at 19 m/s, which has 76% of its strength left and has stopped"; the player's car is at 67%, the driver at 64% health, and "Someone has called the police." |
+
+### Faults the gate found
+
+- Messages to the player were drawn below the bottom of the window when
+  a prompt had two lines. The HUD now keeps them on screen.
+- On Rapier the crash check struck a second car while backing off. The
+  check now waits for every struck car, and the rule that a struck car
+  is towed is unchanged.
+
+### What was not shown
+
+- **The officer walks through walls** to reach the player, and the push
+  step sets the law to answer a first offence. As shipped a first push
+  is only noted.
+- **Only walls give way in an earthquake.** Nothing falls from shelves,
+  no building comes down whole, roads and the ground do not crack, and
+  cars drive on. In the earthquake picture a traffic car that stopped
+  just behind the player is cut through by the camera and shows as a
+  grey slab.
+- **The dog** walks through walls and is mostly out of the frame in its
+  picture. **The submersible** has no water drawn around it under the
+  surface, so its picture looks like a craft in fog.
+- **Saves do not hold** the dog's friendship, the submersible, a line
+  in the water, a car stopped after a crash, or a penalty not yet paid.
+- **No rod, line or fish is drawn**, and the angler in the picture is
+  standing waist deep where the sand shelves.
+- **The bicycle is drawn as a small motorcycle**, and it is ridden on
+  the pavement in its picture because that is where it stands.
+- **Traffic cars are struck but do not strike**: one does not run into
+  the player or into another, and a struck car is not pushed along.
+- People are solid to someone walking, not to each other or to cars
+  below the speed that knocks them down.
+- No sound for any of it, and nothing here was run in the browser.
+- Everything owed from stage 1 and from phase 4 is still owed.

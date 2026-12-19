@@ -600,8 +600,9 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        check_breach, check_crash, check_damage, check_day, check_fire, check_gear, check_jump,
-        check_play, check_town,
+        check_breach, check_collide, check_crash, check_cycle, check_damage, check_day, check_fire,
+        check_fishing, check_gear, check_jump, check_knock, check_law, check_pet, check_play,
+        check_quake, check_solid, check_sub, check_town,
     };
 
     #[test]
@@ -689,6 +690,100 @@ mod tests {
         assert!(report.pieces >= 2, "{report:?}");
         // The wall is still solid: the car does not carry on through it.
         assert!(report.after_m_s < 3.0, "{report:?}");
+    }
+
+    #[test]
+    fn someone_struck_by_a_car_goes_down_and_gets_up_on_rapier() {
+        let report = check_knock(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.knocked >= 1 && report.most_fleeing >= 1,
+            "{report:?}"
+        );
+        assert_eq!(report.knocked_with_conflict_off, 0, "{report:?}");
+        assert_eq!(
+            report.people_before_and_after.0, report.people_before_and_after.1,
+            "{report:?}"
+        );
+        assert!(report.thrown_m > 1.0, "{report:?}");
+        assert!(
+            report.fall_health_left > 0.0 && report.fall_health_left < 1.0,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn pushing_people_brings_a_warning_an_officer_and_a_penalty_on_rapier() {
+        let report = check_law(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.pushes_until_sought >= 2, "{report:?}");
+        assert!(report.officer_set_out_m > 40.0, "{report:?}");
+        assert!(report.officer_arrival_s > 5.0, "{report:?}");
+        assert_eq!(report.penalty_cents, 25_000, "{report:?}");
+        assert_eq!(report.searches_with_law_off, 0, "{report:?}");
+        assert_eq!(report.lost, 1, "{report:?}");
+    }
+
+    #[test]
+    fn the_submersible_dives_rests_on_the_floor_and_comes_up_on_rapier() {
+        let report = check_sub(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.deepest_m > 4.0, "{report:?}");
+        assert!(report.least_clearance_m > 0.1, "{report:?}");
+        assert!(report.speed_m_s > 1.2, "{report:?}");
+    }
+
+    #[test]
+    fn an_earthquake_throws_people_down_and_brings_walls_down_on_rapier() {
+        let report = check_quake(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.great_peak_m_s > 2.0, "{report:?}");
+        assert_eq!(
+            report.buildings_shaken_and_damaged.0, report.buildings_shaken_and_damaged.1,
+            "{report:?}"
+        );
+        assert!(report.sections_saved >= 2, "{report:?}");
+        assert!(
+            report.people_fell >= 1 && report.moderate_ran >= 1,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn the_dog_follows_sits_stays_waits_rides_and_cowers_on_rapier() {
+        let report = check_pet(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.followed_m > 30.0, "{report:?}");
+        assert!(report.moved_while_staying_m < 0.01, "{report:?}");
+        assert!(report.deepest_water_m < 0.36, "{report:?}");
+        assert!(report.rode_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn an_angler_casts_lands_loses_and_reels_in_on_rapier() {
+        let report = check_fishing(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!((report.casts, report.missed), (3, 1), "{report:?}");
+        assert!(
+            report.depth_m >= 0.5 && report.length_cm >= 15.0,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_rider_pedals_sprints_tires_and_coasts_on_rapier() {
+        let report = check_cycle(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.sprint_m_s > report.ease_m_s * 1.4, "{report:?}");
+        assert!(report.spent_m_s < report.sprint_m_s, "{report:?}");
+        assert!(report.coast_m_s > report.ease_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_run_into_in_traffic_stops_or_is_a_wreck_on_rapier() {
+        let report = check_collide(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.closing_m_s >= 1.5, "{report:?}");
+        assert!(report.moved_while_stopped_m < 0.05, "{report:?}");
+    }
+
+    #[test]
+    fn a_walker_comes_up_against_people_on_rapier() {
+        let report = check_solid(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.nearest_m > 0.5, "{report:?}");
+        assert!(report.nearest_through_m < 0.3, "{report:?}");
     }
 
     #[test]
