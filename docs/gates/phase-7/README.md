@@ -51,6 +51,25 @@ browser.
   Rapier too, unseen since the prediction change because this
   repository's adapter tests had not been run at that pin).
 
+## A hundred players in one place
+
+The core's new crowd check (open-world decision 0031) runs in both
+physics adapters' tests: a server and a hundred clients on a link with
+150 ms each way and one unreliable message in fifty lost. Everyone joins,
+stands in rows and walks out in a fan for 12 seconds. On Rapier and on
+Avian every client is shown all 99 others afterwards, no client is sent
+more than 72,000 bytes a second, and the eight people nearest each player
+are shown within 2.5 m of where their own screens have them.
+
+As first run it failed: each client was shown about half the crowd,
+because the nearest players took the whole send budget every time. The
+core now gives far things their turn.
+
+In a release build the whole run, server and all hundred clients in one
+thread, takes about 13 s on Rapier and 14 s on Avian. The server's share
+of that alone is not measured. It is a headless check: no hundred-player
+session has been drawn or run over a socket.
+
 ## What was not shown
 
 - **The paid geodata adapter the roadmap names is not built.** It needs
@@ -59,7 +78,8 @@ browser.
 - **Bevy is named by two adapters now**, the renderer and Avian's. That
   breaks the letter of the one-library-one-crate rule and is an exception
   waiting for Steve's word (decision 0012, status proposed).
-- **Several servers and a hundred players in a region** are not started.
+- **Several servers for one region** are not started. A hundred players
+  is shown headless only, on foot, with nobody driving or fighting.
 - Avian: no shared session over a socket, no browser build, no speed
   measured against Rapier, and one drawn step only.
 - Downtown Los Angeles: one drawn step. Its picture shows the place name
@@ -75,6 +95,6 @@ browser.
 Passed: a second region from configuration alone; a second geodata
 adapter and a second physics adapter with no change to any core
 interface. Not passed as written: the physics swap did need two fixes to
-the core's behaviour, the named paid geodata adapter is not built, and
-the scale-out work (several servers, 100+ players) is not begun. The
-phase stays open.
+the core's behaviour, the named paid geodata adapter is not built, a
+hundred players is shown headless only, and several servers is not
+begun. The phase stays open.

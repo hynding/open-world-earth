@@ -600,10 +600,10 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        check_breach, check_collide, check_crash, check_cycle, check_damage, check_day, check_fire,
-        check_fishing, check_gear, check_jump, check_knock, check_law, check_pet, check_play,
-        check_quake, check_session, check_solid, check_sub, check_surf, check_surge,
-        check_together, check_town,
+        CROWD, check_breach, check_collide, check_crash, check_crowd, check_cycle, check_damage,
+        check_day, check_fire, check_fishing, check_gear, check_jump, check_knock, check_law,
+        check_pet, check_play, check_quake, check_session, check_solid, check_sub, check_surf,
+        check_surge, check_together, check_town,
     };
 
     #[test]
@@ -800,6 +800,15 @@ mod tests {
         assert_eq!(report.players, 8, "{report:?}");
         assert!(report.bytes_per_second < 64_000.0, "{report:?}");
         assert!(report.largest_step_m < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn a_hundred_players_share_a_place_on_rapier() {
+        let report = check_crowd(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.players, CROWD, "{report:?}");
+        assert_eq!(report.fewest_shown, CROWD - 1, "{report:?}");
+        assert!(report.bytes_per_second.1 < 72_000.0, "{report:?}");
+        assert!(report.nearest_apart_m < 2.5, "{report:?}");
     }
 
     #[test]
