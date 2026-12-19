@@ -27,6 +27,8 @@ pub(crate) struct Options {
     pub(crate) headless: bool,
     /// Save a recording of the play session here when the client closes.
     pub(crate) record_path: Option<String>,
+    /// Save the game here when the client closes.
+    pub(crate) save_path: Option<String>,
     /// Where to look from, when, and how finely.
     pub(crate) earth: EarthOptions,
 }
@@ -55,6 +57,11 @@ usage: earth-client [options]
   --record FILE                              save a recording of the play
                                              session when the client closes,
                                              for earth-server --replay
+  --save FILE                                save the game when the client
+                                             closes
+  --load FILE                                carry on from a saved game: the
+                                             place, the hour, what the player
+                                             had and what was broken
 and, each with -- in front:";
     /// The folder tiles are read from unless `--tiles` says otherwise: where
     /// the pipeline writes them.
@@ -78,6 +85,7 @@ and, each with -- in front:";
             test_scene: false,
             headless: false,
             record_path: None,
+            save_path: None,
             earth: EarthOptions::default(),
         };
         let mut rest = arguments.iter();
@@ -126,6 +134,16 @@ and, each with -- in front:";
                 "--record" => {
                     options.record_path = Some(value()?.clone());
                     options.earth.record = true;
+                }
+                "--save" => options.save_path = Some(value()?.clone()),
+                "--load" => {
+                    let file = value()?;
+                    let bytes =
+                        std::fs::read(file).map_err(|error| format!("--load: {file}: {error}"))?;
+                    options
+                        .earth
+                        .set_save_bytes(&bytes)
+                        .map_err(|problem| format!("--load: {file}: {problem}"))?;
                 }
                 "--scenario-file" => {
                     let file = value()?;

@@ -12,7 +12,8 @@ mod script;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, EarthOptions, recording_of, single_player_earth, single_player_test_scene,
+    ClientAdapters, EarthOptions, recording_of, save_of, single_player_earth,
+    single_player_test_scene,
 };
 use earth_platform_native::{FileStorage, StderrTelemetry, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
@@ -29,12 +30,15 @@ use script::ScriptedPlatform;
 use std::io::Write;
 use std::process::ExitCode;
 
-/// A session that saves its recording to a file when it ends.
+/// A session that saves its recording, its game or both to files when
+/// it ends.
 struct Recorded {
     /// The session.
     simulation: Simulation,
     /// Where the recording goes.
-    path: String,
+    path: Option<String>,
+    /// Where the saved game goes.
+    save_path: Option<String>,
 }
 
 impl FrameHandler for Recorded {
@@ -45,25 +49,34 @@ impl FrameHandler for Recorded {
 
 impl Drop for Recorded {
     fn drop(&mut self) {
-        let saved = match recording_of(&self.simulation) {
-            Some(bytes) => std::fs::write(&self.path, &bytes)
-                .map(|()| {
-                    format!(
-                        "play: recorded the session to {} ({} bytes)",
-                        self.path,
+        let mut lines = Vec::new();
+        if let Some(path) = &self.path {
+            lines.push(match recording_of(&self.simulation) {
+                Some(bytes) => match std::fs::write(path, &bytes) {
+                    Ok(()) => format!(
+                        "play: recorded the session to {path} ({} bytes)",
                         bytes.len()
-                    )
-                })
-                .map_err(|error| format!("the recording was not saved to {}: {error}", self.path)),
-            None => Err(format!(
-                "there is no recording to save to {}: nothing was played",
-                self.path
-            )),
-        };
+                    ),
+                    Err(error) => format!("the recording was not saved to {path}: {error}"),
+                },
+                None => {
+                    format!("there is no recording to save to {path}: nothing was played")
+                }
+            });
+        }
+        if let Some(path) = &self.save_path {
+            lines.push(match save_of(&self.simulation) {
+                Some(bytes) => match std::fs::write(path, &bytes) {
+                    Ok(()) => format!("play: saved the game to {path} ({} bytes)", bytes.len()),
+                    Err(error) => format!("the game was not saved to {path}: {error}"),
+                },
+                None => format!("there is no game to save to {path}: nothing was played"),
+            });
+        }
         // A closed output is no reason to fail on the way out.
-        let _ = match saved {
-            Ok(line) | Err(line) => writeln!(std::io::stderr(), "{line}"),
-        };
+        for line in lines {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
     }
 }
 
@@ -154,10 +167,16 @@ fn main() -> ExitCode {
         };
         single_player_earth(adapters, &options.earth)
     };
-    let session: Box<dyn FrameHandler> = match options.record_path {
-        Some(path) => Box::new(Recorded { simulation, path }),
-        None => Box::new(simulation),
-    };
+    let session: Box<dyn FrameHandler> =
+        if options.record_path.is_some() || options.save_path.is_some() {
+            Box::new(Recorded {
+                simulation,
+                path: options.record_path,
+                save_path: options.save_path,
+            })
+        } else {
+            Box::new(simulation)
+        };
     match host.run(session) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {

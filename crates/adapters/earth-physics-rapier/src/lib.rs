@@ -599,7 +599,10 @@ impl PhysicsPort for RapierPhysics {
 mod tests {
     use super::*;
     use ow_conformance::check_physics;
-    use ow_runtime::play::check::{check_day, check_gear, check_jump, check_play, check_town};
+    use ow_runtime::play::check::{
+        check_breach, check_crash, check_damage, check_day, check_fire, check_gear, check_jump,
+        check_play, check_town,
+    };
 
     #[test]
     fn rapier_passes_the_physics_conformance_checks() {
@@ -646,6 +649,46 @@ mod tests {
         assert!(report.inside_m > 1.0, "{report:?}");
         assert_eq!(report.money_left_cents, 25_000 - report.paid_cents);
         assert!(report.stamina.1 > report.stamina.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_felled_tree_stays_down_through_a_dropped_tile_and_a_save_on_rapier() {
+        let report = check_damage(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.felled >= 1 && report.pieces >= 2, "{report:?}");
+        // The trunk is solid here, and still the car goes on through it.
+        assert!(
+            report.kept_m_s > 1.0 && report.kept_m_s < report.struck_at_m_s,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_grove_burns_on_a_dry_wind_and_a_storm_puts_a_fire_out_on_rapier() {
+        let report = check_fire(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.most_burning >= 5 && report.burnt_out >= 1,
+            "{report:?}"
+        );
+        assert!(report.health_lost > 0.05, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_crashed_through_trees_is_damaged_and_mended_on_rapier() {
+        let report = check_crash(Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.car_left < 0.97 && report.driver_lost > 0.0,
+            "{report:?}"
+        );
+        assert!(report.mending_cents > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_knocks_a_hole_in_a_timber_wall_and_is_stopped_by_it_on_rapier() {
+        let report = check_breach(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.holes, 1, "{report:?}");
+        assert!(report.pieces >= 2, "{report:?}");
+        // The wall is still solid: the car does not carry on through it.
+        assert!(report.after_m_s < 3.0, "{report:?}");
     }
 
     #[test]

@@ -7,6 +7,7 @@ use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
 use ow_scenario::{Scenario, built_in};
+use ow_session::SaveGame;
 use ow_sky::WorldTime;
 use ow_weather::WeatherKind;
 use ow_world::QualityTier;
@@ -56,6 +57,10 @@ pub struct EarthOptions {
     /// headless server. An app that can save one sets this; it has no
     /// name in [`EarthOptions::set`].
     pub record: bool,
+    /// A saved game to carry on from. Set with
+    /// [`EarthOptions::set_save_bytes`], which also moves the start and
+    /// the clock to the save's.
+    pub load: Option<SaveGame>,
 }
 
 /// Where a player starts.
@@ -124,6 +129,7 @@ impl Default for EarthOptions {
             weather_seed: 0,
             rules: RuleSet::new(),
             record: false,
+            load: None,
         }
     }
 }
@@ -292,6 +298,25 @@ impl EarthOptions {
         Ok(())
     }
 
+    /// Carries on from the saved game in `bytes`: play starts where and
+    /// when the game was saved, on the world state it was saved on, with
+    /// what the player had and the world as it had been left.
+    pub fn set_save_bytes(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let save =
+            SaveGame::decode(bytes).map_err(|error| format!("the save does not read: {error}"))?;
+        self.play = Some(PlayStart {
+            latitude_deg: save.latitude_rad.to_degrees(),
+            longitude_deg: save.longitude_rad.to_degrees(),
+            heading_deg: save.facing_rad.to_degrees(),
+        });
+        self.time = WorldTime::from_unix_seconds(save.world_seconds);
+        self.weather_seed = save.weather_seed;
+        self.state = save.state.clone();
+        self.aloft_m = None;
+        self.load = Some(save);
+        Ok(())
+    }
+
     /// Lays the rules written in `text`, one `name value` pair to a line,
     /// over the rules set so far.
     pub fn add_rules_text(&mut self, text: &str) -> Result<(), String> {
@@ -344,6 +369,7 @@ impl EarthOptions {
         config.start_time = self.time;
         config.weather_seed = self.weather_seed;
         config.record = self.record;
+        config.load = self.load.clone();
         config.rules = self.rules.clone();
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();
@@ -537,6 +563,40 @@ mod tests {
             .unwrap();
         assert_eq!(options.play_config().unwrap().scenario.steps.len(), 2);
         assert!(options.set_scenario_text("step travel").is_err());
+    }
+
+    #[test]
+    fn a_saved_game_moves_the_start_and_the_clock_to_its_own() {
+        let save = SaveGame {
+            world_seconds: 1_707_120_000.0,
+            weather_seed: 2024,
+            state: "base".to_owned(),
+            latitude_rad: 34.02_f64.to_radians(),
+            longitude_rad: (-118.5_f64).to_radians(),
+            facing_rad: 90.0_f64.to_radians(),
+            health: 0.5,
+            money_cents: 4_200,
+            belongings: vec![("water".to_owned(), 1)],
+            damage: Default::default(),
+            car: None,
+        };
+        let mut options = EarthOptions::default();
+        assert!(options.play_config().is_none());
+        options.set_save_bytes(&save.encode()).unwrap();
+        let play = options.play_config().unwrap();
+        assert_eq!(play.load, Some(save));
+        assert!((play.start.latitude_rad.to_degrees() - 34.02).abs() < 1e-9);
+        assert!((play.heading_rad.to_degrees() - 90.0).abs() < 1e-9);
+        assert_eq!(play.start_time.unix_seconds, 1_707_120_000.0);
+        assert_eq!(play.weather_seed, 2024);
+        assert_eq!(
+            options.viewer_config().start_time.unix_seconds,
+            1_707_120_000.0
+        );
+
+        let before = options.clone();
+        assert!(options.set_save_bytes(b"not a save").is_err());
+        assert_eq!(options, before);
     }
 
     #[test]

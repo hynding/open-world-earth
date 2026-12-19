@@ -112,6 +112,15 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     simulation
 }
 
+/// The session as it would be saved now, as the bytes of a save file,
+/// once a player is in it. The server brings it up to date once a second.
+pub fn save_of(simulation: &Simulation) -> Option<Vec<u8>> {
+    simulation
+        .server()
+        .and_then(|server| server.world().resource::<ow_session::SaveGame>())
+        .map(ow_session::SaveGame::encode)
+}
+
 /// The recording a session made so far, as the bytes of a recording file,
 /// when the session was started with the `record` option.
 pub fn recording_of(simulation: &Simulation) -> Option<Vec<u8>> {

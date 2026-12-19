@@ -32,6 +32,13 @@
 #      part of it, more cars at the rush than at night and people out by
 #      day. And the whole run of the phase 4 gate: from the aeroplane at
 #      the airport to freefall, wingsuit, parachute and the sea.
+#   8. Damage: a player drives a car into a young tree in Ocean Park and
+#      brings it down, and the game is saved on the way out. A second run
+#      carries on from the save and must find the tree still down without
+#      anyone striking it. A third drives at speed into the wall of a
+#      timber shop and must knock a hole in it, and a fourth drives into
+#      a masonry wall in town, which must hold and leave the car the
+#      worse for it.
 #
 #   ci/gate.sh             every part
 #   ci/gate.sh desktop     only the desktop client
@@ -40,6 +47,8 @@
 #   ci/gate.sh play        only the play steps of both clients
 #   ci/gate.sh living      only the living world: weather, traffic, the
 #                          recorded scenario and the day
+#   ci/gate.sh damage      only damage: a felled tree, a save, a hole in a
+#                          wall and a crash
 #
 # Needs a tileset in data/tiles (or the folder named by TILES); build one
 # with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
@@ -51,10 +60,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
+# How long one run of the desktop client may take, in seconds. Software
+# rendering on a busy machine needs most of an hour for the longest step.
+patience="${GATE_PATIENCE_SECONDS:-3600}"
 step() { printf '\n== %s\n' "$1"; }
 
 if [ ! -f "$tiles/terrain/base/index.txt" ]; then
@@ -78,12 +90,18 @@ not_blank() {
 # Runs the desktop client with the given arguments, under a virtual display
 # when there is no real one. The log goes to the file named first.
 desktop() {
-    local log="$1"; shift
+    local log="$1" status=0; shift
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-        timeout 1500 target/debug/earth-client "$@" > "$log" 2>&1
+        timeout "$patience" target/debug/earth-client "$@" > "$log" 2>&1 || status=$?
     else
-        timeout 1500 xvfb-run -a -s "-screen 0 1280x720x24" target/debug/earth-client "$@" > "$log" 2>&1
+        timeout "$patience" xvfb-run -a -s "-screen 0 1280x720x24" target/debug/earth-client "$@" > "$log" 2>&1 || status=$?
     fi
+    if [ "$status" = 124 ]; then
+        echo "the desktop client was stopped after $patience seconds without finishing; its log is $log" >&2
+    elif [ "$status" != 0 ]; then
+        echo "the desktop client ended with status $status; its log is $log" >&2
+    fi
+    return "$status"
 }
 
 # The frame each desktop capture is taken on. The terrain must have settled
@@ -187,7 +205,7 @@ not_blank "$out/native-map.png"
 check_city pier "$out/native-map.log"
 fi
 
-if wanted desktop || [ "$part" = play ] || [ "$part" = living ]; then
+if wanted desktop || [ "$part" = play ] || [ "$part" = living ] || [ "$part" = damage ]; then
 # Runs a scripted player and checks the log. $1 names the capture, $2 is
 # what the player must end up doing; the rest are client arguments.
 play() {
@@ -431,6 +449,47 @@ awk '
         if (day_people <= night_people) { print "people: " day_people " out around midday, " night_people " before dawn" > "/dev/stderr"; exit 1 }
         if (!ended) { print "the player did not end the day on foot" > "/dev/stderr"; exit 1 }
     }' "$out/server-day.log"
+fi
+
+if wanted damage; then
+step "damage: a car brings a tree down in Ocean Park, and the game is saved"
+# A young tree stands 137 m ahead of the start with nothing in the way.
+# The player gets into the car, drives at it, brakes, backs up to where
+# it fell and gets out.
+rm -f "$out/felled.owsv"
+play play-fell "on foot" --play 33.998211,-118.484365,30 --frame-seconds 0.1 --frames 360 \
+    --save "$out/felled.owsv" \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 215:-w 215:+s 262:-s 262:+space 300:-space 310:e'
+said play-fell 'play: a car at [0-9]* m/s brought down a [0-9]* m tree; 1 down in this session' \
+    'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again' \
+    'play: saved the game to '
+echo "  $(grep -o 'a car at .* brought down.*' "$out/native-play-fell.log")"
+echo "  $(grep -o 'saved the game.*' "$out/native-play-fell.log")"
+
+step "damage: carrying on from the save, the tree is still down"
+play play-fell-again "on foot" --load "$out/felled.owsv" --frames 200
+said play-fell-again 'play: carrying on from a save: 1 things in the world are not as built'
+if grep -q 'brought down' "$out/native-play-fell-again.log"; then
+    echo "play-fell-again: a tree was struck; it should have been down from the start" >&2
+    exit 1
+fi
+echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-fell-again.log")"
+
+step "damage: a car at speed knocks a hole in the wall of a timber shop"
+# A low pitched-roof shop by the beach with a clear run of 125 m to its
+# wall. The car reaches it at about 27 m/s, more than a timber wall takes.
+play play-breach "driving" --play 34.014626,-118.502467,43.4 --frame-seconds 0.1 --frames 300 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 250:-w'
+said play-breach 'play: a car at [0-9]* m/s broke through the timber wall of a building; 1 holes' \
+    'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again'
+echo "  $(grep -o 'a car at .* broke through.*' "$out/native-play-breach.log")"
+
+step "damage: a car driven into a wall is the worse for it"
+play play-crash "driving" --play street --frame-seconds 0.1 --frames 500 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 200:+a 215:-a 400:-w'
+said play-crash 'play: a car at [0-9]* m/s struck the wall of a building, which held'
+said play-crash 'play: a car going [0-9]* m/s lost [0-9]* m/s in a crash and has [0-9]*% of its strength left'
+grep -o 'a car going .*' "$out/native-play-crash.log" | sed 's/^/  /'
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"
