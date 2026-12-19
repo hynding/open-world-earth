@@ -7,6 +7,12 @@ and no sound device, against the tilesets built by `earth-pipeline` from
 this phase with a sea floor (5,206 tiles, 94 MB, 10,012 shared edges
 compared, no mismatches); the city tiles are those of phase 2.
 
+The whole gate passed with open-world pinned at 57bc2aa. Two faults it
+showed (below) were then fixed, and the play steps of both clients were run
+again and passed with the pin at a869dec, which this commit records. The
+view captures were not repeated; the core changes between the two are the
+player's log line and the headless check.
+
 The gate in the roadmap reads: a player can walk, swim and drive anywhere in
 the region without falling through, and the same headless test passes on the
 null and Rapier adapters.
