@@ -9,8 +9,12 @@
 #   3. The desktop client plays: a person is put on the beach, in the
 #      village and under the bluff, a scripted
 #      player runs into the sea and swims, and another gets into the car
-#      and drives down the street. The client's log must say each happened
-#      and that nobody is under the ground.
+#      and drives down the street. A player on a jetpack lifts off, one
+#      rides the motorcycle, one swims out and takes the boat, one takes
+#      off in the aeroplane from the airport, and one starts high over the
+#      beach, falls, opens the wingsuit and then the parachute, and comes
+#      down in the sea. The client's log must say each happened and that
+#      nobody on the ground is under it or over it.
 #   4. The browser client draws four views in a WebGPU tab, within the
 #      browser's tile memory, and puts a player on the beach.
 #   5. Both still draw the phase 0 test scene.
@@ -61,9 +65,9 @@ not_blank() {
 desktop() {
     local log="$1"; shift
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-        timeout 900 target/debug/earth-client "$@" > "$log" 2>&1
+        timeout 1500 target/debug/earth-client "$@" > "$log" 2>&1
     else
-        timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" target/debug/earth-client "$@" > "$log" 2>&1
+        timeout 1500 xvfb-run -a -s "-screen 0 1280x720x24" target/debug/earth-client "$@" > "$log" 2>&1
     fi
 }
 
@@ -100,14 +104,16 @@ check_city() {
 
 cargo build --quiet -p earth-client -p earth-server
 
-# Nobody on foot or in a car is ever under the ground or in the air. The
-# client says how high the player is each time what they are doing changes,
-# once the ground there is drawn; $1 names the capture and $2 is its log.
-# A log that never says so fails too.
+# Nobody on foot, in a car or on a motorcycle is ever under the ground or
+# in the air. The client says how high the player is each time what they
+# are doing changes, once the ground there is drawn; $1 names the capture
+# and $2 is its log. A log that never says so fails too, unless $3 is
+# "if-said", for a run that need not touch the ground at all.
 on_the_ground() {
     local above value
-    above="$(sed -n 's/.*play: now \(on foot\|driving\) at .*, \(-\?[0-9.]*\) m above the ground/\2/p' "$2")"
+    above="$(sed -n 's/.*play: now \(on foot\|driving\|riding\) at .*, \(-\?[0-9.]*\) m above the ground/\2/p' "$2")"
     if [ -z "$above" ]; then
+        [ "${3:-}" = "if-said" ] && return 0
         echo "$1: the log never says how high the player stands" >&2
         exit 1
     fi
@@ -184,9 +190,23 @@ play() {
         *"play: now $doing at"*) ;;
         *) echo "$name: the player should end up $doing; the log's last word is: ${last:-nothing}" >&2; exit 1 ;;
     esac
-    on_the_ground "$name" "$log"
+    case "$doing" in
+        "on foot"|driving|riding) on_the_ground "$name" "$log" ;;
+        *) on_the_ground "$name" "$log" if-said ;;
+    esac
     not_blank "$out/native-$name.png"
     echo "  ${last#*earth_viewer: }"
+}
+# Fails unless the log of the capture named $1 says the player was, at some
+# time, doing each of the things named after it.
+went_through() {
+    local name="$1" doing; shift
+    for doing in "$@"; do
+        if ! grep -q "play: now $doing at" "$out/native-$name.log"; then
+            echo "$name: the player was never $doing" >&2
+            exit 1
+        fi
+    done
 }
 play play-beach "on foot" --play beach --frames 260
 play play-village "on foot" --play village --frames 260
@@ -195,6 +215,29 @@ play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
     --script '100:+w 100:+shift'
 play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+# Phase 4, stage 1: the gear, the vehicles and the way down from the sky.
+play play-jetpack "on a jetpack" --play beach --frame-seconds 0.1 --frames 200 \
+    --script '100:f 105:+space 150:-space 150:+w'
+play play-ride "riding" --play street --frame-seconds 0.1 --frames 220 \
+    --script '100:+a 108:-a 112:e 120:+w'
+# The boat is moored in the first water deep enough off the beach. The
+# player runs and swims out, trying the boat every three seconds; once it
+# is under way it will not let them out again.
+play play-boat "boating" --play beach --frame-seconds 0.1 --frames 520 \
+    --script '100:+w 100:+shift 200:e 230:e 260:e 290:e 320:e 350:e 380:e 410:e 440:e'
+went_through play-boat "on foot" swimming
+play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
+    --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
+went_through play-fly "on foot"
+play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
+play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
+    --script '110:f'
+play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds 0.1 \
+    --frames 250 --script '100:f 110:f'
+# One unbroken fall from 1,500 m: freefall, wingsuit, parachute, sea.
+play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
+    --frames 1500 --script '110:f 500:f'
+went_through play-fall-to-sea "in freefall" gliding "under a parachute"
 fi
 
 if wanted desktop; then

@@ -16,7 +16,7 @@ pub const MESSAGE_ELEMENT_ID: &str = "message";
 /// address says otherwise with `?tiles=`.
 pub const DEFAULT_TILES_URL: &str = "tiles";
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 13] = [
+pub const OPTION_NAMES: [&str; 14] = [
     "view",
     "time",
     "time-rate",
@@ -30,6 +30,7 @@ pub const OPTION_NAMES: [&str; 13] = [
     "play",
     "scenario",
     "arcade",
+    "aloft",
 ];
 
 #[cfg(target_arch = "wasm32")]

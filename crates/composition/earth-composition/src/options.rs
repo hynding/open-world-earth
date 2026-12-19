@@ -40,6 +40,9 @@ pub struct EarthOptions {
     pub scenario: Scenario,
     /// Play with the arcade rules: quicker, more forgiving.
     pub arcade: bool,
+    /// Start the player this far above the ground, in metres, already
+    /// falling.
+    pub aloft_m: Option<f64>,
 }
 
 /// Where a player starts.
@@ -56,6 +59,9 @@ pub struct PlayStart {
 /// How far above the ellipsoid the camera waits, in metres, until the
 /// player has been put on the ground.
 const WAITING_HEIGHT_M: f64 = 60.0;
+/// The greatest height a player may start at, in metres: about where a
+/// jump aeroplane flies.
+const MAX_ALOFT_M: f64 = 6_000.0;
 /// The scenario played unless one is named.
 const DEFAULT_SCENARIO: &str = "free-play";
 
@@ -86,6 +92,7 @@ impl Default for EarthOptions {
                 steps: Vec::new(),
             }),
             arcade: false,
+            aloft_m: None,
         }
     }
 }
@@ -111,12 +118,15 @@ impl EarthOptions {
   no-names                                   leave out place names
   play NAME|LAT,LON[,HEADING]                play on the ground instead of
                                              flying: a start (street, beach,
-                                             village, bluff) or degrees
+                                             village, bluff, airport) or
+                                             degrees
   scenario NAME                              what to play: free-play,
                                              tutorial-on-foot,
                                              tutorial-swimming or
                                              tutorial-driving
-  arcade                                     quicker, more forgiving rules";
+  arcade                                     quicker, more forgiving rules
+  aloft METRES                               start the player this high over
+                                             the ground, already falling";
 
     /// Sets one option by name. A value that cannot be understood is
     /// reported and changes nothing.
@@ -164,6 +174,20 @@ impl EarthOptions {
                 })?;
             }
             "arcade" => self.arcade = true,
+            "aloft" => {
+                self.aloft_m = Some(
+                    value
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|height_m| (1.0..=MAX_ALOFT_M).contains(height_m))
+                        .ok_or_else(|| {
+                            format!(
+                                "aloft is a height in metres from 1 to {MAX_ALOFT_M}, \
+                                 not {value:?}"
+                            )
+                        })?,
+                );
+            }
             other => return Err(format!("unknown option {other:?}")),
         }
         Ok(())
@@ -185,7 +209,7 @@ impl EarthOptions {
             CameraPose::from_degrees(
                 start.latitude_deg,
                 start.longitude_deg,
-                WAITING_HEIGHT_M,
+                WAITING_HEIGHT_M + self.aloft_m.unwrap_or(0.0),
                 start.heading_deg,
                 -15.0,
             )
@@ -214,6 +238,7 @@ impl EarthOptions {
         config.state = self.state.clone();
         config.scenario = self.scenario.clone();
         config.arcade = self.arcade;
+        config.aloft_m = self.aloft_m;
         Some(config)
     }
 }
@@ -342,9 +367,11 @@ mod tests {
         options.set("play", "beach").unwrap();
         options.set("scenario", "tutorial-swimming").unwrap();
         options.set("arcade", "").unwrap();
+        options.set("aloft", "900").unwrap();
         let play = options.play_config().unwrap();
         assert_eq!(play.scenario.id, "tutorial-swimming");
         assert!(play.arcade);
+        assert_eq!(play.aloft_m, Some(900.0));
         let viewer = options.viewer_config();
         assert!(viewer.play);
         assert!(
@@ -371,6 +398,9 @@ mod tests {
             ("time-rate", "fast"),
             ("quality", "best"),
             ("colour", "blue"),
+            ("aloft", "high"),
+            ("aloft", "0"),
+            ("aloft", "100000"),
             ("play", "the moon"),
             ("play", "34.0"),
             ("play", "91,0"),

@@ -599,7 +599,7 @@ impl PhysicsPort for RapierPhysics {
 mod tests {
     use super::*;
     use ow_conformance::check_physics;
-    use ow_runtime::play::check::check_play;
+    use ow_runtime::play::check::{check_gear, check_jump, check_play};
 
     #[test]
     fn rapier_passes_the_physics_conformance_checks() {
@@ -617,6 +617,24 @@ mod tests {
             report
                 .wall_gap_m
                 .is_some_and(|gap_m| (0.0..1.0).contains(&gap_m)),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_pilot_jumps_glides_parachutes_into_the_sea_and_dives_on_rapier() {
+        let report = check_jump(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.jumped_from_m > 600.0, "{report:?}");
+        assert!(report.health > 0.99, "{report:?}");
+    }
+
+    #[test]
+    fn the_jetpack_motorcycle_grappling_line_and_boat_work_on_rapier() {
+        let report = check_gear(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.fuel_used > 0.0, "{report:?}");
+        // Rapier gives the house a wall for the line to hook.
+        assert!(
+            report.grapple_lift_m.is_some_and(|lift_m| lift_m > 0.5),
             "{report:?}"
         );
     }
