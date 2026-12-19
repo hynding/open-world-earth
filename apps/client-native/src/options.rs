@@ -46,7 +46,7 @@ impl Options {
     /// How to call the program.
     pub(crate) const USAGE: &'static str = "\
 usage: earth-client [options]
-  --tiles FOLDER                             the tileset to draw (data/tiles)
+  --tiles FOLDER|FILE.owpk                   the tileset to draw (data/tiles)
   --capture FILE.png                         save a frame and close
   --frames N                                 the frame to save (300)
   --frame-seconds S                          how long each frame of a capture

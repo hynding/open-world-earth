@@ -5,6 +5,7 @@
 #     The one exception is wasm-bindgen in the browser client, which must be
 #     in the crate that exports the start function (decision record 0002).
 #   - Each third-party library is named by exactly one adapter crate.
+#     Bevy is also named by the Avian physics adapter (decision record 0012).
 #   - There are no hosted workflow files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,6 +40,10 @@ third_party="$(for manifest in crates/adapters/*/Cargo.toml; do
         case "$name" in ow-*|earth-*) ;; *) echo "$name $manifest" ;; esac
     done
 done | sort -u)"
+# Avian keeps its bodies in Bevy's entity store, so the Avian adapter must
+# name Bevy as well as the renderer does (decision record 0012). That one
+# crate is let through; anywhere else a second naming still fails.
+third_party="$(echo "$third_party" | grep -v '^bevy crates/adapters/earth-physics-avian/Cargo.toml$')"
 for name in $(echo "$third_party" | awk '{print $1}' | sort | uniq -d); do
     case " $shared " in *" $name "*) continue ;; esac
     echo "$name is named by more than one adapter crate:"

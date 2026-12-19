@@ -1,0 +1,22 @@
+[package]
+name = "earth-geodata-pack"
+description = "The geodata port over a tileset packed into one file, read by ranges."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-geodata.workspace = true
+ow-port-storage.workspace = true
+ow-tile-store.workspace = true
+ow-wire.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-null.workspace = true
+earth-platform-native.workspace = true
+
+[lints]
+workspace = true

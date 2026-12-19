@@ -19,6 +19,7 @@ earth-table-parquet.workspace = true
 ow-built.workspace = true
 ow-economy.workspace = true
 earth-codec-image.workspace = true
+earth-geodata-pack.workspace = true
 
 [lints]
 workspace = true

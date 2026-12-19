@@ -77,3 +77,17 @@ eight clients are served at once.
 - The clients ran for minutes, not hours; nothing here shows a long
   session, a server restart or a full house of 32.
 - Frame rate with others in view is unmeasured on a real graphics card.
+
+## Since the gate
+
+- **Your own steps show at once** (open-world decision 0029, then 0030):
+  with 150 ms each way a key press shows in 0.13 s, not 0.40 s, and the
+  lead stops at crates and people the client is shown.
+- Names stand over other players within 80 m, joiners stand in rows of
+  four behind the start, and a driver who is cut off comes back at the
+  wheel.
+- `ci/gate.sh together` was run again with these on 2026-12-19 at
+  f324549 and passed; the pictures here are from that run, and show the
+  names. The browser tab took about 13 minutes to draw its street this
+  time against about 4 before, on the same software rendering. Why is
+  not known: its tiles do arrive, two or three a second.

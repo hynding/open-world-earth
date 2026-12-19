@@ -136,3 +136,47 @@ Each passes on the null adapter in open-world and on Rapier here
   below the speed that knocks them down.
 - No sound for any of it, and nothing here was run in the browser.
 - Everything owed from stage 1 and from phase 4 is still owed.
+
+## Stage 6: surfing and a storm surge
+
+Run as `ci/gate.sh events` on 2026-12-19 with open-world at 5bbc84e: all
+eleven steps passed, the nine of stages 2 to 5 again and these two.
+
+### The headless checks on both adapters
+
+`check_surf` and `check_surge` pass on the null adapter in open-world and
+on Rapier here (and, since phase 7, on Avian).
+
+### In the region, on the desktop
+
+| Step | What the log says | Picture |
+| --- | --- | --- |
+| `play-surf` | a player caught a wave in 1.7 m of water, its face 1.1 m tall; ends surfing at 18 km/h | [native-play-surf.jpg](native-play-surf.jpg) |
+| `play-surge` | a storm surge began: the sea rises 3.0 m over 20 s, stands for 60 s and falls back over 180 s; the player ends swimming where the beach was | [native-play-surge.jpg](native-play-surge.jpg) |
+
+### What was not shown
+
+- **The wave is a flat grey slab** under the rider, and no board is
+  drawn. The sea around it is still flat.
+- **The surge is the sea drawn higher.** Nothing is carried by it, no
+  building is damaged, and nothing is left wet or strewn when it falls
+  back. In the picture the surfing prompt is on screen although the
+  player is only swimming.
+- Neither was run in the browser, and neither has sound.
+
+## Gate statement
+
+The roadmap's gate for phase 5 is that what is broken stays broken:
+through a dropped tile, a save, and a session carried on. That holds for
+felled trees, walls a car has been through and walls an earthquake
+brought down, on both physics adapters and drawn on the desktop (stages
+1 to 5). Activities and what-ifs planned for the phase are in and gated:
+fishing, a bicycle, a dog, a submersible, surfing, an earthquake and a
+storm surge.
+
+Left out of the phase, and said so here rather than passed: strikes and
+injury between people, a jointed body for someone knocked down,
+buildings burning, street fittings that break, a save key and autosave
+in play, a power cut, a pier to fish from, and volleyball. The brush
+fire what-if is not built and waits for Steve's word. Everything under
+"What was not shown" above is still owed.

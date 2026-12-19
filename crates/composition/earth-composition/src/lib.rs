@@ -7,27 +7,25 @@
 mod options;
 pub mod places;
 
-pub use options::{EarthOptions, PlayStart};
+pub use options::{EarthOptions, PhysicsChoice, PlayStart};
 pub use ow_runtime::AdminRequest;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
 
 use earth_codec_image::ImageCodec;
-use earth_physics_rapier::RapierPhysics;
 use ow_port_audio::AudioPort;
+use ow_port_geodata::GeodataPort;
 use ow_port_net::NetPort;
 use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
 use ow_port_script::ScriptPort;
-use ow_port_storage::StoragePort;
-use ow_port_telemetry::TelemetryPort;
+use ow_port_telemetry::{Severity, TelemetryPort};
 use ow_port_ui::UiPort;
 use ow_runtime::earth::EarthViewer;
 use ow_runtime::play::check::{DaySeen, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{AdminRequests, ClientPorts, Members, ServerName, ServerPorts, Simulation};
-use ow_tile_store::TileStore;
 
 /// How many times a second the server advances the world.
 pub const TICK_RATE_HZ: f64 = 60.0;
@@ -42,11 +40,11 @@ pub struct ClientAdapters {
     pub ui: Box<dyn UiPort>,
     /// Sound.
     pub audio: Box<dyn AudioPort>,
-    /// Where the tileset is read from: a folder, or a web address.
-    pub tiles: Box<dyn StoragePort>,
+    /// Where tiles come from: a folder, a web address or a pack.
+    pub tiles: Box<dyn GeodataPort>,
     /// The same tileset again, for the server half: it reads the ground
     /// players stand on by itself, as a server on another machine would.
-    pub server_tiles: Box<dyn StoragePort>,
+    pub server_tiles: Box<dyn GeodataPort>,
     /// Where log lines go.
     pub telemetry: Box<dyn TelemetryPort>,
     /// Where the server half's log lines go.
@@ -59,8 +57,8 @@ pub struct ClientAdapters {
 /// The adapters a headless play session needs: one played back from a
 /// recording, or one watched for a day.
 pub struct HeadlessAdapters {
-    /// Where the tileset is read from.
-    pub tiles: Box<dyn StoragePort>,
+    /// Where tiles come from.
+    pub tiles: Box<dyn GeodataPort>,
     /// Where log lines go.
     pub telemetry: Box<dyn TelemetryPort>,
     /// What runs a scenario's script.
@@ -68,14 +66,14 @@ pub struct HeadlessAdapters {
 }
 
 impl HeadlessAdapters {
-    /// The server's adapters: these, Rapier for physics, and the null
+    /// The server's adapters: these, the chosen physics, and the null
     /// adapter for the rest.
-    fn server_ports(self) -> ServerPorts {
+    fn server_ports(self, physics: PhysicsChoice) -> ServerPorts {
         let mut ports = ServerPorts::null();
         ports.telemetry = self.telemetry;
         ports.script = self.script;
-        ports.physics = Box::new(RapierPhysics::new());
-        ports.geodata = Box::new(TileStore::new(self.tiles));
+        ports.physics = physics.world();
+        ports.geodata = self.tiles;
         ports
     }
 }
@@ -85,7 +83,7 @@ impl HeadlessAdapters {
 /// sun and sky for the chosen moment.
 ///
 /// When the options ask to play, the server half simulates a person and a
-/// car with Rapier on the ground it reads from `adapters.server_tiles`, and
+/// car with the chosen physics on the ground it reads from `adapters.server_tiles`, and
 /// the camera follows the player.
 pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> Simulation {
     let mut client_ports = ClientPorts::null();
@@ -94,15 +92,20 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     client_ports.ui = adapters.ui;
     client_ports.audio = adapters.audio;
     client_ports.telemetry = adapters.telemetry;
-    client_ports.geodata = Box::new(TileStore::new(adapters.tiles));
+    client_ports.geodata = adapters.tiles;
     client_ports.codec = Box::new(ImageCodec);
     let mut server_ports = ServerPorts::null();
     server_ports.telemetry = adapters.server_telemetry;
     let play = options.play_config();
     if play.is_some() {
         server_ports.script = adapters.script;
-        server_ports.physics = Box::new(RapierPhysics::new());
-        server_ports.geodata = Box::new(TileStore::new(adapters.server_tiles));
+        server_ports.physics = options.physics.world();
+        server_ports.telemetry.log(
+            Severity::Info,
+            "earth",
+            &format!("bodies are simulated by {}", options.physics.name()),
+        );
+        server_ports.geodata = adapters.server_tiles;
     }
     let mut simulation = Simulation::single_player(server_ports, client_ports, TICK_RATE_HZ);
     if let (Some(server), Some(play)) = (simulation.server_mut(), play) {
@@ -127,7 +130,7 @@ pub fn dedicated_earth(
     let play = options
         .play_config()
         .ok_or("a server needs a place for players to start: give the play option")?;
-    let mut ports = adapters.server_ports();
+    let mut ports = adapters.server_ports(options.physics);
     ports.net = net;
     let mut simulation = Simulation::dedicated_server(ports, TICK_RATE_HZ);
     if let Some(server) = simulation.server_mut() {
@@ -178,7 +181,7 @@ pub fn remote_earth(
     client_ports.ui = adapters.ui;
     client_ports.audio = adapters.audio;
     client_ports.telemetry = adapters.telemetry;
-    client_ports.geodata = Box::new(TileStore::new(adapters.tiles));
+    client_ports.geodata = adapters.tiles;
     client_ports.codec = Box::new(ImageCodec);
     client_ports.net = net;
     let mut simulation = Simulation::remote_client(client_ports);
@@ -214,7 +217,11 @@ pub fn replay_session(bytes: &[u8], adapters: HeadlessAdapters) -> Result<Replay
     let recording = Recording::decode(bytes)
         .map_err(|error| format!("the recording does not read: {error}"))?;
     let mut simulation =
-        Simulation::dedicated_server(adapters.server_ports(), recording.tick_rate_hz);
+    // A recording is only exact on the engine it was made with: Rapier.
+        Simulation::dedicated_server(
+            adapters.server_ports(PhysicsChoice::Rapier),
+            recording.tick_rate_hz,
+        );
     let server = simulation.server_mut().ok_or("no server half")?;
     server.add_module(Box::new(PlayServer::replaying(&recording)?));
     for _ in 0..recording.ticks.len() {
@@ -239,7 +246,7 @@ pub fn day_on_the_streets(
     let config = options
         .play_config()
         .ok_or("a day needs a place to stand: give the play option")?;
-    observe_day(adapters.server_ports(), config, speed)
+    observe_day(adapters.server_ports(options.physics), config, speed)
 }
 
 /// A single-player session showing the phase 0 test scene, drawn and driven
@@ -274,6 +281,7 @@ pub fn dedicated_test_scene() -> Simulation {
 mod tests {
     use super::*;
     use ow_null::{MemoryStorage, NullPlatform, NullRender, NullTelemetry};
+    use ow_tile_store::TileStore;
 
     #[test]
     fn the_dedicated_server_ticks_the_test_scene() {
@@ -290,7 +298,7 @@ mod tests {
     #[test]
     fn a_scripted_session_replays_to_the_same_world_on_rapier_and_rhai() {
         let report = ow_runtime::play::check::check_replay(
-            || Box::new(RapierPhysics::new()),
+            || Box::new(earth_physics_rapier::RapierPhysics::new()),
             || Box::new(earth_script_rhai::RhaiScript::new()),
         )
         .unwrap();
@@ -302,7 +310,7 @@ mod tests {
     #[test]
     fn a_recording_that_does_not_read_is_refused() {
         let adapters = HeadlessAdapters {
-            tiles: Box::new(MemoryStorage::new()),
+            tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             telemetry: Box::new(NullTelemetry::new()),
             script: Box::new(ow_null::NullScript::new()),
         };
@@ -316,8 +324,8 @@ mod tests {
             platform: Box::new(NullPlatform::new()),
             ui: Box::new(ow_null::NullUi::new()),
             audio: Box::new(ow_null::NullAudio::new()),
-            tiles: Box::new(MemoryStorage::new()),
-            server_tiles: Box::new(MemoryStorage::new()),
+            tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
+            server_tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             telemetry: Box::new(NullTelemetry::new()),
             server_telemetry: Box::new(NullTelemetry::new()),
             script: Box::new(ow_null::NullScript::new()),

@@ -12,9 +12,8 @@ ow-runtime.workspace = true
 ow-port-render.workspace = true
 ow-port-platform.workspace = true
 ow-port-ui.workspace = true
-ow-port-storage.workspace = true
+ow-port-geodata.workspace = true
 ow-port-telemetry.workspace = true
-ow-tile-store.workspace = true
 ow-world.workspace = true
 ow-sky.workspace = true
 ow-geo.workspace = true
@@ -29,7 +28,11 @@ ow-port-net.workspace = true
 earth-physics-rapier.workspace = true
 earth-codec-image.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+earth-physics-avian.workspace = true
+
 [dev-dependencies]
+ow-tile-store.workspace = true
 ow-null.workspace = true
 earth-script-rhai.workspace = true
 

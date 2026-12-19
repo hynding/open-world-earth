@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 earth-composition.workspace = true
 earth-audio-kira.workspace = true
 earth-platform-web.workspace = true
+earth-geodata-pack.workspace = true
 earth-render-bevy.workspace = true
 ow-port-platform.workspace = true
 ow-port-telemetry.workspace = true

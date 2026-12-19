@@ -41,6 +41,7 @@ mod start {
     use earth_composition::{
         ClientAdapters, EarthOptions, remote_earth, single_player_earth, single_player_test_scene,
     };
+    use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
         ConsoleTelemetry, FetchStorage, WebSocketNet, device_token, probe, query_parameter,
         report_panics_to_console, require_webgpu, show_message,
@@ -85,8 +86,8 @@ mod start {
                 platform: Box::new(platform),
                 ui: Box::new(ui),
                 audio: Box::new(KiraAudio::new()),
-                tiles: Box::new(FetchStorage::new(&tiles)),
-                server_tiles: Box::new(FetchStorage::new(&tiles)),
+                tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
+                server_tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 server_telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 // Rhai's adapter runs scripts on a thread of its own, which a

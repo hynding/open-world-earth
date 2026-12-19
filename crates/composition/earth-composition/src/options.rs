@@ -3,6 +3,7 @@
 
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use ow_geo::Geodetic;
+use ow_port_physics::PhysicsPort;
 use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
@@ -53,6 +54,8 @@ pub struct EarthOptions {
     pub weather_seed: u64,
     /// Rules laid over the presets, under the scenario's own.
     pub rules: RuleSet,
+    /// Which engine simulates bodies where this app simulates any.
+    pub physics: PhysicsChoice,
     /// Keep a recording of the play session, for playing back on a
     /// headless server. An app that can save one sets this; it has no
     /// name in [`EarthOptions::set`].
@@ -96,6 +99,56 @@ const WEATHER_NAMES: [(&str, WeatherKind); 10] = [
     ("santa-ana", WeatherKind::SantaAna),
 ];
 
+/// Which physics engine simulates bodies. Both are behind the same port,
+/// so nothing else in the application knows which was chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PhysicsChoice {
+    /// Rapier, the first adapter and the default.
+    #[default]
+    Rapier,
+    /// Avian, the second adapter. Not in the browser build, where the
+    /// threads it starts are not to be had.
+    #[cfg(not(target_arch = "wasm32"))]
+    Avian,
+}
+
+impl PhysicsChoice {
+    /// The names the `physics` option takes.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub const NAMES: &'static str = "rapier, avian";
+    /// The names the `physics` option takes.
+    #[cfg(target_arch = "wasm32")]
+    pub const NAMES: &'static str = "rapier";
+
+    /// The engine with this name, if there is one in this build.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "rapier" => Some(Self::Rapier),
+            #[cfg(not(target_arch = "wasm32"))]
+            "avian" => Some(Self::Avian),
+            _ => None,
+        }
+    }
+
+    /// The name the `physics` option knows this engine by.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Rapier => "rapier",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Avian => "avian",
+        }
+    }
+
+    /// A new, empty world on this engine.
+    pub(crate) fn world(self) -> Box<dyn PhysicsPort> {
+        match self {
+            Self::Rapier => Box::new(earth_physics_rapier::RapierPhysics::new()),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Avian => Box::new(earth_physics_avian::AvianPhysics::new()),
+        }
+    }
+}
+
 impl Default for EarthOptions {
     /// The default view in the early afternoon of 4 September 2024, the day
     /// the region's imagery was taken, with time passing at its real rate.
@@ -128,6 +181,7 @@ impl Default for EarthOptions {
             weather: None,
             weather_seed: 0,
             rules: RuleSet::new(),
+            physics: PhysicsChoice::default(),
             record: false,
             load: None,
         }
@@ -137,6 +191,8 @@ impl Default for EarthOptions {
 impl EarthOptions {
     /// The names [`EarthOptions::set`] accepts, with what each takes.
     pub const HELP: &'static str = "\
+  physics rapier|avian                       which engine simulates bodies
+                                             (rapier unless said)
   view NAME|LAT,LON,HEIGHT[,HEADING,PITCH]   where to look from: a place name
                                              (globe, california, bay, street,
                                              village, pier, palisades, ridge)
@@ -195,6 +251,11 @@ impl EarthOptions {
                 self.tier = Some(QualityTier::from_name(value).ok_or_else(|| {
                     format!("quality is low, medium, high or ultra, not {value:?}")
                 })?);
+            }
+            "physics" => {
+                self.physics = PhysicsChoice::named(value).ok_or_else(|| {
+                    format!("physics is one of {}, not {value:?}", PhysicsChoice::NAMES)
+                })?;
             }
             "fixed-detail" => self.adaptive_detail = false,
             "tour" => self.tour = true,

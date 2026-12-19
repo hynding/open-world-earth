@@ -32,7 +32,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const USAGE: &str = "usage:
   earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
                        [--only terrain|built]
-  earth-pipeline validate [--out DIR]";
+  earth-pipeline validate [--out DIR]
+  earth-pipeline pack [--out DIR] --pack FILE.owpk";
 /// Where downloads are kept unless `--cache` says otherwise.
 const DEFAULT_CACHE: &str = "data/cache";
 /// Where tiles are written unless `--out` says otherwise.
@@ -508,8 +509,70 @@ fn run(arguments: &[String]) -> Result<(), String> {
         "validate" => check(Path::new(
             options.get("out").map_or(DEFAULT_OUT, String::as_str),
         )),
+        "pack" => pack_tiles(
+            Path::new(options.get("out").map_or(DEFAULT_OUT, String::as_str)),
+            Path::new(options.get("pack").ok_or(USAGE)?),
+        ),
         _ => Err(USAGE.to_owned()),
     }
+}
+
+/// Every file under `folder`, as its path from `folder` with forward
+/// slashes and its length in bytes.
+fn files_under(folder: &Path, prefix: &str, found: &mut Vec<(String, u64)>) -> Result<(), String> {
+    let problem = |error: std::io::Error| format!("{}: {error}", folder.display());
+    for entry in std::fs::read_dir(folder).map_err(problem)? {
+        let entry = entry.map_err(problem)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let kind = entry.metadata().map_err(problem)?;
+        if kind.is_dir() {
+            files_under(&entry.path(), &path, found)?;
+        } else {
+            found.push((path, kind.len()));
+        }
+    }
+    Ok(())
+}
+
+/// Writes the tileset in `out` as one pack file, which a client or a
+/// server reads in place of the folder.
+fn pack_tiles(out: &Path, pack: &Path) -> Result<(), String> {
+    let mut files = Vec::new();
+    files_under(out, "", &mut files)?;
+    if files.is_empty() {
+        return Err(format!("{}: no files to pack", out.display()));
+    }
+    let start = earth_geodata_pack::pack_start(&files)?;
+    let problem = |error: std::io::Error| format!("{}: {error}", pack.display());
+    let mut writer = std::io::BufWriter::new(std::fs::File::create(pack).map_err(problem)?);
+    std::io::Write::write_all(&mut writer, &start).map_err(problem)?;
+    let mut bytes = start.len() as u64;
+    for (path, length) in earth_geodata_pack::pack_order(&files) {
+        let from = out.join(path);
+        let mut reader =
+            std::fs::File::open(&from).map_err(|error| format!("{}: {error}", from.display()))?;
+        let copied = std::io::copy(&mut reader, &mut writer).map_err(problem)?;
+        if copied != *length {
+            return Err(format!(
+                "{}: changed size while it was being packed",
+                from.display()
+            ));
+        }
+        bytes += copied;
+    }
+    std::io::Write::flush(&mut writer).map_err(problem)?;
+    say(&format!(
+        "packed {} files into {}: {:.1} MB",
+        files.len(),
+        pack.display(),
+        bytes as f64 / 1.0e6
+    ));
+    Ok(())
 }
 
 fn main() -> ExitCode {

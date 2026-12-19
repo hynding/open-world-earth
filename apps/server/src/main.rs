@@ -14,6 +14,7 @@ use earth_composition::{
     AdminRequest, DayOnTheStreets, EarthOptions, HeadlessAdapters, TICK_RATE_HZ, ask_server,
     day_on_the_streets, dedicated_earth, dedicated_test_scene, players_in, replay_session,
 };
+use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsServer;
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, probe};
 use earth_script_rhai::RhaiScript;
@@ -38,6 +39,7 @@ usage: earth-server [--frames N]
        earth-server --replay FILE [--tiles FOLDER]
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
                     [--time T] [--weather NAME] [--weather-seed N]
+                    [--physics rapier|avian]
                     [--rule NAME=VALUE]...
   --frames N       stop after N frames
   --listen ADDRESS serve a shared session to desktop and browser clients
@@ -53,7 +55,7 @@ usage: earth-server [--frames N]
                    (street, beach, village, bluff, airport, shop) or LAT,LON
   --speed N        world seconds per second simulated while the day passes
                    (240)
-  --tiles FOLDER   the tileset to stand on (data/tiles)
+  --tiles FOLDER   the tileset to stand on, a folder or a .owpk pack (data/tiles)
   --rules FILE     rules of the simulation, one `name value` to a line";
 
 /// What the command line asked for.
@@ -235,7 +237,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                     .add_rules_text(&text)
                     .map_err(|problem| format!("--rules: {file}: {problem}"))?;
             }
-            name @ ("--time" | "--weather" | "--weather-seed" | "--rule") => {
+            name @ ("--time" | "--weather" | "--weather-seed" | "--rule" | "--physics") => {
                 earth
                     .set(name.trim_start_matches('-'), value()?)
                     .map_err(|problem| format!("{name}: {problem}"))?;
@@ -271,10 +273,10 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     }
 }
 
-/// The adapters of a headless session on the tiles in a folder.
+/// The adapters of a headless session on the tiles in a folder or a pack.
 fn headless(tiles: &str) -> HeadlessAdapters {
     HeadlessAdapters {
-        tiles: Box::new(FileStorage::read_only(tiles)),
+        tiles: open_tiles(tiles, |folder| Box::new(FileStorage::read_only(folder))),
         telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
         script: Box::new(RhaiScript::new()),
     }

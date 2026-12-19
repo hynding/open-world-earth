@@ -15,3 +15,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0008](0008-places-doors-and-the-servers-log.md) | Places with doors from Overture Maps, invented shop names, and a log for the server half |
 | [0009](0009-rhai-scripts-rules-and-replays.md) | Rhai runs scenario scripts on a thread of its own; rules, weather and recording from the command line; replays and a watched day on the server |
 | [0010](0010-websocket-transport.md) | Sessions travel over WebSocket first, on the desktop and in the browser; UDP, WebTransport and TLS are owed |
+| [0011](0011-a-pack-of-tiles-and-a-second-region.md) | A tileset packed into one file is a second geodata adapter; a second region is built from a region file alone |
+| [0012](0012-a-second-physics-engine.md) | A second physics engine, Avian, chosen by an option; Bevy is named by its adapter too (exception for Steve to approve) |

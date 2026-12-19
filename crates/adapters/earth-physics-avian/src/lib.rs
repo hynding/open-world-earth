@@ -1,0 +1,1131 @@
+//! The physics port implemented with Avian.
+//!
+//! [`AvianPhysics`] is the second physics adapter: the same port as the
+//! Rapier one, on a different engine, to show the core does not lean on
+//! either. Avian keeps its bodies in a Bevy entity store, so this crate
+//! holds a private store that nothing else sees, and steps it by hand. No
+//! Avian or Bevy type appears in this crate's interface.
+//!
+//! Positions are kept in 32-bit numbers measured from a movable origin, as
+//! in the Rapier adapter.
+
+use avian3d::collider_tree::update_moved_collider_aabbs;
+use avian3d::prelude::{
+    AngularDamping, AngularVelocity, Collider, ColliderDensity, CollisionEventsEnabled,
+    CollisionStart, ComputedAngularInertia, ComputedCenterOfMass, ComputedMass, ContactGraph,
+    Forces, Friction, Gravity, GravityScale, LinearDamping, LinearVelocity, LockedAxes,
+    MassPropertyHelper, PhysicsPlugins, Position, Restitution, RigidBody, Rotation, Sensor,
+    ShapeCastConfig, Sleeping, SpatialQuery, SpatialQueryFilter, SweptCcd, TrimeshFlags,
+    WriteRigidBodyForces,
+};
+use bevy::app::{App, TaskPoolPlugin};
+use bevy::ecs::entity::{Entity, EntityHashMap, EntityHashSet};
+use bevy::ecs::hierarchy::ChildOf;
+use bevy::ecs::message::Messages;
+use bevy::ecs::schedule::ScheduleLabel;
+use bevy::ecs::system::{Query, SystemState};
+use bevy::ecs::world::World;
+use bevy::math::{Dir3, Quat as EngineQuat, Vec3 as EngineVec3};
+use bevy::time::{Time, TimePlugin};
+use bevy::transform::TransformPlugin;
+use bevy::transform::components::Transform as EngineTransform;
+use ow_math::{DVec3, Quat, Transform, Vec3};
+use ow_port_physics::{
+    BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, MassProperties,
+    PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit, Shape, ShapeHit,
+};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+/// The longest step taken at once, in seconds. A longer one is cut to
+/// this, so a stalled frame cannot throw bodies through walls.
+const MAX_STEP_SECONDS: f32 = 0.1;
+
+/// The schedule the private store runs for one step.
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+struct Step;
+
+/// The schedule that brings what queries search up to date with colliders
+/// added or moved since the last step, without time passing.
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+struct Refresh;
+
+fn engine(v: Vec3) -> EngineVec3 {
+    EngineVec3::new(v.x, v.y, v.z)
+}
+
+fn vec3(v: EngineVec3) -> Vec3 {
+    Vec3::new(v.x, v.y, v.z)
+}
+
+fn engine_quat(q: Quat) -> EngineQuat {
+    let [x, y, z, w] = q.normalize().to_array();
+    EngineQuat::from_xyzw(x, y, z, w)
+}
+
+fn quat(q: EngineQuat) -> Quat {
+    Quat::from_xyzw(q.x, q.y, q.z, q.w)
+}
+
+fn is_finite(v: Vec3) -> bool {
+    v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
+}
+
+/// One collider the adapter has made.
+struct Held {
+    /// The collider's entity.
+    entity: Entity,
+    /// The id of the body it is on.
+    body: u64,
+}
+
+/// One body the adapter has made.
+struct Body {
+    /// The body's entity.
+    entity: Entity,
+    /// Its colliders: entity, offset from the body in metres, and turn.
+    parts: Vec<(Entity, EngineVec3, EngineQuat)>,
+}
+
+/// The private entity store and what is needed to ask it questions.
+struct Store {
+    world: World,
+    queries: SystemState<SpatialQuery<'static, 'static>>,
+    /// Whether a collider was added or moved since queries were last
+    /// brought up to date.
+    stale: bool,
+}
+
+impl Store {
+    /// Brings what queries search up to date, if anything changed.
+    fn refresh(&mut self) {
+        if self.stale {
+            self.world.run_schedule(Refresh);
+            self.stale = false;
+        }
+    }
+}
+
+/// The store behind its lock, for a caller that holds the adapter itself.
+fn open(store: &mut Mutex<Store>) -> &mut Store {
+    store.get_mut().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A physics world simulated by Avian.
+pub struct AvianPhysics {
+    /// Queries are asked through `&self`, and the store has to be changed
+    /// to answer them, so it sits behind a lock.
+    store: Mutex<Store>,
+    forces: SystemState<Query<'static, 'static, Forces>>,
+    masses: SystemState<MassPropertyHelper<'static, 'static>>,
+    /// The world position the store's numbers are measured from, in metres.
+    origin: DVec3,
+    /// An origin asked for while bodies exist; taken up at the next step,
+    /// so that rays asked before it still see everything where it is.
+    wanted_origin: Option<DVec3>,
+    bodies: BTreeMap<u64, Body>,
+    colliders: BTreeMap<u64, Held>,
+    /// The body each collider entity is on.
+    owners: EntityHashMap<u64>,
+    sensors: EntityHashSet,
+    next_id: u64,
+    contacts: Vec<ContactEvent>,
+}
+
+impl Default for AvianPhysics {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AvianPhysics {
+    /// An empty world with no gravity and its origin at the world's zero.
+    pub fn new() -> Self {
+        let mut app = App::new();
+        app.add_plugins((
+            TaskPoolPlugin::default(),
+            TimePlugin,
+            TransformPlugin,
+            PhysicsPlugins::new(Step),
+        ));
+        app.init_schedule(Step);
+        app.init_schedule(Refresh);
+        app.add_systems(Refresh, update_moved_collider_aabbs::<Collider>);
+        app.insert_resource(Gravity(EngineVec3::ZERO));
+        app.finish();
+        app.cleanup();
+        let mut world = std::mem::take(app.world_mut());
+        let queries = SystemState::new(&mut world);
+        let forces = SystemState::new(&mut world);
+        let masses = SystemState::new(&mut world);
+        Self {
+            store: Mutex::new(Store {
+                world,
+                queries,
+                stale: false,
+            }),
+            forces,
+            masses,
+            origin: DVec3::ZERO,
+            wanted_origin: None,
+            bodies: BTreeMap::new(),
+            colliders: BTreeMap::new(),
+            owners: EntityHashMap::default(),
+            sensors: EntityHashSet::default(),
+            next_id: 1,
+            contacts: Vec::new(),
+        }
+    }
+
+    fn entity(&self, body: BodyId) -> Result<Entity, PhysicsError> {
+        self.bodies
+            .get(&body.0)
+            .map(|held| held.entity)
+            .ok_or(PhysicsError::UnknownBody(body))
+    }
+
+    /// The store, for a question asked through `&self`.
+    fn look(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn local(&self, world: DVec3) -> EngineVec3 {
+        engine((world - self.origin).as_vec3())
+    }
+
+    fn world_m(&self, local: EngineVec3) -> DVec3 {
+        self.origin + vec3(local).as_dvec3()
+    }
+
+    /// The store's own form of a shape, or why it cannot be made.
+    fn shape(shape: &Shape) -> Result<Collider, PhysicsError> {
+        let positive = |value: f32, what: &str| {
+            if value.is_finite() && value > 0.0 {
+                Ok(value)
+            } else {
+                Err(PhysicsError::InvalidData(format!(
+                    "{what} must be positive, got {value}"
+                )))
+            }
+        };
+        match shape {
+            Shape::Sphere { radius_m } => Ok(Collider::sphere(positive(*radius_m, "a radius")?)),
+            Shape::Cuboid { half_extents_m } => Ok(Collider::cuboid(
+                positive(half_extents_m.x, "a half extent")? * 2.0,
+                positive(half_extents_m.y, "a half extent")? * 2.0,
+                positive(half_extents_m.z, "a half extent")? * 2.0,
+            )),
+            Shape::Capsule {
+                half_height_m,
+                radius_m,
+            } => Ok(Collider::capsule(
+                positive(*radius_m, "a radius")?,
+                positive(*half_height_m, "a half height")? * 2.0,
+            )),
+            Shape::TriangleMesh { vertices, indices } => {
+                if indices.len() % 3 != 0 || indices.is_empty() {
+                    return Err(PhysicsError::InvalidData(format!(
+                        "a triangle mesh needs three indices a triangle, got {}",
+                        indices.len()
+                    )));
+                }
+                if indices
+                    .iter()
+                    .any(|index| *index as usize >= vertices.len())
+                {
+                    return Err(PhysicsError::InvalidData(
+                        "a triangle mesh index points past the last vertex".to_owned(),
+                    ));
+                }
+                if vertices.iter().flatten().any(|value| !value.is_finite()) {
+                    return Err(PhysicsError::InvalidData(
+                        "a triangle mesh vertex is not a finite number".to_owned(),
+                    ));
+                }
+                let points = vertices
+                    .iter()
+                    .map(|[x, y, z]| EngineVec3::new(*x, *y, *z))
+                    .collect();
+                let triangles = indices.as_chunks::<3>().0.to_vec();
+                // Without this a wheel or a ball rolling over the seam
+                // between two flat triangles can catch on it.
+                Collider::try_trimesh_with_config(
+                    points,
+                    triangles,
+                    TrimeshFlags::FIX_INTERNAL_EDGES,
+                )
+                .map_err(|error| PhysicsError::InvalidData(format!("{error:?}")))
+            }
+            Shape::HeightField { .. } => Err(PhysicsError::Unsupported("height fields".to_owned())),
+        }
+    }
+
+    /// Works a body's mass out again from the colliders on it now.
+    fn weigh(&mut self, body: Entity) {
+        let world = &mut open(&mut self.store).world;
+        if let Ok(mut helper) = self.masses.get_mut(world) {
+            helper.update_mass_properties(body);
+        }
+        self.masses.apply(world);
+    }
+
+    /// Lets the store settle what a new or removed entity changed, without
+    /// time passing.
+    fn settle(&mut self) {
+        open(&mut self.store).world.flush();
+    }
+
+    /// The colliders a query must pass over: those of an ignored body.
+    fn filter(&self, ignore: Option<BodyId>) -> SpatialQueryFilter {
+        let passed = ignore
+            .and_then(|body| self.bodies.get(&body.0))
+            .into_iter()
+            .flat_map(|held| held.parts.iter().map(|(entity, _, _)| *entity));
+        SpatialQueryFilter::from_excluded_entities(passed)
+    }
+
+    /// Runs `with` on the forces of one dynamic body.
+    fn push(
+        &mut self,
+        body: BodyId,
+        with: impl FnOnce(&mut dyn FnMut(Push)),
+    ) -> Result<(), PhysicsError> {
+        let entity = self.entity(body)?;
+        // A static or kinematic body has no forces to add to.
+        if let Ok(mut query) = self.forces.get_mut(&mut open(&mut self.store).world)
+            && let Ok(mut forces) = query.get_mut(entity)
+        {
+            with(&mut |push| match push {
+                Push::Force(force) => forces.apply_force(force),
+                Push::ForceAt(force, at) => forces.apply_force_at_point(force, at),
+                Push::Impulse(impulse) => forces.apply_linear_impulse(impulse),
+                Push::Torque(torque) => forces.apply_torque(torque),
+            });
+        }
+        Ok(())
+    }
+
+    /// Moves the store's origin now, shifting every body the other way.
+    fn take_up_origin(&mut self, origin: DVec3) {
+        let shift = engine((self.origin - origin).as_vec3());
+        self.origin = origin;
+        if shift == EngineVec3::ZERO {
+            return;
+        }
+        let world = &mut open(&mut self.store).world;
+        for held in self.bodies.values() {
+            if let Some(mut position) = world.get_mut::<Position>(held.entity) {
+                position.0 += shift;
+            }
+            if let Some(mut transform) = world.get_mut::<EngineTransform>(held.entity) {
+                transform.translation += shift;
+            }
+            for (part, _, _) in &held.parts {
+                if let Some(mut position) = world.get_mut::<Position>(*part) {
+                    position.0 += shift;
+                }
+            }
+        }
+    }
+}
+
+/// One push on a body, in the store's numbers.
+enum Push {
+    /// A force through the balance point, in newtons.
+    Force(EngineVec3),
+    /// A force in newtons at a point in the store's frame, in metres.
+    ForceAt(EngineVec3, EngineVec3),
+    /// An impulse through the balance point, in newton seconds.
+    Impulse(EngineVec3),
+    /// A turning force, in newton metres.
+    Torque(EngineVec3),
+}
+
+impl PhysicsPort for AvianPhysics {
+    fn capabilities(&self) -> PhysicsCapabilities {
+        PhysicsCapabilities {
+            adapter_name: "avian".to_owned(),
+            collisions: true,
+            continuous_collision: true,
+            cross_platform_deterministic: false,
+            triangle_meshes: true,
+            height_fields: false,
+            shape_casts: true,
+        }
+    }
+
+    fn set_gravity(&mut self, gravity: Vec3) {
+        if is_finite(gravity) {
+            open(&mut self.store)
+                .world
+                .insert_resource(Gravity(engine(gravity)));
+        }
+    }
+
+    fn create_body(&mut self, desc: BodyDesc) -> Result<BodyId, PhysicsError> {
+        let t = &desc.transform;
+        let numbers_ok = t.translation.x.is_finite()
+            && t.translation.y.is_finite()
+            && t.translation.z.is_finite()
+            && is_finite(desc.linear_velocity)
+            && is_finite(desc.angular_velocity)
+            && desc.linear_damping.is_finite()
+            && desc.angular_damping.is_finite()
+            && desc.gravity_scale.is_finite();
+        if !numbers_ok {
+            return Err(PhysicsError::InvalidData(
+                "a body description holds a number that is not finite".to_owned(),
+            ));
+        }
+        let kind = match desc.kind {
+            BodyKind::Static => RigidBody::Static,
+            BodyKind::Dynamic => RigidBody::Dynamic,
+            BodyKind::Kinematic => RigidBody::Kinematic,
+        };
+        let at = self.local(t.translation);
+        let turned = engine_quat(t.rotation);
+        let mut spawned = open(&mut self.store).world.spawn((
+            kind,
+            EngineTransform::from_translation(at).with_rotation(turned),
+            Position(at),
+            Rotation(turned),
+            LinearVelocity(engine(desc.linear_velocity)),
+            AngularVelocity(engine(desc.angular_velocity)),
+            LinearDamping(desc.linear_damping.max(0.0)),
+            AngularDamping(desc.angular_damping.max(0.0)),
+            GravityScale(desc.gravity_scale),
+        ));
+        if desc.continuous_collision {
+            spawned.insert(SweptCcd::default());
+        }
+        if desc.lock_rotation {
+            spawned.insert(LockedAxes::ROTATION_LOCKED);
+        }
+        let entity = spawned.id();
+        self.settle();
+        let id = self.next_id;
+        self.next_id += 1;
+        self.bodies.insert(
+            id,
+            Body {
+                entity,
+                parts: Vec::new(),
+            },
+        );
+        Ok(BodyId(id))
+    }
+
+    fn remove_body(&mut self, body: BodyId) -> Result<(), PhysicsError> {
+        let entity = self.entity(body)?;
+        self.bodies.remove(&body.0);
+        let (owners, sensors) = (&mut self.owners, &mut self.sensors);
+        self.colliders.retain(|_, held| {
+            if held.body == body.0 {
+                owners.remove(&held.entity);
+                sensors.remove(&held.entity);
+                false
+            } else {
+                true
+            }
+        });
+        // Its colliders are its children and go with it.
+        open(&mut self.store).world.despawn(entity);
+        self.settle();
+        Ok(())
+    }
+
+    fn add_collider(
+        &mut self,
+        body: BodyId,
+        collider: ColliderDesc,
+    ) -> Result<ColliderId, PhysicsError> {
+        let owner = self.entity(body)?;
+        let numbers_ok = is_finite(collider.offset_m)
+            && collider.density_kg_m3.is_finite()
+            && collider.friction.is_finite()
+            && collider.restitution.is_finite();
+        if !numbers_ok {
+            return Err(PhysicsError::InvalidData(
+                "a collider description holds a number that is not finite".to_owned(),
+            ));
+        }
+        let shape = Self::shape(&collider.shape)?;
+        let offset = engine(collider.offset_m);
+        let turn = engine_quat(collider.rotation);
+        let store = open(&mut self.store);
+        // Where the collider is now, so that a ray asked before the next
+        // step finds it.
+        let (at, turned) = match (
+            store.world.get::<Position>(owner),
+            store.world.get::<Rotation>(owner),
+        ) {
+            (Some(position), Some(rotation)) => {
+                (position.0 + rotation.0 * offset, rotation.0 * turn)
+            }
+            _ => (offset, turn),
+        };
+        store.stale = true;
+        let mut spawned = store.world.spawn((
+            ChildOf(owner),
+            EngineTransform::from_translation(offset).with_rotation(turn),
+            Position(at),
+            Rotation(turned),
+            shape,
+            ColliderDensity(collider.density_kg_m3.max(0.0)),
+            Friction::new(collider.friction.max(0.0)),
+            Restitution::new(collider.restitution.clamp(0.0, 1.0)),
+            CollisionEventsEnabled,
+        ));
+        if collider.sensor {
+            spawned.insert(Sensor);
+        }
+        let entity = spawned.id();
+        if collider.sensor {
+            self.sensors.insert(entity);
+        }
+        self.settle();
+        // The port promises the mass as soon as the collider is on.
+        self.weigh(owner);
+        let id = self.next_id;
+        self.next_id += 1;
+        self.owners.insert(entity, body.0);
+        if let Some(held) = self.bodies.get_mut(&body.0) {
+            held.parts.push((entity, offset, turn));
+        }
+        self.colliders.insert(
+            id,
+            Held {
+                entity,
+                body: body.0,
+            },
+        );
+        Ok(ColliderId(id))
+    }
+
+    fn remove_collider(&mut self, collider: ColliderId) -> Result<(), PhysicsError> {
+        let held = self
+            .colliders
+            .remove(&collider.0)
+            .ok_or(PhysicsError::UnknownCollider(collider))?;
+        self.owners.remove(&held.entity);
+        self.sensors.remove(&held.entity);
+        open(&mut self.store).world.despawn(held.entity);
+        self.settle();
+        if let Some(owner) = self.bodies.get_mut(&held.body) {
+            owner.parts.retain(|(entity, _, _)| *entity != held.entity);
+            let owner = owner.entity;
+            self.weigh(owner);
+        }
+        Ok(())
+    }
+
+    fn body_state(&self, body: BodyId) -> Result<BodyState, PhysicsError> {
+        let entity = self.entity(body)?;
+        let unknown = || PhysicsError::UnknownBody(body);
+        let store = self.look();
+        let world = &store.world;
+        let position = world.get::<Position>(entity).ok_or_else(unknown)?;
+        let rotation = world.get::<Rotation>(entity).ok_or_else(unknown)?;
+        let linear = world
+            .get::<LinearVelocity>(entity)
+            .map_or(Vec3::ZERO, |v| vec3(v.0));
+        let angular = world
+            .get::<AngularVelocity>(entity)
+            .map_or(Vec3::ZERO, |v| vec3(v.0));
+        Ok(BodyState {
+            transform: Transform::from_translation(self.world_m(position.0))
+                .with_rotation(quat(rotation.0)),
+            linear_velocity: linear,
+            angular_velocity: angular,
+            sleeping: world.get::<Sleeping>(entity).is_some(),
+        })
+    }
+
+    fn set_body_transform(
+        &mut self,
+        body: BodyId,
+        transform: Transform,
+    ) -> Result<(), PhysicsError> {
+        let entity = self.entity(body)?;
+        let at = self.local(transform.translation);
+        let turned = engine_quat(transform.rotation);
+        if !at.is_finite() || !turned.is_finite() {
+            return Err(PhysicsError::InvalidData(
+                "a transform holds a number that is not finite".to_owned(),
+            ));
+        }
+        let store = open(&mut self.store);
+        store
+            .world
+            .entity_mut(entity)
+            .insert((
+                Position(at),
+                Rotation(turned),
+                EngineTransform::from_translation(at).with_rotation(turned),
+            ))
+            .remove::<Sleeping>();
+        // Its colliders go with it at once, for rays asked before the
+        // next step.
+        if let Some(held) = self.bodies.get(&body.0) {
+            for (part, offset, turn) in &held.parts {
+                store
+                    .world
+                    .entity_mut(*part)
+                    .insert((Position(at + turned * *offset), Rotation(turned * *turn)));
+            }
+        }
+        store.stale = true;
+        self.settle();
+        Ok(())
+    }
+
+    fn set_body_velocity(
+        &mut self,
+        body: BodyId,
+        linear: Vec3,
+        angular: Vec3,
+    ) -> Result<(), PhysicsError> {
+        let entity = self.entity(body)?;
+        if !is_finite(linear) || !is_finite(angular) {
+            return Err(PhysicsError::InvalidData(
+                "a velocity is not a finite number".to_owned(),
+            ));
+        }
+        open(&mut self.store)
+            .world
+            .entity_mut(entity)
+            .insert((
+                LinearVelocity(engine(linear)),
+                AngularVelocity(engine(angular)),
+            ))
+            .remove::<Sleeping>();
+        self.settle();
+        Ok(())
+    }
+
+    fn apply_force(&mut self, body: BodyId, force: Vec3) -> Result<(), PhysicsError> {
+        let finite = is_finite(force);
+        self.push(body, |apply| {
+            if finite {
+                apply(Push::Force(engine(force)));
+            }
+        })
+    }
+
+    fn apply_force_at_point(
+        &mut self,
+        body: BodyId,
+        force: Vec3,
+        point: DVec3,
+    ) -> Result<(), PhysicsError> {
+        let at = self.local(point);
+        let finite = is_finite(force) && at.is_finite();
+        self.push(body, |apply| {
+            if finite {
+                apply(Push::ForceAt(engine(force), at));
+            }
+        })
+    }
+
+    fn apply_impulse(&mut self, body: BodyId, impulse: Vec3) -> Result<(), PhysicsError> {
+        let finite = is_finite(impulse);
+        self.push(body, |apply| {
+            if finite {
+                apply(Push::Impulse(engine(impulse)));
+            }
+        })
+    }
+
+    fn apply_torque(&mut self, body: BodyId, torque: Vec3) -> Result<(), PhysicsError> {
+        let finite = is_finite(torque);
+        self.push(body, |apply| {
+            if finite {
+                apply(Push::Torque(engine(torque)));
+            }
+        })
+    }
+
+    fn body_mass(&self, body: BodyId) -> Result<MassProperties, PhysicsError> {
+        let entity = self.entity(body)?;
+        let unknown = || PhysicsError::UnknownBody(body);
+        let store = self.look();
+        let world = &store.world;
+        let mass = world.get::<ComputedMass>(entity).ok_or_else(unknown)?;
+        let centre = world
+            .get::<ComputedCenterOfMass>(entity)
+            .ok_or_else(unknown)?;
+        let inertia = world
+            .get::<ComputedAngularInertia>(entity)
+            .ok_or_else(unknown)?;
+        let position = world.get::<Position>(entity).ok_or_else(unknown)?;
+        let rotation = world.get::<Rotation>(entity).ok_or_else(unknown)?;
+        // About the body's own axes, which for the symmetric bodies the
+        // core builds are its principal axes.
+        let principal = inertia.tensor().diagonal();
+        Ok(MassProperties {
+            mass_kg: mass.value(),
+            center_of_mass: self.world_m(position.0 + rotation.0 * centre.0),
+            inertia_kg_m2: vec3(principal),
+        })
+    }
+
+    fn step(&mut self, dt_seconds: f32) {
+        if !dt_seconds.is_finite() || dt_seconds <= 0.0 {
+            return;
+        }
+        if let Some(origin) = self.wanted_origin.take() {
+            self.take_up_origin(origin);
+        }
+        let step = Duration::from_secs_f32(dt_seconds.min(MAX_STEP_SECONDS));
+        let store = open(&mut self.store);
+        store.world.resource_mut::<Time>().advance_by(step);
+        store.world.run_schedule(Step);
+        store.stale = false;
+        let started: Vec<CollisionStart> = store
+            .world
+            .resource_mut::<Messages<CollisionStart>>()
+            .drain()
+            .collect();
+        let graph = store.world.get_resource::<ContactGraph>();
+        for start in started {
+            let (Some(first), Some(second)) = (
+                self.owners.get(&start.collider1),
+                self.owners.get(&start.collider2),
+            ) else {
+                continue;
+            };
+            let impulse_ns = graph
+                .and_then(|graph| graph.get(start.collider1, start.collider2))
+                .map_or(0.0, |(_, pair)| pair.total_normal_impulse_magnitude());
+            self.contacts.push(ContactEvent {
+                first: BodyId(*first),
+                second: BodyId(*second),
+                impulse_ns,
+            });
+        }
+    }
+
+    fn drain_contacts(&mut self) -> Vec<ContactEvent> {
+        std::mem::take(&mut self.contacts)
+    }
+
+    fn raycast(
+        &self,
+        origin: DVec3,
+        direction: Vec3,
+        max_distance_m: f64,
+        ignore: Option<BodyId>,
+    ) -> Option<RayHit> {
+        let length = direction.length();
+        if !length.is_finite() || length <= f32::EPSILON || !max_distance_m.is_finite() {
+            return None;
+        }
+        let unit = direction / length;
+        let from = self.local(origin);
+        if !from.is_finite() {
+            return None;
+        }
+        let along = Dir3::new(engine(unit)).ok()?;
+        let filter = self.filter(ignore);
+        let mut store = self.look();
+        store.refresh();
+        let Store { world, queries, .. } = &mut *store;
+        let query = queries.get(world).ok()?;
+        let hit = query.cast_ray_predicate(
+            from,
+            along,
+            max_distance_m.max(0.0) as f32,
+            true,
+            &filter,
+            &|entity| !self.sensors.contains(&entity),
+        )?;
+        let distance_m = f64::from(hit.distance);
+        Some(RayHit {
+            body: BodyId(*self.owners.get(&hit.entity)?),
+            distance_m,
+            point: origin + unit.as_dvec3() * distance_m,
+            normal: vec3(hit.normal),
+        })
+    }
+
+    fn cast_shape(
+        &self,
+        shape: &Shape,
+        from: Transform,
+        direction: Vec3,
+        max_distance_m: f64,
+        ignore: Option<BodyId>,
+    ) -> Option<ShapeHit> {
+        let length = direction.length();
+        if !length.is_finite() || length <= f32::EPSILON || !max_distance_m.is_finite() {
+            return None;
+        }
+        let swept = match shape {
+            // Only solid shapes with a middle can be swept.
+            Shape::TriangleMesh { .. } | Shape::HeightField { .. } => return None,
+            _ => Self::shape(shape).ok()?,
+        };
+        let start = self.local(from.translation);
+        let turned = engine_quat(from.rotation);
+        if !start.is_finite() || !turned.is_finite() {
+            return None;
+        }
+        let along = Dir3::new(engine(direction / length)).ok()?;
+        let config = ShapeCastConfig {
+            max_distance: max_distance_m.max(0.0) as f32,
+            target_distance: 0.0,
+            compute_contact_on_penetration: true,
+            // A shape already touching something may still move away from it.
+            ignore_origin_penetration: true,
+        };
+        let filter = self.filter(ignore);
+        let mut store = self.look();
+        store.refresh();
+        let Store { world, queries, .. } = &mut *store;
+        let query = queries.get(world).ok()?;
+        let hit = query.cast_shape_predicate(
+            &swept,
+            start,
+            turned,
+            along,
+            &config,
+            &filter,
+            &|entity| !self.sensors.contains(&entity),
+        )?;
+        Some(ShapeHit {
+            body: BodyId(*self.owners.get(&hit.entity)?),
+            distance_m: f64::from(hit.distance),
+            normal: vec3(hit.normal1),
+        })
+    }
+
+    fn set_origin(&mut self, origin: DVec3) {
+        if !(origin.x.is_finite() && origin.y.is_finite() && origin.z.is_finite()) {
+            return;
+        }
+        if self.bodies.is_empty() {
+            self.origin = origin;
+            self.wanted_origin = None;
+        } else {
+            self.wanted_origin = Some(origin);
+        }
+    }
+
+    fn body_count(&self) -> usize {
+        self.bodies.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ow_conformance::check_physics;
+    use ow_runtime::play::check::{
+        check_breach, check_collide, check_crash, check_cycle, check_damage, check_day, check_fire,
+        check_fishing, check_gear, check_jump, check_knock, check_law, check_pet, check_play,
+        check_quake, check_session, check_solid, check_sub, check_surf, check_surge,
+        check_together, check_town,
+    };
+
+    #[test]
+    fn avian_passes_the_physics_conformance_checks() {
+        let mut physics = AvianPhysics::new();
+        check_physics(&mut physics).into_result().unwrap();
+    }
+
+    #[test]
+    fn a_player_walks_drives_swims_and_is_stopped_by_a_wall_on_avian() {
+        let report = check_play(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.drove_m > 30.0 && report.swam_m > 3.0, "{report:?}");
+        // The walker is stopped by the wall of the house, about the width
+        // of their own body short of it.
+        assert!(
+            report
+                .wall_gap_m
+                .is_some_and(|gap_m| (0.0..1.0).contains(&gap_m)),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_pilot_jumps_glides_parachutes_into_the_sea_and_dives_on_avian() {
+        let report = check_jump(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.jumped_from_m > 600.0, "{report:?}");
+        assert!(report.health > 0.99, "{report:?}");
+    }
+
+    #[test]
+    fn the_jetpack_motorcycle_grappling_line_and_boat_work_on_avian() {
+        let report = check_gear(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.fuel_used > 0.0, "{report:?}");
+        // Avian gives the house a wall for the line to hook.
+        assert!(
+            report.grapple_lift_m.is_some_and(|lift_m| lift_m > 0.5),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_player_asks_the_way_walks_into_a_shop_and_buys_water_on_avian() {
+        let report = check_town(|| Box::new(AvianPhysics::new())).unwrap();
+        // Through the doorway and over the shop's floor, not through a wall.
+        assert!(report.inside_m > 1.0, "{report:?}");
+        assert_eq!(report.money_left_cents, 25_000 - report.paid_cents);
+        assert!(report.stamina.1 > report.stamina.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_felled_tree_stays_down_through_a_dropped_tile_and_a_save_on_avian() {
+        let report = check_damage(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.felled >= 1 && report.pieces >= 2, "{report:?}");
+        // The trunk is solid here, and still the car goes on through it.
+        assert!(
+            report.kept_m_s > 1.0 && report.kept_m_s < report.struck_at_m_s,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_grove_burns_on_a_dry_wind_and_a_storm_puts_a_fire_out_on_avian() {
+        let report = check_fire(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(
+            report.most_burning >= 5 && report.burnt_out >= 1,
+            "{report:?}"
+        );
+        assert!(report.health_lost > 0.05, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_crashed_through_trees_is_damaged_and_mended_on_avian() {
+        let report = check_crash(Box::new(AvianPhysics::new())).unwrap();
+        assert!(
+            report.car_left < 0.97 && report.driver_lost > 0.0,
+            "{report:?}"
+        );
+        assert!(report.mending_cents > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_knocks_a_hole_in_a_timber_wall_and_is_stopped_by_it_on_avian() {
+        let report = check_breach(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.holes, 1, "{report:?}");
+        assert!(report.pieces >= 2, "{report:?}");
+        // The wall is still solid: the car does not carry on through it.
+        assert!(report.after_m_s < 3.0, "{report:?}");
+    }
+
+    #[test]
+    fn someone_struck_by_a_car_goes_down_and_gets_up_on_avian() {
+        let report = check_knock(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(
+            report.knocked >= 1 && report.most_fleeing >= 1,
+            "{report:?}"
+        );
+        assert_eq!(report.knocked_with_conflict_off, 0, "{report:?}");
+        assert_eq!(
+            report.people_before_and_after.0, report.people_before_and_after.1,
+            "{report:?}"
+        );
+        assert!(report.thrown_m > 1.0, "{report:?}");
+        assert!(
+            report.fall_health_left > 0.0 && report.fall_health_left < 1.0,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn pushing_people_brings_a_warning_an_officer_and_a_penalty_on_avian() {
+        let report = check_law(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.pushes_until_sought >= 2, "{report:?}");
+        assert!(report.officer_set_out_m > 40.0, "{report:?}");
+        assert!(report.officer_arrival_s > 5.0, "{report:?}");
+        assert_eq!(report.penalty_cents, 25_000, "{report:?}");
+        assert_eq!(report.searches_with_law_off, 0, "{report:?}");
+        assert_eq!(report.lost, 1, "{report:?}");
+    }
+
+    #[test]
+    fn the_submersible_dives_rests_on_the_floor_and_comes_up_on_avian() {
+        let report = check_sub(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.deepest_m > 4.0, "{report:?}");
+        assert!(report.least_clearance_m > 0.1, "{report:?}");
+        assert!(report.speed_m_s > 1.2, "{report:?}");
+    }
+
+    #[test]
+    fn an_earthquake_throws_people_down_and_brings_walls_down_on_avian() {
+        let report = check_quake(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.great_peak_m_s > 2.0, "{report:?}");
+        assert_eq!(
+            report.buildings_shaken_and_damaged.0, report.buildings_shaken_and_damaged.1,
+            "{report:?}"
+        );
+        assert!(report.sections_saved >= 2, "{report:?}");
+        assert!(
+            report.people_fell >= 1 && report.moderate_ran >= 1,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn the_dog_follows_sits_stays_waits_rides_and_cowers_on_avian() {
+        let report = check_pet(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.followed_m > 30.0, "{report:?}");
+        assert!(report.moved_while_staying_m < 0.01, "{report:?}");
+        assert!(report.deepest_water_m < 0.36, "{report:?}");
+        assert!(report.rode_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn an_angler_casts_lands_loses_and_reels_in_on_avian() {
+        let report = check_fishing(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!((report.casts, report.missed), (3, 1), "{report:?}");
+        assert!(
+            report.depth_m >= 0.5 && report.length_cm >= 15.0,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_rider_pedals_sprints_tires_and_coasts_on_avian() {
+        let report = check_cycle(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.sprint_m_s > report.ease_m_s * 1.4, "{report:?}");
+        assert!(report.spent_m_s < report.sprint_m_s, "{report:?}");
+        assert!(report.coast_m_s > report.ease_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_run_into_in_traffic_stops_or_is_a_wreck_on_avian() {
+        let report = check_collide(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.closing_m_s >= 1.5, "{report:?}");
+        assert!(report.moved_while_stopped_m < 0.05, "{report:?}");
+    }
+
+    #[test]
+    fn a_walker_comes_up_against_people_on_avian() {
+        let report = check_solid(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.nearest_m > 0.5, "{report:?}");
+        assert!(report.nearest_through_m < 0.3, "{report:?}");
+    }
+
+    #[test]
+    fn a_surfer_catches_a_wave_and_rides_it_in_on_avian() {
+        let report = check_surf(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.ride_m > report.came_off_after_m, "{report:?}");
+        assert!(report.tallest_face_m > 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn eight_players_share_a_session_over_a_poor_link_on_avian() {
+        let report = check_together(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.players, 8, "{report:?}");
+        assert!(report.bytes_per_second < 64_000.0, "{report:?}");
+        assert!(report.largest_step_m < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn players_join_talk_leave_and_come_back_on_avian() {
+        let report = check_session(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.second_name, "Ada 2", "{report:?}");
+        assert!(report.back_within_m < 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_storm_surge_floats_someone_off_the_beach_on_avian() {
+        let report = check_surge(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(
+            report.afloat_for_s > 6.0 && report.people_ran >= 1,
+            "{report:?}"
+        );
+        assert!(report.moved_m < 2.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_day_passes_with_weather_people_and_traffic_on_avian() {
+        let report = check_day(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.hours.len(), 24);
+        assert!(report.weather.len() >= 3, "{report:?}");
+        assert!(
+            report.people_in_storm_and_clear.0 < report.people_in_storm_and_clear.1,
+            "{report:?}"
+        );
+        assert!(
+            report.cars_most_and_night.0 > report.cars_most_and_night.1,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn moving_the_origin_leaves_bodies_where_they_are_in_the_world() {
+        let mut physics = AvianPhysics::new();
+        let at = DVec3::new(-2_503_000.0, -4_660_000.0, 3_551_000.0);
+        physics.set_origin(at);
+        let body = physics
+            .create_body(BodyDesc::new(
+                BodyKind::Static,
+                Transform::from_translation(at + DVec3::new(5.0, 0.0, 0.0)),
+            ))
+            .unwrap();
+        physics
+            .add_collider(
+                body,
+                ColliderDesc::new(Shape::Cuboid {
+                    half_extents_m: Vec3::splat(1.0),
+                }),
+            )
+            .unwrap();
+        physics.step(1.0 / 60.0);
+        physics.set_origin(at + DVec3::new(2_000.0, 0.0, 0.0));
+        let ray = |physics: &AvianPhysics| {
+            physics
+                .raycast(
+                    at + DVec3::new(5.0, 10.0, 0.0),
+                    Vec3::new(0.0, -1.0, 0.0),
+                    50.0,
+                    None,
+                )
+                .unwrap()
+        };
+        // A ray asked straight after the move, before any step, still finds it.
+        assert!((ray(&physics).distance_m - 9.0).abs() < 0.01);
+        physics.step(1.0 / 60.0);
+        let state = physics.body_state(body).unwrap();
+        assert!(
+            state
+                .transform
+                .translation
+                .approx_eq(at + DVec3::new(5.0, 0.0, 0.0), 1e-3)
+        );
+        assert!((ray(&physics).distance_m - 9.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn bad_shapes_are_refused() {
+        let mut physics = AvianPhysics::new();
+        let body = physics
+            .create_body(BodyDesc::new(BodyKind::Static, Transform::default()))
+            .unwrap();
+        let bad = [
+            Shape::Sphere { radius_m: 0.0 },
+            Shape::Cuboid {
+                half_extents_m: Vec3::new(1.0, f32::NAN, 1.0),
+            },
+            Shape::TriangleMesh {
+                vertices: vec![[0.0; 3]; 3],
+                indices: vec![0, 1, 7],
+            },
+            Shape::TriangleMesh {
+                vertices: vec![[0.0; 3]; 3],
+                indices: vec![0, 1],
+            },
+        ];
+        for shape in bad {
+            assert!(
+                physics
+                    .add_collider(body, ColliderDesc::new(shape))
+                    .is_err()
+            );
+        }
+    }
+}

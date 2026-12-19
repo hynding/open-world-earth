@@ -81,7 +81,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living|damage|events|together) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -226,7 +226,7 @@ not_blank "$out/native-map.png"
 check_city pier "$out/native-map.log"
 fi
 
-if wanted desktop || [ "$part" = play ] || [ "$part" = living ] || [ "$part" = damage ] || [ "$part" = events ]; then
+if wanted desktop || [ "$part" = play ] || [ "$part" = living ] || [ "$part" = damage ] || [ "$part" = events ] || [ "$part" = scale ]; then
 # Runs a scripted player and checks the log. $1 names the capture, $2 is
 # what the player must end up doing; the rest are client arguments.
 play() {
@@ -720,6 +720,39 @@ echo "  $(grep -o 'lobby: Gil joined.*' "$out/together-server.log")"
 echo "  $(grep -o 'session: 8 here.*' "$out/native-together.log" | head -n 1)"
 echo "  the browser: $(grep -o 'session: welcomed.*' "$out/together-web.log" | head -n 1)"
 echo "  $(grep ' players 8$' "$out/together-server.log" | tail -n 1)"
+fi
+
+# Phase 7: the same application on a second region, on tiles packed into
+# one file, and on a second physics engine, each chosen by an argument.
+if wanted scale; then
+second="${SECOND_TILES:-data/tiles-downtown-los-angeles}"
+cargo build --quiet -p earth-pipeline
+step "scale: a second region, built from its region file alone"
+if [ ! -f "$second/terrain/base/index.txt" ]; then
+    cargo run --release -p earth-pipeline -- build \
+        --region regions/downtown-los-angeles.region --out "$second"
+fi
+target/debug/earth-pipeline validate --out "$second" | tail -n 2
+first="$tiles"
+tiles="$second"
+play scale-downtown "on foot" --play 34.0494,-118.2530,45 --frame-seconds 0.1 --frames 220 \
+    --script '100:+w 100:+shift 200:-w 200:-shift'
+tiles="$first"
+
+step "scale: the first region from one packed file"
+rm -f "$out/region.owpk"
+target/debug/earth-pipeline pack --out "$first" --pack "$out/region.owpk" | tail -n 1
+tiles="$out/region.owpk"
+play scale-pack "driving" --play street --frame-seconds 0.1 --frames 250 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+tiles="$first"
+rm -f "$out/region.owpk"
+
+step "scale: the same drive on the second physics engine"
+play scale-avian "driving" --play street --physics avian --frame-seconds 0.1 --frames 250 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+said scale-avian 'bodies are simulated by avian'
+said scale-pack 'bodies are simulated by rapier'
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

@@ -15,6 +15,7 @@ use earth_composition::{
     ClientAdapters, EarthOptions, recording_of, remote_earth, save_of, single_player_earth,
     single_player_test_scene,
 };
+use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, device_token, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
@@ -22,6 +23,7 @@ use earth_script_rhai::RhaiScript;
 use options::Options;
 use ow_null::{HeadlessHost, NullAudio, NullPlatform, NullRender, NullUi};
 use ow_port_audio::AudioPort;
+use ow_port_geodata::GeodataPort;
 use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformPort};
 use ow_port_render::RenderPort;
 use ow_port_telemetry::Severity;
@@ -30,6 +32,11 @@ use ow_runtime::Simulation;
 use script::ScriptedPlatform;
 use std::io::Write;
 use std::process::ExitCode;
+
+/// The tiles at a location: a folder of them, or a pack file.
+fn tiles_at(location: &str) -> Box<dyn GeodataPort> {
+    open_tiles(location, |folder| Box::new(FileStorage::read_only(folder)))
+}
 
 /// A session that saves its recording, its game or both to files when
 /// it ends.
@@ -180,8 +187,8 @@ fn main() -> ExitCode {
             platform,
             ui,
             audio,
-            tiles: Box::new(FileStorage::read_only(&options.tiles)),
-            server_tiles: Box::new(FileStorage::read_only(&options.tiles)),
+            tiles: tiles_at(&options.tiles),
+            server_tiles: tiles_at(&options.tiles),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
             server_telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
             script: Box::new(ow_null::NullScript::new()),
@@ -199,8 +206,8 @@ fn main() -> ExitCode {
             platform,
             ui,
             audio,
-            tiles: Box::new(FileStorage::read_only(&options.tiles)),
-            server_tiles: Box::new(FileStorage::read_only(&options.tiles)),
+            tiles: tiles_at(&options.tiles),
+            server_tiles: tiles_at(&options.tiles),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
             server_telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
             script: Box::new(RhaiScript::new()),
