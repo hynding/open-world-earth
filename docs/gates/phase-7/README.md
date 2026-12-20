@@ -130,6 +130,12 @@ The first run of this step also showed that two clients on one machine share
 the device's private number and are taken for one player, so the step
 gives each its own.
 
+The servers keep one clock (open-world decision 0032). In the gate the
+second server is started 36 minutes ahead of the first; the first's log
+says `the clock is put forward 2160 s to keep time with East`, and from
+then on both have the same hour and the same weather. The clock
+furthest on leads, so no clock runs back.
+
 ## Greater Los Angeles
 
 `regions/greater-los-angeles.region` is a third region file: Malibu to
@@ -238,8 +244,9 @@ coast with no town, traffic or animals, and one thread.
   the exception on 2026-12-19 (decision 0012).
 - **Several servers**: two, side by side, with areas typed by hand. Only
   players and what they drive are seen over the edge. Of vehicles only
-  a driven car crosses, and that has not been drawn. Nothing else is
-  shared between the servers, and no browser tab has crossed.
+  a driven car crosses, and that has not been drawn. The servers keep
+  one clock, and so one sky; each still makes its own townspeople,
+  traffic and animals, and no browser tab has crossed.
 - **WebAssembly scripts** are written by hand as text; no script was
   compiled from another language, binary modules are not taken, and no
   speed was measured. Rhai scripts still do not run in a browser tab.
@@ -272,5 +279,5 @@ with no change to any core interface. Not passed as written: the physics
 swap did need two fixes to the core's behaviour, the named paid geodata
 adapter is not built (it needs an account and money, which are Steve's
 to give), a hundred players is shown headless only, and two servers
-share nothing but their players and the cars they drive. The phase
+share only their players, the cars they drive and the clock. The phase
 stays open.

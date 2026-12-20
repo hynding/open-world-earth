@@ -897,6 +897,8 @@ await_line() {
 edge=-118.4991074
 west_area="33.9,-118.7,34.2,$edge"
 east_area="33.9,$edge,34.2,-118.3"
+# The first server starts at its usual moment, 20:30 UTC on that day.
+east_time="2024-09-04T21:06Z"
 west_port="${SERVERS_PORT:-47801}"
 east_port=$((west_port + 1))
 rm -f "$out"/servers-*.log "$out"/native-servers*.png "$west_console" "$east_console"
@@ -910,12 +912,16 @@ started="$started $!"
 exec 7> "$west_console"
 target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$east_port" \
     --play 34.0186015,-118.4989665,45 --name East --area "$east_area" --server-key 7 \
+    --time "$east_time" \
     --neighbour "West=ws://127.0.0.1:$west_port=$west_area" \
     < "$east_console" > "$out/servers-east.log" 2>&1 &
 started="$started $!"
 exec 8> "$east_console"
 await_line "$out/servers-west.log" 'listening on ws://' 300
 await_line "$out/servers-east.log" 'listening on ws://' 300
+# The second server's clock starts 36 minutes ahead of the first's, which
+# must put its own forward and not the other way about.
+await_line "$out/servers-west.log" 'the clock is put forward [0-9]* s to keep time with East' 60
 
 # Each player has a private number of their own: on one machine they
 # would otherwise share the device's, and be taken for one another.
@@ -986,6 +992,13 @@ grep -q 'session: 2 here: Ben, Ada' "$out/servers-Ada.log" \
 [ "$(grep -c 'play: Ada is handed over to East' "$out/servers-west.log")" = 1 ] \
     && [ "$(grep -c 'play: Ada is handed over to West' "$out/servers-east.log")" = 1 ] \
     || { echo "servers: Ada was not handed over once each way" >&2; exit 1; }
+# 36 minutes is 2160 s; the servers did not start at the same instant,
+# and a server that stands still a moment is put forward a little again.
+forward="$(sed -n 's/.*the clock is put forward \([0-9]*\) s to keep time with East.*/\1/p' "$out/servers-west.log" | head -n 1)"
+if [ -z "$forward" ] || [ "$forward" -lt 2100 ] || [ "$forward" -gt 2200 ]; then
+    echo "servers: the first server put its clock forward ${forward:-not at all}, not about 2160 s" >&2
+    exit 1
+fi
 # Ada, Ivy and Gil each arrive on the second server once.
 [ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 3 ] \
     || { echo "servers: the second server did not place three handed players" >&2; exit 1; }
@@ -1002,6 +1015,7 @@ not_blank "$out/native-servers-across.png"
 echo "  West: $(grep -o 'the neighbouring servers show 1 of.*' "$out/servers-west.log" | head -n 1)"
 echo "  $(grep -o 'play: Ada is handed over to East' "$out/servers-west.log")"
 echo "  $(grep -o 'play: Ada is handed over to West' "$out/servers-east.log")"
+echo "  West: $(grep -o 'the clock is put forward.*' "$out/servers-west.log" | head -n 1)"
 echo "  Ada: $order"
 echo "  Ivy: $drove"
 echo "  Gil: $(grep -o 'session: 2 here: Ben, Gil' "$out/native-servers.log" | head -n 1)"

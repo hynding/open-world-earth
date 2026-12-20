@@ -808,6 +808,7 @@ mod tests {
         assert_eq!(report.handovers, 4, "{report:?}");
         assert_eq!(report.driven_handovers, 2, "{report:?}");
         assert!(report.speed_kept > 0.8, "{report:?}");
+        assert!(report.clocks_apart_s < 2.0, "{report:?}");
     }
 
     #[test]
