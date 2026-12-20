@@ -1,0 +1,20 @@
+[package]
+name = "earth-render-wgpu"
+description = "A thin renderer on wgpu that draws the scene off screen to a picture, as a second adapter of the rendering port."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-port-render.workspace = true
+ow-port-platform.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+
+[lints]
+workspace = true

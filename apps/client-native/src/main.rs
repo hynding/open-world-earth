@@ -9,6 +9,7 @@
 
 mod options;
 mod script;
+mod still;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
@@ -19,6 +20,7 @@ use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, device_token, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
+use earth_render_wgpu::{WgpuHostConfig, wgpu_adapters};
 use options::Options;
 use ow_null::{HeadlessHost, NullAudio, NullPlatform, NullRender, NullUi};
 use ow_port_audio::AudioPort;
@@ -31,6 +33,7 @@ use ow_runtime::Simulation;
 use script::ScriptedPlatform;
 use std::io::Write;
 use std::process::ExitCode;
+use still::{StillPlatform, save_png};
 
 /// The tiles at a location: a folder of them, or a pack file.
 fn tiles_at(location: &str) -> Box<dyn GeodataPort> {
@@ -140,6 +143,28 @@ fn main() -> ExitCode {
             host,
             render: Box::new(NullRender::new()),
             platform: Box::new(NullPlatform::new()),
+            ui: Box::new(NullUi::new()),
+            audio: Box::new(NullAudio::new()),
+        }
+    } else if options.thin_renderer {
+        // The second renderer: off screen, with no window, text or
+        // sound, ending in one picture.
+        let mut config = WgpuHostConfig::new(options.frames);
+        config.width_px = options.width_px;
+        config.height_px = options.height_px;
+        config.frame_seconds = options.frame_seconds;
+        if let Some(path) = options.capture_path {
+            config.picture = Some(Box::new(move |picture| save_png(&picture, &path)));
+        }
+        let (host, render) = wgpu_adapters(config);
+        Front {
+            host: Box::new(host),
+            render: Box::new(render),
+            platform: Box::new(StillPlatform::new(
+                probe(),
+                options.width_px,
+                options.height_px,
+            )),
             ui: Box::new(NullUi::new()),
             audio: Box::new(NullAudio::new()),
         }

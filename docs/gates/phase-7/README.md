@@ -195,6 +195,30 @@ pausing the script, not from a second thread.
 
 ![The storm a WebAssembly script brought on, in a browser tab](web-storm.jpg)
 
+## A second renderer: thin, on wgpu, for the world viewer
+
+`earth-render-wgpu` serves the rendering port without Bevy (decision
+0016). It draws off screen to one picture, with no window, input or
+text, and nothing in open-world changed to make room for it.
+`earth-client --renderer wgpu --capture FILE` draws the world viewer
+with it, in about two seconds on this machine.
+
+- The port's conformance checks pass, and a test draws a small scene far
+  from the world's origin and reads its pixels: an unlit square in its
+  own colour, a lit one hidden where a nearer one covers it, a texture
+  the right way round, and the sky in the clear colour.
+- `ci/gate.sh scale` draws the globe, the pier and the Palisades with
+  both renderers and compares each pair shrunk to 32 by 18, so that
+  names and fine edges do not count. They may be 0.08 of full brightness
+  apart in the root mean square; they are 0.040, 0.029 and
+  0.031.
+
+| The thin renderer | Bevy |
+| --- | --- |
+| ![The globe, thin renderer](thin-globe.jpg) | ![The globe, Bevy](native-thin-globe.jpg) |
+| ![The pier, thin renderer](thin-pier.jpg) | ![The pier, Bevy](native-thin-pier.jpg) |
+| ![The Palisades, thin renderer](thin-palisades.jpg) | ![The Palisades, Bevy](native-thin-palisades.jpg) |
+
 ## What a hundred players cost the server
 
 The crowd check now times the server's ticks, by a clock the test gives
@@ -219,8 +243,11 @@ coast with no town, traffic or animals, and one thread.
 - **WebAssembly scripts** are written by hand as text; no script was
   compiled from another language, binary modules are not taken, and no
   speed was measured. Rhai scripts still do not run in a browser tab.
-- **The viewer-only renderer**, the third second adapter the plan
-  names, is not built.
+- **The thin renderer** draws no shadows, point or spot lights, metal
+  or roughness, and no interface, so its pictures carry no place names
+  and no attribution line. It folds light to the screen by a plain
+  curve, so its colours are a little apart from Bevy's. It has no
+  window, is not built for the browser, and nothing is played with it.
 - A hundred players is shown headless only, on foot, with nobody driving
   or fighting, and timed without a town around them.
 - Greater Los Angeles: four drawn steps, all on foot. A scripted drive
@@ -239,9 +266,11 @@ coast with no town, traffic or animals, and one thread.
 
 ## Gate statement
 
-Passed: a second region from configuration alone; a second geodata
-adapter and a second physics adapter with no change to any core
-interface. Not passed as written: the physics swap did need two fixes to
-the core's behaviour, the named paid geodata adapter is not built, a
-hundred players is shown headless only, and two servers hand a walker
-across an edge that nobody can see over. The phase stays open.
+Passed: a second region from configuration alone, and a third the size
+of a city; second adapters for geodata, physics, scripting and rendering
+with no change to any core interface. Not passed as written: the physics
+swap did need two fixes to the core's behaviour, the named paid geodata
+adapter is not built (it needs an account and money, which are Steve's
+to give), a hundred players is shown headless only, and two servers
+share nothing but their players and the cars they drive. The phase
+stays open.

@@ -22,6 +22,9 @@ pub(crate) struct Options {
     pub(crate) tiles: String,
     /// Show the phase 0 test scene instead of the Earth.
     pub(crate) test_scene: bool,
+    /// Draw with the thin renderer in place of Bevy: off screen, the
+    /// world viewer only, to one picture.
+    pub(crate) thin_renderer: bool,
     /// Draw nothing and make no sound: run `frames` frames as fast as
     /// they will go and close.
     pub(crate) headless: bool,
@@ -56,6 +59,11 @@ usage: earth-client [options]
                                              shift left right up down
   --size WIDTHxHEIGHT                        the window size (1280x720)
   --test-scene                               show the phase 0 test scene
+  --renderer bevy|wgpu                       what draws (bevy). wgpu is the
+                                             thin renderer: it draws the
+                                             world viewer off screen, with no
+                                             window, text or play, and needs
+                                             --capture
   --headless                                 draw nothing and make no sound:
                                              run --frames frames as fast as
                                              they will go, then close
@@ -98,6 +106,7 @@ and, each with -- in front:";
             script: Vec::new(),
             tiles: Self::DEFAULT_TILES.to_owned(),
             test_scene: false,
+            thin_renderer: false,
             headless: false,
             record_path: None,
             save_path: None,
@@ -149,6 +158,15 @@ and, each with -- in front:";
                 }
                 "--tiles" => options.tiles = value()?.clone(),
                 "--test-scene" => options.test_scene = true,
+                "--renderer" => {
+                    options.thin_renderer = match value()?.as_str() {
+                        "bevy" => false,
+                        "wgpu" => true,
+                        other => {
+                            return Err(format!("--renderer: {other} is not bevy or wgpu"));
+                        }
+                    };
+                }
                 "--headless" => options.headless = true,
                 "--record" => {
                     options.record_path = Some(value()?.clone());
@@ -232,6 +250,18 @@ and, each with -- in front:";
                     .earth
                     .set("play", "street")
                     .map_err(|problem| format!("--connect: {problem}"))?;
+            }
+        }
+        if options.thin_renderer {
+            if options.capture_path.is_none() {
+                return Err("--renderer wgpu draws to a picture, so it needs --capture".to_owned());
+            }
+            if options.earth.play.is_some() || options.headless {
+                return Err(
+                    "--renderer wgpu draws the world viewer only: not --play, --connect or \
+                     --headless"
+                        .to_owned(),
+                );
             }
         }
         if options.headless && options.capture_path.is_some() {
@@ -373,6 +403,37 @@ mod tests {
         assert!(parse(&["--scenario-file", "/no/such/file"]).is_err());
         assert!(parse(&["--rules", scenario.to_str().unwrap()]).is_err());
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_thin_renderer_is_asked_for_by_name_and_only_for_the_viewer() {
+        let options = parse(&["--renderer", "wgpu", "--capture", "out.png"]).unwrap();
+        assert!(options.thin_renderer);
+        assert!(!parse(&["--renderer", "bevy"]).unwrap().thin_renderer);
+        assert!(parse(&["--renderer", "wgpu"]).is_err());
+        assert!(parse(&["--renderer", "other", "--capture", "out.png"]).is_err());
+        assert!(
+            parse(&[
+                "--renderer",
+                "wgpu",
+                "--capture",
+                "out.png",
+                "--play",
+                "street"
+            ])
+            .is_err()
+        );
+        assert!(
+            parse(&[
+                "--renderer",
+                "wgpu",
+                "--capture",
+                "out.png",
+                "--connect",
+                "ws://localhost:7777"
+            ])
+            .is_err()
+        );
     }
 
     #[test]

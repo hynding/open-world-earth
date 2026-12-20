@@ -54,6 +54,7 @@ earth-net-tungstenite = { path = "crates/adapters/earth-net-tungstenite" }
 earth-geodata-pack = { path = "crates/adapters/earth-geodata-pack" }
 earth-script-rhai = { path = "crates/adapters/earth-script-rhai" }
 earth-script-wasm = { path = "crates/adapters/earth-script-wasm" }
+earth-render-wgpu = { path = "crates/adapters/earth-render-wgpu" }
 earth-composition = { path = "crates/composition/earth-composition" }
 
 # Third-party libraries. Each is named by exactly one adapter crate.
@@ -71,6 +72,7 @@ rhai = { version = "~1.27", default-features = false, features = ["std", "sync",
 # The text format is read by the interpreter itself; "deterministic" keeps
 # number results the same on every machine, which replays need.
 wasmi = { version = "2.0.6", features = ["deterministic"] }
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12"] }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 kira = { version = "0.12", default-features = false, features = ["cpal", "wav", "pcm"] }
 wasm-bindgen = "0.2"

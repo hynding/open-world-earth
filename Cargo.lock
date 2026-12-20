@@ -2805,11 +2805,13 @@ name = "earth-client"
 version = "0.1.0"
 dependencies = [
  "earth-audio-kira",
+ "earth-codec-image",
  "earth-composition",
  "earth-geodata-pack",
  "earth-net-tungstenite",
  "earth-platform-native",
  "earth-render-bevy",
+ "earth-render-wgpu",
  "ow-null",
  "ow-port-audio",
  "ow-port-geodata",
@@ -2980,6 +2982,17 @@ dependencies = [
  "ow-port-platform",
  "ow-port-render",
  "ow-port-ui",
+]
+
+[[package]]
+name = "earth-render-wgpu"
+version = "0.1.0"
+dependencies = [
+ "ow-conformance",
+ "ow-math",
+ "ow-port-platform",
+ "ow-port-render",
+ "wgpu",
 ]
 
 [[package]]

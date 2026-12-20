@@ -1,0 +1,159 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! The thin renderer draws: a lit square in front of the camera comes
+//! out in its own colour, the sky around it in the clear colour, and a
+//! square hidden by a nearer one is not seen.
+
+use earth_render_wgpu::{Picture, WgpuHostConfig, wgpu_adapters};
+use ow_math::{DVec3, Quat, Transform, Vec3};
+use ow_port_platform::{FrameControl, FrameHandler, HostPort};
+use ow_port_render::{
+    CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
+    RenderPort, TextureData, TextureFormat,
+};
+use std::sync::mpsc;
+
+/// A place far from the world's origin, where 32 bits alone would not
+/// keep a metre apart.
+const FAR_AWAY: DVec3 = DVec3::new(6_378_137.0, 2_000_000.0, -3_000_000.0);
+
+/// A two metre square facing +Z.
+fn square() -> MeshData {
+    MeshData {
+        positions: vec![
+            [-1.0, -1.0, 0.0],
+            [1.0, -1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [-1.0, 1.0, 0.0],
+        ],
+        uvs: vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        ..MeshData::default()
+    }
+}
+
+/// Builds the scene on the first frame.
+struct Scene {
+    render: Box<dyn RenderPort>,
+    built: bool,
+}
+
+impl FrameHandler for Scene {
+    fn frame(&mut self, _elapsed_seconds: f64) -> FrameControl {
+        if self.built {
+            return FrameControl::Continue;
+        }
+        self.built = true;
+        let render = &mut self.render;
+        assert!(render.capabilities().draws_pixels);
+        let mesh = render.create_mesh(square()).unwrap();
+        let red = render
+            .create_material(MaterialDesc {
+                unlit: true,
+                ..MaterialDesc::colored([1.0, 0.0, 0.0, 1.0])
+            })
+            .unwrap();
+        let green = render
+            .create_material(MaterialDesc::colored([0.0, 1.0, 0.0, 1.0]))
+            .unwrap();
+        // Blue on the left half and white on the right.
+        let texture = render
+            .create_texture(TextureData {
+                width: 2,
+                height: 1,
+                format: TextureFormat::Rgba8Srgb,
+                pixels: vec![0, 0, 255, 255, 255, 255, 255, 255],
+                repeat: false,
+            })
+            .unwrap();
+        let textured = render
+            .create_material(MaterialDesc {
+                unlit: true,
+                base_color_texture: Some(texture),
+                ..MaterialDesc::default()
+            })
+            .unwrap();
+        let at = |x: f64, z: f64| Transform {
+            translation: FAR_AWAY + DVec3::new(x, 0.0, z),
+            ..Transform::IDENTITY
+        };
+        // A red square on the left with a lit green one behind it, which
+        // it hides but for the green one's right edge; a textured square
+        // on the right.
+        render
+            .spawn_instance(InstanceDesc::new(mesh, red, at(-2.0, -10.0)))
+            .unwrap();
+        render
+            .spawn_instance(InstanceDesc::new(mesh, green, at(-1.0, -10.5)))
+            .unwrap();
+        render
+            .spawn_instance(InstanceDesc::new(mesh, textured, at(3.0, -10.0)))
+            .unwrap();
+        render
+            .spawn_light(LightDesc {
+                kind: LightKind::Directional {
+                    illuminance_lux: 100_000.0,
+                },
+                color: [1.0, 1.0, 1.0],
+                // Shining along -Z, straight onto the squares.
+                transform: Transform::IDENTITY,
+                casts_shadows: false,
+            })
+            .unwrap();
+        render.set_camera(CameraDesc {
+            transform: Transform {
+                translation: FAR_AWAY,
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            },
+            ..CameraDesc::default()
+        });
+        render.set_environment(EnvironmentDesc {
+            clear_color: [0.0, 0.0, 0.0],
+            ..EnvironmentDesc::default()
+        });
+        FrameControl::Continue
+    }
+}
+
+fn pixel(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
+    let at = ((y * picture.width_px + x) * 4) as usize;
+    picture.rgba[at..at + 4].try_into().unwrap()
+}
+
+#[test]
+fn a_small_scene_is_drawn_as_it_should_look() {
+    let mut config = WgpuHostConfig::new(2);
+    config.width_px = 640;
+    config.height_px = 360;
+    let (sender, receiver) = mpsc::channel();
+    config.picture = Some(Box::new(move |picture| {
+        sender.send(picture).map_err(|error| error.to_string())
+    }));
+    let (host, render) = wgpu_adapters(config);
+    Box::new(host)
+        .run(Box::new(Scene {
+            render: Box::new(render),
+            built: false,
+        }))
+        .unwrap();
+    let picture = receiver.recv().unwrap();
+    assert_eq!((picture.width_px, picture.height_px), (640, 360));
+    assert_eq!(picture.rgba.len(), 640 * 360 * 4);
+
+    // The camera sees 60 degrees upwards of 360 pixels: at 10 m one metre
+    // is about 31 pixels, and the middle of the picture is (320, 180).
+    // The sky, above everything.
+    assert_eq!(pixel(&picture, 320, 20), [0, 0, 0, 255]);
+    // The red square, drawn at full brightness.
+    assert_eq!(pixel(&picture, 258, 180), [255, 0, 0, 255]);
+    // Where the red square hides the green one behind it.
+    assert_eq!(pixel(&picture, 275, 180), [255, 0, 0, 255]);
+    // The green square's right edge, lit: green and nothing else.
+    let [r, g, b, _] = pixel(&picture, 305, 180);
+    assert!(g > 100 && r == 0 && b == 0, "lit green was {r} {g} {b}");
+    // The textured square: blue on its left, white on its right.
+    let [r, _, b, _] = pixel(&picture, 395, 180);
+    assert!(b > 200 && r < 60, "the left of the texture was {r} {b}");
+    let [r, g, b, _] = pixel(&picture, 435, 180);
+    assert!(r > 200 && g > 200 && b > 200, "the right was {r} {g} {b}");
+}

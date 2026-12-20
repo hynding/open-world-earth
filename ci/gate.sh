@@ -133,6 +133,10 @@ desktop() {
 # The frame each desktop capture is taken on. The terrain must have settled
 # before it, which the client's log shows.
 capture_frame=200
+# How far apart two renderers' pictures of one view may be once both are
+# shrunk to 32 by 18: the root mean square difference, as a fraction of
+# full brightness.
+renderers_apart_most=0.08
 views="globe california bay street village pier palisades ridge"
 # The views close enough to the region that its buildings must be drawn.
 city_views="street village pier palisades ridge"
@@ -789,6 +793,46 @@ if ! grep -q 'script: the storm breaks' "$out/web-storm.log"; then
     echo "the script did not bring on the storm in the browser" >&2
     exit 1
 fi
+
+step "scale: the world viewer on the second renderer, beside the first"
+# The thin wgpu renderer draws the viewer off screen, with no window.
+# Each view is drawn by both renderers and the two pictures, shrunk until
+# names and fine edges no longer count, must be close to each other.
+for view in globe pier palisades; do
+    rm -f "$out/thin-$view.png" "$out/native-thin-$view.png"
+    timeout "$patience" target/debug/earth-client --tiles "$tiles" --view "$view" --fixed-detail \
+        --renderer wgpu --frames "$capture_frame" \
+        --capture "$out/thin-$view.png" > "$out/thin-$view.log" 2>&1 \
+        || { echo "$view: the thin renderer failed; see $out/thin-$view.log" >&2; exit 1; }
+    desktop "$out/native-thin-$view.log" --tiles "$tiles" --view "$view" --fixed-detail \
+        --capture "$out/native-thin-$view.png" --frames "$capture_frame"
+    for log in "$out/thin-$view.log" "$out/native-thin-$view.log"; do
+        settled="$(sed -n 's/.*terrain settled after \([0-9]*\) frames.*/\1/p' "$log")"
+        if [ -z "$settled" ] || [ "$settled" -ge "$capture_frame" ]; then
+            echo "$view: the terrain had not settled before the picture; see $log" >&2
+            exit 1
+        fi
+        if grep -q '^\[\(warning\|error\)\]' "$log"; then
+            echo "$view: $log reports problems:" >&2
+            grep '^\[\(warning\|error\)\]' "$log" >&2
+            exit 1
+        fi
+    done
+    grep -q 'quality tier .* on wgpu on ' "$out/thin-$view.log" \
+        || { echo "$view: the thin renderer did not name itself; see $out/thin-$view.log" >&2; exit 1; }
+    not_blank "$out/thin-$view.png"
+    # The root mean square difference as a fraction of full brightness.
+    # compare ends with a failure whenever two pictures differ at all.
+    apart="$({ compare -metric RMSE \( "$out/native-thin-$view.png" -resize '32x18!' \) \
+        \( "$out/thin-$view.png" -resize '32x18!' \) null: 2>&1 || true; } \
+        | sed -n 's/.*(\(.*\)).*/\1/p')"
+    if [ -z "$apart" ] || ! awk -v apart="$apart" -v most="$renderers_apart_most" \
+        'BEGIN { exit !(apart <= most) }'; then
+        echo "$view: the two renderers' pictures are ${apart:-not comparable} apart; at most $renderers_apart_most is allowed" >&2
+        exit 1
+    fi
+    echo "  $view: the two renderers are $apart apart, of $renderers_apart_most allowed"
+done
 
 step "scale: a hundred players, with the server's ticks timed in an optimised build"
 cargo test --release --quiet -p earth-physics-rapier -p earth-physics-avian a_hundred_players \
