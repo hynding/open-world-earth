@@ -915,10 +915,12 @@ east_time="2024-09-04T21:06Z"
 west_port="${SERVERS_PORT:-47801}"
 east_port=$((west_port + 1))
 rm -f "$out"/servers-*.log "$out"/native-servers*.png "$west_console" "$east_console"
+# The first server's bodies are simulated by Avian and the second's by
+# Rapier: whoever crosses is handed from one library to the other.
 # Each server reads its operator's lines from a pipe held open here.
 mkfifo "$west_console" "$east_console"
 target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$west_port" \
-    --play street --name West --area "$west_area" --server-key 7 \
+    --play street --name West --area "$west_area" --server-key 7 --physics avian \
     --neighbour "East=ws://127.0.0.1:$east_port=$east_area" \
     < "$west_console" > "$out/servers-west.log" 2>&1 &
 started="$started $!"
@@ -931,7 +933,11 @@ target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$east_port" \
 started="$started $!"
 exec 8> "$east_console"
 await_line "$out/servers-west.log" 'listening on ws://' 300
+grep -q 'bodies are simulated by avian' "$out/servers-west.log" \
+    || { echo "servers: the first server does not say its bodies are simulated by Avian" >&2; exit 1; }
 await_line "$out/servers-east.log" 'listening on ws://' 300
+grep -q 'bodies are simulated by rapier' "$out/servers-east.log" \
+    || { echo "servers: the second server does not say its bodies are simulated by rapier" >&2; exit 1; }
 # The second server's clock starts 36 minutes ahead of the first's, which
 # must put its own forward and not the other way about.
 await_line "$out/servers-west.log" 'the clock is put forward [0-9]* s to keep time with East' 60

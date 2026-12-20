@@ -77,6 +77,11 @@ impl HeadlessAdapters {
         ports.telemetry = self.telemetry;
         ports.script = self.script;
         ports.physics = physics.world();
+        ports.telemetry.log(
+            Severity::Info,
+            "earth",
+            &format!("bodies are simulated by {}", physics.name()),
+        );
         ports.geodata = self.tiles;
         ports
     }

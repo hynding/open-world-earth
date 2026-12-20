@@ -156,6 +156,13 @@ gate. A second look found cars going round clipping the start's car,
 which stands across their lane; a parked car is now gone round by its
 size and the way it faces (open-world f6b6926).
 
+**The two servers run different physics libraries.** The first is
+started with `--physics avian` and says `bodies are simulated by avian`;
+the second says `rapier`. Ada on foot, Ivy at the wheel of her moving
+car, Gil and the browser tab are each handed from one library's world
+to the other's, which is the second physics adapter at work in a shared
+session. It is not timed there; the crowd check above times it.
+
 **A browser tab crosses** (`web-servers.jpg`). Joy joins the first
 server from a tab; once her street is drawn the gate holds the W key
 down in the tab, as a person would, until the second server has
@@ -304,12 +311,13 @@ coast with no town, traffic or animals, and one thread.
   window, is not built for the browser, and nothing is played with it.
 - A hundred players is shown headless only, on foot, with nobody driving
   or fighting, and timed without a town around them.
-- Greater Los Angeles: four drawn steps, all on foot. A scripted drive
-  in Long Beach ended against a wall and was taken out; nobody has
-  driven there. Not run in the browser, on two
+- Greater Los Angeles: five drawn steps, four on foot and one drive of
+  340 m in Hollywood. A scripted drive in Long Beach ended against a
+  wall and was taken out. Not run in the browser, on two
   servers, or packed into one file. Its tiles are hosted nowhere.
-- Avian: no shared session over a socket, no browser build, no speed
-  measured against Rapier, and one drawn step only.
+- Avian: one server of the two-server run uses it, over sockets; no
+  browser build, and one drawn step only. Its speed is measured against
+  Rapier in the crowd check alone.
 - Downtown Los Angeles: one drawn step. Its picture shows the place name
   of a neighbouring district over the street, towers as plain blocks,
   and the 10 m imagery as smears between them. Nothing there was run in
