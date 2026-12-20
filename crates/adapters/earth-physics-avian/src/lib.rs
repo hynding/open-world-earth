@@ -1043,6 +1043,9 @@ mod tests {
         assert!(report.clocks_apart_s < 2.0, "{report:?}");
         assert_eq!(report.ridden_handovers, 1, "{report:?}");
         assert!(report.ridden_speed_kept > 0.8, "{report:?}");
+        assert_eq!(report.flown_handovers, 1, "{report:?}");
+        assert!(report.flown_speed_kept > 0.8, "{report:?}");
+        assert!(report.flown_above_m > 40.0, "{report:?}");
     }
 
     #[test]

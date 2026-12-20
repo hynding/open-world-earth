@@ -888,9 +888,9 @@ stop_started() {
     local pid
     # In a group: a redirection on a bare exec would stay on the gate itself
     # and hide everything it says afterwards.
-    { exec 7>&- 8>&-; } 2>/dev/null || true
+    { exec 4>&- 5>&- 6>&- 7>&- 8>&-; } 2>/dev/null || true
     for pid in $started; do kill "$pid" 2>/dev/null || true; done
-    rm -f "$west_console" "$east_console"
+    rm -f "$west_console" "$east_console" "$out"/servers-air-console-*
 }
 trap stop_started EXIT
 await_line() {
@@ -1075,6 +1075,92 @@ grep -q 'session: 1 here: Hal' "$out/native-servers-across.log" \
     || { echo "servers: the player looking over the edge was not alone on the first server" >&2; exit 1; }
 not_blank "$out/native-servers.png"
 not_blank "$out/native-servers-across.png"
+
+# Three more servers in a row share the map from the airport to the sea:
+# Field has the airport, Shore the town and the beach, Sea the water
+# from 100 m off the sand. Shore, in the middle, has a neighbour on each
+# side, and its bodies are simulated by Avian.
+field_edge=-118.45455
+sea_edge=-118.5005
+field_area="33.9,$field_edge,34.2,-118.3"
+shore_area="33.9,$sea_edge,34.2,$field_edge"
+sea_area="33.9,-118.7,34.2,$sea_edge"
+field_port=$((west_port + 4))
+shore_port=$((west_port + 5))
+sea_port=$((west_port + 6))
+rm -f "$out"/servers-air-console-*
+mkfifo "$out/servers-air-console-field" "$out/servers-air-console-shore" "$out/servers-air-console-sea"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$field_port" \
+    --play airport --name Field --area "$field_area" --server-key 9 \
+    --neighbour "Shore=ws://127.0.0.1:$shore_port=$shore_area" \
+    < "$out/servers-air-console-field" > "$out/servers-field.log" 2>&1 &
+started="$started $!"
+exec 4> "$out/servers-air-console-field"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$shore_port" \
+    --play beach --name Shore --area "$shore_area" --server-key 9 --physics avian \
+    --neighbour "Field=ws://127.0.0.1:$field_port=$field_area" \
+    --neighbour "Sea=ws://127.0.0.1:$sea_port=$sea_area" \
+    < "$out/servers-air-console-shore" > "$out/servers-shore.log" 2>&1 &
+started="$started $!"
+exec 5> "$out/servers-air-console-shore"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$sea_port" \
+    --play 34.0075,-118.5015,225 --name Sea --area "$sea_area" --server-key 9 \
+    --neighbour "Shore=ws://127.0.0.1:$shore_port=$shore_area" \
+    < "$out/servers-air-console-sea" > "$out/servers-sea.log" 2>&1 &
+started="$started $!"
+exec 6> "$out/servers-air-console-sea"
+for name in field shore sea; do
+    await_line "$out/servers-$name.log" 'listening on ws://' 300
+done
+
+# Amy steps to the aeroplane at the airport on Field, takes off down the
+# runway toward the sea and flies over the edge, 700 m to the west, in
+# the air. The aeroplane goes with her and flies on over Shore.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 3600 --connect "ws://127.0.0.1:$field_port" --name Amy --token 9007 \
+    --script '600:+a 600:+shift 840:-a 840:-shift 870:e 900:+w 900:+space' \
+    > "$out/servers-Amy.log" 2>&1 \
+    || { echo "servers: the flying client failed; see $out/servers-Amy.log" >&2; exit 1; }
+if ! grep -q 'Amy is handed over to Shore flying' "$out/servers-field.log" \
+    || ! grep -q 'a player handed over riding has what they rode' "$out/servers-shore.log"; then
+    echo "servers: Amy and her aeroplane were not handed from Field to Shore" >&2
+    exit 1
+fi
+flew="$(grep -o 'welcomed to "[A-Za-z]*" as Amy\|play: now [a-z ]*' "$out/servers-Amy.log" | tr '\n' '|')"
+if [ "$flew" != 'welcomed to "Field" as Amy|play: now on foot at |play: now on foot at |play: now flying at |welcomed to "Shore" as Amy|play: now flying at |' ]; then
+    echo "servers: Amy's flight went: $flew" >&2
+    exit 1
+fi
+# She arrives in the air, not on the ground under where she was.
+flew_up="$(sed -n 's/.*play: now flying at .*, \([0-9]*\)\.[0-9]* m above the ground.*/\1/p' "$out/servers-Amy.log" | tail -n 1)"
+if [ -z "$flew_up" ] || [ "$flew_up" -lt 50 ]; then
+    echo "servers: Amy arrived over Shore ${flew_up:-no} m above the ground, not in the air" >&2
+    exit 1
+fi
+
+# Bo runs down the beach on Shore, swims out to the boat and sails it
+# over the edge to Sea. The boat goes with him.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 4200 --connect "ws://127.0.0.1:$shore_port" --name Bo --token 9008 --play beach \
+    --script '600:+w 600:+shift 1200:e 1380:e 1560:e 1740:e 1920:e 2100:e 2280:e 2460:e 2640:e' \
+    > "$out/servers-Bo.log" 2>&1 \
+    || { echo "servers: the sailing client failed; see $out/servers-Bo.log" >&2; exit 1; }
+if ! grep -q 'Bo is handed over to Sea at the helm' "$out/servers-shore.log" \
+    || ! grep -q 'a player handed over riding has what they rode' "$out/servers-sea.log"; then
+    echo "servers: Bo and his boat were not handed from Shore to Sea" >&2
+    exit 1
+fi
+sailed="$(grep -o 'welcomed to "[A-Za-z]*" as Bo\|play: now [a-z ]*' "$out/servers-Bo.log" | tr '\n' '|')"
+case "$sailed" in
+    *'welcomed to "Shore" as Bo|'*'play: now boating at |welcomed to "Sea" as Bo|'*'play: now boating at |') ;;
+    *) echo "servers: Bo's trip went: $sailed" >&2; exit 1 ;;
+esac
+for name in field shore sea; do
+    if grep -q '^\[\(warning\|error\)\]' "$out/servers-$name.log"; then
+        echo "servers: the $name server warned; see $out/servers-$name.log" >&2
+        exit 1
+    fi
+done
 echo "  West: $(grep -o 'the neighbouring servers show 1 of.*' "$out/servers-west.log" | head -n 1)"
 echo "  $(grep -o 'play: Ada is handed over to East' "$out/servers-west.log")"
 echo "  $(grep -o 'play: Ada is handed over to West' "$out/servers-east.log")"
@@ -1083,6 +1169,8 @@ echo "  Hal: $(grep -o 'session: in sight on another server.*' "$out/native-serv
 echo "  Ada: $order"
 echo "  Ivy: $drove"
 echo "  Kay: $rode"
+echo "  Amy: $flew$flew_up m up"
+echo "  Bo: $sailed"
 echo "  Gil: $(grep -o 'session: 2 here: Ben, Gil' "$out/native-servers.log" | head -n 1)"
 echo "  Joy, in a browser tab: $(grep -o 'welcomed to "East" as Joy' "$out/servers-web.log" | head -n 1)"
 fi

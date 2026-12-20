@@ -164,8 +164,27 @@ Kay steps to the first server's motorcycle, gets on and rides over the
 edge: the first server says `Kay is handed over to East riding`, the
 second `a player handed over riding has what they rode`, and her own
 log has her riding on both. The core's check also counts the
-motorcycles on each side. Aeroplanes, boats and the submersible still
-stay with their server.
+motorcycles on each side.
+
+**An aeroplane and a boat cross, between three servers in a row.**
+Whoever flew or sailed over an edge stayed with the server they left.
+The handover now also carries a boat, a submersible or an aeroplane,
+with its height, how fast it rises and, for the aeroplane, its throttle
+and whether its wheels are down. The gate starts three more servers:
+Field with the airport, Shore with the town and the beach (on Avian,
+with a neighbour on each side) and Sea with the water from 100 m off
+the sand. Amy takes off from Santa Monica Airport on Field and crosses
+the edge 700 m on in the air: Field says `Amy is handed over to Shore
+flying`, and her own log has her flying over Shore about 155 m above
+the ground, which the gate requires to be at least 50 m. Bo swims out
+to the boat on Shore and sails it to Sea: `Bo is handed over to Sea at
+the helm`. He is in the water for a moment on arrival before the boat
+is put under him. The core's check also takes off, turns and flies
+over an edge on both physics adapters. A submersible is checked only
+as a message there and back; nobody has taken one over an edge. An
+aeroplane's bank and a boat's sideways drift are not carried, and a
+wrecked aeroplane stays where it fell. Nothing here is drawn: these
+players have no screens.
 
 **The two servers run different physics libraries.** The first is
 started with `--physics avian` and says `bodies are simulated by avian`;
