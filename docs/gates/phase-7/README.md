@@ -156,6 +156,17 @@ gate. A second look found cars going round clipping the start's car,
 which stands across their lane; a parked car is now gone round by its
 size and the way it faces (open-world f6b6926).
 
+**A motorcycle crosses with its rider** (open-world 28c257a). Until now
+anyone riding was never handed over and rode on into the neighbour's
+part of the map on the server they had left. The handover now carries a
+motorcycle or a bicycle, the way it points and its speed. In the gate
+Kay steps to the first server's motorcycle, gets on and rides over the
+edge: the first server says `Kay is handed over to East riding`, the
+second `a player handed over riding has what they rode`, and her own
+log has her riding on both. The core's check also counts the
+motorcycles on each side. Aeroplanes, boats and the submersible still
+stay with their server.
+
 **The two servers run different physics libraries.** The first is
 started with `--physics avian` and says `bodies are simulated by avian`;
 the second says `rapier`. Ada on foot, Ivy at the wheel of her moving
@@ -297,8 +308,9 @@ coast with no town, traffic or animals, and one thread.
   breaks the letter of the one-library-one-crate rule. Steve approved
   the exception on 2026-12-19 (decision 0012).
 - **Several servers**: two, side by side, with areas typed by hand. Only
-  players and what they drive are seen over the edge. Of vehicles only
-  a driven car crosses, and that has not been drawn. Players seen over
+  players and what they drive are seen over the edge. Of vehicles a
+  driven car and a ridden motorcycle or bicycle cross, and neither has
+  been drawn crossing. Players seen over
   the edge are named. The servers keep one clock, and so one sky; each still makes its own townspeople,
   traffic and animals. A browser tab has crossed on foot.
 - **WebAssembly scripts** are written by hand as text; no script was

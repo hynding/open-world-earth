@@ -966,6 +966,26 @@ timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --
     || { echo "servers: the walking client failed; see $out/servers-Ada.log" >&2; exit 1; }
 await_line "$out/servers-west.log" 'lobby: Ada left' 60
 
+# Kay steps left to the first server's motorcycle, gets on and rides up
+# the street and over the edge. The motorcycle goes with her. She goes
+# before Ivy, whose car is left standing in this lane just past the edge.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 1500 --connect "ws://127.0.0.1:$west_port" --name Kay --token 9006 \
+    --script '200:+a 280:-a 300:e 330:+w 1200:-w 1200:+space' \
+    > "$out/servers-Kay.log" 2>&1 \
+    || { echo "servers: the riding client failed; see $out/servers-Kay.log" >&2; exit 1; }
+await_line "$out/servers-east.log" 'lobby: Kay left' 60
+if ! grep -q 'Kay is handed over to East riding' "$out/servers-west.log" \
+    || ! grep -q 'a player handed over riding has what they rode' "$out/servers-east.log"; then
+    echo "servers: Kay and her motorcycle were not handed from West to East" >&2
+    exit 1
+fi
+rode="$(grep -o 'welcomed to "[A-Za-z]*" as Kay\|play: now riding' "$out/servers-Kay.log" | tr '\n' '|')"
+if [ "$rode" != 'welcomed to "West" as Kay|play: now riding|welcomed to "East" as Kay|play: now riding|' ]; then
+    echo "servers: Kay's ride went: $rode" >&2
+    exit 1
+fi
+
 # Ivy walks to the first server's car, gets in and drives up the street
 # and over the edge. The car goes with her.
 timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
@@ -1029,9 +1049,9 @@ if [ -z "$forward" ] || [ "$forward" -lt 2100 ] || [ "$forward" -gt 2200 ]; then
     echo "servers: the first server put its clock forward ${forward:-not at all}, not about 2160 s" >&2
     exit 1
 fi
-# Ada, Ivy, Gil and Joy each arrive on the second server once.
-[ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 4 ] \
-    || { echo "servers: the second server did not place four handed players" >&2; exit 1; }
+# Ada, Ivy, Kay, Gil and Joy each arrive on the second server once.
+[ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 5 ] \
+    || { echo "servers: the second server did not place five handed players" >&2; exit 1; }
 # The tab is handed over once, the first server sees it go, and it is
 # told who is on the second.
 [ "$(grep -c 'play: Joy is handed over to East' "$out/servers-west.log")" = 1 ] \
@@ -1062,6 +1082,7 @@ echo "  West: $(grep -o 'the clock is put forward.*' "$out/servers-west.log" | h
 echo "  Hal: $(grep -o 'session: in sight on another server.*' "$out/native-servers-across.log" | head -n 1)"
 echo "  Ada: $order"
 echo "  Ivy: $drove"
+echo "  Kay: $rode"
 echo "  Gil: $(grep -o 'session: 2 here: Ben, Gil' "$out/native-servers.log" | head -n 1)"
 echo "  Joy, in a browser tab: $(grep -o 'welcomed to "East" as Joy' "$out/servers-web.log" | head -n 1)"
 fi
