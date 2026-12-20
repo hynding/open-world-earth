@@ -339,7 +339,7 @@ desktop "$out/native-test-scene.log" --test-scene --capture "$out/native-test-sc
 not_blank "$out/native-test-scene.png"
 fi
 
-if wanted browser || [ "$part" = play ] || [ "$part" = together ] || [ "$part" = scale ]; then
+if wanted browser || [ "$part" = play ] || [ "$part" = together ] || [ "$part" = scale ] || [ "$part" = servers ]; then
 step "browser client: build"
 ci/build-web.sh > "$out/web-build.log" 2>&1
 echo "built; see $out/web-build.log"
@@ -983,6 +983,17 @@ fi
 desktop "$out/native-servers.log" --tiles "$tiles" --fixed-detail \
     --connect "ws://127.0.0.1:$west_port" --name Gil --token 9003 --script '60:+w 200:-w' \
     --capture "$out/native-servers.png" --frames 300
+
+# Joy is a browser tab. Once she stands on the first server's street the
+# W key is held down in the tab until the second server has welcomed
+# her, and the picture is taken there.
+node ci/web-capture.mjs apps/client-web/dist "$out/web-servers.png" --tiles "$tiles" \
+    --query "connect=ws://127.0.0.1:$west_port&name=Joy&fixed-detail" \
+    --wait-for 'welcomed to "West" as Joy' --and-for "terrain settled" \
+    --hold-key w --until 'welcomed to "East" as Joy' --seconds 900 \
+    > "$out/servers-web.log" 2>&1 \
+    || { echo "servers: the browser tab did not cross; see $out/servers-web.log" >&2; tail -n 5 "$out/servers-web.log" >&2; exit 1; }
+await_line "$out/servers-east.log" 'lobby: Joy left' 60
 stop_started
 trap - EXIT
 
@@ -1012,9 +1023,17 @@ if [ -z "$forward" ] || [ "$forward" -lt 2100 ] || [ "$forward" -gt 2200 ]; then
     echo "servers: the first server put its clock forward ${forward:-not at all}, not about 2160 s" >&2
     exit 1
 fi
-# Ada, Ivy and Gil each arrive on the second server once.
-[ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 3 ] \
-    || { echo "servers: the second server did not place three handed players" >&2; exit 1; }
+# Ada, Ivy, Gil and Joy each arrive on the second server once.
+[ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 4 ] \
+    || { echo "servers: the second server did not place four handed players" >&2; exit 1; }
+# The tab is handed over once, the first server sees it go, and it is
+# told who is on the second.
+[ "$(grep -c 'play: Joy is handed over to East' "$out/servers-west.log")" = 1 ] \
+    && grep -q 'lobby: Joy left' "$out/servers-west.log" \
+    || { echo "servers: the browser tab was not handed over once and seen to leave the first server" >&2; exit 1; }
+grep -q 'session: 2 here: Ben, Joy' "$out/servers-web.log" \
+    || { echo "servers: the browser tab was never told of Ben on the second server" >&2; exit 1; }
+not_blank "$out/web-servers.png"
 grep -q 'welcomed to "East" as Gil' "$out/native-servers.log" \
     || { echo "servers: the drawn client never reached the second server" >&2; exit 1; }
 grep -q 'session: 2 here: Ben, Gil' "$out/native-servers.log" \
@@ -1038,6 +1057,7 @@ echo "  Hal: $(grep -o 'session: in sight on another server.*' "$out/native-serv
 echo "  Ada: $order"
 echo "  Ivy: $drove"
 echo "  Gil: $(grep -o 'session: 2 here: Ben, Gil' "$out/native-servers.log" | head -n 1)"
+echo "  Joy, in a browser tab: $(grep -o 'welcomed to "East" as Joy' "$out/servers-web.log" | head -n 1)"
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

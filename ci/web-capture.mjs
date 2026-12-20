@@ -8,6 +8,11 @@
 //     --and-for TEXT     and until another line contains this text too
 //     --seconds N        how long to wait at most (default 60); with no
 //                        --wait-for, how long to wait before the screenshot
+//     --hold-key KEY     once the awaited lines have come, click the page
+//                        and hold this key down, such as "w"
+//     --until TEXT       and let it go when a console line contains this
+//                        text; needs --hold-key, and is waited for as long
+//                        again as --seconds
 //
 // Exits non-zero if the page reports an error, shows its failure message, or
 // never prints the awaited line.
@@ -20,7 +25,15 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const [folder, output, ...rest] = process.argv.slice(2);
-const options = { query: "", tiles: "", "wait-for": "", "and-for": "", seconds: "60" };
+const options = {
+  query: "",
+  tiles: "",
+  "wait-for": "",
+  "and-for": "",
+  seconds: "60",
+  "hold-key": "",
+  until: "",
+};
 for (let index = 0; index < rest.length; index += 2) {
   const name = rest[index].replace(/^--/, "");
   if (!(name in options) || rest[index + 1] === undefined) {
@@ -28,6 +41,10 @@ for (let index = 0; index < rest.length; index += 2) {
     process.exit(2);
   }
   options[name] = rest[index + 1];
+}
+if ((options["hold-key"] === "") !== (options.until === "")) {
+  console.error("--hold-key and --until go together");
+  process.exit(2);
 }
 if (!folder || !output) {
   console.error("usage: node ci/web-capture.mjs <dist folder> <output.png> [options]");
@@ -73,6 +90,7 @@ const errors = [];
 const lines = [];
 let awaited = options["wait-for"] === "";
 let alsoAwaited = options["and-for"] === "";
+let reached = options.until === "";
 page.on("console", (message) => {
   const text = message.text();
   // A tile that does not exist is a normal 404 at the edge of the tileset.
@@ -83,6 +101,7 @@ page.on("console", (message) => {
   }
   if (options["wait-for"] && text.includes(options["wait-for"])) awaited = true;
   if (options["and-for"] && text.includes(options["and-for"])) alsoAwaited = true;
+  if (options.until && text.includes(options.until)) reached = true;
   if (process.env.WEB_CAPTURE_VERBOSE) console.log(`[${message.type()}] ${text}`);
 });
 page.on("pageerror", (error) => {
@@ -98,6 +117,15 @@ if (options["wait-for"] || options["and-for"]) {
 } else {
   await page.waitForTimeout(waitSeconds * 1000);
 }
+if (options["hold-key"] && awaited && alsoAwaited) {
+  // The keys go to whatever has the focus: the canvas, once clicked.
+  await page.mouse.click(640, 360);
+  await page.keyboard.down(options["hold-key"]);
+  const deadline = Date.now() + waitSeconds * 1000;
+  while (!reached && Date.now() < deadline) await page.waitForTimeout(250);
+  await page.keyboard.up(options["hold-key"]);
+  await page.waitForTimeout(settleSeconds * 1000);
+}
 const message = await page.evaluate(() => {
   const element = document.getElementById("message");
   return element && !element.hidden ? element.textContent : "";
@@ -112,6 +140,9 @@ for (const line of lines) console.log(line);
 if (message) errors.push(`the page showed: ${message}`);
 if (!awaited) errors.push(`no console line contained "${options["wait-for"]}" within ${waitSeconds} s`);
 if (!alsoAwaited) errors.push(`no console line contained "${options["and-for"]}" within ${waitSeconds} s`);
+if (!reached) {
+  errors.push(`no console line contained "${options.until}" while ${options["hold-key"]} was held`);
+}
 if (errors.length > 0) {
   console.error(errors.join("\n"));
   process.exit(1);

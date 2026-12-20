@@ -222,6 +222,9 @@ pub struct WsServer {
     links: BTreeMap<PeerId, Link>,
     next_peer: u64,
     lag: Lag,
+    /// The peers this end has disconnected since the last poll, which
+    /// reports them.
+    closed: Vec<PeerId>,
 }
 
 impl WsServer {
@@ -241,6 +244,7 @@ impl WsServer {
             listener,
             address,
             shaking: Vec::new(),
+            closed: Vec::new(),
             links: BTreeMap::new(),
             next_peer: 1,
             lag: Lag::new(delay_seconds),
@@ -276,6 +280,11 @@ impl WsServer {
     }
 
     fn pump(&mut self, events: &mut Vec<NetEvent>) {
+        // Whoever this end cut off: whoever keeps a list of who is here
+        // hears of it as they hear of any other going.
+        for peer in std::mem::take(&mut self.closed) {
+            events.push(NetEvent::Disconnected(peer, "closed locally".to_owned()));
+        }
         // New connections.
         while let Ok((stream, _)) = self.listener.accept() {
             if stream.set_nonblocking(true).is_err() {
@@ -376,6 +385,7 @@ impl NetPort for WsServer {
                 let _ = link.send(message);
             }
             link.close();
+            self.closed.push(peer);
         }
     }
 }

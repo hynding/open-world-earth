@@ -152,7 +152,26 @@ got past it was luck. Drivers now pull out round a parked car as they
 come up to it, wait 6 s for a person standing in the lane and then go
 round them, and wait if neither side is clear; both physics adapters
 run the core's check of it. The traffic stays on in this part of the
-gate.
+gate. A second look found cars going round clipping the start's car,
+which stands across their lane; a parked car is now gone round by its
+size and the way it faces (open-world f6b6926).
+
+**A browser tab crosses** (`web-servers.jpg`). Joy joins the first
+server from a tab; once her street is drawn the gate holds the W key
+down in the tab, as a person would, until the second server has
+welcomed her. The first server must hand her over once and see her
+leave, and she must be told of Ben.
+
+![A browser tab, walked from the first server to the second](web-servers.jpg)
+
+The first try found a fault. A tab on software rendering is slow to
+leave the server it has been moved from, so that server cut it off
+after five seconds, as it is meant to. The socket adapter did not
+report disconnects it made itself, so the server kept the player,
+standing past the edge, handed her over again every few seconds, and
+showed the second server a ghost named Joy. The net port now says both
+ends hear of a disconnect, the conformance check requires it, and
+`earth-net-tungstenite` does it.
 
 ## Greater Los Angeles
 
@@ -274,7 +293,7 @@ coast with no town, traffic or animals, and one thread.
   players and what they drive are seen over the edge. Of vehicles only
   a driven car crosses, and that has not been drawn. Players seen over
   the edge are named. The servers keep one clock, and so one sky; each still makes its own townspeople,
-  traffic and animals, and no browser tab has crossed.
+  traffic and animals. A browser tab has crossed on foot.
 - **WebAssembly scripts** are written by hand as text; no script was
   compiled from another language, binary modules are not taken, and no
   speed was measured. Rhai scripts still do not run in a browser tab.
