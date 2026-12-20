@@ -77,6 +77,35 @@ fn would_block(error: &tungstenite::Error) -> bool {
     matches!(error, tungstenite::Error::Io(io) if io.kind() == ErrorKind::WouldBlock)
 }
 
+/// True when an error says the connection itself has ended: the other
+/// side closed it or went away.
+fn ended(error: &tungstenite::Error) -> bool {
+    match error {
+        tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed => true,
+        tungstenite::Error::Io(io) => matches!(
+            io.kind(),
+            ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::BrokenPipe
+        ),
+        _ => false,
+    }
+}
+
+/// Why a message was not sent.
+enum Unsent {
+    /// The connection has ended. The next poll reports it.
+    Ended(String),
+    /// Something else went wrong.
+    Failed(String),
+}
+
+impl Unsent {
+    fn into_text(self) -> String {
+        match self {
+            Self::Ended(why) | Self::Failed(why) => why,
+        }
+    }
+}
+
 /// One connection that has finished its handshake.
 struct Link {
     socket: WebSocket<TcpStream>,
@@ -92,12 +121,13 @@ enum Read {
 
 impl Link {
     /// Queues a message and sends as much as the socket will take.
-    fn send(&mut self, message: Message) -> Result<(), String> {
+    fn send(&mut self, message: Message) -> Result<(), Unsent> {
         match self.socket.send(message) {
             Ok(()) => Ok(()),
             // Queued; the rest goes on a later flush.
             Err(error) if would_block(&error) => Ok(()),
-            Err(error) => Err(error.to_string()),
+            Err(error) if ended(&error) => Err(Unsent::Ended(error.to_string())),
+            Err(error) => Err(Unsent::Failed(error.to_string())),
         }
     }
 
@@ -291,7 +321,14 @@ impl NetPort for WsServer {
         }
         if self.lag.delay.is_zero() {
             if let Some(link) = self.links.get_mut(&to) {
-                link.send(message).map_err(NetError::Transport)?;
+                match link.send(message) {
+                    Ok(()) => {}
+                    // A message that may be lost, to a peer that has
+                    // just gone, is lost: their going shows on the next
+                    // poll, and is no fault of the sender's.
+                    Err(Unsent::Ended(_)) if delivery == Delivery::Unreliable => {}
+                    Err(unsent) => return Err(NetError::Transport(unsent.into_text())),
+                }
             }
         } else {
             self.lag
@@ -418,7 +455,8 @@ impl NetPort for WsClient {
             return Err(NetError::UnknownPeer(to));
         };
         if self.lag.delay.is_zero() {
-            link.send(message).map_err(NetError::Transport)
+            link.send(message)
+                .map_err(|unsent| NetError::Transport(unsent.into_text()))
         } else {
             self.lag
                 .outgoing
@@ -586,5 +624,40 @@ mod tests {
             clients[0].send(SERVER, Delivery::Unreliable, vec![0; MAX_MESSAGE_BYTES + 1]),
             Err(NetError::MessageTooLarge { .. })
         ));
+    }
+
+    #[test]
+    fn what_may_be_lost_is_lost_without_fault_when_a_client_goes() {
+        let mut server = WsServer::listen("127.0.0.1:0", 0.0).unwrap();
+        let mut client = WsClient::connect(&server.address(), 0.0).unwrap();
+        let began = Instant::now();
+        while (server.peers().is_empty() || client.is_connecting())
+            && began.elapsed() < Duration::from_secs(5)
+        {
+            let _ = server.poll();
+            let _ = client.poll();
+        }
+        let peer = server.peers()[0];
+        // The client's program ends with no goodbye, as one that is
+        // stopped does.
+        drop(client);
+        // The server goes on sending what a player is shown until it
+        // hears of it. None of that is a fault to report.
+        let began = Instant::now();
+        let mut gone = false;
+        while !gone && began.elapsed() < Duration::from_secs(5) {
+            match server.send(peer, Delivery::Unreliable, vec![7; 2048]) {
+                Ok(()) => {}
+                // Once the poll has told of their going they are unknown.
+                Err(NetError::UnknownPeer(_)) => assert!(gone),
+                Err(other) => panic!("an update to a client that left was a fault: {other}"),
+            }
+            gone = server
+                .poll()
+                .iter()
+                .any(|event| matches!(event, NetEvent::Disconnected(..)));
+        }
+        assert!(gone, "the server never heard that the client had gone");
+        assert!(server.peers().is_empty());
     }
 }

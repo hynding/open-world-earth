@@ -19,7 +19,6 @@ use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, device_token, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
-use earth_script_rhai::RhaiScript;
 use options::Options;
 use ow_null::{HeadlessHost, NullAudio, NullPlatform, NullRender, NullUi};
 use ow_port_audio::AudioPort;
@@ -210,7 +209,7 @@ fn main() -> ExitCode {
             server_tiles: tiles_at(&options.tiles),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
             server_telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
-            script: Box::new(RhaiScript::new()),
+            script: Box::new(earth_composition::Scripts::new()),
         };
         single_player_earth(adapters, &options.earth)
     };

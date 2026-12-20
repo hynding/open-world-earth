@@ -18,7 +18,6 @@ use earth_composition::{
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::{WsClient, WsServer};
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, probe};
-use earth_script_rhai::RhaiScript;
 use ow_port_net::{Delivery, NetEvent, NetPort};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
 use ow_port_telemetry::Severity;
@@ -459,7 +458,7 @@ fn headless(tiles: &str) -> HeadlessAdapters {
     HeadlessAdapters {
         tiles: open_tiles(tiles, |folder| Box::new(FileStorage::read_only(folder))),
         telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
-        script: Box::new(RhaiScript::new()),
+        script: Box::new(earth_composition::Scripts::new()),
     }
 }
 

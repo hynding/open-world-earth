@@ -19,3 +19,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0012](0012-a-second-physics-engine.md) | A second physics engine, Avian, chosen by an option; Bevy is named by its adapter too (an exception Steve approved) |
 | [0013](0013-servers-that-share-a-map.md) | Servers that share a map are told their parts and neighbours at start; handovers go to the neighbour's own WebSocket door; clients follow |
 | [0014](0014-a-region-the-size-of-a-city.md) | Greater Los Angeles is a third region from a region file; what it took and what it measures |
+| [0015](0015-a-second-scripting-adapter-webassembly.md) | WebAssembly scripts on wasmi beside Rhai; each script runs on the adapter for its language; scripts in the browser |

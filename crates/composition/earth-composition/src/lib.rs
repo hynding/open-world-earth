@@ -6,12 +6,14 @@
 
 mod options;
 pub mod places;
+mod scripts;
 
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
 pub use ow_port_net::NetPort;
 pub use ow_runtime::AdminRequest;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
+pub use scripts::{Scripts, is_webassembly_text};
 
 use earth_codec_image::ImageCodec;
 use ow_port_audio::AudioPort;

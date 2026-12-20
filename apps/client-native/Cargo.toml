@@ -15,7 +15,6 @@ earth-net-tungstenite.workspace = true
 earth-geodata-pack.workspace = true
 ow-port-geodata.workspace = true
 earth-render-bevy.workspace = true
-earth-script-rhai.workspace = true
 ow-runtime.workspace = true
 ow-port-platform.workspace = true
 ow-port-render.workspace = true

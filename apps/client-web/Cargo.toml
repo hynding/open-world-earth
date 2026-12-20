@@ -18,7 +18,6 @@ earth-geodata-pack.workspace = true
 earth-render-bevy.workspace = true
 ow-port-platform.workspace = true
 ow-port-telemetry.workspace = true
-ow-null.workspace = true
 wasm-bindgen.workspace = true
 
 [lints]

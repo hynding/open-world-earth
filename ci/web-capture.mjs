@@ -77,7 +77,10 @@ page.on("console", (message) => {
   const text = message.text();
   // A tile that does not exist is a normal 404 at the edge of the tileset.
   if (message.type() === "error" && !text.includes("404")) errors.push(text);
-  if (text.includes("earth_viewer") || text.includes("terrain")) lines.push(text);
+  // What the viewer and the play session say is kept as the run's record.
+  if (text.includes("earth_viewer") || text.includes("terrain") || text.startsWith("play: ")) {
+    lines.push(text);
+  }
   if (options["wait-for"] && text.includes(options["wait-for"])) awaited = true;
   if (options["and-for"] && text.includes(options["and-for"])) alsoAwaited = true;
   if (process.env.WEB_CAPTURE_VERBOSE) console.log(`[${message.type()}] ${text}`);

@@ -107,6 +107,19 @@ const WEATHER_NAMES: [(&str, WeatherKind); 10] = [
     ("santa-ana", WeatherKind::SantaAna),
 ];
 
+/// The name of the one scripted scenario that can be asked for by name,
+/// and so in a browser tab, which reads no scenario files.
+const STORM_RUN_NAME: &str = "storm-run";
+
+/// The storm run with its script in WebAssembly text, which every build
+/// can run. `None` only if the file kept in this repository were broken.
+fn storm_run() -> Option<Scenario> {
+    Scenario::parse(include_str!(
+        "../../../../scenarios/storm-run-wasm.scenario"
+    ))
+    .ok()
+}
+
 /// Which physics engine simulates bodies. Both are behind the same port,
 /// so nothing else in the application knows which was chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -236,8 +249,9 @@ impl EarthOptions {
                                              or degrees
   scenario NAME                              what to play: free-play,
                                              tutorial-on-foot,
-                                             tutorial-swimming or
-                                             tutorial-driving
+                                             tutorial-swimming,
+                                             tutorial-driving or
+                                             storm-run
   arcade                                     quicker, more forgiving rules
   aloft METRES                               start the player this high over
                                              the ground, already falling
@@ -318,12 +332,14 @@ impl EarthOptions {
             "no-names" => self.names = false,
             "play" => self.play = Some(parse_start(value)?),
             "scenario" => {
-                self.scenario = built_in(value).ok_or_else(|| {
-                    format!(
-                        "scenario is free-play, tutorial-on-foot, tutorial-swimming \
-                         or tutorial-driving, not {value:?}"
-                    )
-                })?;
+                self.scenario = built_in(value)
+                    .or_else(|| (value == STORM_RUN_NAME).then(storm_run).flatten())
+                    .ok_or_else(|| {
+                        format!(
+                            "scenario is free-play, tutorial-on-foot, tutorial-swimming, \
+                             tutorial-driving or storm-run, not {value:?}"
+                        )
+                    })?;
             }
             "arcade" => self.arcade = true,
             "aloft" => {
@@ -642,6 +658,10 @@ mod tests {
         assert!(options.play_config().is_none());
         assert!(!options.viewer_config().play);
         options.set("play", "beach").unwrap();
+        options.set("scenario", "storm-run").unwrap();
+        let scripted = options.play_config().unwrap().scenario;
+        assert_eq!(scripted.id, "storm-run");
+        assert!(crate::is_webassembly_text(&scripted.script));
         options.set("scenario", "tutorial-swimming").unwrap();
         options.set("arcade", "").unwrap();
         options.set("aloft", "900").unwrap();

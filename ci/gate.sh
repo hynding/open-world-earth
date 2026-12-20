@@ -335,7 +335,7 @@ desktop "$out/native-test-scene.log" --test-scene --capture "$out/native-test-sc
 not_blank "$out/native-test-scene.png"
 fi
 
-if wanted browser || [ "$part" = play ] || [ "$part" = together ]; then
+if wanted browser || [ "$part" = play ] || [ "$part" = together ] || [ "$part" = scale ]; then
 step "browser client: build"
 ci/build-web.sh > "$out/web-build.log" 2>&1
 echo "built; see $out/web-build.log"
@@ -759,6 +759,37 @@ play scale-avian "driving" --play street --physics avian --frame-seconds 0.1 --f
 said scale-avian 'bodies are simulated by avian'
 said scale-pack 'bodies are simulated by rapier'
 
+step "scale: the scripted scenario on the second scripting engine, recorded and played back"
+# The storm run with its script in WebAssembly text. The script sets the
+# hour, speaks, pays for each step and brings on the storm, as the Rhai
+# one does in the living part of the gate.
+rm -f "$out/storm-run-wasm.owrp"
+play scale-storm-wasm "on foot" --play street --scenario-file scenarios/storm-run-wasm.scenario \
+    --record "$out/storm-run-wasm.owrp" --frame-seconds 0.1 --frames 420 \
+    --script '110:+w 150:+shift 200:-w 200:-shift'
+said scale-storm-wasm 'play: script: the storm breaks' 'play: the weather turns at .*: a storm' \
+    'play: money is now \$280.00' 'play: recorded the session to '
+target/debug/earth-server --replay "$out/storm-run-wasm.owrp" --tiles "$tiles" \
+    > "$out/server-replay-wasm.log" 2> "$out/server-replay-wasm.err" || {
+    cat "$out/server-replay-wasm.log" "$out/server-replay-wasm.err" >&2
+    echo "the server did not play the WebAssembly-scripted recording back to the same world" >&2
+    exit 1
+}
+echo "  $(grep -o 'the replay.*' "$out/server-replay-wasm.log" | tail -n 1)"
+
+step "scale: the same script in a browser tab"
+# A page has no thread to run Rhai on. It runs the WebAssembly script.
+rm -f "$out/web-storm.png"
+node ci/web-capture.mjs apps/client-web/dist "$out/web-storm.png" --tiles "$tiles" \
+    --query "play=street&fixed-detail&scenario=storm-run" \
+    --wait-for "script: the storm breaks" --seconds 1800 \
+    | tee "$out/web-storm.log" | grep 'script: \|weather turns\|saved' || true
+not_blank "$out/web-storm.png"
+if ! grep -q 'script: the storm breaks' "$out/web-storm.log"; then
+    echo "the script did not bring on the storm in the browser" >&2
+    exit 1
+fi
+
 step "scale: a hundred players, with the server's ticks timed in an optimised build"
 cargo test --release --quiet -p earth-physics-rapier -p earth-physics-avian a_hundred_players \
     | grep 'test result'
@@ -866,6 +897,25 @@ timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --
     || { echo "servers: the walking client failed; see $out/servers-Ada.log" >&2; exit 1; }
 await_line "$out/servers-west.log" 'lobby: Ada left' 60
 
+# Ivy walks to the first server's car, gets in and drives up the street
+# and over the edge. The car goes with her.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 1500 --connect "ws://127.0.0.1:$west_port" --name Ivy --token 9005 \
+    --script '200:+w 200:+d 350:-w 350:-d 370:e 420:+w 600:-w 600:+space 900:-space' \
+    > "$out/servers-Ivy.log" 2>&1 \
+    || { echo "servers: the driving client failed; see $out/servers-Ivy.log" >&2; exit 1; }
+await_line "$out/servers-east.log" 'lobby: Ivy left' 60
+if ! grep -q 'Ivy is handed over to East at the wheel' "$out/servers-west.log" \
+    || ! grep -q 'a player handed over at the wheel has their car' "$out/servers-east.log"; then
+    echo "servers: Ivy and her car were not handed from West to East" >&2
+    exit 1
+fi
+drove="$(grep -o 'welcomed to "[A-Za-z]*" as Ivy\|play: now driving' "$out/servers-Ivy.log" | tr '\n' '|')"
+if [ "$drove" != 'welcomed to "West" as Ivy|play: now driving|welcomed to "East" as Ivy|play: now driving|' ]; then
+    echo "servers: Ivy's drive went: $drove" >&2
+    exit 1
+fi
+
 # Gil is drawn, crosses once, and his last frame is kept.
 desktop "$out/native-servers.log" --tiles "$tiles" --fixed-detail \
     --connect "ws://127.0.0.1:$west_port" --name Gil --token 9003 --script '60:+w 200:-w' \
@@ -892,8 +942,9 @@ grep -q 'session: 2 here: Ben, Ada' "$out/servers-Ada.log" \
 [ "$(grep -c 'play: Ada is handed over to East' "$out/servers-west.log")" = 1 ] \
     && [ "$(grep -c 'play: Ada is handed over to West' "$out/servers-east.log")" = 1 ] \
     || { echo "servers: Ada was not handed over once each way" >&2; exit 1; }
-[ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 2 ] \
-    || { echo "servers: the second server did not place two handed players" >&2; exit 1; }
+# Ada, Ivy and Gil each arrive on the second server once.
+[ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 3 ] \
+    || { echo "servers: the second server did not place three handed players" >&2; exit 1; }
 grep -q 'welcomed to "East" as Gil' "$out/native-servers.log" \
     || { echo "servers: the drawn client never reached the second server" >&2; exit 1; }
 grep -q 'session: 2 here: Ben, Gil' "$out/native-servers.log" \
@@ -908,6 +959,7 @@ echo "  West: $(grep -o 'the neighbouring servers show 1 of.*' "$out/servers-wes
 echo "  $(grep -o 'play: Ada is handed over to East' "$out/servers-west.log")"
 echo "  $(grep -o 'play: Ada is handed over to West' "$out/servers-east.log")"
 echo "  Ada: $order"
+echo "  Ivy: $drove"
 echo "  Gil: $(grep -o 'session: 2 here: Ben, Gil' "$out/native-servers.log" | head -n 1)"
 fi
 

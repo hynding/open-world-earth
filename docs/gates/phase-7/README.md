@@ -113,12 +113,18 @@ they drive, takes the car out of its own world, and the second puts it
 down under them still moving. The core's check drives east over the edge
 and reverses back, and runs in `ci/check.sh` on Rapier and on Avian: the
 car arrives with its speed, the driver is away 0.4 s, and the server
-left has one car fewer. This is not a step of `ci/gate.sh`. It was run
-once by hand between two server programs over sockets, with nothing
-drawn, and the driver arrived at the wheel on the second. A drawn try
-failed to get into the car at all: the key that gets into a car also
-greets a townsperson standing nearer, and one was. A scripted player
-cannot yet tell the game which of the two they mean.
+left has one car fewer. In `ci/gate.sh servers` Ivy, with nothing drawn,
+walks to the first server's car, gets in and drives up the street: the
+first server says she is handed over at the wheel, the second that she
+has her car, and her own log that she is driving there. No driven
+crossing has been drawn.
+
+Two things were found on the way. The key that gets into a car greeted a
+townsperson standing nearer instead, though the prompt said "Press E to
+drive"; it now does what the prompt says. And a client that ended
+without a goodbye was logged by the server as a fault of its own; a
+message that may be lost, to a peer that has just gone, is now simply
+lost.
 
 The first run of this step also showed that two clients on one machine share
 the device's private number and are taken for one player, so the step
@@ -164,6 +170,31 @@ smaller region; it now reads them a group at a time. The larger region
 builds in 6.3 GB at most, less than the smaller one did before, and the
 first region's built layer comes out byte for byte the same.
 
+## A second scripting adapter: WebAssembly
+
+Scripts ran on Rhai alone. `earth-script-wasm` runs them as WebAssembly
+text on the wasmi interpreter (decision 0015): the plan named wasmtime,
+and wasmi was taken because one library then serves the desktop, the
+server and a browser tab. A script's values cross as handles, its fuel
+is the port's operation budget, and a host function is reached by
+pausing the script, not from a second thread.
+
+- The port's conformance checks pass, and the adapter's own limits hold
+  (memory, values held, endless loops, endless calls, stray handles).
+- `scenarios/storm-run-wasm.scenario` is the storm run of the living
+  world with its script rewritten in WebAssembly text. `ci/gate.sh
+  scale` plays it on the street, records it and replays the recording to
+  the same world, with the same lines in the log as the Rhai one: the
+  storm breaks, the weather turns, and the player ends with $280.
+- The same script runs in a browser tab (`scenario=storm-run`), which
+  ran no scripts before: `web-storm.jpg` is the street once the script
+  has set the hour and brought on its storm. Nobody walks in that tab,
+  so the scenario's steps are not finished there and no money is paid.
+- The apps name neither adapter. Each script goes to the adapter for
+  its language, told by how it begins.
+
+![The storm a WebAssembly script brought on, in a browser tab](web-storm.jpg)
+
 ## What a hundred players cost the server
 
 The crowd check now times the server's ticks, by a clock the test gives
@@ -183,9 +214,13 @@ coast with no town, traffic or animals, and one thread.
   the exception on 2026-12-19 (decision 0012).
 - **Several servers**: two, side by side, with areas typed by hand. Only
   players and what they drive are seen over the edge. Of vehicles only
-  a driven car crosses, shown in the adapters' tests and once by hand,
-  not in the gate and never drawn. Nothing else is shared between the
-  servers, and no browser tab has crossed.
+  a driven car crosses, and that has not been drawn. Nothing else is
+  shared between the servers, and no browser tab has crossed.
+- **WebAssembly scripts** are written by hand as text; no script was
+  compiled from another language, binary modules are not taken, and no
+  speed was measured. Rhai scripts still do not run in a browser tab.
+- **The viewer-only renderer**, the third second adapter the plan
+  names, is not built.
 - A hundred players is shown headless only, on foot, with nobody driving
   or fighting, and timed without a town around them.
 - Greater Los Angeles: four drawn steps, all on foot. A scripted drive

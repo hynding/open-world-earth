@@ -51,6 +51,7 @@ once.
   browser tab cross.
 - What does not cross, and that only players are seen over the edge, is
   recorded in open-world decisions 0032 and 0033. A driven car crosses
-  with its driver since 0033; the gate has no step for it.
+  with its driver since 0033, and `ci/gate.sh servers` has a step for it
+  with nothing drawn.
 - Areas are typed by hand. Nothing cuts a region into parts, starts the
   servers or checks that the parts cover the map without overlap.

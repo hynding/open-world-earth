@@ -1,0 +1,69 @@
+scenario storm-run
+title Before the storm
+rule time.speed 60
+script
+(module
+  ;; The storm run, as the Rhai scenario has it, in WebAssembly text.
+  (import "ow" "bool" (func $bool (param i32) (result i32)))
+  (import "ow" "int" (func $int (param i64) (result i32)))
+  (import "ow" "float" (func $float (param f64) (result i32)))
+  (import "ow" "text" (func $text (param i32 i32) (result i32)))
+  (import "ow" "list" (func $list (result i32)))
+  (import "ow" "push" (func $push (param i32 i32)))
+  (import "ow" "as_float" (func $as_float (param i32) (result f64)))
+  (import "ow" "same" (func $same (param i32 i32) (result i32)))
+  (import "ow" "call" (func $call (param i32 i32 i32) (result i32)))
+  (memory (export "memory") 1)
+  (data (i32.const 0) "set_hour")
+  (data (i32.const 8) "say")
+  (data (i32.const 16) "A storm is coming. Walk north to the street.")
+  (data (i32.const 64) "weather")
+  (data (i32.const 72) "a storm")
+  (data (i32.const 80) "set_weather")
+  (data (i32.const 96) "log")
+  (data (i32.const 104) "the storm breaks")
+  (data (i32.const 120) "speed")
+  (data (i32.const 128) "rain")
+  (data (i32.const 136) "give_money")
+  (data (i32.const 152) "give")
+  (data (i32.const 160) "water")
+  (data (i32.const 168) "Soaked, but you made it.")
+
+  ;; A host function with no arguments.
+  (func $ask (param $name i32) (param $len i32) (result i32)
+    (call $call (local.get $name) (local.get $len) (call $list)))
+  ;; A host function with one argument.
+  (func $tell (param $name i32) (param $len i32) (param $value i32) (result i32)
+    (local $arguments i32)
+    (local.set $arguments (call $list))
+    (call $push (local.get $arguments) (local.get $value))
+    (call $call (local.get $name) (local.get $len) (local.get $arguments)))
+
+  (func (export "start")
+    (drop (call $tell (i32.const 0) (i32.const 8) (call $float (f64.const 15))))
+    (drop (call $tell (i32.const 8) (i32.const 3) (call $text (i32.const 16) (i32.const 44)))))
+
+  (func (export "tick") (param $seconds i32)
+    (if (f64.ge (call $as_float (local.get $seconds)) (f64.const 12))
+      (then
+        (if (i32.eqz (call $same (call $ask (i32.const 64) (i32.const 7)) (call $text (i32.const 72) (i32.const 7))))
+          (then
+            (drop (call $tell (i32.const 80) (i32.const 11) (call $text (i32.const 72) (i32.const 7))))
+            (drop (call $tell (i32.const 96) (i32.const 3) (call $text (i32.const 104) (i32.const 16)))))))))
+
+  (func (export "on_the_move") (result i32)
+    (call $bool (f64.gt (call $as_float (call $ask (i32.const 120) (i32.const 5))) (f64.const 2))))
+
+  (func (export "storm_seen") (result i32)
+    (call $bool (f64.gt (call $as_float (call $ask (i32.const 128) (i32.const 4))) (f64.const 5))))
+
+  (func (export "step_done") (param $number i32)
+    (drop (call $tell (i32.const 136) (i32.const 10) (call $int (i64.const 1000)))))
+
+  (func (export "finished")
+    (drop (call $tell (i32.const 152) (i32.const 4) (call $text (i32.const 160) (i32.const 5))))
+    (drop (call $tell (i32.const 8) (i32.const 3) (call $text (i32.const 168) (i32.const 24))))))
+end script
+step travel 10 | Walk north to the street.
+step script on_the_move | Break into a run.
+step script storm_seen | Wait for the storm to break.
