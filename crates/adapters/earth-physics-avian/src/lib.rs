@@ -823,9 +823,9 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_breach, check_collide, check_crash, check_crowd_timed, check_cycle,
-        check_damage, check_day, check_fire, check_fishing, check_gear, check_jump, check_knock,
-        check_law, check_pet, check_play, check_quake, check_session, check_solid, check_sub,
-        check_surf, check_surge, check_together, check_town,
+        check_damage, check_day, check_fire, check_fishing, check_gear, check_handover, check_jump,
+        check_knock, check_law, check_pet, check_play, check_quake, check_session, check_solid,
+        check_sub, check_surf, check_surge, check_together, check_town,
     };
 
     #[test]
@@ -1022,6 +1022,14 @@ mod tests {
         assert_eq!(report.players, 8, "{report:?}");
         assert!(report.bytes_per_second < 64_000.0, "{report:?}");
         assert!(report.largest_step_m < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_walks_and_drives_between_two_servers_on_avian() {
+        let report = check_handover(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.handovers, 4, "{report:?}");
+        assert_eq!(report.driven_handovers, 2, "{report:?}");
+        assert!(report.speed_kept > 0.8, "{report:?}");
     }
 
     #[test]

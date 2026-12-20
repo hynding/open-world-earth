@@ -104,10 +104,23 @@ What this is not: the two halves are two worlds that meet at a line.
 Only players, and what they drive or ride, are seen over the edge, and
 they cannot be touched or talked to from the other side, and have no
 name over their heads. Each server has its own townspeople, cars,
-animals, damage, clock and weather on both sides. Only someone on foot
-crosses, with their health, money and belongings; a car stops being
-theirs at the edge. The
-first run of this step also showed that two clients on one machine share
+animals, damage, clock and weather on both sides. Someone on foot
+crosses with their health, money and belongings.
+
+**A car crosses with its driver** (open-world decision 0033). Five
+metres past the edge the first server hands over the driver and the car
+they drive, takes the car out of its own world, and the second puts it
+down under them still moving. The core's check drives east over the edge
+and reverses back, and runs in `ci/check.sh` on Rapier and on Avian: the
+car arrives with its speed, the driver is away 0.4 s, and the server
+left has one car fewer. This is not a step of `ci/gate.sh`. It was run
+once by hand between two server programs over sockets, with nothing
+drawn, and the driver arrived at the wheel on the second. A drawn try
+failed to get into the car at all: the key that gets into a car also
+greets a townsperson standing nearer, and one was. A scripted player
+cannot yet tell the game which of the two they mean.
+
+The first run of this step also showed that two clients on one machine share
 the device's private number and are taken for one player, so the step
 gives each its own.
 
@@ -169,8 +182,10 @@ coast with no town, traffic or animals, and one thread.
   breaks the letter of the one-library-one-crate rule. Steve approved
   the exception on 2026-12-19 (decision 0012).
 - **Several servers**: two, side by side, with areas typed by hand. Only
-  players are seen over the edge, no vehicle crosses it, nothing else is
-  shared between the servers, and no browser tab has crossed.
+  players and what they drive are seen over the edge. Of vehicles only
+  a driven car crosses, shown in the adapters' tests and once by hand,
+  not in the gate and never drawn. Nothing else is shared between the
+  servers, and no browser tab has crossed.
 - A hundred players is shown headless only, on foot, with nobody driving
   or fighting, and timed without a town around them.
 - Greater Los Angeles: four drawn steps, all on foot. A scripted drive
