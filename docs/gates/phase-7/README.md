@@ -160,7 +160,8 @@ gate.
 Pomona, Santa Clarita and the San Gabriel Mountains to Long Beach and
 Anaheim, about 10,000 km², 40 times the first region (decision 0014).
 `ci/gate.sh greater` builds it if it is not there, validates it, and
-plays in four places that are in neither earlier region.
+plays in four places that are in neither earlier region, and drives
+along one of them.
 
 | | Santa Monica and Palisades | Greater Los Angeles |
 |---|---|---|
@@ -173,6 +174,15 @@ plays in four places that are in neither earlier region.
 | Build time | about 6 minutes | 30 minutes |
 
 ![On foot on Hollywood Boulevard](native-greater-hollywood.jpg)
+
+![Driving east along Hollywood Boulevard](native-greater-hollywood-drive.jpg)
+
+The drive starts where the walk does: into the start's car and 340 m east
+along Hollywood Boulevard, past North Cahuenga Boulevard, among the
+street's own traffic and people. The gate fails unless the car ends 200 m
+to 800 m east of the start. Tried by hand for twice as long, the same
+drive ran on to Vine Street, knocked someone down there and ended as a
+wreck with a fine: the rules of the first region hold in this one.
 
 ![On foot in Long Beach, by East Broadway](native-greater-long-beach.jpg)
 

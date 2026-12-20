@@ -854,6 +854,17 @@ tiles="$third"
 # Neither place is in the first two regions.
 play greater-hollywood "on foot" --play 34.1016,-118.3387,90 --frame-seconds 0.1 --frames 220 \
     --script '100:+w 100:+shift 200:-w 200:-shift'
+# A drive east along Hollywood Boulevard from the same start: into the
+# car, and at least 200 m up the road in it (0.0022 degrees of longitude
+# there), among that street's own traffic and people.
+play greater-hollywood-drive "driving" --play 34.1016,-118.3387,90 --frame-seconds 0.1 --frames 300 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 230:-w 230:+space 280:-space'
+drove_to="$(grep 'play: now driving at' "$out/native-greater-hollywood-drive.log" | tail -n 1 | sed 's/.*driving at [0-9.]*, \(-[0-9.]*\),.*/\1/')"
+if ! awk -v at="$drove_to" 'BEGIN { exit !(at != "" && at > -118.3365 && at < -118.3300) }'; then
+    echo "greater-hollywood-drive: the car ended at longitude ${drove_to:-unknown}, not 200 m to 800 m east of the start" >&2
+    exit 1
+fi
+echo "  drove east to longitude $drove_to"
 play greater-long-beach "on foot" --play 33.7692,-118.1920,90 --frame-seconds 0.1 --frames 200 \
     --script '100:+w 128:-w'
 # Each of these is coloured from a different scene than the two above.
