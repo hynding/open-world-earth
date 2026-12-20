@@ -875,7 +875,9 @@ west_console="$out/servers-west-console"
 east_console="$out/servers-east-console"
 stop_started() {
     local pid
-    exec 7>&- 8>&- 2>/dev/null || true
+    # In a group: a redirection on a bare exec would stay on the gate itself
+    # and hide everything it says afterwards.
+    { exec 7>&- 8>&-; } 2>/dev/null || true
     for pid in $started; do kill "$pid" 2>/dev/null || true; done
     rm -f "$west_console" "$east_console"
 }
@@ -1006,6 +1008,11 @@ grep -q 'welcomed to "East" as Gil' "$out/native-servers.log" \
     || { echo "servers: the drawn client never reached the second server" >&2; exit 1; }
 grep -q 'session: 2 here: Ben, Gil' "$out/native-servers.log" \
     || { echo "servers: the drawn client was never told of Ben" >&2; exit 1; }
+# Those over the edge are named to whoever can see them.
+grep -q 'session: in sight on another server: .*Ada on West' "$out/servers-Ben.log" \
+    || { echo "servers: Ben was never told that Ada was in sight on the first server" >&2; exit 1; }
+grep -q 'session: in sight on another server: Ben on East' "$out/native-servers-across.log" \
+    || { echo "servers: the player looking over the edge was not told who was there" >&2; exit 1; }
 on_the_ground "servers on the desktop" "$out/native-servers.log"
 on_the_ground "servers, looking over the edge" "$out/native-servers-across.log"
 grep -q 'session: 1 here: Hal' "$out/native-servers-across.log" \
@@ -1016,6 +1023,7 @@ echo "  West: $(grep -o 'the neighbouring servers show 1 of.*' "$out/servers-wes
 echo "  $(grep -o 'play: Ada is handed over to East' "$out/servers-west.log")"
 echo "  $(grep -o 'play: Ada is handed over to West' "$out/servers-east.log")"
 echo "  West: $(grep -o 'the clock is put forward.*' "$out/servers-west.log" | head -n 1)"
+echo "  Hal: $(grep -o 'session: in sight on another server.*' "$out/native-servers-across.log" | head -n 1)"
 echo "  Ada: $order"
 echo "  Ivy: $drove"
 echo "  Gil: $(grep -o 'session: 2 here: Ben, Gil' "$out/native-servers.log" | head -n 1)"

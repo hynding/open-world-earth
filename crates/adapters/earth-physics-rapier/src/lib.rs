@@ -602,8 +602,8 @@ mod tests {
     use ow_runtime::play::check::{
         CROWD, check_breach, check_collide, check_crash, check_crowd_timed, check_cycle,
         check_damage, check_day, check_fire, check_fishing, check_gear, check_handover, check_jump,
-        check_knock, check_law, check_pet, check_play, check_quake, check_session, check_solid,
-        check_sub, check_surf, check_surge, check_together, check_town,
+        check_knock, check_law, check_pet, check_play, check_quake, check_round, check_session,
+        check_solid, check_sub, check_surf, check_surge, check_together, check_town,
     };
 
     #[test]
@@ -778,6 +778,16 @@ mod tests {
         let report = check_collide(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.closing_m_s >= 1.5, "{report:?}");
         assert!(report.moved_while_stopped_m < 0.05, "{report:?}");
+    }
+
+    #[test]
+    fn a_driver_goes_round_someone_standing_in_the_road_on_rapier() {
+        let report = check_round(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.rounded >= 1, "{report:?}");
+        assert!(report.nearest_m >= 1.5, "{report:?}");
+        assert!(report.moved_m <= 0.3, "{report:?}");
+        assert!(report.parked_rounded >= 3, "{report:?}");
+        assert!(report.parked_waited < report.parked_rounded, "{report:?}");
     }
 
     #[test]

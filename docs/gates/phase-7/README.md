@@ -102,9 +102,8 @@ own screen has them.
 
 What this is not: the two halves are two worlds that meet at a line.
 Only players, and what they drive or ride, are seen over the edge, and
-they cannot be touched or talked to from the other side, and have no
-name over their heads. Each server has its own townspeople, cars,
-animals, damage, clock and weather on both sides. Someone on foot
+they cannot be touched or talked to from the other side. Each server
+has its own townspeople, cars, animals and damage on both sides. Someone on foot
 crosses with their health, money and belongings.
 
 **A car crosses with its driver** (open-world decision 0033). Five
@@ -135,6 +134,25 @@ second server is started 36 minutes ahead of the first; the first's log
 says `the clock is put forward 2160 s to keep time with East`, and from
 then on both have the same hour and the same weather. The clock
 furthest on leads, so no clock runs back.
+
+**Players over the edge have their names.** Each server sends the names
+with the figures it shows its neighbour, the neighbour puts them over
+the figures' heads and in a line of the session's record. In the gate
+Hal's record says `in sight on another server: Ben on East` and Ben's
+says the same of Ada on West while she is there. A client is also sent
+its own player in full twice when it joins or comes back, so that one
+lost message does not leave it without a figure for a second.
+
+**The run found a fault in the traffic, now mended** (open-world
+cc6a7b3). The start's own car stands in a lane of the cross street. A
+car in traffic stopped behind it and stayed, the next stopped behind
+that, and the queue stood across the road in front of the start: the
+grey car in the earlier `native-servers-across.jpg`. Whether Ada and Ivy
+got past it was luck. Drivers now pull out round a parked car as they
+come up to it, wait 6 s for a person standing in the lane and then go
+round them, and wait if neither side is clear; both physics adapters
+run the core's check of it. The traffic stays on in this part of the
+gate.
 
 ## Greater Los Angeles
 
@@ -244,8 +262,8 @@ coast with no town, traffic or animals, and one thread.
   the exception on 2026-12-19 (decision 0012).
 - **Several servers**: two, side by side, with areas typed by hand. Only
   players and what they drive are seen over the edge. Of vehicles only
-  a driven car crosses, and that has not been drawn. The servers keep
-  one clock, and so one sky; each still makes its own townspeople,
+  a driven car crosses, and that has not been drawn. Players seen over
+  the edge are named. The servers keep one clock, and so one sky; each still makes its own townspeople,
   traffic and animals, and no browser tab has crossed.
 - **WebAssembly scripts** are written by hand as text; no script was
   compiled from another language, binary modules are not taken, and no
