@@ -1088,6 +1088,10 @@ sea_area="33.9,-118.7,34.2,$sea_edge"
 field_port=$((west_port + 4))
 shore_port=$((west_port + 5))
 sea_port=$((west_port + 6))
+# The two street servers are stopped by now; these three are stopped the
+# same way, whether the gate passes or fails.
+started=""
+trap stop_started EXIT
 rm -f "$out"/servers-air-console-*
 mkfifo "$out/servers-air-console-field" "$out/servers-air-console-shore" "$out/servers-air-console-sea"
 target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$field_port" \
@@ -1126,7 +1130,9 @@ if ! grep -q 'Amy is handed over to Shore flying' "$out/servers-field.log" \
     echo "servers: Amy and her aeroplane were not handed from Field to Shore" >&2
     exit 1
 fi
-flew="$(grep -o 'welcomed to "[A-Za-z]*" as Amy\|play: now [a-z ]*' "$out/servers-Amy.log" | tr '\n' '|')"
+# For the moment before the aeroplane is under her again she may be told
+# to wait; she must not be told that she stands or falls.
+flew="$(grep -o 'welcomed to "[A-Za-z]*" as Amy\|play: now [a-z ]*' "$out/servers-Amy.log" | grep -v 'play: now waiting at' | tr '\n' '|')"
 if [ "$flew" != 'welcomed to "Field" as Amy|play: now on foot at |play: now on foot at |play: now flying at |welcomed to "Shore" as Amy|play: now flying at |' ]; then
     echo "servers: Amy's flight went: $flew" >&2
     exit 1
@@ -1152,7 +1158,8 @@ if ! grep -q 'Bo is handed over to Sea at the helm' "$out/servers-shore.log" \
 fi
 sailed="$(grep -o 'welcomed to "[A-Za-z]*" as Bo\|play: now [a-z ]*' "$out/servers-Bo.log" | tr '\n' '|')"
 case "$sailed" in
-    *'welcomed to "Shore" as Bo|'*'play: now boating at |welcomed to "Sea" as Bo|'*'play: now boating at |') ;;
+    *'welcomed to "Shore" as Bo|'*'play: now boating at |welcomed to "Sea" as Bo|play: now boating at |') ;;
+    *'welcomed to "Shore" as Bo|'*'play: now boating at |welcomed to "Sea" as Bo|play: now waiting at |play: now boating at |') ;;
     *) echo "servers: Bo's trip went: $sailed" >&2; exit 1 ;;
 esac
 for name in field shore sea; do
@@ -1161,6 +1168,8 @@ for name in field shore sea; do
         exit 1
     fi
 done
+stop_started
+trap - EXIT
 echo "  West: $(grep -o 'the neighbouring servers show 1 of.*' "$out/servers-west.log" | head -n 1)"
 echo "  $(grep -o 'play: Ada is handed over to East' "$out/servers-west.log")"
 echo "  $(grep -o 'play: Ada is handed over to West' "$out/servers-east.log")"

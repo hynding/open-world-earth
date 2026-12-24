@@ -178,8 +178,11 @@ the edge 700 m on in the air: Field says `Amy is handed over to Shore
 flying`, and her own log has her flying over Shore about 155 m above
 the ground, which the gate requires to be at least 50 m. Bo swims out
 to the boat on Shore and sails it to Sea: `Bo is handed over to Sea at
-the helm`. He is in the water for a moment on arrival before the boat
-is put under him. The core's check also takes off, turns and flies
+the helm`. Whoever arrives in a vehicle is told to wait for the moment
+before it is under them again, not that they stand, fall or swim where
+it was. A motorcycle that meets one of the loose crates by the street
+start now shoves it aside: before, the crate stopped it dead, which
+failed Kay's ride in about one run in three. The core's check also takes off, turns and flies
 over an edge on both physics adapters. A submersible is checked only
 as a message there and back; nobody has taken one over an edge. An
 aeroplane's bank and a boat's sideways drift are not carried, and a

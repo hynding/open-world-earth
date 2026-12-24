@@ -825,7 +825,7 @@ mod tests {
         CROWD, check_breach, check_collide, check_crash, check_crowd_timed, check_cycle,
         check_damage, check_day, check_fire, check_fishing, check_gear, check_handover, check_jump,
         check_knock, check_law, check_pet, check_play, check_quake, check_round, check_session,
-        check_solid, check_sub, check_surf, check_surge, check_together, check_town,
+        check_shove, check_solid, check_sub, check_surf, check_surge, check_together, check_town,
     };
 
     #[test]
@@ -985,6 +985,13 @@ mod tests {
             report.depth_m >= 0.5 && report.length_cm >= 15.0,
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn a_motorcycle_shoves_a_crate_aside_and_rides_on_on_avian() {
+        let report = check_shove(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.shoved >= 1, "{report:?}");
+        assert!(report.health > 0.99, "{report:?}");
     }
 
     #[test]
