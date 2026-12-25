@@ -7,6 +7,7 @@
 //! ```
 
 use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
+use earth_pipeline::built::grading::{Grading, Ground};
 use earth_pipeline::built::{self, City, Summary};
 use earth_pipeline::fetch::{Download, fetch_all};
 use earth_pipeline::manifest;
@@ -223,6 +224,16 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     if !matches!(only, None | Some("terrain" | "built")) {
         return Err("--only needs terrain or built".to_owned());
     }
+    let grading = match &chosen.overture {
+        Some(overture) => {
+            say("grading the ground for the roads");
+            let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
+                .map_err(|error| error.to_string())?;
+            grade(&region, overture, &elevation)?
+        }
+        None => Grading::default(),
+    };
+    say(&format!("{} heights graded", grading.len()));
     // The city is built and let go before the ground's own sources are
     // loaded, because a large region's would not fit in memory together.
     let built_summary = match (&chosen.overture, only) {
@@ -230,13 +241,14 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             say("loading heights and imagery for the city");
             let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
                 .map_err(|error| error.to_string())?;
+            let ground = Ground::new(&elevation, &grading);
             let scene = load_scenes(&chosen.scene_paths, &cache, |path| {
                 Scene::load_part(path, &region.bounds)
             })?;
             Some(build_city(
                 &region,
                 overture,
-                City::new(region.bounds, &elevation, &scene),
+                City::new(region.bounds, &ground, &scene),
                 &overture.record().attribution,
                 &out,
             )?)
@@ -268,6 +280,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         terrarium: Terrarium::new(&cache),
         scene,
         sea_floor,
+        grading,
     };
 
     say(&format!("building on {threads} threads"));
@@ -356,6 +369,42 @@ fn load_scenes<E: std::fmt::Display>(
     Ok(Mosaic::new(scenes?))
 }
 
+/// What is read of each stretch of road.
+const SEGMENT_COLUMNS: &[&str] = &[
+    "geometry",
+    "subtype",
+    "class",
+    "subclass",
+    "names",
+    "road_flags",
+    "access_restrictions",
+];
+/// What is read of each pier, wall, pole and other thing people have built.
+const INFRASTRUCTURE_COLUMNS: &[&str] = &["geometry", "class", "names", "source_tags"];
+
+fn area_of(region: &Region) -> Box2 {
+    Box2 {
+        west: region.bounds.west_rad.to_degrees(),
+        south: region.bounds.south_rad.to_degrees(),
+        east: region.bounds.east_rad.to_degrees(),
+        north: region.bounds.north_rad.to_degrees(),
+    }
+}
+
+/// Reads the region's roads and works out the ground they need.
+fn grade(region: &Region, overture: &Overture, elevation: &Elevation) -> Result<Grading, String> {
+    let area = area_of(region);
+    let as_it_is = Grading::default();
+    let ground = Ground::new(elevation, &as_it_is);
+    let no_pictures = Mosaic::new(Vec::new());
+    let mut city = City::new(region.bounds, &ground, &no_pictures);
+    // Piers come first, because roads on them leave the ground alone.
+    let rows = overture.rows(collections::INFRASTRUCTURE, &area, INFRASTRUCTURE_COLUMNS)?;
+    city.add_infrastructure(&rows);
+    city.add_segments(&overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?);
+    Ok(city.grading())
+}
+
 /// Reads the region's buildings, roads and names and writes the built layer.
 fn build_city(
     region: &Region,
@@ -364,18 +413,9 @@ fn build_city(
     attribution: &str,
     out: &Path,
 ) -> Result<Summary, String> {
-    let area = Box2 {
-        west: region.bounds.west_rad.to_degrees(),
-        south: region.bounds.south_rad.to_degrees(),
-        east: region.bounds.east_rad.to_degrees(),
-        north: region.bounds.north_rad.to_degrees(),
-    };
+    let area = area_of(region);
     say("reading piers");
-    let rows = overture.rows(
-        collections::INFRASTRUCTURE,
-        &area,
-        &["geometry", "class", "names", "source_tags"],
-    )?;
+    let rows = overture.rows(collections::INFRASTRUCTURE, &area, INFRASTRUCTURE_COLUMNS)?;
     city.add_infrastructure(&rows);
     city.add_standing(&rows);
     say("reading buildings");
@@ -400,19 +440,7 @@ fn build_city(
     say("reading roads");
     // Roads are read whole: a road's name goes on its longest stretch, which
     // can only be chosen with every stretch in hand.
-    city.add_segments(&overture.rows(
-        collections::SEGMENTS,
-        &area,
-        &[
-            "geometry",
-            "subtype",
-            "class",
-            "subclass",
-            "names",
-            "road_flags",
-            "access_restrictions",
-        ],
-    )?);
+    city.add_segments(&overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?);
     // They keep clear of the buildings and the roads.
     city.add_barriers(&rows);
     say("reading names");

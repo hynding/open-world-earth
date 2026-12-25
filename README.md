@@ -83,6 +83,21 @@ the pier, at the foot of the big wheel), `village`, `bluff`, `shop`,
 shop's counter, the wheel. `--scenario-file scenarios/what-if-power-cut.scenario`
 and the files beside it are things to try.
 
+Six of them are challenges against the clock, with medals. Ask for one by
+name with `--scenario NAME`, or `?scenario=NAME` in the browser; each has its
+own start. An orange marker stands at the next place to go to.
+
+| Name | What it is |
+| --- | --- |
+| `pier-triathlon` | Swim, ride and run along the beach by the pier |
+| `pier-slalom` | A boat round eight marks and home |
+| `sand-landing` | Out of the sky over the bay, and down on the sand |
+| `coast-drive` | From Pacific Palisades village down to the coast road |
+| `gift-run` | Buy a present and take it to the park on the bluff |
+| `higher-ground` | Out of the way of a storm surge at dusk |
+
+`earth-server --attempt NAME` has an automatic player attempt one.
+
 For the browser, build the client and serve it with the tiles beside it:
 
 ```sh

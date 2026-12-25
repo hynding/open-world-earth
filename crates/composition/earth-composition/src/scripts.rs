@@ -3,9 +3,8 @@
 //!
 //! A scenario does not say what language its script is in, and need not:
 //! a WebAssembly module in the text format begins `(module`, and nothing
-//! else does. Everything else is taken for Rhai, which the desktop and
-//! the server have and a browser tab has not, because the Rhai adapter
-//! runs scripts on a thread of its own.
+//! else does. Everything else is taken for Rhai. The desktop, the server and
+//! a browser tab all have both.
 
 use ow_port_script::{
     ScriptCapabilities, ScriptError, ScriptHandle, ScriptHost, ScriptPort, ScriptValue,
@@ -15,7 +14,6 @@ use std::collections::BTreeMap;
 /// Which adapter a script went to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Language {
-    #[cfg(not(target_arch = "wasm32"))]
     Rhai,
     Wasm,
 }
@@ -39,7 +37,6 @@ pub fn is_webassembly_text(source: &str) -> bool {
 /// The scripting adapters of this build behind one port.
 #[derive(Debug, Default)]
 pub struct Scripts {
-    #[cfg(not(target_arch = "wasm32"))]
     rhai: earth_script_rhai::RhaiScript,
     wasm: earth_script_wasm::WasmScript,
     next: u64,
@@ -55,7 +52,6 @@ impl Scripts {
 
     fn adapter(&mut self, language: Language) -> &mut dyn ScriptPort {
         match language {
-            #[cfg(not(target_arch = "wasm32"))]
             Language::Rhai => &mut self.rhai,
             Language::Wasm => &mut self.wasm,
         }
@@ -63,7 +59,6 @@ impl Scripts {
 
     fn adapter_ref(&self, language: Language) -> &dyn ScriptPort {
         match language {
-            #[cfg(not(target_arch = "wasm32"))]
             Language::Rhai => &self.rhai,
             Language::Wasm => &self.wasm,
         }
@@ -73,33 +68,19 @@ impl Scripts {
 impl ScriptPort for Scripts {
     fn capabilities(&self) -> ScriptCapabilities {
         let wasm = self.wasm.capabilities();
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let rhai = self.rhai.capabilities();
-            ScriptCapabilities {
-                adapter_name: format!("{} and {}", rhai.adapter_name, wasm.adapter_name),
-                language: format!("{} or {}", rhai.language, wasm.language),
-                executes: true,
-            }
+        let rhai = self.rhai.capabilities();
+        ScriptCapabilities {
+            adapter_name: format!("{} and {}", rhai.adapter_name, wasm.adapter_name),
+            language: format!("{} or {}", rhai.language, wasm.language),
+            executes: true,
         }
-        #[cfg(target_arch = "wasm32")]
-        wasm
     }
 
     fn load(&mut self, name: &str, source: &str) -> Result<ScriptHandle, ScriptError> {
         let language = if is_webassembly_text(source) {
             Language::Wasm
         } else {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                Language::Rhai
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                return Err(ScriptError::Compile(format!(
-                    "{name}: a browser tab runs scripts written in WebAssembly text only"
-                )));
-            }
+            Language::Rhai
         };
         let theirs = self.adapter(language).load(name, source)?;
         self.next += 1;

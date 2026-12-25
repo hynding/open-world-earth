@@ -1,0 +1,20 @@
+scenario pier-slalom
+title Slalom off the pier
+start 34.00990 -118.49920 235
+limit 260
+medal gold 125
+medal silver 150
+medal bronze 200
+place boat 34.00910 -118.50090 321
+step reach 34.00910 -118.50090 5 | Swim out to the boat.
+step enter | Get in the boat.
+step reach 34.00984 -118.50292 12 | To the right.
+step reach 34.01014 -118.50419 12 | To the left.
+step reach 34.01124 -118.50429 12 | To the right.
+step reach 34.01154 -118.50555 12 | To the left.
+step reach 34.01258 -118.50608 12 | Round the last one and back.
+step reach 34.01194 -118.50497 12 | To the left.
+step reach 34.01084 -118.50487 12 | To the right.
+step reach 34.01054 -118.50360 12 | To the left.
+step reach 34.00944 -118.50351 12 | To the right.
+step reach 34.00880 -118.50240 12 | Home to the finish.

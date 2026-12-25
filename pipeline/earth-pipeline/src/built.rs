@@ -6,6 +6,7 @@
 //! because it is only drawn from further away.
 
 mod barriers;
+pub mod grading;
 
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
@@ -47,17 +48,33 @@ const STOREY_M: f32 = 3.2;
 const FOUNDATION_M: f32 = 0.6;
 /// The tallest roof rise given to a house whose data has none, in metres.
 const HOUSE_ROOF_RISE_M: f32 = 2.4;
-/// Houses up to this height, in metres, get a pitched roof when their
-/// outline is a simple rectangle.
+/// Houses up to this height, in metres, get a pitched roof.
 const HOUSE_MAX_HEIGHT_M: f32 = 9.5;
+/// Houses with outlines of up to this many corners get a pitched roof, over
+/// each of their wings.
+const HOUSE_MAX_CORNERS: usize = 16;
 /// Houses up to this area, in square metres, get a pitched roof.
 const HOUSE_MAX_AREA_M2: f64 = 450.0;
 
 /// Road points are no further apart than this, in metres, so that a road
 /// follows the ground.
 const ROAD_STEP_M: f64 = 12.0;
+/// Where the ground under a road is looked at besides its middle, as shares
+/// of half its width.
+const ROAD_LOOKS: [f64; 4] = [-1.0, -0.5, 0.5, 1.0];
 /// The height of a pier's deck above the sea, in metres.
 const PIER_DECK_M: f32 = 7.5;
+/// How far the top of the deck's planks is below that, in metres, so that
+/// roads drawn on it are not level with it.
+const PIER_TOP_BELOW_M: f32 = 0.3;
+/// How thick a pier's deck is with the beams under it, in metres: enough to
+/// hide the foundations of what stands on it.
+const PIER_THICK_M: f32 = 1.1;
+/// How far a pier's piles go down from there, in metres: into the bed of the
+/// sea at its far end.
+const PIER_PILES_M: f32 = 15.0;
+/// From how many levels up a pier's piles are too small to see.
+const PILES_LOST_AFTER_LEVELS: u8 = 1;
 
 /// The spacing of places where a tree may stand, in metres.
 const TREE_GRID_M: f64 = 10.0;
@@ -85,6 +102,24 @@ const WALL_COLORS: [[u8; 3]; 10] = [
     [210, 190, 170],
     [186, 178, 168],
 ];
+/// Paints seen on the boards of houses here, livelier than on large buildings.
+const HOUSE_COLORS: [[u8; 3]; 12] = [
+    [244, 242, 236],
+    [236, 230, 218],
+    [228, 214, 190],
+    [176, 192, 204],
+    [138, 158, 174],
+    [170, 184, 160],
+    [146, 152, 140],
+    [214, 190, 150],
+    [198, 160, 132],
+    [222, 206, 130],
+    [178, 172, 164],
+    [120, 124, 128],
+];
+/// How wide the widest wing of a house is, of the side of a square as large
+/// as the house.
+const WING_WIDTH_SHARE: f64 = 0.7;
 /// Shingle, tile and gravel colours seen on roofs.
 const ROOF_COLORS: [[u8; 3]; 6] = [
     [120, 116, 112],
@@ -645,7 +680,7 @@ impl<'a> City<'a> {
     }
 
     /// Adds piers from infrastructure rows. Call before the buildings and
-    /// roads, which stand on the decks. A pier becomes a low flat block.
+    /// roads, which stand on the decks. A pier becomes a deck on piles.
     pub fn add_infrastructure(&mut self, rows: &[Row]) {
         for row in rows {
             if text(row, "class") != Some("pier") {
@@ -672,10 +707,10 @@ impl<'a> City<'a> {
                     centre: middle,
                     building: Building {
                         footprint: ring.iter().map(|p| point(*p)).collect(),
-                        base_m: -FOUNDATION_M,
-                        height_m: PIER_DECK_M + FOUNDATION_M - 0.3,
-                        roof: Roof::Flat,
-                        roof_height_m: 0.0,
+                        base_m: PIER_DECK_M - PIER_TOP_BELOW_M - PIER_THICK_M,
+                        height_m: PIER_THICK_M,
+                        roof: Roof::Deck,
+                        roof_height_m: PIER_PILES_M,
                         wall_color: [112, 96, 80],
                         roof_color: [150, 132, 110],
                     },
@@ -743,8 +778,8 @@ impl<'a> City<'a> {
                 None => 7.0 + 3.0 * chance(seed, 1) as f32,
             }
         });
-        let simple_house =
-            ring.len() == 4 && total <= HOUSE_MAX_HEIGHT_M && area <= HOUSE_MAX_AREA_M2;
+        let is_house = total <= HOUSE_MAX_HEIGHT_M && area <= HOUSE_MAX_AREA_M2;
+        let simple_house = is_house && ring.len() <= HOUSE_MAX_CORNERS;
         let roof = match text(row, "roof_shape") {
             Some("gabled" | "gambrel" | "saltbox") => Roof::Gabled,
             Some("hipped" | "half_hipped" | "mansard") => Roof::Hipped,
@@ -762,11 +797,15 @@ impl<'a> City<'a> {
         let rise = if roof == Roof::Flat {
             0.0
         } else {
-            let short_side = ring
-                .iter()
-                .zip(ring.iter().cycle().skip(1))
-                .map(|(a, b)| self.metric.distance_m(*a, *b))
-                .fold(f64::INFINITY, f64::min);
+            let short_side = if ring.len() == 4 {
+                ring.iter()
+                    .zip(ring.iter().cycle().skip(1))
+                    .map(|(a, b)| self.metric.distance_m(*a, *b))
+                    .fold(f64::INFINITY, f64::min)
+            } else {
+                // The widest wing of a house with several.
+                area.sqrt() * WING_WIDTH_SHARE
+            };
             number(row, "roof_height")
                 .map(|rise| rise as f32)
                 .unwrap_or((short_side as f32 * 0.28).min(HOUSE_ROOF_RISE_M))
@@ -782,8 +821,13 @@ impl<'a> City<'a> {
         let wall_color = text(row, "facade_color")
             .and_then(hex_color)
             .or_else(|| {
-                WALL_COLORS
-                    .get((chance(seed, 3) * WALL_COLORS.len() as f64) as usize)
+                let colors: &[[u8; 3]] = if is_house {
+                    &HOUSE_COLORS
+                } else {
+                    &WALL_COLORS
+                };
+                colors
+                    .get((chance(seed, 3) * colors.len() as f64) as usize)
                     .copied()
             })
             .unwrap_or([226, 216, 196]);
@@ -1560,7 +1604,7 @@ impl<'a> City<'a> {
 
     /// The height of a road at a place on the stretch from `a` to `b`, in
     /// metres. A road is flat across its width while the ground is not, so
-    /// it lies level with its higher edge.
+    /// it lies half way up to the highest there is under it.
     fn beside_m(&self, width_m: f32, a: Position, b: Position, at: Position) -> f32 {
         let (bx, by) = self.metric.metres(b);
         let (ax, ay) = self.metric.metres(a);
@@ -1572,9 +1616,11 @@ impl<'a> City<'a> {
             dx / span * half / METRES_PER_DEGREE,
         );
         let centre = self.ground_m(at);
-        let left = self.ground_m((at.0 + side.0, at.1 + side.1));
-        let right = self.ground_m((at.0 - side.0, at.1 - side.1));
-        (centre + left.max(right).max(centre)) / 2.0
+        let highest = ROAD_LOOKS
+            .iter()
+            .map(|out| self.ground_m((at.0 + side.0 * out, at.1 + side.1 * out)))
+            .fold(centre, f32::max);
+        (centre + highest) / 2.0
     }
 
     /// A road as points with heights, no further apart than the road step.
@@ -1708,9 +1754,15 @@ impl<'a> City<'a> {
             let mut building = building.clone();
             if steps_up >= 1 {
                 // From this far a roof's shape cannot be made out.
-                building.height_m += building.roof_height_m / 2.0;
-                building.roof = Roof::Flat;
-                building.roof_height_m = 0.0;
+                if building.roof == Roof::Deck {
+                    if steps_up > PILES_LOST_AFTER_LEVELS {
+                        building.roof_height_m = 0.0;
+                    }
+                } else {
+                    building.height_m += building.roof_height_m / 2.0;
+                    building.roof = Roof::Flat;
+                    building.roof_height_m = 0.0;
+                }
                 let ring: Vec<Position> = building
                     .footprint
                     .iter()

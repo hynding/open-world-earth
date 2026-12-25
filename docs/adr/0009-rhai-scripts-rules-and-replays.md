@@ -29,7 +29,7 @@ the headless server.
   feature, whose shape may change between releases, so the version is
   held to 1.27.
 - **The interpreter runs on a thread of its own, and no `unsafe` is
-  used.** Rhai's callbacks must own what they use, but the host is only
+  used.** (No longer: see 0070.) Rhai's callbacks must own what they use, but the host is only
   lent for the length of one call. Rather than smuggle a pointer, the
   adapter keeps the interpreter on a worker thread: a call sends the
   worker an order, and the calling thread serves the script's host calls
@@ -37,7 +37,7 @@ the headless server.
   thread that lent it. Nothing runs between calls, so the order of
   events is the same every run. The cost is two thread hand-overs for
   each call and each host call, a few microseconds each.
-- **The browser client cannot run scripts yet.** A page has no thread to
+- **The browser client cannot run scripts yet.** (It can: see 0070.) A page has no thread to
   give the interpreter. The browser client hands over the null adapter
   and a scripted scenario says it cannot run. The built-in scenarios
   have no scripts and play as before.

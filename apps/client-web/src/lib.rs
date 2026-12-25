@@ -46,9 +46,9 @@ mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
-        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, remote_earth,
-        single_player_earth, single_player_test_scene,
+        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following,
+        InlineTasks, NetPort, Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers,
+        remote_earth, single_player_earth, single_player_test_scene,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
@@ -137,18 +137,18 @@ mod start {
                 microphone: Box::new(WebMicrophone::new()),
                 tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 server_tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
+                // A page has one thread, so its tiles are made in the frame.
+                task: Box::new(InlineTasks::new()),
+                server_task: Box::new(InlineTasks::new()),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 server_telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
-                // A page runs scripts written in WebAssembly text. Rhai's
-                // adapter runs them on a thread of its own, which a page
-                // does not have.
                 script: Box::new(earth_composition::Scripts::new()),
             };
             servers =
                 query_parameter("servers").map(|list| parse_servers(&list.replace(',', "\n")));
             let address = asked_for();
             if address.is_some() || servers.is_some() {
-                if options.play.is_none()
+                if options.starts_at().is_none()
                     && let Err(problem) = options.set("play", "street")
                 {
                     show_message(MESSAGE_ELEMENT_ID, &problem);
@@ -183,7 +183,7 @@ mod start {
                     }
                 }
                 let mut simulation = single_player_earth(adapters, &options);
-                if options.play.is_some() {
+                if options.starts_at().is_some() {
                     let store = Box::new(KeptStorage::new());
                     keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
                 }

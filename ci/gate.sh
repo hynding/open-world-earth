@@ -324,6 +324,12 @@ went_through play-fly "on foot"
 play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
     --time 2024-09-05T01:20Z --script '45:+w 73:-w 75:e'
 went_through play-wheel "on foot"
+# The roller coaster beside it: once the pier is drawn, the player climbs the
+# steps to the platform, waits for the train, which is in from 57 to 92
+# seconds of play, and is carried up the lift.
+play play-coaster "riding the roller coaster" --play coaster --frame-seconds 0.133 --frames 790 \
+    --time 2024-09-04T22:30Z --script '250:+w 283:-w 480:e'
+went_through play-coaster "on foot"
 play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
 play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
     --script '110:f'
@@ -579,6 +585,9 @@ if grep -q '^\[\(warning\|error\)\]' "$out/server-replay.err"; then
 fi
 grep -q 'the replay matched the recording' "$out/server-replay.log"
 sed 's/^/  /' "$out/server-replay.log"
+
+step "living world: every timed scenario can be finished"
+ci/scenarios.sh "$out/scenarios"
 
 step "living world: from the aeroplane to the sea in one run"
 # The first clause of the phase 4 gate, whole: the player runs to the
@@ -971,7 +980,8 @@ target/debug/earth-server --replay "$out/storm-run-wasm.owrp" --tiles "$tiles" \
 echo "  $(grep -o 'the replay.*' "$out/server-replay-wasm.log" | tail -n 1)"
 
 step "scale: the same script in a browser tab"
-# A page has no thread to run Rhai on. It runs the WebAssembly script.
+# The page runs the WebAssembly script. It runs Rhai too, as earth ADR 0070
+# tells.
 rm -f "$out/web-storm.png"
 node ci/web-capture.mjs apps/client-web/dist "$out/web-storm.png" --tiles "$tiles" \
     --query "play=street&fixed-detail&scenario=storm-run" \

@@ -3,28 +3,40 @@
 //! [`KiraAudio`] decodes sounds and plays them through the device Kira
 //! opens. Where a sound has a position, the adapter makes it quieter with
 //! distance and moves it left or right of the listener itself, so any
-//! number of placed sounds share one mixer track. When the machine has no
-//! audio device the adapter still decodes and keeps count, and says in its
-//! capabilities that nothing is audible. No Kira type appears in this
-//! crate's interface.
+//! number of placed sounds can play. What a sound loses to walls, how much
+//! of it echoes, and how its pitch changes as it goes by are done here too.
+//! When the machine has no audio device the adapter still decodes and keeps
+//! count, and says in its capabilities that nothing is audible. [`recorded`]
+//! plays onto a tape in place of a device, to hear or measure a session
+//! afterwards. No Kira type appears in this crate's interface.
 
 mod ears;
+mod limit;
+mod muffle;
 mod stream;
+mod tape;
+
+pub use tape::Recorder;
 
 use ears::Ears;
 use kira::backend::Backend;
-use kira::sound::PlaybackState;
+use kira::effect::reverb::{ReverbBuilder, ReverbHandle};
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
-use kira::track::MainTrackBuilder;
-use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Tween};
+use kira::sound::{PlaybackState, SoundData};
+use kira::track::{MainTrackBuilder, SendTrackBuilder, SendTrackHandle, TrackBuilder, TrackHandle};
+use kira::{AudioManager, AudioManagerSettings, Capacities, Decibels, DefaultBackend, Mix, Tween};
+use limit::Limit;
+use muffle::ClearBelow;
 use ow_math::{DVec3, Transform, Vec3};
 use ow_port_audio::{
-    AudioBus, AudioCapabilities, AudioError, AudioPort, PlayDesc, Played, SoundHandle, VoiceHandle,
+    AudioBus, AudioCapabilities, AudioError, AudioPort, PlayDesc, Played, SoundHandle, Space,
+    VoiceHandle,
 };
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::time::Duration;
 use stream::{LiveSound, Tap};
+use tape::Tape;
 
 /// The most sounds that play at once. One more stops the oldest that is
 /// not looping.
@@ -42,6 +54,21 @@ const QUIETEST_GAIN: f32 = 0.001;
 /// The slowest and fastest a sound may be played, as a multiple of its
 /// recorded speed.
 const PITCH_RANGE: (f32, f32) = (0.05, 8.0);
+
+/// How fast sound goes, in metres per second.
+const SOUND_M_S: f64 = 343.0;
+/// How far a sound that comes nearer or goes away can be raised or lowered,
+/// as a multiple of its pitch.
+const DOPPLER_RANGE: (f64, f64) = (0.5, 2.0);
+/// How long a sound takes to come round once in the echo, in seconds: the
+/// middle of the eight ways it takes there.
+const ROUND_S: f64 = 0.031;
+/// The most of a sound that is left after going round once. More would hardly
+/// ever end.
+const LEFT_AT_MOST: f64 = 0.97;
+/// The most tracks there can be. A voice that is ending keeps its own for a
+/// moment after its place has been taken.
+const MOST_TRACKS: usize = MAX_VOICES * 4;
 
 fn bus_index(bus: AudioBus) -> usize {
     match bus {
@@ -68,6 +95,24 @@ fn decibels(gain: f32) -> Decibels {
     }
 }
 
+/// How much of a sound is left each time it goes round, for an echo that is
+/// a thousandth of itself after some seconds.
+fn left_each_round(dies_s: f32) -> f64 {
+    let dies_s = f64::from(dies_s);
+    if dies_s.is_nan() || dies_s <= ROUND_S {
+        return 0.0;
+    }
+    10.0_f64.powf(-3.0 * ROUND_S / dies_s).min(LEFT_AT_MOST)
+}
+
+fn share(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 /// What plays a sound.
 enum Playing {
     /// Nothing: there is no device.
@@ -84,6 +129,9 @@ struct Voice {
     /// Whether it is a stream, which plays until it is stopped.
     live: bool,
     desc: PlayDesc,
+    /// Its own track, when there is a device: what muffles it and how much
+    /// of it goes to the echo. It lasts until the sound on it ends.
+    track: Option<(TrackHandle, ClearBelow)>,
 }
 
 impl Voice {
@@ -104,8 +152,12 @@ struct Mixer<B: Backend> {
     voices: BTreeMap<u64, Voice>,
     next_id: u64,
     listener: Transform,
+    /// How fast the listener moves, in metres per second.
+    listener_velocity: Vec3,
     bus_gains: [f32; 5],
     ears: Ears,
+    /// What walls give back of every voice, when there is a device.
+    echo: Option<(SendTrackHandle, ReverbHandle)>,
 }
 
 impl<B: Backend> Mixer<B> {
@@ -116,13 +168,32 @@ impl<B: Backend> Mixer<B> {
     {
         let ears = Ears::default();
         let settings = AudioManagerSettings::<B> {
-            main_track_builder: MainTrackBuilder::new().with_effect(ears.clone()),
+            main_track_builder: MainTrackBuilder::new()
+                .with_effect(Limit::new())
+                .with_effect(ears.clone()),
+            capacities: Capacities {
+                sub_track_capacity: MOST_TRACKS,
+                ..Capacities::default()
+            },
             backend_settings,
             ..AudioManagerSettings::<B>::default()
         };
+        let mut manager = AudioManager::<B>::new(settings).ok();
+        let echo = manager.as_mut().and_then(|manager| {
+            let mut track = SendTrackBuilder::new();
+            let space = Space::default();
+            let reverb = track.add_effect(
+                ReverbBuilder::new()
+                    .feedback(left_each_round(space.dies_s))
+                    .damping(f64::from(space.dulls))
+                    .mix(Mix::WET),
+            );
+            Some((manager.add_send_track(track).ok()?, reverb))
+        });
         Self {
             ears,
-            ..Self::new(AudioManager::<B>::new(settings).ok())
+            echo,
+            ..Self::new(manager)
         }
     }
 
@@ -134,6 +205,8 @@ impl<B: Backend> Mixer<B> {
             voices: BTreeMap::new(),
             next_id: 1,
             listener: Transform::default(),
+            listener_velocity: Vec3::ZERO,
+            echo: None,
             bus_gains: [1.0; 5],
         }
     }
@@ -171,22 +244,72 @@ impl<B: Backend> Mixer<B> {
         (base * inverse * edge, side)
     }
 
+    /// How fast a sound is played: as asked, and faster as it comes nearer.
+    fn rate(&self, desc: &PlayDesc) -> f64 {
+        let asked = f64::from(desc.pitch.clamp(PITCH_RANGE.0, PITCH_RANGE.1));
+        let Some(position) = desc.position else {
+            return asked;
+        };
+        let away = (position - self.listener.translation).normalize_or(DVec3::ZERO);
+        let follows = self.listener_velocity.as_dvec3().dot(away);
+        let leaves = desc.velocity.as_dvec3().dot(away);
+        let ratio = (SOUND_M_S + follows) / (SOUND_M_S + leaves).max(1.0);
+        if ratio.is_finite() {
+            asked * ratio.clamp(DOPPLER_RANGE.0, DOPPLER_RANGE.1)
+        } else {
+            asked
+        }
+    }
+
+    /// Plays something on a track of its own.
+    fn play_on_track<D: SoundData>(
+        &mut self,
+        sound: D,
+        desc: &PlayDesc,
+    ) -> Result<Option<(D::Handle, TrackHandle, ClearBelow)>, AudioError> {
+        let Some(manager) = &mut self.manager else {
+            return Ok(None);
+        };
+        let clear_below = ClearBelow::new(desc.clear_below_hz);
+        let mut builder = TrackBuilder::new()
+            .sub_track_capacity(0)
+            .sound_capacity(1)
+            .persist_until_sounds_finish(true)
+            .with_effect(clear_below.clone());
+        if let Some((send, _)) = &self.echo {
+            builder = builder.with_send(send, decibels(share(desc.echo)));
+        }
+        let mut track = manager
+            .add_sub_track(builder)
+            .map_err(|_| AudioError::NoDevice)?;
+        let handle = track.play(sound).map_err(|_| AudioError::NoDevice)?;
+        Ok(Some((handle, track, clear_below)))
+    }
+
     fn apply(&mut self, id: u64) {
         let Some(desc) = self.voices.get(&id).map(|voice| voice.desc) else {
             return;
         };
         let (gain, side) = self.heard(&desc);
-        match self.voices.get_mut(&id).map(|voice| &mut voice.playing) {
-            Some(Playing::Loaded(handle)) => {
+        let rate = self.rate(&desc);
+        let Some(voice) = self.voices.get_mut(&id) else {
+            return;
+        };
+        if let Some((track, clear_below)) = &mut voice.track {
+            clear_below.set(desc.clear_below_hz);
+            if let Some((send, _)) = &self.echo {
+                // Its only error is a send it does not have.
+                let _ = track.set_send(send, decibels(share(desc.echo)), smooth());
+            }
+        }
+        match &mut voice.playing {
+            Playing::Loaded(handle) => {
                 handle.set_volume(decibels(gain), smooth());
                 handle.set_panning(side, smooth());
-                handle.set_playback_rate(
-                    f64::from(desc.pitch.clamp(PITCH_RANGE.0, PITCH_RANGE.1)),
-                    smooth(),
-                );
+                handle.set_playback_rate(rate, smooth());
             }
-            Some(Playing::Live(tap)) => tap.set_level(gain, side),
-            Some(Playing::Nowhere) | None => {}
+            Playing::Live(tap) => tap.set_level(gain, side),
+            Playing::Nowhere => {}
         }
     }
 
@@ -283,21 +406,22 @@ where
         let mut data = data
             .volume(decibels(gain))
             .panning(side)
-            .playback_rate(f64::from(desc.pitch.clamp(PITCH_RANGE.0, PITCH_RANGE.1)));
+            .playback_rate(self.rate(&desc));
         if desc.looped {
             data = data.loop_region(..);
         }
         if !self.make_room() {
             return Err(AudioError::NoDevice);
         }
-        let playing = match &mut self.manager {
-            Some(manager) => Playing::Loaded(manager.play(data).map_err(|_| AudioError::NoDevice)?),
-            None => Playing::Nowhere,
+        let (playing, track) = match self.play_on_track(data, &desc)? {
+            Some((handle, track, clear)) => (Playing::Loaded(handle), Some((track, clear))),
+            None => (Playing::Nowhere, None),
         };
         Ok(self.keep(Voice {
             playing,
             live: false,
             desc,
+            track,
         }))
     }
 
@@ -310,17 +434,16 @@ where
             return Err(AudioError::NoDevice);
         }
         let (gain, side) = self.heard(&desc);
-        let playing = match &mut self.manager {
-            Some(manager) => {
-                let sound = LiveSound::new(sample_rate_hz, gain, side);
-                Playing::Live(manager.play(sound).map_err(|_| AudioError::NoDevice)?)
-            }
-            None => Playing::Nowhere,
+        let sound = LiveSound::new(sample_rate_hz, gain, side);
+        let (playing, track) = match self.play_on_track(sound, &desc)? {
+            Some((tap, track, clear)) => (Playing::Live(tap), Some((track, clear))),
+            None => (Playing::Nowhere, None),
         };
         Ok(self.keep(Voice {
             playing,
             live: true,
             desc,
+            track,
         }))
     }
 
@@ -370,8 +493,16 @@ where
         Ok(())
     }
 
-    fn set_listener(&mut self, transform: Transform, _velocity: Vec3) {
+    fn set_space(&mut self, space: Space) {
+        if let Some((_, reverb)) = &mut self.echo {
+            reverb.set_feedback(left_each_round(space.dies_s), smooth());
+            reverb.set_damping(f64::from(share(space.dulls)), smooth());
+        }
+    }
+
+    fn set_listener(&mut self, transform: Transform, velocity: Vec3) {
         self.listener = transform;
+        self.listener_velocity = velocity;
         self.forget_finished();
         let placed: Vec<u64> = self
             .voices
@@ -435,6 +566,15 @@ impl KiraAudio {
     }
 }
 
+/// Sound that is played onto a tape at so many moments a second, in place of
+/// a device, and the recorder that winds the tape. Nothing is heard and
+/// nothing goes on until it is wound.
+pub fn recorded(rate_hz: u32) -> (impl AudioPort, Recorder) {
+    let tape = Tape::new(rate_hz);
+    let recorder = Recorder::new(tape.clone());
+    (Mixer::<Tape>::open(tape), recorder)
+}
+
 impl AudioPort for KiraAudio {
     fn capabilities(&self) -> AudioCapabilities {
         self.0.capabilities()
@@ -469,6 +609,9 @@ impl AudioPort for KiraAudio {
     }
     fn set_listener(&mut self, transform: Transform, velocity: Vec3) {
         self.0.set_listener(transform, velocity);
+    }
+    fn set_space(&mut self, space: Space) {
+        self.0.set_space(space);
     }
     fn set_bus_gain(&mut self, bus: AudioBus, gain: f32) {
         self.0.set_bus_gain(bus, gain);
@@ -646,5 +789,155 @@ mod tests {
         let loudest = played.samples.iter().fold(0.0, |most: f32, s| most.max(*s));
         assert!((0.3..0.4).contains(&loudest), "the tone, not {loudest}");
         assert!(plays(&mut mixer, false).samples.is_empty());
+    }
+
+    /// A recorded mixer that hears from `here`, with a tone loaded.
+    fn taped() -> (Mixer<Tape>, Recorder, SoundHandle) {
+        let tape = Tape::new(8_000);
+        let recorder = Recorder::new(tape.clone());
+        let mut mixer = Mixer::<Tape>::open(tape);
+        let sound = mixer.load_sound(&tone()).unwrap();
+        (mixer, recorder, sound)
+    }
+
+    fn looping() -> PlayDesc {
+        PlayDesc {
+            looped: true,
+            ..PlayDesc::default()
+        }
+    }
+
+    fn power(samples: &[f32]) -> f32 {
+        samples.iter().map(|one| one * one).sum::<f32>() / samples.len().max(1) as f32
+    }
+
+    /// How often the left side of a recording goes up through nothing, a
+    /// second.
+    fn pitch_hz(samples: &[f32]) -> f64 {
+        let left: Vec<f32> = samples.iter().step_by(2).copied().collect();
+        let ups = left.windows(2).filter(|two| two[0] < 0.0 && two[1] >= 0.0);
+        ups.count() as f64 * 8_000.0 / left.len() as f64
+    }
+
+    #[test]
+    fn a_tape_passes_the_checks_and_holds_as_much_as_it_was_wound() {
+        let (mut audio, recorder) = recorded(8_000);
+        check_audio(&mut audio).into_result().unwrap();
+        assert!(audio.capabilities().audible);
+        for _ in 0..30 {
+            recorder.wind(1.0 / 30.0);
+        }
+        assert_eq!(recorder.rate_hz(), 8_000);
+        assert!(recorder.take().len().abs_diff(16_000) <= 2);
+        assert!(recorder.take().is_empty());
+    }
+
+    #[test]
+    fn a_muffled_voice_loses_its_high_part_and_gets_it_back() {
+        let (mut mixer, recorder, sound) = taped();
+        let voice = mixer.play(sound, looping()).unwrap();
+        recorder.wind(0.5);
+        let clear = power(&recorder.take());
+        let muffled = PlayDesc {
+            clear_below_hz: 110.0,
+            ..looping()
+        };
+        mixer.update_voice(voice, muffled).unwrap();
+        recorder.wind(1.0);
+        recorder.take();
+        recorder.wind(0.5);
+        // Two octaves over the edge, a sixteenth is left of its size.
+        let left = (power(&recorder.take()) / clear).sqrt();
+        assert!((0.03..0.1).contains(&left), "{left}");
+        mixer.update_voice(voice, looping()).unwrap();
+        recorder.wind(1.0);
+        recorder.take();
+        recorder.wind(0.5);
+        let back = power(&recorder.take()) / clear;
+        assert!((back - 1.0).abs() < 0.05, "{back}");
+    }
+
+    #[test]
+    fn an_echo_goes_on_after_the_sound_and_dies_away() {
+        let after = |echo: f32| {
+            let (mut mixer, recorder, sound) = taped();
+            mixer.set_space(Space {
+                dies_s: 1.0,
+                dulls: 0.2,
+            });
+            mixer
+                .play(
+                    sound,
+                    PlayDesc {
+                        echo,
+                        ..PlayDesc::default()
+                    },
+                )
+                .unwrap();
+            recorder.wind(0.2);
+            let sounding = power(&recorder.take());
+            recorder.wind(0.2);
+            let soon = power(&recorder.take());
+            recorder.wind(2.0);
+            recorder.take();
+            recorder.wind(0.2);
+            (sounding, soon, power(&recorder.take()))
+        };
+        let (_, soon, late) = after(0.0);
+        assert!(soon < 1e-9 && late < 1e-9, "{soon} {late}");
+        let (sounding, soon, late) = after(1.0);
+        assert!(soon > sounding * 1e-3 && soon < sounding, "{soon}");
+        assert!(late < soon * 1e-3, "{late} after {soon}");
+    }
+
+    #[test]
+    fn what_comes_nearer_is_higher_and_what_leaves_is_lower() {
+        let heard = |speed: f32, follows: f32| {
+            let (mut mixer, recorder, sound) = taped();
+            mixer.set_listener(Transform::default(), Vec3::X * follows);
+            let desc = PlayDesc {
+                position: Some(DVec3::X * 10.0),
+                velocity: Vec3::X * speed,
+                reference_distance_m: 100.0,
+                max_distance_m: 1_000.0,
+                ..looping()
+            };
+            mixer.play(sound, desc).unwrap();
+            recorder.wind(2.0);
+            pitch_hz(&recorder.take())
+        };
+        let still = heard(0.0, 0.0);
+        let is_near = |heard: f64, times: f64| (heard / still - times).abs() < 0.01;
+        assert!(is_near(heard(-34.3, 0.0), 1.0 / 0.9));
+        assert!(is_near(heard(34.3, 0.0), 1.0 / 1.1));
+        // Side by side nothing changes.
+        assert!(is_near(heard(30.0, 30.0), 1.0));
+    }
+
+    #[test]
+    fn many_loud_sounds_are_turned_down_and_not_cut_off() {
+        let (mut mixer, recorder, sound) = taped();
+        for _ in 0..12 {
+            mixer.play(sound, looping()).unwrap();
+        }
+        recorder.wind(1.0);
+        let played = recorder.take();
+        let loudest = played
+            .iter()
+            .fold(0.0, |most: f32, one| most.max(one.abs()));
+        assert!((0.9..=0.96).contains(&loudest), "{loudest}");
+        // A tone that is cut off is square: nearly all of it at its most.
+        let at_most = played.iter().filter(|one| one.abs() > 0.94).count();
+        assert!(at_most * 5 < played.len(), "{at_most} of {}", played.len());
+    }
+
+    #[test]
+    fn voices_that_come_and_go_do_not_use_the_tracks_up() {
+        let (mut mixer, recorder, sound) = taped();
+        for _ in 0..MOST_TRACKS * 3 {
+            let voice = mixer.play(sound, looping()).unwrap();
+            mixer.stop(voice, 0.0).unwrap();
+            recorder.wind(0.02);
+        }
     }
 }

@@ -175,6 +175,7 @@ mod tests {
             seconds: 8.0 * 4_000_000.0 + 6.0,
             swell_m: 2.0,
             ripple_scale: 1.5,
+            ..SeaDesc::default()
         };
         let now = Waves::new(&desc, &sea).now;
         assert!(now.ripples[4].distance(Vec4::new(3.0, -2.0, 0.15, 0.5)) < 1e-5);
