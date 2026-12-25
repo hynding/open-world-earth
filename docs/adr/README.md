@@ -26,3 +26,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0019](0019-street-things-from-the-map.md) | Bus stops, benches and the like from the map |
 | [0030](0030-encrypted-sessions-over-webtransport-and-tls.md) | Sessions can be encrypted: WebTransport for browsers and desktops, TLS under WebSocket for the rest, and an address that holds the certificate it should have |
 | [0031](0031-speech-is-packed-with-opus-in-rust.md) | Speech between players is packed with Opus in Rust on every client; microphones on desktop and in the browser |
+| [0040](0040-joints-in-both-physics-engines.md) | Joints in Rapier and Avian for bodies that fall limb by limb; what each engine needs to keep to the limits |
