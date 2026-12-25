@@ -21,6 +21,7 @@ mod render_port;
 mod shared;
 mod ui_port;
 mod water;
+mod wind;
 
 pub use config::{BevyHostConfig, Capture};
 pub use host::{BevyHost, bevy_adapters};

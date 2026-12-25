@@ -921,8 +921,8 @@ mod tests {
         check_kerb, check_knock, check_lamp, check_landmark, check_law, check_pet, check_play,
         check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
         check_shove, check_solid, check_street_things, check_strike, check_sub, check_surf,
-        check_surge, check_swim_lead, check_together, check_town, check_voice, check_voice_across,
-        check_volley, check_walls, check_waves, check_wheel,
+        check_surge, check_swim_lead, check_thicket, check_together, check_town, check_voice,
+        check_voice_across, check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1045,6 +1045,12 @@ mod tests {
         assert!(report.landed >= 3 && report.blocked >= 1, "{report:?}");
         assert!(report.health_left > 0.0, "{report:?}");
         assert_eq!(report.landed_when_off, 0, "{report:?}");
+    }
+
+    #[test]
+    fn wild_trees_stop_people_and_scrub_slows_them_on_avian() {
+        let report = check_thicket(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.trees_and_scrub.0 >= 1, "{report:?}");
     }
 
     #[test]
