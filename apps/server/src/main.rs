@@ -17,8 +17,8 @@ use doors::{Encryption, between_servers, is_encrypted};
 use earth_composition::{
     AdminRequest, BanList, DayOnTheStreets, EarthOptions, HeadlessAdapters, ModeratorList,
     TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets, dedicated_earth, dedicated_test_scene,
-    handovers_from, moderators_of, players_in, replay_session, set_bans, set_moderators,
-    shown_across_from,
+    handovers_from, moderators_of, players_in, replay_session, said_across_from, set_bans,
+    set_moderators, shown_across_from,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
@@ -180,6 +180,8 @@ struct Carried {
     /// The newest of what this server shows the neighbour, not yet
     /// sent.
     shown: Option<Vec<u8>>,
+    /// What players near the edge have just said aloud.
+    said: Vec<Vec<u8>>,
     /// Whether it has been said that the neighbour cannot be reached,
     /// so that it is said once.
     said_down: bool,
@@ -233,12 +235,17 @@ impl Carried {
                     // no loss.
                     let _ = link.broadcast(Delivery::Unreliable, bytes);
                 }
+                for bytes in self.said.drain(..) {
+                    let _ = link.broadcast(Delivery::Unreliable, bytes);
+                }
             }
         }
         if let Some(why) = ended {
             self.link = None;
             self.down(&why);
         }
+        // What could not be sent at once is past.
+        self.said.clear();
         // A player cannot wait between two servers for ever.
         let to = &self.to;
         self.handovers.retain_mut(|(_, waited_seconds)| {
@@ -304,6 +311,9 @@ impl ServerLoop {
         for shown in shown_across_from(&mut self.simulation) {
             self.link_to(&shown.to, &shown.address).shown = Some(shown.bytes);
         }
+        for said in said_across_from(&mut self.simulation) {
+            self.link_to(&said.to, &said.address).said.push(said.bytes);
+        }
         for link in &mut self.carrying {
             link.carry(elapsed_seconds);
         }
@@ -326,6 +336,7 @@ impl ServerLoop {
                     retry_in_seconds: 0.0,
                     handovers: Vec::new(),
                     shown: None,
+                    said: Vec::new(),
                     said_down: false,
                 });
                 self.carrying.len() - 1

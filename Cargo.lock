@@ -2974,6 +2974,7 @@ name = "earth-composition"
 version = "0.1.0"
 dependencies = [
  "earth-codec-image",
+ "earth-echo-sonora",
  "earth-physics-avian",
  "earth-physics-rapier",
  "earth-script-rhai",
@@ -3002,6 +3003,15 @@ dependencies = [
  "ow-tile-store",
  "ow-weather",
  "ow-world",
+]
+
+[[package]]
+name = "earth-echo-sonora"
+version = "0.1.0"
+dependencies = [
+ "ow-conformance",
+ "ow-port-voice",
+ "sonora",
 ]
 
 [[package]]
@@ -5187,7 +5197,6 @@ dependencies = [
 [[package]]
 name = "ow-agents"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5196,7 +5205,6 @@ dependencies = [
 [[package]]
 name = "ow-assembly"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5205,7 +5213,6 @@ dependencies = [
 [[package]]
 name = "ow-built"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -5215,7 +5222,6 @@ dependencies = [
 [[package]]
 name = "ow-character"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-ocean",
@@ -5225,7 +5231,6 @@ dependencies = [
 [[package]]
 name = "ow-conformance"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-port-animation",
@@ -5250,7 +5255,6 @@ dependencies = [
 [[package]]
 name = "ow-destruction"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -5261,7 +5265,6 @@ dependencies = [
 [[package]]
 name = "ow-economy"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-inventory",
  "ow-math",
@@ -5271,12 +5274,10 @@ dependencies = [
 [[package]]
 name = "ow-entity"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-flight"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5285,7 +5286,6 @@ dependencies = [
 [[package]]
 name = "ow-games"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5294,7 +5294,6 @@ dependencies = [
 [[package]]
 name = "ow-geo"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
 ]
@@ -5302,17 +5301,14 @@ dependencies = [
 [[package]]
 name = "ow-inventory"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-math"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-null"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-port-animation",
@@ -5337,7 +5333,6 @@ dependencies = [
 [[package]]
 name = "ow-ocean"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5346,7 +5341,6 @@ dependencies = [
 [[package]]
 name = "ow-port-animation"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-port-render",
 ]
@@ -5354,7 +5348,6 @@ dependencies = [
 [[package]]
 name = "ow-port-audio"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
 ]
@@ -5362,7 +5355,6 @@ dependencies = [
 [[package]]
 name = "ow-port-codec"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-port-render",
 ]
@@ -5370,17 +5362,14 @@ dependencies = [
 [[package]]
 name = "ow-port-dialogue"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-geodata"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-models"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-port-render",
@@ -5389,7 +5378,6 @@ dependencies = [
 [[package]]
 name = "ow-port-nav"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
 ]
@@ -5397,12 +5385,10 @@ dependencies = [
 [[package]]
 name = "ow-port-net"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-physics"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
 ]
@@ -5410,12 +5396,10 @@ dependencies = [
 [[package]]
 name = "ow-port-platform"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-render"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
 ]
@@ -5423,47 +5407,38 @@ dependencies = [
 [[package]]
 name = "ow-port-script"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-storage"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-task"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-telemetry"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-ui"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-port-voice"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-routes"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-rules"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-runtime"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-agents",
  "ow-assembly",
@@ -5514,7 +5489,6 @@ dependencies = [
 [[package]]
 name = "ow-scenario"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-rules",
 ]
@@ -5522,7 +5496,6 @@ dependencies = [
 [[package]]
 name = "ow-session"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-assembly",
  "ow-destruction",
@@ -5536,7 +5509,6 @@ dependencies = [
 [[package]]
 name = "ow-sky"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -5545,7 +5517,6 @@ dependencies = [
 [[package]]
 name = "ow-terrain"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -5555,7 +5526,6 @@ dependencies = [
 [[package]]
 name = "ow-tile-store"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-port-geodata",
  "ow-port-storage",
@@ -5564,12 +5534,10 @@ dependencies = [
 [[package]]
 name = "ow-time"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-traffic"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-rules",
 ]
@@ -5577,7 +5545,6 @@ dependencies = [
 [[package]]
 name = "ow-vehicles"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5586,7 +5553,6 @@ dependencies = [
 [[package]]
 name = "ow-weather"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5596,7 +5562,6 @@ dependencies = [
 [[package]]
 name = "ow-wildlife"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5605,12 +5570,10 @@ dependencies = [
 [[package]]
 name = "ow-wire"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 
 [[package]]
 name = "ow-world"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad#26301f2ee63b8d9ba813f5928efb1a6f5cd1ccad"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -6854,6 +6817,82 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sonora"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d461e6c9ad112f8728919387a4bc5639fd28631f2070171efad38676e907edd8"
+dependencies = [
+ "sonora-aec3",
+ "sonora-agc2",
+ "sonora-common-audio",
+ "sonora-ns",
+ "sonora-simd",
+ "tracing",
+]
+
+[[package]]
+name = "sonora-aec3"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2809c3fda13f71deac22d0ddb6c02c493f254d3da2afe59a7e256a8f15bcffe"
+dependencies = [
+ "sonora-common-audio",
+ "sonora-fft",
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-agc2"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "501b5dd3f8bdc8c983dc64a131cef22a429f3ff879d6f0007b8bfe46ec7b96aa"
+dependencies = [
+ "bytemuck",
+ "derive_more",
+ "sonora-common-audio",
+ "sonora-fft",
+ "sonora-simd",
+ "tracing",
+]
+
+[[package]]
+name = "sonora-common-audio"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c05dfa300c14dc8498751ce2c5b87aad2acf1892d4f9d66b92ae2f372a83410"
+dependencies = [
+ "derive_more",
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-fft"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec3529f2cf748f1acc85d9403ffa08a3fe69dec6bf22383910b3bd21aca2fd26"
+dependencies = [
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-ns"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31c0a62e78419a174dbf9c9c01943c1ecd8c298a68d15c4fb4906cb19f0428b9"
+dependencies = [
+ "sonora-fft",
+]
+
+[[package]]
+name = "sonora-simd"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f939d8e63a2a0baa7555294d7b09c5e3d382f28358755b920e13ad527658c8fa"
+dependencies = [
+ "cpufeatures",
 ]
 
 [[package]]

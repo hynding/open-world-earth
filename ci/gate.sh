@@ -1523,6 +1523,47 @@ not_blank "$out/web-secure.png"
 echo "  Ben: $(grep -o 'session: speaking nearby.*' "$out/secure-Ben.log" | head -n 1)"
 echo "  Hal, in a browser tab: $(grep -o 'session: speaking nearby.*' "$out/secure-web.log" | head -n 1)"
 echo "  Ada: $(grep -o 'session: speaking nearby.*' "$out/secure-Ada.log" | head -n 1)"
+
+step "secure: voices over the edge between two servers"
+# The two halves of the street the servers part of the gate has. Ada
+# speaks on the first server and Ben, on the second, hears her.
+started=""
+trap stop_started EXIT
+rm -f "$out"/secure-edge-*.log
+edge=-118.4991074
+west_port="${SERVERS_PORT:-47801}"
+east_port=$((west_port + 1))
+west_area="33.9,-118.7,34.2,$edge"
+east_area="33.9,$edge,34.2,-118.3"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$west_port" --play street \
+    --name West --area "$west_area" --server-key 7 --rule voice.range_m=60 \
+    --neighbour "East=ws://127.0.0.1:$east_port=$east_area" \
+    < /dev/null > "$out/secure-edge-west.log" 2>&1 &
+started="$started $!"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$east_port" \
+    --play 34.0186015,-118.4989665,45 --name East --area "$east_area" --server-key 7 \
+    --rule voice.range_m=60 --neighbour "West=ws://127.0.0.1:$west_port=$west_area" \
+    < /dev/null > "$out/secure-edge-east.log" 2>&1 &
+started="$started $!"
+await_line "$out/secure-edge-west.log" 'listening on ws://' 300
+await_line "$out/secure-edge-east.log" 'listening on ws://' 300
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "ws://127.0.0.1:$east_port" --name Ben --token 9044 --play 34.0186015,-118.4989665,45 \
+    > "$out/secure-edge-Ben.log" 2>&1 &
+started="$started $!"
+await_line "$out/secure-edge-east.log" 'lobby: Ben joined' 300
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "ws://127.0.0.1:$west_port" --name Ada --token 9043 --microphone tone \
+    --script '60:+b' > "$out/secure-edge-Ada.log" 2>&1 &
+started="$started $!"
+await_line "$out/secure-edge-Ben.log" 'session: speaking nearby: Ada' 120
+stop_started
+trap - EXIT
+if grep '^\[\(warning\|error\)\]' "$out"/secure-edge-*.log >&2; then
+    echo "secure: problems were reported at the edge" >&2
+    exit 1
+fi
+echo "  Ben on East: $(grep -o 'session: speaking nearby.*' "$out/secure-edge-Ben.log" | head -n 1)"
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

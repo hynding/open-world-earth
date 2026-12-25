@@ -54,6 +54,7 @@ earth-physics-avian = { path = "crates/adapters/earth-physics-avian" }
 earth-audio-kira = { path = "crates/adapters/earth-audio-kira" }
 earth-net-tungstenite = { path = "crates/adapters/earth-net-tungstenite" }
 earth-net-webtransport = { path = "crates/adapters/earth-net-webtransport" }
+earth-echo-sonora = { path = "crates/adapters/earth-echo-sonora" }
 earth-voice-opus = { path = "crates/adapters/earth-voice-opus" }
 earth-microphone-cpal = { path = "crates/adapters/earth-microphone-cpal" }
 earth-net-udp = { path = "crates/adapters/earth-net-udp" }
@@ -89,6 +90,7 @@ wtransport = { version = "0.7.2", default-features = false, features = ["aws-lc-
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time"] }
 # The Opus codec in Rust, for speech between players.
 ropus = "0.14"
+sonora = "0.3"
 # The same release of cpal that Kira plays through.
 cpal = "0.18"
 kira = { version = "0.12", default-features = false, features = ["cpal", "wav", "pcm"] }

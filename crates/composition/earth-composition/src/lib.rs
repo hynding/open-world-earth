@@ -25,6 +25,7 @@ pub use scripts::{Scripts, is_webassembly_text};
 pub use together::Together;
 
 use earth_codec_image::ImageCodec;
+use earth_echo_sonora::SonoraEcho;
 use earth_voice_opus::OpusVoice;
 use ow_port_audio::AudioPort;
 use ow_port_geodata::GeodataPort;
@@ -115,6 +116,7 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     client_ports.ui = adapters.ui;
     client_ports.audio = adapters.audio;
     client_ports.microphone = adapters.microphone;
+    client_ports.echo = Box::new(SonoraEcho::new());
     client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
@@ -217,6 +219,24 @@ pub fn shown_across_from(simulation: &mut Simulation) -> Vec<HandoverToCarry> {
             to: shown.to,
             address: shown.address,
             bytes: shown.bytes,
+        })
+        .collect()
+}
+
+/// Takes what players near an edge have said aloud since this was last
+/// asked, for the neighbour there. The app gives every message to its
+/// neighbour at once, or not at all: a late one is of no use.
+pub fn said_across_from(simulation: &mut Simulation) -> Vec<HandoverToCarry> {
+    simulation
+        .server_mut()
+        .and_then(|server| server.world_mut().resource_mut::<Handovers>())
+        .map(|handovers| std::mem::take(&mut handovers.speech))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|said| HandoverToCarry {
+            to: said.to,
+            address: said.address,
+            bytes: said.bytes,
         })
         .collect()
 }
@@ -405,6 +425,7 @@ pub fn remote_earth(
     client_ports.ui = adapters.ui;
     client_ports.audio = adapters.audio;
     client_ports.microphone = adapters.microphone;
+    client_ports.echo = Box::new(SonoraEcho::new());
     client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
