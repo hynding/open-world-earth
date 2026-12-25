@@ -55,6 +55,9 @@ pub struct EarthOptions {
     /// The weather to hold for the whole session, or `None` to let it
     /// follow the climate, the date and the seed.
     pub weather: Option<WeatherKind>,
+    /// What the player starts with besides the usual: items, by what the
+    /// catalogue calls them, and how many of each.
+    pub carries: Vec<(String, u32)>,
     /// The seed of the weather. Equal seeds give equal weather.
     pub weather_seed: u64,
     /// Rules laid over the presets, under the scenario's own.
@@ -197,6 +200,7 @@ impl Default for EarthOptions {
             aloft_m: None,
             weather: None,
             weather_seed: 0,
+            carries: Vec::new(),
             rules: RuleSet::new(),
             physics: PhysicsChoice::default(),
             voice: VoiceMode::default(),
@@ -276,6 +280,10 @@ impl EarthOptions {
                                              partly-cloudy, overcast,
                                              marine-layer, fog, drizzle, rain,
                                              storm, heat-wave or santa-ana
+  carry ITEM[:COUNT][,ITEM[:COUNT]...]       what the player starts with
+                                             besides the usual, by what the
+                                             catalogue calls it; what can be
+                                             held or worn is
   weather-seed N                             which run of weather the days
                                              follow (default: 0)
   rule NAME=VALUE                            set one rule of the simulation,
@@ -398,6 +406,21 @@ impl EarthOptions {
                     })?;
             }
             "arcade" => self.arcade = true,
+            "carry" => {
+                self.carries = value
+                    .split(',')
+                    .map(|part| {
+                        let (item, count) = part.split_once(':').unwrap_or((part, "1"));
+                        let count = count.trim().parse::<u32>().ok().filter(|count| *count > 0);
+                        match (item.trim(), count) {
+                            ("", _) | (_, None) => Err(format!(
+                                "carry looks like bat,rubber-balls:20, not {value:?}"
+                            )),
+                            (item, Some(count)) => Ok((item.to_owned(), count)),
+                        }
+                    })
+                    .collect::<Result<_, _>>()?;
+            }
             "aloft" => {
                 self.aloft_m = Some(
                     value
@@ -623,6 +646,7 @@ impl EarthOptions {
         // the session's clock, which starts at the moment asked for.
         config.start_time = self.time;
         config.weather_seed = self.weather_seed;
+        config.carries = self.carries.clone();
         config.record = self.record;
         config.load = self.load.clone();
         config.rules = self.rules.clone();
@@ -850,10 +874,16 @@ mod tests {
         options.set("scenario", "tutorial-swimming").unwrap();
         options.set("arcade", "").unwrap();
         options.set("aloft", "900").unwrap();
+        options.set("carry", "bat,rubber-balls:20").unwrap();
+        assert!(options.set("carry", "bat:0").is_err() && options.set("carry", "").is_err());
         let play = options.play_config().unwrap();
         assert_eq!(play.scenario.id, "tutorial-swimming");
         assert!(play.arcade);
         assert_eq!(play.aloft_m, Some(900.0));
+        assert_eq!(
+            play.carries,
+            vec![("bat".to_owned(), 1), ("rubber-balls".to_owned(), 20)]
+        );
         assert_eq!(play.start_time, options.time);
         assert!(play.rules.is_empty() && !play.record);
         let viewer = options.viewer_config();
