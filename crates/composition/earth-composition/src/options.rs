@@ -937,6 +937,8 @@ mod tests {
     fn a_saved_game_moves_the_start_and_the_clock_to_its_own() {
         let save = SaveGame {
             in_use: Vec::new(),
+            errand: None,
+            regard: Vec::new(),
             world_seconds: 1_707_120_000.0,
             weather_seed: 2024,
             state: "base".to_owned(),

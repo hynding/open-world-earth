@@ -926,17 +926,17 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_animals, check_blackout, check_body_lead, check_breach, check_bridge,
-        check_bus, check_collide, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
-        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_equipment,
-        check_fence, check_fence_by_hand, check_fire, check_fishing, check_garden_wall, check_gear,
-        check_handover, check_haul, check_jump, check_junctions, check_kerb, check_knock,
-        check_lamp, check_landmark, check_law, check_pass, check_pet, check_play, check_power_pole,
-        check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
-        check_shove, check_solid, check_sound, check_street_things, check_strike, check_sub,
-        check_surf, check_surge, check_swim_lead, check_thicket, check_together, check_town,
-        check_train, check_voice, check_voice_across, check_volley, check_walls, check_waves,
-        check_wheel,
+        CROWD, check_animals, check_bench, check_blackout, check_body_lead, check_breach,
+        check_bridge, check_bus, check_collide, check_company, check_craft_lead, check_crash,
+        check_crossing, check_crowd_timed, check_cycle, check_damage, check_day, check_deck,
+        check_drive_lead, check_equipment, check_fence, check_fence_by_hand, check_fire,
+        check_fishing, check_garden_wall, check_gear, check_handover, check_haul, check_jump,
+        check_junctions, check_kerb, check_knock, check_lamp, check_landmark, check_law,
+        check_pass, check_pet, check_play, check_power_pole, check_quake, check_ragdoll,
+        check_rewind, check_round, check_session, check_shared, check_shove, check_solid,
+        check_sound, check_street_things, check_strike, check_sub, check_surf, check_surge,
+        check_swim_lead, check_thicket, check_together, check_tow, check_town, check_train,
+        check_voice, check_voice_across, check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1073,6 +1073,21 @@ mod tests {
     #[test]
     fn a_fence_is_cut_and_mended_by_hand_on_avian() {
         check_fence_by_hand(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_car_tows_another_on_avian() {
+        check_tow(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn someone_comes_along_and_people_remember_on_avian() {
+        check_company(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn someone_sits_down_to_rest_on_avian() {
+        check_bench(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]
