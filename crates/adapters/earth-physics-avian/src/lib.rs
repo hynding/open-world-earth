@@ -824,9 +824,10 @@ mod tests {
     use ow_runtime::play::check::{
         CROWD, check_breach, check_collide, check_crash, check_crowd_timed, check_cycle,
         check_damage, check_day, check_drive_lead, check_fire, check_fishing, check_gear,
-        check_handover, check_jump, check_knock, check_law, check_pet, check_play, check_quake,
-        check_rewind, check_round, check_session, check_shared, check_shove, check_solid,
-        check_sub, check_surf, check_surge, check_swim_lead, check_together, check_town,
+        check_handover, check_jump, check_junctions, check_knock, check_law, check_pet, check_play,
+        check_quake, check_rewind, check_round, check_session, check_shared, check_shove,
+        check_solid, check_sub, check_surf, check_surge, check_swim_lead, check_together,
+        check_town,
     };
 
     #[test]
@@ -1058,6 +1059,12 @@ mod tests {
     fn a_swimmer_sees_their_own_stroke_at_once_on_avian() {
         let report = check_swim_lead(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.swum_m > 0.0, "{report:?}");
+    }
+
+    #[test]
+    fn traffic_minds_the_junctions_on_avian() {
+        let report = check_junctions(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.crossed > 0, "{report:?}");
     }
 
     #[test]
