@@ -139,16 +139,13 @@ mod start {
                 server_tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 server_telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
-                // A page runs scripts written in WebAssembly text. Rhai's
-                // adapter runs them on a thread of its own, which a page
-                // does not have.
                 script: Box::new(earth_composition::Scripts::new()),
             };
             servers =
                 query_parameter("servers").map(|list| parse_servers(&list.replace(',', "\n")));
             let address = asked_for();
             if address.is_some() || servers.is_some() {
-                if options.play.is_none()
+                if options.starts_at().is_none()
                     && let Err(problem) = options.set("play", "street")
                 {
                     show_message(MESSAGE_ELEMENT_ID, &problem);
@@ -183,7 +180,7 @@ mod start {
                     }
                 }
                 let mut simulation = single_player_earth(adapters, &options);
-                if options.play.is_some() {
+                if options.starts_at().is_some() {
                     let store = Box::new(KeptStorage::new());
                     keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
                 }

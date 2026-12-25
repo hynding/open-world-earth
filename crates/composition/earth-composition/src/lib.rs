@@ -8,6 +8,7 @@ mod delayed;
 mod fallback;
 mod options;
 pub mod places;
+pub mod scenarios;
 mod scripts;
 mod together;
 
@@ -18,7 +19,7 @@ pub use ow_port_net::NetPort;
 pub use ow_port_storage::StoragePort;
 pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
-pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
+pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen};
 pub use ow_runtime::{AdminRequest, Reach, Reached, ServerBoard};
 pub use ow_session::{BanList, ModeratorList, parse_servers};
 pub use scripts::{Scripts, is_webassembly_text};
@@ -36,7 +37,7 @@ use ow_port_telemetry::{Severity, TelemetryPort};
 use ow_port_ui::UiPort;
 use ow_port_voice::MicrophonePort;
 use ow_runtime::earth::EarthViewer;
-use ow_runtime::play::check::{DaySeen, observe_day};
+use ow_runtime::play::check::{DaySeen, attempt_scenario, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
@@ -44,6 +45,10 @@ use ow_runtime::{
     ServerPorts, Simulation,
 };
 
+/// What this program was built from and for: the revision of the source,
+/// with a plus where work was not committed, the kind of computer and the
+/// profile. A recording made by an equal build plays back exactly.
+pub const BUILD: &str = env!("EARTH_BUILD");
 /// How many times a second the server advances the world.
 pub const TICK_RATE_HZ: f64 = 60.0;
 
@@ -464,21 +469,27 @@ pub fn recording_of(simulation: &Simulation) -> Option<Vec<u8>> {
         .map(Recording::encode)
 }
 
-/// Plays the recording file `bytes` back on a headless server with Rapier
-/// and the tiles the session was recorded on, as fast as it will go, and
-/// says whether the world came out the same at every digest.
-pub fn replay_session(bytes: &[u8], adapters: HeadlessAdapters) -> Result<ReplayOutcome, String> {
+/// Plays the recording file `bytes` back on a headless server on the tiles
+/// the session was recorded on, as fast as it will go, and says whether the
+/// world came out the same at every digest, and whether the players were
+/// kept on the recorded course where it did not. It is simulated by the
+/// engine it was recorded with unless `physics` names one.
+pub fn replay_session(
+    bytes: &[u8],
+    adapters: HeadlessAdapters,
+    physics: Option<PhysicsChoice>,
+) -> Result<ReplayOutcome, String> {
     let recording = Recording::decode(bytes)
         .map_err(|error| format!("the recording does not read: {error}"))?;
+    let physics = physics
+        .or_else(|| PhysicsChoice::named(&recording.maker.physics))
+        .unwrap_or_default();
     let mut simulation =
-    // A recording is only exact on the engine it was made with: Rapier.
-        Simulation::dedicated_server(
-            adapters.server_ports(PhysicsChoice::Rapier),
-            recording.tick_rate_hz,
-        );
+        Simulation::dedicated_server(adapters.server_ports(physics), recording.tick_rate_hz);
     let server = simulation.server_mut().ok_or("no server half")?;
     server.add_module(Box::new(PlayServer::replaying(
         &recording,
+        BUILD,
         places::big_wheels(),
         places::volleyball_courts(),
         earth_landmarks::landmarks(),
@@ -506,6 +517,24 @@ pub fn day_on_the_streets(
         .play_config()
         .ok_or("a day needs a place to stand: give the play option")?;
     observe_day(adapters.server_ports(options.physics), config, speed)
+}
+
+/// Has the automatic player attempt the options' scenario from its start,
+/// on a headless server with real tiles, for at most `most_s` seconds of
+/// play. Gives how it went and the session's recording file.
+pub fn attempt(
+    options: &EarthOptions,
+    adapters: HeadlessAdapters,
+    most_s: f64,
+) -> Result<(Attempt, Vec<u8>), String> {
+    let mut config = options
+        .play_config()
+        .ok_or("the scenario has no start of its own: give the play option")?;
+    config.record = true;
+    let ports = adapters.server_ports(options.physics);
+    let (seen, recording) = attempt_scenario(ports, config, most_s)?;
+    let recording = recording.ok_or("the attempt was not recorded")?;
+    Ok((seen, recording.encode()))
 }
 
 /// A single-player session showing the phase 0 test scene, drawn and driven
@@ -567,13 +596,46 @@ mod tests {
     }
 
     #[test]
+    fn a_recording_keeps_to_its_course_on_the_other_physics_engine() {
+        use earth_physics_avian::AvianPhysics;
+        use earth_physics_rapier::RapierPhysics;
+        use ow_runtime::play::check::check_course;
+        let there = check_course(
+            || Box::new(RapierPhysics::new()),
+            || Box::new(AvianPhysics::new()),
+            |_| {},
+        )
+        .unwrap();
+        // The sums differ, though too little here to be put right.
+        assert!(there.on_the_ground.strayed_m > 0.01, "{there:?}");
+        check_course(
+            || Box::new(AvianPhysics::new()),
+            || Box::new(RapierPhysics::new()),
+            |_| {},
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_challenge_can_be_lost_tried_again_and_won_on_both_engines() {
+        use ow_runtime::play::check::check_challenge;
+        check_challenge(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_challenge(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_script_remembers_and_fails_an_attempt() {
+        ow_runtime::play::check::check_keeper(Box::new(Scripts::new())).unwrap();
+    }
+
+    #[test]
     fn a_recording_that_does_not_read_is_refused() {
         let adapters = HeadlessAdapters {
             tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             telemetry: Box::new(NullTelemetry::new()),
             script: Box::new(ow_null::NullScript::new()),
         };
-        assert!(replay_session(b"not a recording", adapters).is_err());
+        assert!(replay_session(b"not a recording", adapters, None).is_err());
     }
 
     #[test]

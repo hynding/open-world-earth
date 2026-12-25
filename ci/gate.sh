@@ -580,6 +580,9 @@ fi
 grep -q 'the replay matched the recording' "$out/server-replay.log"
 sed 's/^/  /' "$out/server-replay.log"
 
+step "living world: every timed scenario can be finished"
+ci/scenarios.sh "$out/scenarios"
+
 step "living world: from the aeroplane to the sea in one run"
 # The first clause of the phase 4 gate, whole: the player runs to the
 # aeroplane at Santa Monica Airport, takes off toward the sea, climbs for
@@ -971,7 +974,8 @@ target/debug/earth-server --replay "$out/storm-run-wasm.owrp" --tiles "$tiles" \
 echo "  $(grep -o 'the replay.*' "$out/server-replay-wasm.log" | tail -n 1)"
 
 step "scale: the same script in a browser tab"
-# A page has no thread to run Rhai on. It runs the WebAssembly script.
+# The page runs the WebAssembly script. It runs Rhai too, as earth ADR 0070
+# tells.
 rm -f "$out/web-storm.png"
 node ci/web-capture.mjs apps/client-web/dist "$out/web-storm.png" --tiles "$tiles" \
     --query "play=street&fixed-detail&scenario=storm-run" \

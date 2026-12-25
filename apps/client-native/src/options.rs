@@ -346,7 +346,7 @@ and, each with -- in front:";
             }
             // The camera waits where the server's players usually start
             // until the server says where this one is.
-            if options.earth.play.is_none() {
+            if options.earth.starts_at().is_none() {
                 options
                     .earth
                     .set("play", "street")
@@ -357,7 +357,7 @@ and, each with -- in front:";
             if options.capture_path.is_none() {
                 return Err("--renderer wgpu draws to a picture, so it needs --capture".to_owned());
             }
-            if options.earth.play.is_some() || options.headless {
+            if options.earth.starts_at().is_some() || options.headless {
                 return Err(
                     "--renderer wgpu draws the world viewer only: not --play, --connect or \
                      --headless"
