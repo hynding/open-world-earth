@@ -58,6 +58,17 @@ const HOUSE_MAX_AREA_M2: f64 = 450.0;
 const ROAD_STEP_M: f64 = 12.0;
 /// The height of a pier's deck above the sea, in metres.
 const PIER_DECK_M: f32 = 7.5;
+/// How far the top of the deck's planks is below that, in metres, so that
+/// roads drawn on it are not level with it.
+const PIER_TOP_BELOW_M: f32 = 0.3;
+/// How thick a pier's deck is with the beams under it, in metres: enough to
+/// hide the foundations of what stands on it.
+const PIER_THICK_M: f32 = 1.1;
+/// How far a pier's piles go down from there, in metres: into the bed of the
+/// sea at its far end.
+const PIER_PILES_M: f32 = 15.0;
+/// From how many levels up a pier's piles are too small to see.
+const PILES_LOST_AFTER_LEVELS: u8 = 1;
 
 /// The spacing of places where a tree may stand, in metres.
 const TREE_GRID_M: f64 = 10.0;
@@ -645,7 +656,7 @@ impl<'a> City<'a> {
     }
 
     /// Adds piers from infrastructure rows. Call before the buildings and
-    /// roads, which stand on the decks. A pier becomes a low flat block.
+    /// roads, which stand on the decks. A pier becomes a deck on piles.
     pub fn add_infrastructure(&mut self, rows: &[Row]) {
         for row in rows {
             if text(row, "class") != Some("pier") {
@@ -672,10 +683,10 @@ impl<'a> City<'a> {
                     centre: middle,
                     building: Building {
                         footprint: ring.iter().map(|p| point(*p)).collect(),
-                        base_m: -FOUNDATION_M,
-                        height_m: PIER_DECK_M + FOUNDATION_M - 0.3,
-                        roof: Roof::Flat,
-                        roof_height_m: 0.0,
+                        base_m: PIER_DECK_M - PIER_TOP_BELOW_M - PIER_THICK_M,
+                        height_m: PIER_THICK_M,
+                        roof: Roof::Deck,
+                        roof_height_m: PIER_PILES_M,
                         wall_color: [112, 96, 80],
                         roof_color: [150, 132, 110],
                     },
@@ -1708,9 +1719,15 @@ impl<'a> City<'a> {
             let mut building = building.clone();
             if steps_up >= 1 {
                 // From this far a roof's shape cannot be made out.
-                building.height_m += building.roof_height_m / 2.0;
-                building.roof = Roof::Flat;
-                building.roof_height_m = 0.0;
+                if building.roof == Roof::Deck {
+                    if steps_up > PILES_LOST_AFTER_LEVELS {
+                        building.roof_height_m = 0.0;
+                    }
+                } else {
+                    building.height_m += building.roof_height_m / 2.0;
+                    building.roof = Roof::Flat;
+                    building.roof_height_m = 0.0;
+                }
                 let ring: Vec<Position> = building
                     .footprint
                     .iter()
