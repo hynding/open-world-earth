@@ -73,6 +73,10 @@ impl Trams {
 /// An end of a track: its number and whether it is the last of its points.
 type End = (usize, bool);
 
+/// An end of a track and which way it goes on from there, one metre east and
+/// north.
+type Leaving = (End, (f64, f64));
+
 impl City<'_> {
     /// Finds the tracks that trams run on and has their points run the way
     /// the trams go. Trams keep right, as cars do.
@@ -120,7 +124,7 @@ impl City<'_> {
     /// The tracks in lines that each go straight on from one to the next,
     /// with whether each track's points run the way of its line.
     fn straight_lines(&self) -> Vec<Vec<End>> {
-        let mut meets: BTreeMap<Meeting, Vec<(End, (f64, f64))>> = BTreeMap::new();
+        let mut meets: BTreeMap<Meeting, Vec<Leaving>> = BTreeMap::new();
         let mut left: Vec<usize> = Vec::new();
         for (index, way) in self.ways.iter().enumerate() {
             if way.kind != RoadKind::Rail || way.points.len() < 2 {
