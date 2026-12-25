@@ -110,6 +110,7 @@ pub fn to_json(
             ("trees".to_owned(), count(built.trees)),
             ("names".to_owned(), count(built.labels)),
             ("piers".to_owned(), count(built.piers)),
+            ("street_things".to_owned(), count(built.standing)),
         ])
     });
     let manifest = Value::Map(vec![

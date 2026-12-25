@@ -22,3 +22,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0015](0015-a-second-scripting-adapter-webassembly.md) | WebAssembly scripts on wasmi beside Rhai; each script runs on the adapter for its language; scripts in the browser |
 | [0016](0016-a-second-renderer-thin-wgpu.md) | A thin second renderer on wgpu draws the world viewer off screen to a picture; the port needed no change |
 | [0017](0017-datagrams-for-desktop-players.md) | Desktop players can come in over UDP, at the same port, with our own small adapter; WebTransport and TLS stay owed |
+| [0018](0018-bridges-and-one-way-roads-from-the-map.md) | Bridges and one-way roads from the map |
+| [0019](0019-street-things-from-the-map.md) | Bus stops, benches and the like from the map |

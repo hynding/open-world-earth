@@ -7,12 +7,12 @@
 
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
-use crate::sources::usgs::Elevation;
+use crate::sources::usgs::Heights;
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use ow_built::{
-    Building, BuiltTile, GeoPoint, Label, LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Tree,
-    TreeKind,
+    Building, BuiltTile, FittingKind, GeoPoint, Label, LabelKind, Place, Road, RoadKind, RoadPoint,
+    Roof, Standing, Tree, TreeKind,
 };
 use ow_economy::ShopKind;
 use ow_geo::{GeoRect, TileId};
@@ -113,6 +113,16 @@ fn seed_of(position: Position) -> u64 {
 struct Metric {
     origin: Position,
     east_m_per_degree: f64,
+}
+
+impl Way {
+    /// Whether the stretch from one point to the next is on a bridge, by
+    /// the place of the first of the two.
+    fn is_bridge(&self, from: usize) -> bool {
+        self.bridges
+            .iter()
+            .any(|span| (span.first..span.last).contains(&from))
+    }
 }
 
 impl Metric {
@@ -217,6 +227,32 @@ fn inside(ring: &[Position], position: Position) -> bool {
     inside
 }
 
+/// What an infrastructure row is of, if it is a small thing that stands
+/// along a street.
+fn standing_kind(row: &Row) -> Option<FittingKind> {
+    Some(match text(row, "class")? {
+        "bench" => FittingKind::Bench,
+        "waste_basket" => FittingKind::Bin,
+        "post_box" => FittingKind::LetterBox,
+        "drinking_water" => FittingKind::Fountain,
+        "bicycle_parking" => FittingKind::BicycleStand,
+        "bus_stop" if tag(row, "shelter") == Some("yes") => FittingKind::BusShelter,
+        "bus_stop" => FittingKind::BusStop,
+        _ => return None,
+    })
+}
+
+/// What the source's own notes on a row say of one thing.
+fn tag<'a>(row: &'a Row, name: &str) -> Option<&'a str> {
+    let Some(Value::Map(notes)) = column(row, "source_tags") else {
+        return None;
+    };
+    notes.iter().find_map(|(key, value)| match (key, value) {
+        (Value::Text(key), Value::Text(value)) if key == name => Some(value.as_str()),
+        _ => None,
+    })
+}
+
 fn text<'a>(row: &'a Row, name: &str) -> Option<&'a str> {
     column(row, name).and_then(Value::as_str)
 }
@@ -247,6 +283,73 @@ fn mentions(value: &Value, wanted: &str) -> bool {
         Value::Map(pairs) => pairs.iter().any(|(_, value)| mentions(value, wanted)),
         _ => false,
     }
+}
+
+/// How wide the road of a ramp from one road to another is, in metres.
+const LINK_WIDTH_M: f32 = 5.0;
+/// How wide one side of a divided main road, or a one-way main road, is, in
+/// metres: three lanes.
+const ONE_WAY_MAJOR_WIDTH_M: f32 = 9.9;
+/// How wide a one-way through street is, in metres: two lanes.
+const ONE_WAY_MINOR_WIDTH_M: f32 = 7.0;
+/// How steeply the ground rises beside a bridge when the bridge ought to
+/// have begun further out, as a share.
+const CUT_SLOPE: f64 = 0.08;
+/// How far at a time a bridge is made longer, in metres.
+const CUT_STEP_M: f64 = 2.0;
+/// How much longer a bridge is made at each end at most, in metres.
+const CUT_MOST_M: f64 = 20.0;
+/// Two points of a road closer than this are one, in metres.
+const SAME_POINT_M: f64 = 0.05;
+
+/// The parts of a segment that are on bridges, as fractions of its length,
+/// in order and apart.
+fn bridge_shares(row: &Row) -> Vec<(f64, f64)> {
+    let Some(Value::List(rules)) = column(row, "road_flags") else {
+        return Vec::new();
+    };
+    let mut shares: Vec<(f64, f64)> = rules
+        .iter()
+        .filter(|rule| {
+            rule.get("values")
+                .is_some_and(|values| mentions(values, "is_bridge"))
+        })
+        .map(|rule| match rule.get("between") {
+            Some(Value::List(ends)) => match ends.as_slice() {
+                [from, to] => (from.as_f64().unwrap_or(0.0), to.as_f64().unwrap_or(1.0)),
+                _ => (0.0, 1.0),
+            },
+            _ => (0.0, 1.0),
+        })
+        .collect();
+    shares.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut apart: Vec<(f64, f64)> = Vec::new();
+    for (from, to) in shares {
+        match apart.last_mut() {
+            Some(last) if from <= last.1 => last.1 = last.1.max(to),
+            _ => apart.push((from, to)),
+        }
+    }
+    apart
+}
+
+/// Whether everything on wheels is kept from going one way along a
+/// segment, whoever it is: `heading` is `forward` or `backward`.
+fn is_closed_to(row: &Row, heading: &str) -> bool {
+    let Some(Value::List(rules)) = column(row, "access_restrictions") else {
+        return false;
+    };
+    rules.iter().any(|rule| {
+        let Some(Value::Record(when)) = rule.get("when") else {
+            return false;
+        };
+        rule.get("access_type").and_then(Value::as_str) == Some("denied")
+            && !matches!(rule.get("between"), Some(Value::List(_)))
+            && when.iter().all(|(name, value)| match name.as_ref() {
+                "heading" => value.as_str() == Some(heading),
+                _ => matches!(value, Value::Null),
+            })
+    })
 }
 
 /// A colour written as `#rrggbb`.
@@ -369,7 +472,41 @@ struct Way {
     width_m: f32,
     points: Vec<Position>,
     on_pier: bool,
+    /// Whether its traffic all goes the way the points run.
+    one_way: bool,
+    bridges: Vec<Span>,
 }
+
+/// A part of a way that is on a bridge.
+#[derive(Debug, Clone, Copy)]
+struct Span {
+    /// The places of its first and last points among the way's points.
+    first: usize,
+    last: usize,
+    /// How high the deck is at each, in metres.
+    from_m: f32,
+    to_m: f32,
+}
+
+/// A point of a road as it is laid.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LaidPoint {
+    at: Position,
+    height_m: f32,
+    /// Whether the stretch from here to the next point is on a bridge.
+    on_bridge: bool,
+}
+
+/// A place to the nearest centimetre or so, to tell where ways meet.
+type Meeting = (i64, i64);
+
+fn meeting(at: Position) -> Meeting {
+    ((at.0 * 1e7).round() as i64, (at.1 * 1e7).round() as i64)
+}
+
+/// How many times over the heights where bridges meet are evened out. A
+/// viaduct is seldom more than a few dozen pieces long.
+const DECK_ROUNDS: usize = 400;
 
 /// What a build of the built layer holds, for the manifest and the gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -396,6 +533,8 @@ pub struct Summary {
     pub places: usize,
     /// Piers given a deck.
     pub piers: usize,
+    /// Small things the source knows to stand along the streets.
+    pub standing: usize,
     /// Tiles written.
     pub tiles: usize,
     /// Bytes written.
@@ -406,12 +545,13 @@ pub struct Summary {
 pub struct City<'a> {
     bounds: GeoRect,
     metric: Metric,
-    elevation: &'a Elevation,
+    elevation: &'a (dyn Heights + Sync),
     scene: &'a Mosaic,
     buildings: Vec<Sited>,
     ways: Vec<Way>,
     piers: Vec<Vec<Position>>,
     trees: Vec<Tree>,
+    standing: Vec<Standing>,
     labels: Vec<Label>,
     shopfronts: Vec<Shopfront>,
     summary: Summary,
@@ -419,7 +559,7 @@ pub struct City<'a> {
 
 impl<'a> City<'a> {
     /// An empty city for a region.
-    pub fn new(bounds: GeoRect, elevation: &'a Elevation, scene: &'a Mosaic) -> Self {
+    pub fn new(bounds: GeoRect, elevation: &'a (dyn Heights + Sync), scene: &'a Mosaic) -> Self {
         let middle = (
             ((bounds.west_rad + bounds.east_rad) / 2.0).to_degrees(),
             ((bounds.south_rad + bounds.north_rad) / 2.0).to_degrees(),
@@ -433,6 +573,7 @@ impl<'a> City<'a> {
             ways: Vec::new(),
             piers: Vec::new(),
             trees: Vec::new(),
+            standing: Vec::new(),
             labels: Vec::new(),
             shopfronts: Vec::new(),
             summary: Summary::default(),
@@ -470,6 +611,25 @@ impl<'a> City<'a> {
             ground.max(PIER_DECK_M)
         } else {
             ground
+        }
+    }
+
+    /// Adds the small things along the streets that the source knows of from
+    /// infrastructure rows. Call after the piers are in, which some stand on.
+    pub fn add_standing(&mut self, rows: &[Row]) {
+        for row in rows {
+            let (Some(kind), Some(Shape::Point(position))) = (standing_kind(row), shape(row))
+            else {
+                continue;
+            };
+            if self.within(position) {
+                self.standing.push(Standing {
+                    kind,
+                    point: point(position),
+                    base_m: self.standing_m(position),
+                });
+                self.summary.standing += 1;
+            }
         }
     }
 
@@ -682,7 +842,7 @@ impl<'a> City<'a> {
             };
             let class = text(row, "class").unwrap_or("");
             let subtype = text(row, "subtype").unwrap_or("");
-            let (kind, width_m, name_rank) = match (subtype, class) {
+            let (kind, width_m, name_rank): (RoadKind, f32, Option<u8>) = match (subtype, class) {
                 ("rail", _) => (RoadKind::Rail, 3.0, None),
                 ("road", "motorway") => (RoadKind::Motorway, 14.0, Some(4)),
                 ("road", "trunk") => (RoadKind::Major, 13.0, Some(4)),
@@ -705,9 +865,22 @@ impl<'a> City<'a> {
                     continue;
                 }
             };
+            let backwards = is_closed_to(row, "forward");
+            let one_way = (backwards || is_closed_to(row, "backward"))
+                && !matches!(kind, RoadKind::Rail | RoadKind::Path);
+            let width_m = match (text(row, "subclass"), one_way) {
+                (Some("link"), _) if kind != RoadKind::Path => width_m.min(LINK_WIDTH_M),
+                (_, true) => match kind {
+                    RoadKind::Major => ONE_WAY_MAJOR_WIDTH_M,
+                    RoadKind::Minor => ONE_WAY_MINOR_WIDTH_M,
+                    _ => width_m,
+                },
+                _ => width_m,
+            };
+            let shares = bridge_shares(row);
             let tunnel =
                 column(row, "road_flags").is_some_and(|flags| mentions(flags, "is_tunnel"));
-            for line in lines {
+            for mut line in lines {
                 if line.len() < 2 || !line.iter().any(|p| self.within(*p)) {
                     continue;
                 }
@@ -737,14 +910,41 @@ impl<'a> City<'a> {
                     }
                 }
                 let on_pier = self.on_pier(line.get(line.len() / 2).copied().unwrap_or((0.0, 0.0)));
+                // The pier is one deck, whatever stands on it.
+                let mut bridges = Vec::new();
+                for (from, to) in shares.iter().filter(|_| !on_pier) {
+                    let (from_m, to_m) =
+                        self.out_of_the_cut(&line, width_m, (from * length, to * length));
+                    let first = self.point_at(&mut line, from_m);
+                    let last = self.point_at(&mut line, to_m);
+                    if first < last {
+                        bridges.push(Span {
+                            first,
+                            last,
+                            from_m: 0.0,
+                            to_m: 0.0,
+                        });
+                    }
+                }
+                if backwards {
+                    line.reverse();
+                    let end = line.len() - 1;
+                    bridges.reverse();
+                    for span in &mut bridges {
+                        (span.first, span.last) = (end - span.last, end - span.first);
+                    }
+                }
                 self.ways.push(Way {
                     kind,
                     width_m,
                     points: line,
                     on_pier,
+                    one_way,
+                    bridges,
                 });
             }
         }
+        self.raise_bridges();
         self.summary.roads = self.ways.len();
         let mut names: Vec<_> = named.into_iter().collect();
         names.sort_by(|a, b| (&a.0.0, a.0.1).cmp(&(&b.0.0, b.0.1)));
@@ -759,6 +959,212 @@ impl<'a> City<'a> {
                 });
             }
         }
+    }
+
+    /// The place among a line's points of the one so far along it, in
+    /// metres, put there when there is none.
+    fn point_at(&self, line: &mut Vec<Position>, along_m: f64) -> usize {
+        let mut gone_m = 0.0;
+        for index in 1..line.len() {
+            let (Some(a), Some(b)) = (line.get(index - 1).copied(), line.get(index).copied())
+            else {
+                break;
+            };
+            let step_m = self.metric.distance_m(a, b);
+            if along_m <= gone_m + SAME_POINT_M {
+                return index - 1;
+            }
+            if along_m < gone_m + step_m - SAME_POINT_M {
+                let t = (along_m - gone_m) / step_m;
+                line.insert(index, (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
+                return index;
+            }
+            gone_m += step_m;
+        }
+        line.len().saturating_sub(1)
+    }
+
+    /// A stretch of a line that is on a bridge over a cut, made longer where
+    /// the map has it end part of the way down a side of the cut. It goes
+    /// no further than the next point of the line, where another road may
+    /// join. Both are in metres along the line.
+    fn out_of_the_cut(
+        &self,
+        line: &[Position],
+        width_m: f32,
+        (from_m, to_m): (f64, f64),
+    ) -> (f64, f64) {
+        // Every point of the line, how far along it is.
+        let mut gone_m = 0.0;
+        let mut alongs = vec![(0.0, line.first().copied().unwrap_or((0.0, 0.0)))];
+        for pair in line.windows(2) {
+            let [a, b] = pair else { continue };
+            gone_m += self.metric.distance_m(*a, *b);
+            alongs.push((gone_m, *b));
+        }
+        let height_m = |along_m: f64| -> Option<f64> {
+            alongs.windows(2).find_map(|pair| {
+                let [(near_m, a), (far_m, b)] = pair else {
+                    return None;
+                };
+                if !(*near_m..=*far_m).contains(&along_m) || far_m - near_m < SAME_POINT_M {
+                    return None;
+                }
+                let t = (along_m - near_m) / (far_m - near_m);
+                let at = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                Some(f64::from(self.beside_m(width_m, *a, *b, at)))
+            })
+        };
+        // How steeply the way rises going outwards from an end.
+        let rise = |at_m: f64, outward: f64| -> Option<f64> {
+            Some((height_m(at_m + outward * CUT_STEP_M)? - height_m(at_m)?) / CUT_STEP_M)
+        };
+        let (before, after) = (rise(from_m, -1.0), rise(to_m, 1.0));
+        // Off the end of the line nothing is known, and nothing is made of it.
+        let falls = |rise: Option<f64>| rise.is_some_and(|rise| rise < 0.0);
+        let grown = |start_m: f64, outward: f64| {
+            let next_m = alongs
+                .iter()
+                .map(|(along_m, _)| (along_m - start_m) * outward)
+                .filter(|away_m| *away_m > SAME_POINT_M)
+                .fold(CUT_MOST_M, f64::min);
+            let mut away_m = 0.0;
+            while away_m + CUT_STEP_M <= next_m
+                && rise(start_m + outward * away_m, outward).is_some_and(|rise| rise > CUT_SLOPE)
+            {
+                away_m += CUT_STEP_M;
+            }
+            start_m + outward * away_m
+        };
+        (
+            if falls(after) {
+                from_m
+            } else {
+                grown(from_m, -1.0)
+            },
+            if falls(before) {
+                to_m
+            } else {
+                grown(to_m, 1.0)
+            },
+        )
+    }
+
+    /// Gives every bridge the heights of its two ends. An end that meets an
+    /// ordinary road, or nothing, is at the height of the ground there.
+    /// Where only bridges meet, the height is what evens out the slopes, so
+    /// that a viaduct in many pieces is one deck.
+    fn raise_bridges(&mut self) {
+        // Cut the bridges where another one ends on them.
+        let mut ends: BTreeSet<Meeting> = BTreeSet::new();
+        for way in &self.ways {
+            for span in &way.bridges {
+                for index in [span.first, span.last] {
+                    ends.extend(way.points.get(index).map(|at| meeting(*at)));
+                }
+            }
+        }
+        for way in &mut self.ways {
+            let mut cut = Vec::new();
+            for span in &way.bridges {
+                let mut first = span.first;
+                for index in span.first + 1..=span.last {
+                    let joined = way
+                        .points
+                        .get(index)
+                        .is_some_and(|at| ends.contains(&meeting(*at)));
+                    if joined || index == span.last {
+                        cut.push(Span {
+                            first,
+                            last: index,
+                            ..*span
+                        });
+                        first = index;
+                    }
+                }
+            }
+            way.bridges = cut;
+        }
+
+        // What each end is tied to: the ground, or other ends some way off.
+        let mut grounded: BTreeMap<Meeting, f64> = BTreeMap::new();
+        let mut tied: BTreeMap<Meeting, Vec<(Meeting, f64)>> = BTreeMap::new();
+        for way in &self.ways {
+            for (index, pair) in way.points.windows(2).enumerate() {
+                let [a, b] = pair else { continue };
+                if way.on_pier || way.is_bridge(index) {
+                    continue;
+                }
+                for at in [a, b] {
+                    if ends.contains(&meeting(*at)) {
+                        let height_m = f64::from(self.beside_m(way.width_m, *a, *b, *at));
+                        let held = grounded.entry(meeting(*at)).or_insert(height_m);
+                        *held = held.max(height_m);
+                    }
+                }
+            }
+            for span in &way.bridges {
+                let Some(points) = way.points.get(span.first..=span.last) else {
+                    continue;
+                };
+                let (Some(first), Some(last)) = (points.first(), points.last()) else {
+                    continue;
+                };
+                let length_m = self.length_m(points).max(SAME_POINT_M);
+                let (a, b) = (meeting(*first), meeting(*last));
+                tied.entry(a).or_default().push((b, length_m));
+                tied.entry(b).or_default().push((a, length_m));
+            }
+        }
+        let place = |at: &Meeting| (at.0 as f64 / 1e7, at.1 as f64 / 1e7);
+        for (at, others) in &tied {
+            if others.len() == 1 {
+                grounded
+                    .entry(*at)
+                    .or_insert_with(|| f64::from(self.ground_m(place(at))));
+            }
+        }
+        let mut heights: BTreeMap<Meeting, f64> = tied
+            .keys()
+            .map(|at| {
+                let ground_m = || f64::from(self.ground_m(place(at)));
+                (*at, grounded.get(at).copied().unwrap_or_else(ground_m))
+            })
+            .collect();
+        for _ in 0..DECK_ROUNDS {
+            for (at, others) in &tied {
+                if grounded.contains_key(at) {
+                    continue;
+                }
+                let (mut sum, mut weight) = (0.0, 0.0);
+                for (other, length_m) in others {
+                    sum += heights.get(other).copied().unwrap_or(0.0) / length_m;
+                    weight += 1.0 / length_m;
+                }
+                if weight > 0.0 {
+                    heights.insert(*at, sum / weight);
+                }
+            }
+        }
+        for way in &mut self.ways {
+            for span in &mut way.bridges {
+                let height = |index: usize| {
+                    let at = way.points.get(index).map(|at| meeting(*at))?;
+                    heights.get(&at).map(|height_m| *height_m as f32)
+                };
+                span.from_m = height(span.first).unwrap_or(0.0);
+                span.to_m = height(span.last).unwrap_or(0.0);
+            }
+        }
+    }
+
+    fn length_m(&self, line: &[Position]) -> f64 {
+        line.windows(2)
+            .map(|pair| match pair {
+                [a, b] => self.metric.distance_m(*a, *b),
+                _ => 0.0,
+            })
+            .sum()
     }
 
     /// Adds the names of cities and neighbourhoods from division rows.
@@ -1141,15 +1547,69 @@ impl<'a> City<'a> {
         ranges
     }
 
+    /// The height of a road at a place on the stretch from `a` to `b`, in
+    /// metres. A road is flat across its width while the ground is not, so
+    /// it lies level with its higher edge.
+    fn beside_m(&self, width_m: f32, a: Position, b: Position, at: Position) -> f32 {
+        let (bx, by) = self.metric.metres(b);
+        let (ax, ay) = self.metric.metres(a);
+        let (dx, dy) = (bx - ax, by - ay);
+        let span = dx.hypot(dy).max(1.0e-6);
+        let half = f64::from(width_m) / 2.0;
+        let side = (
+            -dy / span * half / self.metric.east_m_per_degree,
+            dx / span * half / METRES_PER_DEGREE,
+        );
+        let centre = self.ground_m(at);
+        let left = self.ground_m((at.0 + side.0, at.1 + side.1));
+        let right = self.ground_m((at.0 - side.0, at.1 - side.1));
+        (centre + left.max(right).max(centre)) / 2.0
+    }
+
     /// A road as points with heights, no further apart than the road step.
-    fn laid(&self, way: &Way, tolerance_m: f64) -> Vec<(Position, f32)> {
-        let line = if tolerance_m > 0.0 {
-            simplify(&self.metric, &way.points, tolerance_m)
-        } else {
-            way.points.clone()
-        };
+    fn laid(&self, way: &Way, tolerance_m: f64) -> Vec<LaidPoint> {
         let mut laid = Vec::new();
-        for (index, pair) in line.windows(2).enumerate() {
+        let mut from = 0;
+        for span in &way.bridges {
+            self.lay(way, (from, span.first), None, tolerance_m, &mut laid);
+            self.lay(
+                way,
+                (span.first, span.last),
+                Some(span),
+                tolerance_m,
+                &mut laid,
+            );
+            from = span.last;
+        }
+        let end = way.points.len().saturating_sub(1);
+        self.lay(way, (from, end), None, tolerance_m, &mut laid);
+        laid
+    }
+
+    /// Lays the part of a road between two of its points, on the ground or
+    /// on a bridge, after what is laid of it already.
+    fn lay(
+        &self,
+        way: &Way,
+        (first, last): (usize, usize),
+        bridge: Option<&Span>,
+        tolerance_m: f64,
+        laid: &mut Vec<LaidPoint>,
+    ) {
+        let Some(part) = way.points.get(first..=last).filter(|part| part.len() >= 2) else {
+            return;
+        };
+        let line = if tolerance_m > 0.0 {
+            simplify(&self.metric, part, tolerance_m)
+        } else {
+            part.to_vec()
+        };
+        let whole_m = self.length_m(&line).max(SAME_POINT_M);
+        let mut gone_m = 0.0;
+        // Where this part goes on from another the point they share is laid
+        // once, on the bridge if either is one.
+        let mut shared = laid.pop();
+        for pair in line.windows(2) {
             let [a, b] = pair else { continue };
             let length = self.metric.distance_m(*a, *b);
             let steps = if tolerance_m > 0.0 {
@@ -1157,32 +1617,33 @@ impl<'a> City<'a> {
             } else {
                 (length / ROAD_STEP_M).ceil().max(1.0) as usize
             };
-            for step in usize::from(index > 0)..=steps {
+            for step in usize::from(gone_m > 0.0)..=steps {
                 let t = step as f64 / steps as f64;
-                let position = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-                let height = if way.on_pier {
-                    self.ground_m(position).max(PIER_DECK_M)
-                } else {
-                    // A road is flat across its width while the ground is
-                    // not, so lay it level with its higher edge.
-                    let (dx, dy) = self.metric.metres(*b);
-                    let (ax, ay) = self.metric.metres(*a);
-                    let (dx, dy) = (dx - ax, dy - ay);
-                    let span = dx.hypot(dy).max(1.0e-6);
-                    let half = f64::from(way.width_m) / 2.0;
-                    let side = (
-                        -dy / span * half / self.metric.east_m_per_degree,
-                        dx / span * half / METRES_PER_DEGREE,
-                    );
-                    let centre = self.ground_m(position);
-                    let left = self.ground_m((position.0 + side.0, position.1 + side.1));
-                    let right = self.ground_m((position.0 - side.0, position.1 - side.1));
-                    (centre + left.max(right).max(centre)) / 2.0
+                let at = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                let height_m = match bridge {
+                    Some(span) => {
+                        let along = ((gone_m + length * t) / whole_m) as f32;
+                        let deck_m = span.from_m + (span.to_m - span.from_m) * along;
+                        deck_m.max(self.ground_m(at))
+                    }
+                    None if way.on_pier => self.ground_m(at).max(PIER_DECK_M),
+                    None => self.beside_m(way.width_m, *a, *b, at),
                 };
-                laid.push((position, height));
+                let before_m = shared.take().map_or(height_m, |point: LaidPoint| {
+                    if bridge.is_some() {
+                        height_m
+                    } else {
+                        point.height_m
+                    }
+                });
+                laid.push(LaidPoint {
+                    at,
+                    height_m: before_m,
+                    on_bridge: bridge.is_some(),
+                });
             }
+            gone_m += length.max(SAME_POINT_M * 0.01);
         }
-        laid
     }
 
     /// The rows of tiles of one level, in bands small enough to hold in
@@ -1252,6 +1713,16 @@ impl<'a> City<'a> {
             tile.buildings.push(building);
         }
 
+        // What stands along the streets is drawn only from near by.
+        if steps_up == 0 {
+            for thing in &self.standing {
+                let at = (thing.point.longitude_deg, thing.point.latitude_deg);
+                if let Some(tile) = tiles.get_mut(&tile_of(at)) {
+                    tile.standing.push(*thing);
+                }
+            }
+        }
+
         // Roads: fewer kinds and straighter lines from afar.
         let tolerance_m = match steps_up {
             0 => 0.0,
@@ -1280,8 +1751,8 @@ impl<'a> City<'a> {
                     continue;
                 };
                 let middle = (
-                    (first.0.0 + second.0.0) / 2.0,
-                    (first.0.1 + second.0.1) / 2.0,
+                    (first.at.0 + second.at.0) / 2.0,
+                    (first.at.1 + second.at.1) / 2.0,
                 );
                 let Some(tile) = tiles.get_mut(&tile_of(middle)) else {
                     continue;
@@ -1289,13 +1760,15 @@ impl<'a> City<'a> {
                 tile.roads.push(Road {
                     points: piece
                         .iter()
-                        .map(|(position, height)| RoadPoint {
-                            point: point(*position),
-                            height_m: *height,
+                        .map(|laid| RoadPoint {
+                            point: point(laid.at),
+                            height_m: laid.height_m,
                         })
                         .collect(),
                     width_m: way.width_m,
                     kind: way.kind,
+                    one_way: way.one_way,
+                    bridges: bridges_of(&piece),
                 });
             }
         }
@@ -1391,7 +1864,7 @@ fn reaches_rows(way: &Way, level: u8, rows: &RangeInclusive<u32>) -> bool {
 
 /// Cuts a line wherever it crosses the edge of a tile, so that each piece
 /// lies in one tile. Pieces share the point on the edge.
-fn cut_at_tile_edges(line: &[(Position, f32)], tile_degrees: f64) -> Vec<Vec<(Position, f32)>> {
+fn cut_at_tile_edges(line: &[LaidPoint], tile_degrees: f64) -> Vec<Vec<LaidPoint>> {
     let cell = |position: Position| {
         (
             ((position.0 + 180.0) / tile_degrees).floor(),
@@ -1399,13 +1872,13 @@ fn cut_at_tile_edges(line: &[(Position, f32)], tile_degrees: f64) -> Vec<Vec<(Po
         )
     };
     let mut pieces = Vec::new();
-    let mut piece: Vec<(Position, f32)> = Vec::new();
+    let mut piece: Vec<LaidPoint> = Vec::new();
     for pair in line.windows(2) {
         let [a, b] = pair else { continue };
         if piece.is_empty() {
             piece.push(*a);
         }
-        let (from, to) = (cell(a.0), cell(b.0));
+        let (from, to) = (cell(a.at), cell(b.at));
         let mut crossings: Vec<f64> = Vec::new();
         let mut edges = |start: f64, end: f64, from: f64, to: f64, offset: f64| {
             let (low, high) = (from.min(to) as i64, from.max(to) as i64);
@@ -1416,15 +1889,19 @@ fn cut_at_tile_edges(line: &[(Position, f32)], tile_degrees: f64) -> Vec<Vec<(Po
                 }
             }
         };
-        edges(a.0.0, b.0.0, from.0, to.0, 180.0);
-        edges(a.0.1, b.0.1, from.1, to.1, 90.0);
+        edges(a.at.0, b.at.0, from.0, to.0, 180.0);
+        edges(a.at.1, b.at.1, from.1, to.1, 90.0);
         crossings.retain(|t| *t > 0.0 && *t < 1.0);
         crossings.sort_by(f64::total_cmp);
         for t in crossings {
-            let at = (
-                (a.0.0 + (b.0.0 - a.0.0) * t, a.0.1 + (b.0.1 - a.0.1) * t),
-                a.1 + (b.1 - a.1) * t as f32,
-            );
+            let at = LaidPoint {
+                at: (
+                    a.at.0 + (b.at.0 - a.at.0) * t,
+                    a.at.1 + (b.at.1 - a.at.1) * t,
+                ),
+                height_m: a.height_m + (b.height_m - a.height_m) * t as f32,
+                on_bridge: a.on_bridge,
+            };
             piece.push(at);
             pieces.push(std::mem::replace(&mut piece, vec![at]));
         }
@@ -1434,6 +1911,23 @@ fn cut_at_tile_edges(line: &[(Position, f32)], tile_degrees: f64) -> Vec<Vec<(Po
         pieces.push(piece);
     }
     pieces
+}
+
+/// The parts of a laid road that are on bridges, by the places of their
+/// first and last points.
+fn bridges_of(piece: &[LaidPoint]) -> Vec<(u16, u16)> {
+    let mut bridges: Vec<(u16, u16)> = Vec::new();
+    for (index, laid) in piece.iter().enumerate().take(piece.len().saturating_sub(1)) {
+        let Ok(from) = u16::try_from(index) else {
+            break;
+        };
+        match bridges.last_mut() {
+            _ if !laid.on_bridge => {}
+            Some(last) if last.1 == from => last.1 = from.saturating_add(1),
+            _ => bridges.push((from, from.saturating_add(1))),
+        }
+    }
+    bridges
 }
 
 #[cfg(test)]
@@ -1476,6 +1970,8 @@ mod tests {
             width_m: 6.0,
             points: vec![(-118.5, 34.00), (-118.5, 34.10)],
             on_pier: false,
+            one_way: false,
+            bridges: Vec::new(),
         };
         let level = FINEST_LEVEL;
         let row = |latitude_deg: f64| TileId::containing(level, latitude_deg.to_radians(), 0.0).y;
@@ -1527,6 +2023,28 @@ mod tests {
     }
 
     #[test]
+    fn a_bus_stop_has_a_shelter_only_where_the_source_says_so() {
+        let word = |text: &str| Value::Text(text.to_owned());
+        let row = |class: &str, notes: &[(&str, &str)]| -> Row {
+            let notes = notes.iter().map(|(k, v)| (word(k), word(v))).collect();
+            vec![
+                ("class".to_owned(), word(class)),
+                ("source_tags".to_owned(), Value::Map(notes)),
+            ]
+        };
+        let sheltered = [("bus", "yes"), ("shelter", "yes")];
+        let kind = |class, notes: &[(&str, &str)]| standing_kind(&row(class, notes));
+        assert_eq!(kind("bus_stop", &sheltered), Some(FittingKind::BusShelter));
+        assert_eq!(
+            kind("bus_stop", &[("shelter", "no")]),
+            Some(FittingKind::BusStop)
+        );
+        assert_eq!(kind("bus_stop", &[]), Some(FittingKind::BusStop));
+        assert_eq!(kind("bench", &[]), Some(FittingKind::Bench));
+        assert_eq!(kind("pier", &sheltered), None);
+    }
+
+    #[test]
     fn colours_read_from_hex_and_nothing_else() {
         assert_eq!(hex_color("#ff8000"), Some([255, 128, 0]));
         assert_eq!(hex_color("ff8000"), None);
@@ -1537,24 +2055,142 @@ mod tests {
     #[test]
     fn a_line_is_cut_where_it_leaves_a_tile_and_heights_are_carried_across() {
         // Tiles one degree wide: the line crosses x = -118 and y = 35.
+        let laid = |at: Position, height_m: f32, on_bridge: bool| LaidPoint {
+            at,
+            height_m,
+            on_bridge,
+        };
         let line = [
-            ((-118.5, 34.5), 10.0),
-            ((-117.5, 34.5), 20.0),
-            ((-117.5, 35.5), 40.0),
+            laid((-118.5, 34.5), 10.0, false),
+            laid((-117.5, 34.5), 20.0, true),
+            laid((-117.5, 35.5), 40.0, false),
         ];
         let pieces = cut_at_tile_edges(&line, 1.0);
         assert_eq!(pieces.len(), 3);
-        assert_eq!(pieces[0].last().unwrap().0, (-118.0, 34.5));
-        assert!((pieces[0].last().unwrap().1 - 15.0).abs() < 1e-4);
+        assert_eq!(pieces[0].last().unwrap().at, (-118.0, 34.5));
+        assert!((pieces[0].last().unwrap().height_m - 15.0).abs() < 1e-4);
         assert_eq!(pieces[1].first(), pieces[0].last());
-        assert_eq!(pieces[2].first().unwrap().0, (-117.5, 35.0));
-        assert!((pieces[2].first().unwrap().1 - 30.0).abs() < 1e-4);
+        assert_eq!(pieces[2].first().unwrap().at, (-117.5, 35.0));
+        assert!((pieces[2].first().unwrap().height_m - 30.0).abs() < 1e-4);
+        // The bridge begins in the middle piece and goes on in the last.
+        assert_eq!(bridges_of(&pieces[0]), []);
+        assert_eq!(bridges_of(&pieces[1]), [(1, 2)]);
+        assert_eq!(bridges_of(&pieces[2]), [(0, 1)]);
         // A line inside one tile stays whole.
         assert_eq!(cut_at_tile_edges(&line[..1], 1.0).len(), 0);
-        assert_eq!(
-            cut_at_tile_edges(&[line[1], ((-117.4, 34.6), 0.0)], 1.0).len(),
-            1
+        let short = [line[1], laid((-117.4, 34.6), 0.0, false)];
+        assert_eq!(cut_at_tile_edges(&short, 1.0).len(), 1);
+    }
+
+    /// Ground 30 m high with a cutting 10 m deep along the meridian of
+    /// 118.5 degrees west: its floor is 30 m wide and each side 20 m.
+    struct Cutting;
+
+    impl Heights for Cutting {
+        fn sample(&self, latitude_deg: f64, longitude_deg: f64) -> Option<f32> {
+            let away_m =
+                (longitude_deg + 118.5).abs() * METRES_PER_DEGREE * latitude_deg.to_radians().cos();
+            Some(20.0 + ((away_m - 15.0) / 2.0).clamp(0.0, 10.0) as f32)
+        }
+    }
+
+    /// A segment of road between two places, given in metres east of the
+    /// cutting's middle, with what else the source says of it.
+    fn segment(east_m: (f64, f64), more: &[(&str, Value)]) -> Row {
+        let mut wkb = vec![1, 2, 0, 0, 0, 2, 0, 0, 0];
+        for east_m in [east_m.0, east_m.1] {
+            let longitude = -118.5 + east_m / (METRES_PER_DEGREE * 34.05_f64.to_radians().cos());
+            wkb.extend(longitude.to_le_bytes());
+            wkb.extend(34.05_f64.to_le_bytes());
+        }
+        let mut row = vec![
+            ("geometry".to_owned(), Value::Bytes(wkb)),
+            ("subtype".to_owned(), Value::Text("road".to_owned())),
+            ("class".to_owned(), Value::Text("secondary".to_owned())),
+        ];
+        row.extend(
+            more.iter()
+                .map(|(name, value)| ((*name).to_owned(), value.clone())),
         );
+        row
+    }
+
+    fn on_bridge(from: f64, to: f64) -> (&'static str, Value) {
+        let flag = Value::List(vec![Value::Text("is_bridge".to_owned())]);
+        let between = Value::List(vec![Value::Float(from), Value::Float(to)]);
+        let rule = vec![("values".to_owned(), flag), ("between".to_owned(), between)];
+        ("road_flags", Value::List(vec![Value::Record(rule)]))
+    }
+
+    /// The roads of the source's rows, laid over the cutting.
+    fn laid_over_cutting(rows: &[Row]) -> Vec<Vec<LaidPoint>> {
+        let bounds = GeoRect::from_degrees(-118.52, 34.04, -118.48, 34.06);
+        let scene = Mosaic::new(Vec::new());
+        let mut city = City::new(bounds, &Cutting, &scene);
+        city.add_segments(rows);
+        city.ways.iter().map(|way| city.laid(way, 0.0)).collect()
+    }
+
+    #[test]
+    fn a_bridge_runs_level_from_one_lip_of_a_cutting_to_the_other() {
+        // The map has it end 5 m short of each lip.
+        let roads = laid_over_cutting(&[segment((-100.0, 100.0), &[on_bridge(0.35, 0.65)])]);
+        let deck: Vec<&LaidPoint> = roads[0].iter().filter(|point| point.on_bridge).collect();
+        assert!(deck.len() >= 5);
+        assert!(deck.iter().all(|point| point.height_m > 29.0), "{deck:?}");
+        // The road under it stays on the floor.
+        let under = laid_over_cutting(&[segment((-100.0, 100.0), &[])]);
+        let lowest = under[0]
+            .iter()
+            .map(|point| point.height_m)
+            .fold(f32::MAX, f32::min);
+        assert!((lowest - 20.0).abs() < 0.5, "{lowest}");
+    }
+
+    #[test]
+    fn a_bridge_in_two_segments_does_not_come_down_where_they_meet() {
+        let roads = laid_over_cutting(&[
+            segment((-100.0, 0.0), &[on_bridge(0.6, 1.0)]),
+            segment((0.0, 100.0), &[on_bridge(0.0, 0.4)]),
+        ]);
+        let (end, start) = (roads[0].last().unwrap(), roads[1].first().unwrap());
+        assert_eq!(end.height_m, start.height_m);
+        assert!(end.height_m > 29.0, "{end:?}");
+    }
+
+    #[test]
+    fn a_road_closed_one_way_runs_the_other_and_is_narrower() {
+        let closed_to = |heading: &str| {
+            let when = vec![
+                ("during".to_owned(), Value::Null),
+                ("heading".to_owned(), Value::Text(heading.to_owned())),
+                ("mode".to_owned(), Value::Null),
+            ];
+            let rule = vec![
+                ("access_type".to_owned(), Value::Text("denied".to_owned())),
+                ("when".to_owned(), Value::Record(when)),
+                ("between".to_owned(), Value::Null),
+            ];
+            (
+                "access_restrictions",
+                Value::List(vec![Value::Record(rule)]),
+            )
+        };
+        let bounds = GeoRect::from_degrees(-118.52, 34.04, -118.48, 34.06);
+        let scene = Mosaic::new(Vec::new());
+        let mut city = City::new(bounds, &Cutting, &scene);
+        city.add_segments(&[
+            segment((-100.0, 100.0), &[]),
+            segment((-100.0, 100.0), &[closed_to("backward")]),
+            segment((-100.0, 100.0), &[closed_to("forward")]),
+        ]);
+        let [both, east, west] = city.ways.as_slice() else {
+            panic!("three roads");
+        };
+        assert!(!both.one_way && east.one_way && west.one_way);
+        assert!(east.width_m < both.width_m);
+        assert_eq!(east.points, both.points);
+        assert_eq!(west.points.first(), both.points.last());
     }
 
     #[test]

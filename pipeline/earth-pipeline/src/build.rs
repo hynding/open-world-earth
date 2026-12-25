@@ -5,7 +5,7 @@ use crate::relief::{ground_color, shade};
 use crate::seafloor::{SEA_AT_OR_BELOW_M, SeaFloor};
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::terrarium::{self, Terrarium};
-use crate::sources::usgs::Elevation;
+use crate::sources::usgs::{Elevation, Heights};
 use earth_codec_image::{RgbImage, encode_jpeg};
 use ow_geo::{MEAN_RADIUS_M, TileId};
 use ow_terrain::TerrainTile;

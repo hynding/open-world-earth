@@ -4,7 +4,7 @@
 //! HEADING_DEG STEP_M COUNT`
 
 use earth_pipeline::sources::terrarium::Terrarium;
-use earth_pipeline::sources::usgs::Elevation;
+use earth_pipeline::sources::usgs::{Elevation, Heights};
 use ow_geo::GeoRect;
 use std::io::Write;
 use std::path::Path;

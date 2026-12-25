@@ -17,7 +17,7 @@ use earth_pipeline::sources::SourceRecord;
 use earth_pipeline::sources::overture::{Box2, Overture, collections};
 use earth_pipeline::sources::sentinel2::{self, Mosaic, Scene};
 use earth_pipeline::sources::terrarium::{self, Terrarium};
-use earth_pipeline::sources::usgs::{self, Elevation};
+use earth_pipeline::sources::usgs::{self, Elevation, Heights};
 use earth_pipeline::validate::validate;
 use ow_built::BuiltTile;
 use ow_geo::TileId;
@@ -371,11 +371,13 @@ fn build_city(
         north: region.bounds.north_rad.to_degrees(),
     };
     say("reading piers");
-    city.add_infrastructure(&overture.rows(
+    let rows = overture.rows(
         collections::INFRASTRUCTURE,
         &area,
-        &["geometry", "class", "names"],
-    )?);
+        &["geometry", "class", "names", "source_tags"],
+    )?;
+    city.add_infrastructure(&rows);
+    city.add_standing(&rows);
     say("reading buildings");
     for part in collections::BUILDINGS {
         overture.each_group(
@@ -401,7 +403,15 @@ fn build_city(
     city.add_segments(&overture.rows(
         collections::SEGMENTS,
         &area,
-        &["geometry", "subtype", "class", "names", "road_flags"],
+        &[
+            "geometry",
+            "subtype",
+            "class",
+            "subclass",
+            "names",
+            "road_flags",
+            "access_restrictions",
+        ],
     )?);
     say("reading names");
     city.add_divisions(&overture.rows(
@@ -449,7 +459,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
-         {} names, {} piers, {} of {} places that sell something given a door",
+         {} names, {} piers, {} things along the streets, {} of {} places that sell something given a door",
         summary.buildings,
         summary.buildings_in_source,
         summary.buildings_with_height,
@@ -458,6 +468,7 @@ fn build_city(
         summary.trees,
         summary.labels,
         summary.piers,
+        summary.standing,
         summary.places,
         summary.places_in_source
     ));

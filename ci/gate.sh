@@ -750,10 +750,11 @@ said play-collide 'play: a car ran into a car in traffic at [0-9]* m/s, which ' 
 echo "  $(grep -o 'a car ran into.*' "$out/native-play-collide.log")"
 
 step "events: a parked car taken from a residential street"
-# Up the street and across to the car at the right-hand kerb, in, and away
-# along the road. The car is somebody's, so the police hear of it.
+# Across to the pavement, past the player's own car and up to the one that
+# is parked beyond it, in, and away along the road. The car is somebody's,
+# so the police hear of it.
 play play-kerb "driving" --play 34.0227,-118.4933,315 --frame-seconds 0.1 \
-    --frames 300 --script '100:+w 100:+d 125:-w 125:-d 130:e 140:+w'
+    --frames 300 --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w'
 said play-kerb "play: a player drove off in someone's parked car" \
     'play: someone called the police about a player, who was warned'
 
