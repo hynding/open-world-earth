@@ -20,7 +20,7 @@
 mod certificate;
 mod link;
 
-pub use certificate::{MadeCertificate, certificate_hash, make_certificate};
+pub use certificate::{MADE_FOR_DAYS, MadeCertificate, certificate_hash, make_certificate};
 
 use certificate::{client_tls, server_tls};
 use link::{Link, open_as_client, open_as_server};

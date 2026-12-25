@@ -1,6 +1,7 @@
 //! The parts that talk to the browser.
 
 use crate::fetch_storage::Shared;
+use crate::web_microphone::{self, Hearing};
 use crate::web_socket_net::Happened;
 use ow_port_net::{Delivery, ServerAddress};
 use ow_port_platform::{PlatformCapabilities, PlatformError};
@@ -426,6 +427,78 @@ pub(crate) fn close_session(number: u32) {
     if let Some(open) = open {
         open.session.close();
     }
+}
+
+#[wasm_bindgen(module = "/src/microphone.js")]
+extern "C" {
+    type Microphone;
+    #[wasm_bindgen(constructor)]
+    fn new(
+        opened: &Closure<dyn FnMut(f64)>,
+        heard: &Closure<dyn FnMut(Vec<f32>)>,
+        failed: &Closure<dyn FnMut(String)>,
+    ) -> Microphone;
+    #[wasm_bindgen(method)]
+    fn close(this: &Microphone);
+}
+
+/// The microphone while it is open, and the callbacks attached to it.
+struct OpenMicrophone {
+    microphone: Microphone,
+    _opened: Closure<dyn FnMut(f64)>,
+    _heard: Closure<dyn FnMut(Vec<f32>)>,
+    _failed: Closure<dyn FnMut(String)>,
+}
+
+thread_local! {
+    /// The page's one microphone, while it is open.
+    static MICROPHONE: std::cell::RefCell<Option<OpenMicrophone>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Asks the browser for the microphone; what comes of it and what is heard
+/// is put in `hearing`.
+pub(crate) fn open_microphone(hearing: &Arc<Mutex<Hearing>>) {
+    close_microphone();
+    let opened = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(f64)>::new(move |rate_hz: f64| {
+            web_microphone::lock(&hearing).opened(rate_hz);
+        })
+    };
+    let heard = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(Vec<f32>)>::new(move |samples: Vec<f32>| {
+            web_microphone::lock(&hearing).heard(&samples);
+        })
+    };
+    let failed = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(String)>::new(move |why: String| {
+            web_microphone::lock(&hearing).failed(why);
+        })
+    };
+    let open = OpenMicrophone {
+        microphone: Microphone::new(&opened, &heard, &failed),
+        _opened: opened,
+        _heard: heard,
+        _failed: failed,
+    };
+    MICROPHONE.with_borrow_mut(|held| *held = Some(open));
+}
+
+/// Gives the microphone back to the browser.
+pub(crate) fn close_microphone() {
+    if let Some(open) = MICROPHONE.with_borrow_mut(Option::take) {
+        open.microphone.close();
+    }
+}
+
+/// What follows the `#` in the page's address.
+pub(crate) fn page_fragment() -> Option<String> {
+    let hash = web_sys::window()?.location().hash().ok()?;
+    let fragment = hash.trim_start_matches('#');
+    (!fragment.is_empty()).then(|| fragment.to_owned())
 }
 
 /// The text this browser keeps for this site under `name`.

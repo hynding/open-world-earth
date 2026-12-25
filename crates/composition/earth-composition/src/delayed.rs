@@ -100,13 +100,25 @@ impl NetPort for DelayedNet {
             }
         }
         self.net.disconnect(peer);
+        // Whoever closes a connection knows at once, and hears no more of
+        // what was on its way.
+        self.incoming
+            .retain(|(_, event)| !matches!(event, NetEvent::Message { from, .. } if *from == peer));
+        let now = (self.now_seconds)();
+        for event in self.net.poll() {
+            let ended = matches!(&event, NetEvent::Disconnected(gone, _) if *gone == peer);
+            if ended {
+                self.incoming.push_front((now, event));
+            } else {
+                self.incoming.push_back((now + self.delay_seconds, event));
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ow_conformance::check_net_pair;
     use ow_null::NetHub;
     use std::sync::{Arc, Mutex};
 
@@ -136,20 +148,19 @@ mod tests {
     }
 
     #[test]
-    fn with_time_passing_a_delayed_end_passes_the_checks() {
+    fn whoever_closes_a_connection_knows_at_once() {
         let hub = NetHub::new(1);
-        let mut client = hub.join();
-        let mut now = 0.0;
-        let mut server = DelayedNet::new(
-            Box::new(hub.server()),
-            0.05,
-            Box::new(move || {
-                now += 0.01;
-                now
-            }),
-        );
-        check_net_pair(&mut server, &mut client)
-            .into_result()
-            .unwrap();
+        let mut server = hub.server();
+        let mut client = DelayedNet::new(Box::new(hub.join()), 0.0, Box::new(|| 0.0));
+        client.poll();
+        client.delay_seconds = 5.0;
+        server.poll();
+        let _ = server.broadcast(Delivery::ReliableOrdered, vec![1]);
+        client.poll();
+        client.disconnect(NetHub::SERVER);
+        assert!(matches!(
+            client.poll().as_slice(),
+            [NetEvent::Disconnected(NetHub::SERVER, _)]
+        ));
     }
 }

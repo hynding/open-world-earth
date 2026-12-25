@@ -13,6 +13,7 @@ ow-assembly.workspace = true
 ow-port-render.workspace = true
 ow-port-platform.workspace = true
 ow-port-ui.workspace = true
+ow-port-voice.workspace = true
 ow-port-geodata.workspace = true
 ow-port-telemetry.workspace = true
 ow-world.workspace = true
@@ -29,6 +30,7 @@ ow-port-net.workspace = true
 ow-port-storage.workspace = true
 earth-physics-rapier.workspace = true
 earth-codec-image.workspace = true
+earth-voice-opus.workspace = true
 earth-script-wasm.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

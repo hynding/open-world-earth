@@ -10,6 +10,8 @@
 //     --and-for TEXT     and until another line contains this text too
 //     --seconds N        how long to wait at most (default 60); with no
 //                        --wait-for, how long to wait before the screenshot
+//     --microphone beeps give the page a microphone that hears a beep every
+//                        second, without asking
 //     --hold-key KEY     once the awaited lines have come, click the page
 //                        and hold this key down, such as "w"
 //     --until TEXT       and let it go when a console line contains this
@@ -33,6 +35,7 @@ const options = {
   "wait-for": "",
   "and-for": "",
   seconds: "60",
+  microphone: "",
   "hold-key": "",
   until: "",
 };
@@ -46,6 +49,10 @@ for (let index = 0; index < rest.length; index += 2) {
 }
 if ((options["hold-key"] === "") !== (options.until === "")) {
   console.error("--hold-key and --until go together");
+  process.exit(2);
+}
+if (!["", "beeps"].includes(options.microphone)) {
+  console.error("--microphone can only be beeps");
   process.exit(2);
 }
 if (!folder || !output) {
@@ -120,6 +127,9 @@ const browser = await chromium.launch({
     "--use-angle=vulkan",
     "--ignore-gpu-blocklist",
     "--enable-webgpu-developer-features",
+    ...(options.microphone
+      ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
+      : []),
   ],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

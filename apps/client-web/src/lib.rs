@@ -9,8 +9,11 @@
 //! A game that is played is saved in the browser, and `?continue` carries
 //! on from the newest one.
 //! `?connect=ws://HOST:PORT&name=NAME` joins a session a server keeps, and
-//! `?servers=ws://A:PORT,ws://B:PORT&name=NAME` lets the player choose one. On other targets the crate is
-//! empty apart from the constants, so the workspace builds everywhere.
+//! `?servers=ws://A:PORT,ws://B:PORT&name=NAME` lets the player choose one.
+//! A server that encrypts is given by the https address it prints; the part
+//! after its `#` may be left at the end of the page's address. On other
+//! targets the crate is empty apart from the constants, so the workspace
+//! builds everywhere.
 
 /// The CSS selector of the canvas the page provides.
 pub const CANVAS_SELECTOR: &str = "#world";
@@ -20,7 +23,7 @@ pub const MESSAGE_ELEMENT_ID: &str = "message";
 /// address says otherwise with `?tiles=`.
 pub const DEFAULT_TILES_URL: &str = "tiles";
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 14] = [
+pub const OPTION_NAMES: [&str; 15] = [
     "view",
     "time",
     "time-rate",
@@ -35,6 +38,7 @@ pub const OPTION_NAMES: [&str; 14] = [
     "scenario",
     "arcade",
     "aloft",
+    "voice",
 ];
 
 #[cfg(target_arch = "wasm32")]
@@ -42,19 +46,55 @@ mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, Following, NetPort, Reach,
-        Reached, ServerBoard, keep_saves, nowhere, parse_servers, remote_earth,
+        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
+        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, remote_earth,
         single_player_earth, single_player_test_scene,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
-        ConsoleTelemetry, FetchStorage, KeptStorage, WebSocketNet, device_token, probe,
-        query_parameter, report_panics_to_console, require_webgpu, show_message,
+        ConsoleTelemetry, FetchStorage, KeptStorage, WebMicrophone, WebSocketNet, WebTransportNet,
+        device_token, page_fragment, probe, query_parameter, report_panics_to_console,
+        require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
+    use ow_port_net::ServerAddress;
     use ow_port_platform::{FrameHandler, HostPort};
     use ow_port_telemetry::Severity;
     use wasm_bindgen::prelude::wasm_bindgen;
+
+    /// Connects to a server: over WebTransport where the address asks for
+    /// it, and over WebSocket otherwise.
+    fn connect(address: &str) -> Result<Box<dyn NetPort>, String> {
+        let server = ServerAddress::parse(address)?;
+        if server.scheme != "https" {
+            return Ok(Box::new(WebSocketNet::connect(address)));
+        }
+        let first = Box::new(WebTransportNet::connect(&server));
+        if server.certificate.is_some() {
+            // A browser's WebSocket cannot be told which certificate to
+            // expect, so there is no other way to such a server.
+            return Ok(first);
+        }
+        let second = server.over("wss").to_string();
+        Ok(Box::new(FallbackNet::new(
+            first,
+            Box::new(move || Ok(Box::new(WebSocketNet::connect(&second)))),
+        )))
+    }
+
+    /// The server the page's address asks for. A page's address ends at its
+    /// first `#`, so an address with the hash of a certificate pasted into it
+    /// is in two parts.
+    fn asked_for() -> Option<String> {
+        let mut address = query_parameter("connect")?;
+        if let Some(fragment) = page_fragment().filter(|text| text.starts_with("sha256="))
+            && !address.contains('#')
+        {
+            address.push('#');
+            address.push_str(&fragment);
+        }
+        Some(address)
+    }
 
     /// Called by the browser when the module has loaded.
     #[wasm_bindgen(start)]
@@ -94,6 +134,7 @@ mod start {
                 platform: Box::new(platform),
                 ui: Box::new(ui),
                 audio: Box::new(KiraAudio::new()),
+                microphone: Box::new(WebMicrophone::new()),
                 tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 server_tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
@@ -105,7 +146,7 @@ mod start {
             };
             servers =
                 query_parameter("servers").map(|list| parse_servers(&list.replace(',', "\n")));
-            let address = query_parameter("connect");
+            let address = asked_for();
             if address.is_some() || servers.is_some() {
                 if options.play.is_none()
                     && let Err(problem) = options.set("play", "street")
@@ -115,7 +156,13 @@ mod start {
                 }
                 let name = query_parameter("name").unwrap_or_else(|| "Player".to_owned());
                 let net: Box<dyn NetPort> = match &address {
-                    Some(address) => Box::new(WebSocketNet::connect(address)),
+                    Some(address) => match connect(address) {
+                        Ok(net) => net,
+                        Err(problem) => {
+                            show_message(MESSAGE_ELEMENT_ID, &problem);
+                            return;
+                        }
+                    },
                     // The player has yet to choose.
                     None => nowhere(),
                 };
@@ -145,20 +192,18 @@ mod start {
         };
         let session: Box<dyn FrameHandler> = if following {
             // The player may walk into another server's part of the map.
-            let connect: Connect =
-                Box::new(
-                    |address| Ok(Box::new(WebSocketNet::connect(address)) as Box<dyn NetPort>),
-                );
+            let going_on: Connect = Box::new(connect);
             Box::new(
                 match servers.filter(|_| query_parameter("connect").is_none()) {
                     Some(servers) => {
                         // A browser never waits for a connection.
-                        let reach: Reach = Box::new(|address| {
-                            Reached::Here(Box::new(WebSocketNet::connect(address)))
+                        let reach: Reach = Box::new(|address| match connect(address) {
+                            Ok(net) => Reached::Here(net),
+                            Err(problem) => Reached::Down(problem),
                         });
-                        Following::choosing(simulation, ServerBoard::new(servers, reach), connect)
+                        Following::choosing(simulation, ServerBoard::new(servers, reach), going_on)
                     }
-                    None => Following::new(simulation, connect),
+                    None => Following::new(simulation, going_on),
                 },
             )
         } else {

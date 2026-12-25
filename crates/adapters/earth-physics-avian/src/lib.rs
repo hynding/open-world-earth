@@ -828,7 +828,8 @@ mod tests {
         check_jump, check_junctions, check_kerb, check_knock, check_lamp, check_law, check_pet,
         check_play, check_quake, check_rewind, check_round, check_session, check_shared,
         check_shove, check_solid, check_sub, check_surf, check_surge, check_swim_lead,
-        check_together, check_town, check_volley, check_walls, check_waves, check_wheel,
+        check_together, check_town, check_voice, check_volley, check_walls, check_waves,
+        check_wheel,
     };
 
     #[test]
@@ -1042,6 +1043,12 @@ mod tests {
         assert_eq!(report.players, 8, "{report:?}");
         assert!(report.bytes_per_second < 64_000.0, "{report:?}");
         assert!(report.largest_step_m < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn players_hear_who_speaks_nearby_on_avian() {
+        let report = check_voice(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.heard_after_s < 0.6, "{report:?}");
     }
 
     #[test]

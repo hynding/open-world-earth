@@ -22,3 +22,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0015](0015-a-second-scripting-adapter-webassembly.md) | WebAssembly scripts on wasmi beside Rhai; each script runs on the adapter for its language; scripts in the browser |
 | [0016](0016-a-second-renderer-thin-wgpu.md) | A thin second renderer on wgpu draws the world viewer off screen to a picture; the port needed no change |
 | [0017](0017-datagrams-for-desktop-players.md) | Desktop players can come in over UDP, at the same port, with our own small adapter; WebTransport and TLS stay owed |
+| [0030](0030-encrypted-sessions-over-webtransport-and-tls.md) | Sessions can be encrypted: WebTransport for browsers and desktops, TLS under WebSocket for the rest, and an address that holds the certificate it should have |
+| [0031](0031-speech-is-packed-with-opus-in-rust.md) | Speech between players is packed with Opus in Rust on every client; microphones on desktop and in the browser |
