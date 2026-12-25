@@ -736,7 +736,10 @@ mod tests {
         let report = check_town(|| Box::new(RapierPhysics::new())).unwrap();
         // Through the doorway and over the shop's floor, not through a wall.
         assert!(report.inside_m > 1.0, "{report:?}");
-        assert_eq!(report.money_left_cents, 25_000 - report.paid_cents);
+        assert_eq!(
+            report.money_left_cents,
+            25_000 + report.earned_cents - report.paid_cents
+        );
         assert!(report.stamina.1 > report.stamina.0, "{report:?}");
     }
 
