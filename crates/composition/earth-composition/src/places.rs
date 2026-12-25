@@ -80,7 +80,7 @@ pub const STARTS: [Start; 8] = [
     Start {
         name: "wheel",
         description: "on Santa Monica Pier, at the foot of the Pacific Wheel",
-        latitude_deg: 34.00823,
+        latitude_deg: 34.00822,
         longitude_deg: -118.49803,
         heading_deg: 90.0,
         deck_m: Some(PIER_DECK_M),
