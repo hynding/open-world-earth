@@ -5,6 +5,8 @@ use ow_geo::Geodetic;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::PlacedCourt;
+use ow_runtime::play::sound::FixedSound;
+use ow_sound::Recipe;
 use std::f64::consts::FRAC_PI_2;
 
 /// A named place to look from.
@@ -159,6 +161,28 @@ pub fn volleyball_courts() -> Vec<PlacedCourt> {
             facing_rad: SHORE_RUNS_DEG.to_radians(),
         })
         .collect()
+}
+
+/// Where the carousel's organ stands, in degrees north and east: inside the
+/// Looff Hippodrome at the foot of the pier.
+const CAROUSEL_AT_DEG: (f64, f64) = (34.010_083, -118.496_144);
+/// How high the organ is above the deck, in metres.
+const ORGAN_ABOVE_M: f64 = 2.0;
+/// The hours the carousel turns between.
+const CAROUSEL_HOURS: (f64, f64) = (10.0, 22.0);
+
+/// What stands somewhere and plays by itself: the band organ of the
+/// carousel at Santa Monica Pier.
+pub fn fixed_sounds() -> Vec<FixedSound> {
+    vec![FixedSound {
+        recipe: Recipe::Organ,
+        at: Geodetic::from_degrees(
+            CAROUSEL_AT_DEG.0,
+            CAROUSEL_AT_DEG.1,
+            PIER_DECK_M + ORGAN_ABOVE_M,
+        ),
+        hours: CAROUSEL_HOURS,
+    }]
 }
 
 /// The start with the given name.

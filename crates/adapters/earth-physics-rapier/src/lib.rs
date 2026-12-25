@@ -675,9 +675,9 @@ mod tests {
         check_fire, check_fishing, check_gear, check_handover, check_jump, check_junctions,
         check_kerb, check_knock, check_lamp, check_landmark, check_law, check_pet, check_play,
         check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
-        check_shove, check_solid, check_street_things, check_strike, check_sub, check_surf,
-        check_surge, check_swim_lead, check_together, check_town, check_voice, check_voice_across,
-        check_volley, check_walls, check_waves, check_wheel,
+        check_shove, check_solid, check_sound, check_street_things, check_strike, check_sub,
+        check_surf, check_surge, check_swim_lead, check_together, check_town, check_voice,
+        check_voice_across, check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1034,6 +1034,12 @@ mod tests {
     fn a_car_goes_through_a_fence_on_rapier() {
         let report = check_fence(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.went_on_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_hears_what_happens_on_rapier() {
+        let report = check_sound(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.told >= 3, "{report:?}");
     }
 
     #[test]

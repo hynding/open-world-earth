@@ -8,11 +8,12 @@ use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
-use ow_runtime::play::VoiceMode;
+use ow_runtime::play::{Hearing, VoiceMode};
 use ow_runtime::{PlacedLandmark, PlacedWheel};
 use ow_scenario::{Scenario, built_in};
 use ow_session::{Neighbour, SaveGame, ServerArea};
 use ow_sky::WorldTime;
+use ow_sound::EarRules;
 use ow_weather::WeatherKind;
 use ow_world::QualityTier;
 
@@ -61,6 +62,8 @@ pub struct EarthOptions {
     pub physics: PhysicsChoice,
     /// When the player is heard by those nearby, in a session with others.
     pub voice: VoiceMode,
+    /// How the player hears the world.
+    pub hearing: Hearing,
     /// The part of the map a dedicated server looks after, when several
     /// share it.
     pub area: Option<ServerArea>,
@@ -212,6 +215,7 @@ impl Default for EarthOptions {
             rules: RuleSet::new(),
             physics: PhysicsChoice::default(),
             voice: VoiceMode::default(),
+            hearing: Hearing::default(),
             area: None,
             neighbours: Vec::new(),
             server_key: 0,
@@ -268,6 +272,18 @@ impl EarthOptions {
                                              one: while B is held (unless
                                              said), whenever they speak, or
                                              never, and then nobody is heard
+  sound full|night                           how far apart loud and quiet sounds
+                                             are: as wide as speakers allow
+                                             (unless said), or closer together
+                                             for playing late
+  captions                                   show in words what is heard, such
+                                             as [car horn, to the left]
+  mono                                       play everything in the middle, for
+                                             one ear or one speaker
+  volume NAME=SHARE                          how loud effects, ambience, music,
+                                             voice or interface is, from 0 to 2
+                                             (1 unless said); may be given for
+                                             each
   weather NAME                               hold one kind of weather: clear,
                                              partly-cloudy, overcast,
                                              marine-layer, fog, drizzle, rain,
@@ -305,6 +321,39 @@ impl EarthOptions {
             "voice" => {
                 self.voice = VoiceMode::named(value)
                     .ok_or_else(|| format!("voice is hold, open or off, not {value:?}"))?;
+            }
+            "sound" => {
+                self.hearing.ear = match value {
+                    "full" => EarRules::default(),
+                    "night" => EarRules::night(),
+                    _ => return Err(format!("sound is full or night, not {value:?}")),
+                };
+            }
+            "captions" => self.hearing.captions = true,
+            "mono" => self.hearing.mono = true,
+            "volume" => {
+                let problem = || {
+                    format!(
+                        "volume is NAME=SHARE, a name of effects, ambience, music, voice or \
+                         interface and a share from 0 to 2, not {value:?}"
+                    )
+                };
+                let (name, share) = value.split_once('=').ok_or_else(problem)?;
+                let share = share
+                    .trim()
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|share| (0.0..=2.0).contains(share))
+                    .ok_or_else(problem)?;
+                let volumes = &mut self.hearing.volumes;
+                *match name.trim() {
+                    "effects" => &mut volumes.effects,
+                    "ambience" => &mut volumes.ambience,
+                    "music" => &mut volumes.music,
+                    "voice" => &mut volumes.voice,
+                    "interface" => &mut volumes.interface,
+                    _ => return Err(problem()),
+                } = share;
             }
             "area" => self.area = Some(parse_area(value)?),
             "neighbour" => {
@@ -421,7 +470,14 @@ impl EarthOptions {
     pub fn is_switch(name: &str) -> bool {
         matches!(
             name,
-            "tour" | "fixed-detail" | "map" | "no-city" | "no-names" | "arcade"
+            "tour"
+                | "fixed-detail"
+                | "map"
+                | "no-city"
+                | "no-names"
+                | "arcade"
+                | "captions"
+                | "mono"
         )
     }
 
@@ -517,6 +573,12 @@ impl EarthOptions {
         EarthViewerConfig {
             play: self.play.is_some(),
             voice: self.voice,
+            hearing: self.hearing,
+            fixed_sounds: if self.city {
+                crate::places::fixed_sounds()
+            } else {
+                Vec::new()
+            },
             time_rate: self.time_rate,
             tier: self.tier,
             adaptive_detail: self.adaptive_detail,
@@ -726,6 +788,32 @@ mod tests {
         options.set("voice", "open").unwrap();
         assert_eq!(options.viewer_config().voice, VoiceMode::Open);
         assert!(options.set("voice", "loud").is_err());
+    }
+
+    #[test]
+    fn how_the_world_is_heard_can_be_set() {
+        let mut options = EarthOptions::default();
+        assert_eq!(options.viewer_config().hearing, Hearing::default());
+        for name in ["captions", "mono"] {
+            assert!(EarthOptions::is_switch(name));
+            options.set(name, "").unwrap();
+        }
+        options.set("sound", "night").unwrap();
+        options.set("volume", "music=0.5").unwrap();
+        let config = options.viewer_config();
+        assert!(config.hearing.captions && config.hearing.mono);
+        assert_eq!(config.hearing.ear, EarRules::night());
+        assert_eq!(config.hearing.volumes.music, 0.5);
+        assert_eq!(config.hearing.volumes.effects, 1.0);
+        assert_eq!(config.fixed_sounds.len(), 1);
+        for (name, value) in [
+            ("sound", "loud"),
+            ("volume", "music"),
+            ("volume", "drums=1"),
+        ] {
+            assert!(options.set(name, value).is_err(), "{name} {value}");
+        }
+        assert!(options.set("volume", "music=9").is_err());
         options.set("play", "beach").unwrap();
         options.set("scenario", "storm-run").unwrap();
         let scripted = options.play_config().unwrap().scenario;
