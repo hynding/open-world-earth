@@ -623,11 +623,12 @@ fi
 
 if wanted damage; then
 step "damage: a car brings a tree down in Ocean Park, and the game is saved"
-# A young tree stands 137 m ahead of the start with nothing in the way.
+# A young tree stands 137 m ahead of the start, and the way to it is clear of
+# the litter bin on the pavement in front of it.
 # The player gets into the car, drives at it, brakes, backs up to where
 # it fell and gets out.
 rm -f "$out/felled.owsv"
-play play-fell "on foot" --play 33.998211,-118.484365,30 --frame-seconds 0.1 --frames 360 \
+play play-fell "on foot" --play 33.998238,-118.484421,32.5 --frame-seconds 0.1 --frames 360 \
     --save "$out/felled.owsv" \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 215:-w 215:+s 262:-s 262:+space 300:-space 310:e'
 said play-fell 'play: a car at [0-9]* m/s brought down a [0-9]* m tree; 1 down in this session' \
