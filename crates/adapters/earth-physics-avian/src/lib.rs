@@ -828,7 +828,7 @@ mod tests {
         check_jump, check_junctions, check_kerb, check_knock, check_lamp, check_law, check_pet,
         check_play, check_quake, check_rewind, check_round, check_session, check_shared,
         check_shove, check_solid, check_sub, check_surf, check_surge, check_swim_lead,
-        check_together, check_town, check_walls, check_waves, check_wheel,
+        check_together, check_town, check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1099,9 +1099,15 @@ mod tests {
     }
 
     #[test]
+    fn a_player_joins_a_game_of_volleyball_and_plays_the_ball() {
+        let report = check_volley(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.by_player >= 3, "{report:?}");
+    }
+
+    #[test]
     fn walls_stop_a_jetpack_and_wreck_an_aeroplane() {
         let report = check_walls(|| Box::new(AvianPhysics::new())).unwrap();
-        assert!(report.pilot_hurt > 0.0, "{report:?}");
+        assert!(report.pilot_hurt > 0.0 && report.slid_m > 3.0, "{report:?}");
     }
 
     #[test]

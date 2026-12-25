@@ -137,7 +137,8 @@ impl RenderPort for WgpuRender {
         // mirror-like shine for them to catch.
         material.validate()?;
         let mut scene = self.scene.lock();
-        if let Some(texture) = material.base_color_texture {
+        let pictures = [material.base_color_texture, material.emissive_texture];
+        for texture in pictures.into_iter().flatten() {
             require(scene.textures.contains_key(&texture.0), texture.0)?;
         }
         let handle = scene.allocate();

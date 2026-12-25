@@ -1,0 +1,17 @@
+[package]
+name = "earth-net-udp"
+description = "The network port over UDP, for desktop players and the servers of a map: a lost message holds up no other."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-net.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+
+[lints]
+workspace = true

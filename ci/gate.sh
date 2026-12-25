@@ -463,12 +463,12 @@ bans_join Bo "$out/bans-back.log"
 grep -q 'session: welcomed to "The door" as Bo' "$out/bans-back.log" \
     || { echo "bans: Bo was kept out after the ban was lifted" >&2; exit 1; }
 
-# The same device chooses this server from a list, by the number it has
+# Another device chooses this server from a list, by the number it has
 # there: the first on the list is not there to be chosen. While it is in,
 # whoever runs the server makes it a moderator, which is kept.
 printf '# Servers\nws://127.0.0.1:1 nobody\n%s ours\n' "$address" > "$servers"
 target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 900 \
-    --servers "$servers" --name Chooser --token 9020 --script '200:1 300:2' \
+    --servers "$servers" --name Chooser --token 9021 --script '200:1 300:2' \
     > "$out/bans-chooser.log" 2>&1 &
 joining=$!
 bans_say "$out/bans-second.log" 'lobby: Chooser joined'
@@ -478,7 +478,7 @@ wait "$joining"
 grep -q 'session: welcomed to "The door" as Chooser' "$out/bans-chooser.log" \
     || { echo "servers: the server chosen from the list was not joined" >&2; exit 1; }
 stop_serving
-grep -q '^000000000000233c Chooser$' "$moderators" \
+grep -q '^000000000000233d Chooser$' "$moderators" \
     || { echo "moderators: the moderator was not kept" >&2; exit 1; }
 trap - EXIT
 if [ "$(grep -vc '^#' "$bans")" -ne 0 ]; then
@@ -487,6 +487,42 @@ if [ "$(grep -vc '^#' "$bans")" -ne 0 ]; then
 fi
 rm -f "$bans" "$moderators" "$servers"
 echo "  Bo: $(sed -n 's/.*session: \(refused: .*\)/\1/p' "$out/bans-Bo.log" "$out/bans-Robert.log" | tr '\n' ' ')then welcomed, and chose the server from a list"
+
+step "dedicated server: a desktop player over UDP on a poor line"
+# Two in a hundred datagrams are lost each way and every one is 40 ms late.
+# What the player presses must still reach the server, whose log says that
+# they joined a game, and another player must come in over WebSocket at the
+# same door.
+rm -f "$out"/udp-*.log
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play 34.009762,-118.498245,135 \
+    --name "The sand" < /dev/null > "$out/udp-server.log" 2>&1 &
+serving=$!
+trap stop_serving EXIT
+bans_say "$out/udp-server.log" 'listening on ws://'
+address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$out/udp-server.log" | head -n 1)"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 1200 \
+    --connect "udp${address#ws}" --loss-percent 2 --lag-ms 40 --name Uma --token 9031 \
+    --script '700:e' > "$out/udp-Uma.log" 2>&1 &
+joining=$!
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 1200 \
+    --connect "$address" --name Wes --token 9032 > "$out/udp-Wes.log" 2>&1
+wait "$joining"
+stop_serving
+trap - EXIT
+if grep '^\[\(warning\|error\)\]' "$out"/udp-*.log >&2; then
+    echo "udp: problems were reported" >&2
+    exit 1
+fi
+for name in Uma Wes; do
+    grep -q "session: welcomed to \"The sand\" as $name" "$out/udp-$name.log" \
+        || { echo "udp: $name was never welcomed" >&2; exit 1; }
+    grep -q 'session: 2 here' "$out/udp-$name.log" \
+        || { echo "udp: $name was never told of the other" >&2; exit 1; }
+    on_the_ground "udp: $name" "$out/udp-$name.log"
+done
+grep -q 'play: a player joined a volleyball game' "$out/udp-server.log" \
+    || { echo "udp: what Uma pressed never reached the server" >&2; exit 1; }
+echo "  $(grep -o 'lobby: Uma joined.*' "$out/udp-server.log")"
 fi
 
 if wanted living; then
@@ -636,11 +672,14 @@ step "events: a push, an officer and a penalty"
 # several to send an officer, which the headless check shows. Here the
 # law is set to send one at the first push, so one passer-by is enough.
 # The player walks up the pavement pressing the push control until
-# someone is in front of them, then stands and waits.
+# someone is in front of them, then stands and waits. The run is recorded
+# because a recorded one waits for its tiles, so the same people are on the
+# pavement every time, however busy the machine is.
 pushes=""
 for frame in $(seq 125 4 300); do pushes="$pushes $frame:q"; done
 play play-push "on foot" --play street --rule traffic.density=0 --rule law.sought_at=1 \
-    --frame-seconds 0.1 --frames 575 --script "100:+d 106:-d 106:+w$pushes 300:-w"
+    --record "$out/push.owrp" --frame-seconds 0.1 --frames 575 \
+    --script "100:+d 103:-d 103:+w$pushes 300:-w"
 said play-push 'play: a player pushed someone over' \
     'play: an officer set out on foot [0-9]* m from a player' \
     'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$250.00'
@@ -717,6 +756,13 @@ play play-kerb "driving" --play 34.0227,-118.4933,315 --frame-seconds 0.1 \
     --frames 300 --script '100:+w 100:+d 125:-w 125:-d 130:e 140:+w'
 said play-kerb "play: a player drove off in someone's parked car" \
     'play: someone called the police about a player, who was warned'
+
+step "events: a game of volleyball on the sand"
+# On to the nearer court, into the game, and up to the net to wait for a
+# ball: the locals play on around the player.
+play play-volley "on foot" --play 34.009762,-118.498245,135 --frame-seconds 0.1 \
+    --frames 330 --script '100:e 120:+w 128:-w'
+said play-volley 'play: a player joined a volleyball game at Santa Monica Beach'
 
 step "events: a wave caught and ridden at the beach"
 # Down the sand and out through the shallows, round to face the beach,

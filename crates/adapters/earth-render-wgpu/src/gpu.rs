@@ -6,7 +6,7 @@ use crate::wait::block_on;
 use ow_math::{DQuat, DVec3};
 use ow_port_render::{
     CameraDesc, InstanceDesc, LightKind, MaterialDesc, MeshData, Projection, RenderCapabilities,
-    TextureData, TextureFormat,
+    TextureData, TextureFormat, TextureHandle,
 };
 use std::collections::BTreeMap;
 
@@ -350,6 +350,7 @@ impl Gpu {
             bind_group_layouts: &[
                 Some(&frame_layout),
                 Some(&instance_layout),
+                Some(&texture_layout),
                 Some(&texture_layout),
             ],
             immediate_size: 0,
@@ -782,14 +783,15 @@ impl Gpu {
                 if mesh.index_count == 0 {
                     continue;
                 }
-                let texture = placed
-                    .material
-                    .base_color_texture
-                    .and_then(|handle| self.textures.get(&handle.0))
-                    .unwrap_or(&self.white);
+                let picture = |handle: Option<TextureHandle>| {
+                    handle
+                        .and_then(|handle| self.textures.get(&handle.0))
+                        .unwrap_or(&self.white)
+                };
                 pass.set_pipeline(pipeline);
                 pass.set_bind_group(1, &instance_bind, &[(index * stride) as u32]);
-                pass.set_bind_group(2, texture, &[]);
+                pass.set_bind_group(2, picture(placed.material.base_color_texture), &[]);
+                pass.set_bind_group(3, picture(placed.material.emissive_texture), &[]);
                 pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                 pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);

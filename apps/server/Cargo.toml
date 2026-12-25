@@ -11,6 +11,7 @@ repository.workspace = true
 earth-composition.workspace = true
 earth-platform-native.workspace = true
 earth-net-tungstenite.workspace = true
+earth-net-udp.workspace = true
 earth-geodata-pack.workspace = true
 ow-port-telemetry.workspace = true
 ow-runtime.workspace = true

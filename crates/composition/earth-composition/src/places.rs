@@ -4,6 +4,7 @@ use ow_assembly::WheelShape;
 use ow_geo::Geodetic;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
+use ow_runtime::play::PlacedCourt;
 use std::f64::consts::FRAC_PI_2;
 
 /// A named place to look from.
@@ -138,6 +139,26 @@ pub fn big_wheels() -> Vec<PlacedWheel> {
         facing_rad: FRAC_PI_2,
         shape: WheelShape::default(),
     }]
+}
+
+/// Where the volleyball courts on the sand north of the pier are, in
+/// degrees north and east. The map has none there to go by, so these are
+/// placed by us, in the open beside the "beach" start.
+const COURTS_AT_DEG: [(f64, f64); 2] = [(34.009_713, -118.498_185), (34.009_803, -118.498_078)];
+/// The compass direction the shore runs in there, in degrees.
+const SHORE_RUNS_DEG: f64 = 315.0;
+
+/// The volleyball courts of the world: two on the beach at Santa Monica,
+/// side by side and laid along the shore.
+pub fn volleyball_courts() -> Vec<PlacedCourt> {
+    COURTS_AT_DEG
+        .iter()
+        .map(|(latitude_deg, longitude_deg)| PlacedCourt {
+            name: "Santa Monica Beach".to_owned(),
+            middle: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
+            facing_rad: SHORE_RUNS_DEG.to_radians(),
+        })
+        .collect()
 }
 
 /// The start with the given name.

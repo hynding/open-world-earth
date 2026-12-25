@@ -14,12 +14,13 @@ mod kept;
 
 use earth_composition::{
     AdminRequest, BanList, DayOnTheStreets, EarthOptions, HeadlessAdapters, ModeratorList,
-    TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets, dedicated_earth, dedicated_test_scene,
-    handovers_from, moderators_of, players_in, replay_session, set_bans, set_moderators,
-    shown_across_from,
+    TICK_RATE_HZ, Together, ask_server, bans_of, day_on_the_streets, dedicated_earth,
+    dedicated_test_scene, handovers_from, moderators_of, players_in, replay_session, set_bans,
+    set_moderators, shown_across_from,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::{WsClient, WsServer};
+use earth_net_udp::{UdpServer, Weather};
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, probe};
 use kept::{Kept, PlayerList};
 use ow_port_net::{Delivery, NetEvent, NetPort};
@@ -57,7 +58,8 @@ usage: earth-server [--frames N]
                     [--rule NAME=VALUE]...
   --frames N       stop after N frames
   --listen ADDRESS serve a shared session to desktop and browser clients
-                   on this address, such as 0.0.0.0:7777. While it runs,
+                   on this address, such as 0.0.0.0:7777: WebSocket on
+                   TCP, and UDP on the same number. While it runs,
                    type `kick NAME`, `ban NAME`, `unban NAME`, `say WORDS`,
                    `moderator NAME` or `dismiss NAME` and Enter. A moderator
                    can say /kick, /ban, /unban and /say in the chat
@@ -615,12 +617,22 @@ fn host(
     lag_ms: f64,
     (bans, moderators): (Option<Kept<BanList>>, Option<Kept<ModeratorList>>),
 ) -> Result<(), String> {
-    let net = WsServer::listen(listen, lag_ms / 1000.0)?;
+    let delay_seconds = lag_ms / 1000.0;
+    let stream = WsServer::listen(listen, delay_seconds)?;
+    let address = stream.address();
+    // Datagrams come in at the same number, which is a door of its own.
+    let datagrams = UdpServer::listen(
+        &address,
+        Weather {
+            delay_seconds,
+            ..Weather::CLEAR
+        },
+    )?;
+    let net = Together::new(vec![Box::new(stream), Box::new(datagrams)]);
     let _ = writeln!(
         std::io::stdout(),
-        "earth-server \"{name}\" listening on ws://{}, {} ticks a second",
-        net.address(),
-        TICK_RATE_HZ
+        "earth-server \"{name}\" listening on ws://{address}, {TICK_RATE_HZ} ticks a second, and for desktop \
+         players on udp://{address}"
     );
     let mut simulation = dedicated_earth(headless(tiles), Box::new(net), earth, name)?;
     if let Some(kept) = &bans {

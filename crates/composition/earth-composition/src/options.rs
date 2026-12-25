@@ -530,6 +530,7 @@ impl EarthOptions {
         config.area = self.area;
         config.neighbours = self.neighbours.clone();
         config.wheels = self.wheels();
+        config.courts = crate::places::volleyball_courts();
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();
         if (self.time_rate - 1.0).abs() > f64::EPSILON {

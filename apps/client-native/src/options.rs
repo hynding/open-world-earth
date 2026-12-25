@@ -2,6 +2,7 @@
 
 use crate::script::{Stroke, parse_script};
 use earth_composition::EarthOptions;
+use earth_net_udp::Weather;
 
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -50,6 +51,8 @@ pub(crate) struct Options {
     /// How long every message to and from a server is held back, in
     /// milliseconds.
     pub(crate) lag_ms: f64,
+    /// The share of datagrams to lose each way over UDP, in per cent.
+    pub(crate) loss_percent: f64,
     /// Where to look from, when, and how finely.
     pub(crate) earth: EarthOptions,
 }
@@ -96,7 +99,9 @@ usage: earth-client [options]
                                              place, the hour, what the player
                                              had and what was broken
   --connect ADDRESS                          play with others on a server,
-                                             such as ws://example.org:7777.
+                                             such as ws://example.org:7777, or
+                                             udp://example.org:7777 to be held
+                                             up less by a poor line.
                                              Enter opens a line to say
   --servers FILE                             choose a server to join from the
                                              list in a file, an address to a
@@ -104,6 +109,8 @@ usage: earth-client [options]
   --name NAME                                the name to go by there (Player)
   --lag-ms N                                 hold every message to and from
                                              the server back N milliseconds
+  --loss-percent N                           lose that share of what goes each
+                                             way over udp://, to try a poor line
 and, each with -- in front:";
     /// The folder tiles are read from unless `--tiles` says otherwise: where
     /// the pipeline writes them.
@@ -113,6 +120,14 @@ and, each with -- in front:";
     const DEFAULT_CAPTURE_FRAMES: u32 = 300;
     /// The default window size in logical pixels.
     const DEFAULT_SIZE_PX: (u32, u32) = (1280, 720);
+
+    /// What the link to a server is to be like on top of what it is.
+    pub(crate) fn weather(&self) -> Weather {
+        Weather {
+            delay_seconds: self.lag_ms / 1_000.0,
+            loss: self.loss_percent / 100.0,
+        }
+    }
 
     /// Whether a server keeps the session, and not this program.
     pub(crate) fn plays_elsewhere(&self) -> bool {
@@ -142,6 +157,7 @@ and, each with -- in front:";
             name: "Player".to_owned(),
             token: None,
             lag_ms: 0.0,
+            loss_percent: 0.0,
             earth: EarthOptions::default(),
         };
         let mut rest = arguments.iter();
@@ -239,6 +255,14 @@ and, each with -- in front:";
                         .ok()
                         .filter(|lag| (0.0..=2_000.0).contains(lag))
                         .ok_or_else(|| format!("--lag-ms: {text} is not between 0 and 2000"))?;
+                }
+                "--loss-percent" => {
+                    let text = value()?;
+                    options.loss_percent = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|loss| (0.0..=90.0).contains(loss))
+                        .ok_or_else(|| format!("--loss-percent: {text} is not between 0 and 90"))?;
                 }
                 "--load" => {
                     let file = value()?;
@@ -376,6 +400,9 @@ mod tests {
         assert!(parse(&["--servers", "/no/such/file"]).is_err());
         assert!(parse(&["--token", "0"]).is_err());
         assert!(parse(&["--lag-ms", "many"]).is_err());
+        assert!(parse(&["--loss-percent", "100"]).is_err());
+        let poor = parse(&["--connect", "udp://a:1", "--loss-percent", "5"]).unwrap();
+        assert!((poor.weather().loss - 0.05).abs() < 1e-9);
         assert!(parse(&[]).unwrap().connect.is_none());
     }
 

@@ -16,7 +16,7 @@ use bevy::render::render_resource::{
 use ow_math::DVec3;
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
-    SeaDesc, TextureData, TextureFormat,
+    SeaDesc, TextureData, TextureFormat, TextureHandle,
 };
 use std::collections::HashMap;
 
@@ -178,11 +178,13 @@ fn with_mip_chain(mut pixels: Vec<u8>, width: u32, height: u32) -> (Vec<u8>, u32
 
 fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -> StandardMaterial {
     let [r, g, b, a] = desc.base_color;
+    let picture = |texture: Option<TextureHandle>| {
+        texture.and_then(|texture| textures.get(&texture.0).cloned())
+    };
     StandardMaterial {
         base_color: Color::linear_rgba(r, g, b, a),
-        base_color_texture: desc
-            .base_color_texture
-            .and_then(|texture| textures.get(&texture.0).cloned()),
+        base_color_texture: picture(desc.base_color_texture),
+        emissive_texture: picture(desc.emissive_texture),
         metallic: desc.metallic,
         perceptual_roughness: desc.roughness,
         emissive: LinearRgba::rgb(desc.emissive[0], desc.emissive[1], desc.emissive[2]),

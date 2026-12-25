@@ -7,6 +7,7 @@
 mod options;
 pub mod places;
 mod scripts;
+mod together;
 
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
 pub use ow_port_net::NetPort;
@@ -17,6 +18,7 @@ pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
 pub use ow_runtime::{AdminRequest, Reach, Reached, ServerBoard};
 pub use ow_session::{BanList, ModeratorList, parse_servers};
 pub use scripts::{Scripts, is_webassembly_text};
+pub use together::Together;
 
 use earth_codec_image::ImageCodec;
 use ow_port_audio::AudioPort;
@@ -445,6 +447,7 @@ pub fn replay_session(bytes: &[u8], adapters: HeadlessAdapters) -> Result<Replay
     server.add_module(Box::new(PlayServer::replaying(
         &recording,
         places::big_wheels(),
+        places::volleyball_courts(),
     )?));
     for _ in 0..recording.ticks.len() {
         server.tick();
