@@ -939,6 +939,7 @@ mod tests {
             in_use: Vec::new(),
             errand: None,
             regard: Vec::new(),
+            homes: Vec::new(),
             world_seconds: 1_707_120_000.0,
             weather_seed: 2024,
             state: "base".to_owned(),
