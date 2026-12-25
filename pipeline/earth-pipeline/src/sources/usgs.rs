@@ -118,10 +118,17 @@ impl Elevation {
         }
         Ok(Self { patches })
     }
+}
 
-    /// The height in metres at a position in degrees, or `None` where no
-    /// loaded tile has data.
-    pub fn sample(&self, latitude_deg: f64, longitude_deg: f64) -> Option<f32> {
+/// Something that knows how high the ground is.
+pub trait Heights {
+    /// The height in metres at a position in degrees, or `None` where it is
+    /// not known.
+    fn sample(&self, latitude_deg: f64, longitude_deg: f64) -> Option<f32>;
+}
+
+impl Heights for Elevation {
+    fn sample(&self, latitude_deg: f64, longitude_deg: f64) -> Option<f32> {
         self.patches
             .iter()
             .find_map(|patch| patch.sample(latitude_deg, longitude_deg))

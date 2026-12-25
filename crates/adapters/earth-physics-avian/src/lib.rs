@@ -13,10 +13,10 @@ use avian3d::collider_tree::update_moved_collider_aabbs;
 use avian3d::prelude::{
     AngularDamping, AngularVelocity, Collider, ColliderDensity, CollisionEventsEnabled,
     CollisionStart, ComputedAngularInertia, ComputedCenterOfMass, ComputedMass, ContactGraph,
-    Forces, Friction, Gravity, GravityScale, LinearDamping, LinearVelocity, LockedAxes,
-    MassPropertyHelper, PhysicsPlugins, Position, Restitution, RigidBody, Rotation, Sensor,
-    ShapeCastConfig, Sleeping, SpatialQuery, SpatialQueryFilter, SweptCcd, TrimeshFlags,
-    WriteRigidBodyForces,
+    Forces, Friction, Gravity, GravityScale, JointCollisionDisabled, LinearDamping, LinearVelocity,
+    LockedAxes, MassPropertyHelper, PhysicsPlugins, Position, Restitution, RevoluteJoint,
+    RigidBody, Rotation, Sensor, ShapeCastConfig, Sleeping, SpatialQuery, SpatialQueryFilter,
+    SphericalJoint, SweptCcd, TrimeshFlags, WriteRigidBodyForces,
 };
 use bevy::app::{App, TaskPoolPlugin};
 use bevy::ecs::entity::{Entity, EntityHashMap, EntityHashSet};
@@ -31,8 +31,9 @@ use bevy::transform::TransformPlugin;
 use bevy::transform::components::Transform as EngineTransform;
 use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_physics::{
-    BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, MassProperties,
-    PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit, Shape, ShapeHit,
+    BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
+    JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
+    Shape, ShapeHit,
 };
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -88,6 +89,14 @@ struct Body {
     parts: Vec<(Entity, EngineVec3, EngineQuat)>,
 }
 
+/// One joint the adapter has made.
+struct Joined {
+    /// The joint's entity.
+    entity: Entity,
+    /// The ids of the bodies it holds.
+    bodies: [u64; 2],
+}
+
 /// The private entity store and what is needed to ask it questions.
 struct Store {
     world: World,
@@ -126,6 +135,7 @@ pub struct AvianPhysics {
     wanted_origin: Option<DVec3>,
     bodies: BTreeMap<u64, Body>,
     colliders: BTreeMap<u64, Held>,
+    joints: BTreeMap<u64, Joined>,
     /// The body each collider entity is on.
     owners: EntityHashMap<u64>,
     sensors: EntityHashSet,
@@ -171,6 +181,7 @@ impl AvianPhysics {
             wanted_origin: None,
             bodies: BTreeMap::new(),
             colliders: BTreeMap::new(),
+            joints: BTreeMap::new(),
             owners: EntityHashMap::default(),
             sensors: EntityHashSet::default(),
             next_id: 1,
@@ -352,6 +363,7 @@ impl PhysicsPort for AvianPhysics {
             triangle_meshes: true,
             height_fields: false,
             shape_casts: true,
+            joints: true,
         }
     }
 
@@ -429,8 +441,17 @@ impl PhysicsPort for AvianPhysics {
                 true
             }
         });
+        // Its joints go first, while both their bodies are there.
+        let world = &mut open(&mut self.store).world;
+        self.joints.retain(|_, joined| {
+            let goes = joined.bodies.contains(&body.0);
+            if goes {
+                world.despawn(joined.entity);
+            }
+            !goes
+        });
         // Its colliders are its children and go with it.
-        open(&mut self.store).world.despawn(entity);
+        world.despawn(entity);
         self.settle();
         Ok(())
     }
@@ -517,6 +538,77 @@ impl PhysicsPort for AvianPhysics {
             let owner = owner.entity;
             self.weigh(owner);
         }
+        Ok(())
+    }
+
+    fn create_joint(&mut self, desc: JointDesc) -> Result<JointId, PhysicsError> {
+        if let Some(problem) = desc.problem() {
+            return Err(PhysicsError::InvalidData(problem.to_owned()));
+        }
+        let (first, second) = (self.entity(desc.first)?, self.entity(desc.second)?);
+        let (at_first, at_second) = (engine(desc.first_anchor_m), engine(desc.second_anchor_m));
+        let world = &mut open(&mut self.store).world;
+        let entity = match desc.kind {
+            JointKind::Ball {
+                axis,
+                swing_rad,
+                twist_rad,
+            } => {
+                // Avian 0.8 opens its swing cone about an axis square to the
+                // one it calls the twist axis, and measures the twist about
+                // it too. The joint's frames are turned so that axis is the
+                // port's.
+                let middle = SphericalJoint::DEFAULT_TWIST_AXIS.any_orthonormal_vector();
+                let turn =
+                    EngineQuat::from_rotation_arc(middle, engine(axis.normalize_or(Vec3::Y)));
+                world
+                    .spawn((
+                        SphericalJoint::new(first, second)
+                            .with_local_anchor1(at_first)
+                            .with_local_anchor2(at_second)
+                            .with_local_basis1(turn)
+                            .with_local_basis2(turn)
+                            .with_swing_limits(-swing_rad, swing_rad)
+                            .with_twist_limits(-twist_rad, twist_rad),
+                        JointCollisionDisabled,
+                    ))
+                    .id()
+            }
+            JointKind::Hinge {
+                axis,
+                least_rad,
+                most_rad,
+            } => world
+                .spawn((
+                    RevoluteJoint::new(first, second)
+                        .with_local_anchor1(at_first)
+                        .with_local_anchor2(at_second)
+                        .with_hinge_axis(engine(axis.normalize_or(Vec3::Y)))
+                        .with_angle_limits(least_rad, most_rad),
+                    JointCollisionDisabled,
+                ))
+                .id(),
+        };
+        self.settle();
+        let id = self.next_id;
+        self.next_id += 1;
+        self.joints.insert(
+            id,
+            Joined {
+                entity,
+                bodies: [desc.first.0, desc.second.0],
+            },
+        );
+        Ok(JointId(id))
+    }
+
+    fn remove_joint(&mut self, joint: JointId) -> Result<(), PhysicsError> {
+        let joined = self
+            .joints
+            .remove(&joint.0)
+            .ok_or(PhysicsError::UnknownJoint(joint))?;
+        open(&mut self.store).world.despawn(joined.entity);
+        self.settle();
         Ok(())
     }
 
@@ -822,12 +914,13 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_blackout, check_body_lead, check_breach, check_collide, check_craft_lead,
-        check_crash, check_crossing, check_crowd_timed, check_cycle, check_damage, check_day,
-        check_deck, check_drive_lead, check_fire, check_fishing, check_gear, check_handover,
-        check_jump, check_junctions, check_kerb, check_knock, check_lamp, check_law, check_pet,
-        check_play, check_quake, check_rewind, check_round, check_session, check_shared,
-        check_shove, check_solid, check_sub, check_surf, check_surge, check_swim_lead,
+        CROWD, check_animals, check_blackout, check_body_lead, check_breach, check_bridge,
+        check_collide, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
+        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_fire,
+        check_fishing, check_gear, check_handover, check_jump, check_junctions, check_kerb,
+        check_knock, check_lamp, check_law, check_pet, check_play, check_quake, check_ragdoll,
+        check_rewind, check_round, check_session, check_shared, check_shove, check_solid,
+        check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
         check_together, check_town, check_voice, check_voice_across, check_volley, check_walls,
         check_waves, check_wheel,
     };
@@ -936,6 +1029,29 @@ mod tests {
             report.fall_health_left > 0.0 && report.fall_health_left < 1.0,
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn someone_knocked_down_falls_limb_by_limb_on_avian() {
+        let report = check_ragdoll(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.limp, "{report:?}");
+        assert!(report.neck_most_m > 0.1, "{report:?}");
+        assert!(report.thrown_m > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn blows_are_answered_blocked_and_mended_on_avian() {
+        let report = check_strike(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.landed >= 3 && report.blocked >= 1, "{report:?}");
+        assert!(report.health_left > 0.0, "{report:?}");
+        assert_eq!(report.landed_when_off, 0, "{report:?}");
+    }
+
+    #[test]
+    fn animals_are_solid_flee_and_get_up_after_a_car_has_hit_them_on_avian() {
+        let report = check_animals(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.solid >= 1, "{report:?}");
+        assert!(report.dog_rounded >= 1, "{report:?}");
     }
 
     #[test]
@@ -1133,6 +1249,18 @@ mod tests {
     fn a_car_brings_a_street_light_down_on_avian() {
         let report = check_lamp(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.went_on_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_and_traffic_go_over_a_bridge_and_under_it() {
+        let report = check_bridge(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.driven_at_m.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn a_car_on_the_pavement_knocks_things_down() {
+        let down = check_street_things(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(down >= 2, "{down}");
     }
 
     #[test]

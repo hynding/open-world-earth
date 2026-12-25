@@ -347,13 +347,15 @@ coast with no town, traffic or animals, and one thread.
 - **Bevy is named by two adapters now**, the renderer and Avian's. That
   breaks the letter of the one-library-one-crate rule. Steve approved
   the exception on 2026-12-19 (decision 0012).
-- **Several servers**: two, side by side, with areas typed by hand. Of
-  vehicles a
-  driven car and a ridden motorcycle or bicycle cross, and neither has
-  been drawn crossing. Players seen over
-  the edge are named. The servers keep one clock, and so one sky, and
-  show each other their townspeople, traffic and parked vehicles, but
-  not animals, loose things or damage. A browser tab has crossed on foot.
+- **Several servers**: two, side by side, with areas typed by hand. Every
+  vehicle and craft crosses, the car, motorcycle, bicycle, aeroplane,
+  boat and submersible among them, and none has been drawn crossing.
+  Players seen over the edge are named. The servers keep one clock, and
+  so one sky, and show each other their townspeople, traffic and parked
+  vehicles, but not animals, loose things or damage. A browser tab has
+  crossed on foot.
+- **UDP** was run on one machine, with loss made up by the client, and
+  never over a real network. It is not encrypted.
 - **WebAssembly scripts** are written by hand as text; no script was
   compiled from another language, binary modules are not taken, and no
   speed was measured. Rhai scripts still do not run in a browser tab.
