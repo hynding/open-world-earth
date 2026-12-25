@@ -2,10 +2,20 @@
 //! drop tower. The coaster has a file of its own, and the big wheel is
 //! open-world's.
 
+use crate::carousel::{self, DECK_M, DECK_TOP_M, HOUSING_M};
 use crate::kit::{Kit, Opening, Wall, paint};
-use ow_assembly::{Piece, PieceShape, lettering};
+use ow_assembly::{Piece, PieceShape, Ride, lettering};
 use ow_math::{Quat, Vec3};
-use ow_runtime::LandmarkModel;
+use ow_runtime::{LandmarkModel, Room, RoomLight};
+
+/// How much higher the carousel building's roof is under the lantern than
+/// at its walls, in metres.
+const TENT_M: f32 = 4.3;
+/// How strong each light of its hall is, in lumens.
+const HALL_LUMENS: f32 = 14_000.0;
+/// Where the band organ stands in the hall, by the building's own axes, in
+/// metres.
+const ORGAN_AT: Vec3 = Vec3::new(9.9, 0.0, 9.9);
 
 /// How far the sign's posts are from the middle of the roadway, in metres.
 const SIGN_HALF_M: f32 = 6.3;
@@ -106,11 +116,17 @@ pub(crate) fn sign() -> LandmarkModel {
 
 /// The carousel building of 1916: a square hall two storeys high with an
 /// eight-sided tower at each corner, under a tent roof that rises to a
-/// lantern and an onion dome.
+/// lantern and an onion dome. A doorway in the middle of each side leads in
+/// to the carousel.
 pub(crate) fn hippodrome() -> LandmarkModel {
     const HALF_M: f32 = 14.2;
     const WALLS_M: f32 = 8.0;
     const TOWER_M: f32 = 4.8;
+    /// How thick the walls are, in metres.
+    const THICK_M: f32 = 0.35;
+    /// How many bays there are to a side, and the one with the doorway.
+    const BAYS: u8 = 7;
+    const DOOR_BAY: u8 = 3;
     let cream = paint([236, 218, 178]);
     let trim = paint([250, 244, 228]);
     let teal = paint([54, 118, 128]);
@@ -118,7 +134,6 @@ pub(crate) fn hippodrome() -> LandmarkModel {
     let roof = paint([148, 142, 134]);
     let gold = paint([218, 172, 62]);
     let mut kit = Kit::default();
-    kit.slab([-HALF_M, HALF_M], [0.0, WALLS_M], [-HALF_M, HALF_M], cream);
     let arch = Opening {
         wide: 2.1,
         high: 2.2,
@@ -133,13 +148,26 @@ pub(crate) fn hippodrome() -> LandmarkModel {
     };
     for wall in Wall::of_box([-HALF_M, HALF_M], [-HALF_M, HALF_M]) {
         // Seven bays between the towers, each with a wide arch below and a
-        // pair of arched windows over it.
+        // pair of arched windows over it. The middle arch is open.
         let bays = [TOWER_M * 0.55, wall.long - TOWER_M * 0.55];
-        let bay = (bays[1] - bays[0]) / 7.0;
-        wall.openings(&mut kit, bays, 0.35, 7, &arch);
-        wall.openings(&mut kit, bays, 5.1, 14, &above);
-        wall.slab(&mut kit, [0.0, wall.long], [0.0, 0.3], [0.0, 0.1], maroon);
-        wall.slab(&mut kit, [0.0, wall.long], [4.35, 4.65], [0.0, 0.18], teal);
+        let bay = (bays[1] - bays[0]) / f32::from(BAYS);
+        let door = wall.long * 0.5;
+        let half = arch.wide * 0.5;
+        let way = (door, arch.wide, arch.high + 0.35);
+        wall.with_doorway(&mut kit, [0.0, WALLS_M], THICK_M, way, cream);
+        let inner = wall.inside(THICK_M);
+        for face in [wall, inner] {
+            face.door_frame(&mut kit, 0.0, way, trim);
+            for index in (0..BAYS).filter(|index| *index != DOOR_BAY) {
+                let at = bays[0] + bay * (f32::from(index) + 0.5);
+                face.opening(&mut kit, at, 0.35, &arch);
+            }
+            face.openings(&mut kit, bays, 5.1, 14, &above);
+            for along in [[0.0, door - half], [door + half, wall.long]] {
+                face.slab(&mut kit, along, [0.0, 0.3], [0.0, 0.1], maroon);
+            }
+            face.slab(&mut kit, [0.0, wall.long], [4.35, 4.65], [0.0, 0.18], teal);
+        }
         wall.slab(
             &mut kit,
             [0.0, wall.long],
@@ -154,15 +182,17 @@ pub(crate) fn hippodrome() -> LandmarkModel {
             [0.0, 0.3],
             teal,
         );
-        for post in 0..8_u8 {
+        for post in 0..=BAYS {
             let at = bays[0] + bay * f32::from(post);
-            wall.slab(
-                &mut kit,
-                [at - 0.16, at + 0.16],
-                [0.3, WALLS_M - 0.4],
-                [0.0, 0.14],
-                trim,
-            );
+            for face in [wall, inner] {
+                face.slab(
+                    &mut kit,
+                    [at - 0.16, at + 0.16],
+                    [0.3, WALLS_M - 0.4],
+                    [0.0, 0.14],
+                    trim,
+                );
+            }
         }
         // Small half domes stand over the second, fourth and sixth bays.
         for middle in [1.5, 3.5, 5.5] {
@@ -176,7 +206,38 @@ pub(crate) fn hippodrome() -> LandmarkModel {
                 teal,
             );
         }
+        // One side of the tent roof, a plate that leans in to the lantern,
+        // and the beams under it that meet over the middle.
+        let (low, high) = (HALF_M - 0.3, 3.0);
+        let slope = TENT_M.hypot(low - high);
+        let middle = Vec3::new(0.0, WALLS_M + TENT_M * 0.5, -(low + high) * 0.5);
+        let plate = Piece::new(
+            PieceShape::Gable { ridge: high / low },
+            Vec3::ZERO,
+            Vec3::new(low * 2.0, slope, 0.2),
+            roof,
+        )
+        .turned(Quat::from_rotation_x(((low - high) / TENT_M).atan()));
+        kit.add_all(
+            [plate.carried(middle, Quat::IDENTITY)],
+            Vec3::ZERO,
+            wall.turned(),
+        );
+        for beam in [-2.0_f32, -1.0, 0.0, 1.0, 2.0] {
+            let at = |along: f32, up: f32, out: f32| {
+                let mut one = Kit::default();
+                wall.slab(&mut one, [along, along], [up, up], [out, out], trim);
+                one.into_pieces()[0].center
+            };
+            kit.add(Piece::bar(
+                at(door + beam * 5.0, WALLS_M - 0.7, -THICK_M),
+                at(door + beam * 1.0, WALLS_M + TENT_M - 0.75, -(HALF_M - 2.7)),
+                0.2,
+                trim,
+            ));
+        }
     }
+    inside(&mut kit);
     for x in [-HALF_M, HALF_M] {
         for z in [-HALF_M, HALF_M] {
             let at = |up: f32| Vec3::new(x, up, z);
@@ -201,8 +262,8 @@ pub(crate) fn hippodrome() -> LandmarkModel {
             kit.prism(8, at(13.7), 0.35, 1.2, 0.0, gold);
         }
     }
-    // The tent roof, the lantern and the onion dome.
-    kit.prism(4, Vec3::Y * WALLS_M, HALF_M * 2.0 - 0.8, 4.4, 0.24, roof);
+    // The lantern on its curb, and the onion dome.
+    kit.prism(4, Vec3::Y * (WALLS_M + TENT_M - 0.15), 6.5, 0.2, 1.0, trim);
     let lantern = Vec3::Y * (WALLS_M + 4.2);
     kit.prism(8, lantern, 6.0, 2.3, 1.0, cream);
     for side in 0..8_u8 {
@@ -250,7 +311,140 @@ pub(crate) fn hippodrome() -> LandmarkModel {
         *piece = piece.carried(Vec3::new(0.0, 4.6, -HALF_M - 0.36), Quat::IDENTITY);
     }
     kit.add_all(words, Vec3::ZERO, Quat::IDENTITY);
-    kit.finish("carousel building")
+    let floor = HALF_M - THICK_M;
+    let model = kit.finish("carousel building");
+    LandmarkModel {
+        // A test holds that the carousel can turn.
+        rides: carousel::carousel()
+            .map(Ride::Carousel)
+            .into_iter()
+            .collect(),
+        rooms: vec![Room {
+            low: Vec3::new(-floor, 0.0, -floor),
+            high: Vec3::new(floor, WALLS_M + TENT_M, floor),
+            lights: [0.0_f32, 1.0, 2.0]
+                .map(|third| {
+                    let around = Quat::from_rotation_y(third * std::f32::consts::TAU / 3.0);
+                    RoomLight {
+                        at: around.rotate(Vec3::X * 9.6) + Vec3::Y * 6.2,
+                        lumens: HALL_LUMENS,
+                        reach_m: 26.0,
+                    }
+                })
+                .to_vec(),
+        }],
+        ..model
+    }
+}
+
+/// What stands still in the hall: the floor, the foot of the deck, the
+/// housing round the works in the middle, the rail round it all, the band
+/// organ and the benches.
+fn inside(kit: &mut Kit) {
+    /// How far the rail is from the middle, in metres, and how many lengths
+    /// it is made of; every fourth is left out to get in by.
+    const RAIL_M: f32 = 9.2;
+    const LENGTHS: u8 = 24;
+    let maple = paint([190, 146, 96]);
+    let dark = paint([84, 58, 40]);
+    let red = paint([158, 34, 40]);
+    let gold = paint([222, 176, 70]);
+    let cream = paint([242, 228, 196]);
+    let blue = paint([36, 92, 142]);
+    let green = paint([32, 98, 78]);
+    kit.slab([-13.85, 13.85], [0.0, 0.03], [-13.85, 13.85], maple);
+    // The deck that turns lies just over this one, which is stood on.
+    let wide = DECK_M * 2.0 - 0.1;
+    kit.prism(32, Vec3::ZERO, wide, DECK_TOP_M - 0.03, 1.0, dark);
+    // The housing, with a painted panel or a glass on each of its sides.
+    let across = HOUSING_M * 2.0 - 0.1;
+    kit.prism(12, Vec3::ZERO, across, 4.6, 1.0, cream);
+    kit.prism(12, Vec3::Y * 0.3, across + 0.12, 0.35, 1.0, red);
+    kit.prism(12, Vec3::Y * 3.5, across + 0.14, 0.3, 1.0, gold);
+    for side in 0..12_u8 {
+        let turned = Quat::from_rotation_y(f32::from(side) * std::f32::consts::FRAC_PI_6);
+        let out = HOUSING_M - 0.05;
+        let glass = if side % 2 == 0 {
+            blue
+        } else {
+            paint([190, 208, 216])
+        };
+        let mut one = Kit::default();
+        one.slab([-0.62, 0.62], [0.85, 3.3], [-out - 0.04, -out + 0.1], gold);
+        one.slab([-0.52, 0.52], [0.95, 3.2], [-out - 0.06, -out + 0.1], glass);
+        kit.add_all(one.into_pieces(), Vec3::ZERO, turned);
+    }
+    // The rail, open towards each doorway.
+    for length in (0..LENGTHS).filter(|length| length % 6 != 0) {
+        let step = std::f32::consts::TAU / f32::from(LENGTHS);
+        let at = |edge: f32| {
+            let around = Quat::from_rotation_y((f32::from(length) + edge) * step);
+            around.rotate(-Vec3::Z * RAIL_M)
+        };
+        let (from, to) = (at(-0.5), at(0.5));
+        for up in [0.5, 0.98] {
+            kit.add(Piece::bar(
+                from + Vec3::Y * up,
+                to + Vec3::Y * up,
+                0.07,
+                gold,
+            ));
+        }
+        for end in [from, to] {
+            kit.post(end, 1.05, 0.09, red);
+        }
+    }
+    // The band organ, in the corner on the right at the back.
+    let mut organ = Kit::default();
+    organ.slab([-2.0, 2.0], [0.0, 1.1], [-0.6, 0.6], green);
+    organ.slab([-2.1, 2.1], [1.1, 1.25], [-0.7, 0.65], gold);
+    organ.slab([-1.9, 1.9], [1.25, 3.1], [0.0, 0.6], cream);
+    organ.slab([-2.1, 2.1], [3.1, 3.35], [-0.25, 0.65], gold);
+    organ.shape(
+        PieceShape::Gable { ridge: 0.2 },
+        [-1.6, 1.6],
+        [3.35, 4.0],
+        [0.0, 0.5],
+        red,
+    );
+    for pipe in 0..15_u8 {
+        let aside = (f32::from(pipe) - 7.0) * 0.24;
+        let high = 1.65 - aside.abs() * 0.45;
+        organ.post(Vec3::new(aside, 1.25, -0.12), high, 0.15, gold);
+    }
+    for side in [-1.75, 1.75] {
+        // A drum on each side of the pipes.
+        organ.add(
+            Piece::drum(
+                Vec3::new(side, 1.75, -0.35),
+                Vec3::new(0.7, 0.3, 0.7),
+                1.0,
+                red,
+            )
+            .turned(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        );
+    }
+    let corner = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_4);
+    kit.add_all(organ.into_pieces(), ORGAN_AT, corner);
+    // Benches along the walls, clear of the doorways.
+    for quarter in 0..4_u8 {
+        let turned = Quat::from_rotation_y(f32::from(quarter) * std::f32::consts::FRAC_PI_2);
+        let mut one = Kit::default();
+        for middle in [-5.0_f32, 5.0] {
+            let x = [middle - 1.3, middle + 1.3];
+            one.slab(x, [0.4, 0.47], [-13.6, -13.1], dark);
+            one.slab(x, [0.6, 0.95], [-13.65, -13.58], dark);
+            for leg in x {
+                one.slab(
+                    [leg - 0.05, leg + 0.05],
+                    [0.0, 0.95],
+                    [-13.65, -13.1],
+                    green,
+                );
+            }
+        }
+        kit.add_all(one.into_pieces(), Vec3::ZERO, turned);
+    }
 }
 
 /// The drop tower beside the wheel: a lattice mast with a ring of seats

@@ -62,7 +62,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 8] = [
+pub const STARTS: [Start; 9] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -93,6 +93,14 @@ pub const STARTS: [Start; 8] = [
         latitude_deg: 34.008_298,
         longitude_deg: -118.497_518,
         heading_deg: 47.0,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "carousel",
+        description: "on Santa Monica Pier, outside a door of the carousel building, facing in",
+        latitude_deg: 34.010_204,
+        longitude_deg: -118.496_289,
+        heading_deg: 135.0,
         deck_m: Some(PIER_DECK_M),
     },
     Start {
@@ -171,9 +179,9 @@ pub fn volleyball_courts() -> Vec<PlacedCourt> {
         .collect()
 }
 
-/// Where the carousel's organ stands, in degrees north and east: inside the
-/// Looff Hippodrome at the foot of the pier.
-const CAROUSEL_AT_DEG: (f64, f64) = (34.010_083, -118.496_144);
+/// Where the carousel's organ stands, in degrees north and east: in the
+/// eastern corner of the Looff Hippodrome at the foot of the pier.
+const ORGAN_AT_DEG: (f64, f64) = (34.010_083, -118.495_992);
 /// How high the organ is above the deck, in metres.
 const ORGAN_ABOVE_M: f64 = 2.0;
 /// The hours the carousel turns between.
@@ -184,11 +192,7 @@ const CAROUSEL_HOURS: (f64, f64) = (10.0, 22.0);
 pub fn fixed_sounds() -> Vec<FixedSound> {
     vec![FixedSound {
         recipe: Recipe::Organ,
-        at: Geodetic::from_degrees(
-            CAROUSEL_AT_DEG.0,
-            CAROUSEL_AT_DEG.1,
-            PIER_DECK_M + ORGAN_ABOVE_M,
-        ),
+        at: Geodetic::from_degrees(ORGAN_AT_DEG.0, ORGAN_AT_DEG.1, PIER_DECK_M + ORGAN_ABOVE_M),
         hours: CAROUSEL_HOURS,
     }]
 }

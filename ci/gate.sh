@@ -330,6 +330,11 @@ went_through play-wheel "on foot"
 play play-coaster "riding the roller coaster" --play coaster --frame-seconds 0.133 --frames 790 \
     --time 2024-09-04T22:30Z --script '250:+w 283:-w 480:e'
 went_through play-coaster "on foot"
+# The hall of the carousel on the same pier: in through the front door, up on
+# to the deck, wait for it to stand, and on to a horse.
+play play-carousel "riding the carousel" --play carousel --frame-seconds 0.133 --frames 640 \
+    --time 2024-09-04T22:30Z --script '510:+w 538:-w 560:e'
+went_through play-carousel "on foot"
 play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
 play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
     --script '110:f'

@@ -1,10 +1,10 @@
 //! City Hall and the clock tower by the Promenade.
 
-use crate::kit::{Kit, Opening, Wall, paint};
-use ow_assembly::{Piece, lettering};
+use crate::kit::{Hollow, Kit, Opening, Wall, paint};
+use ow_assembly::{Piece, PieceShape, lettering};
 use ow_math::{Quat, Vec3};
-use ow_runtime::LandmarkModel;
-use std::f32::consts::FRAC_PI_2;
+use ow_runtime::{LandmarkModel, RoomLight};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 /// City Hall, of 1939: long low wings of pale concrete with squared corners
 /// and fluted piers between the windows, a taller middle that steps
@@ -28,14 +28,24 @@ pub(crate) fn city_hall() -> LandmarkModel {
         frame: bronze,
         lit: true,
     };
-    // The front, and a wing back from each end of it.
+    // The front, and a wing back from each end of it. The front's own wall
+    // stops at the middle, which stands before it.
+    let (mid, front) = (11.0, -27.4);
     for (x, z) in [
         ([-36.0, 36.0], [-26.0, -4.4]),
         ([-36.0, -18.3], [-4.4, 26.6]),
         ([16.8, 32.0], [-4.4, 15.4]),
     ] {
-        kit.slab(x, [DOWN_M, WINGS_M], z, pale);
-        for wall in Wall::of_box(x, z) {
+        kit.slab_round(x, [DOWN_M, WINGS_M], z, &LOBBY, pale);
+        let mut walls = Wall::of_box(x, z);
+        if x[0] < -mid && x[1] > mid {
+            let halves = [
+                Wall::new([x[0], z[0]], [-mid, z[0]]),
+                Wall::new([mid, z[0]], [x[1], z[0]]),
+            ];
+            walls.splice(..1, halves);
+        }
+        for wall in walls {
             let long = wall.long;
             wall.slab(&mut kit, [0.0, long], [DOWN_M, 0.9], [0.0, 0.16], stone);
             wall.slab(
@@ -74,15 +84,27 @@ pub(crate) fn city_hall() -> LandmarkModel {
         }
     }
     // The middle steps forward and up, twice.
-    let (mid, front) = (11.0, -27.4);
-    kit.slab([-mid, mid], [DOWN_M, 13.2], [front, -6.0], pale);
+    kit.slab_round([-mid, mid], [DOWN_M, 13.2], [front, -6.0], &LOBBY, pale);
     kit.slab(
         [-mid - 0.2, mid + 0.2],
         [12.9, 13.3],
         [front - 0.2, -5.8],
         stone,
     );
-    kit.slab([-7.4, 7.4], [DOWN_M, 14.6], [front - 0.8, -9.0], pale);
+    let block = [-7.4, 7.4];
+    kit.slab_round(block, [DOWN_M, 14.6], [LOBBY.z[0], -9.0], &LOBBY, pale);
+    let doorway = Hollow {
+        x: [-DOORWAY_M, DOORWAY_M],
+        y: [0.0, 3.9],
+        z: [front - 2.0, 0.0],
+    };
+    kit.slab_round(
+        block,
+        [DOWN_M, 14.6],
+        [front - 0.8, LOBBY.z[0]],
+        &doorway,
+        pale,
+    );
     kit.slab([-7.6, 7.6], [14.3, 14.7], [front - 1.0, -8.8], stone);
     let face = Wall::new([-7.4, front - 0.8], [7.4, front - 0.8]);
     let middle = face.long * 0.5;
@@ -104,7 +126,8 @@ pub(crate) fn city_hall() -> LandmarkModel {
             stone,
         );
     }
-    // The doorway: bands of tile stepping in to bronze doors.
+    // The doorway: bands of tile stepping in to bronze doors, which stand
+    // open.
     for (half, high, out, color) in [
         (3.6, 5.6, 0.12, blue),
         (3.15, 5.2, 0.2, yellow),
@@ -112,30 +135,21 @@ pub(crate) fn city_hall() -> LandmarkModel {
         (2.55, 4.6, 0.36, blue),
         (2.2, 4.2, 0.42, bronze),
     ] {
-        face.slab(
-            &mut kit,
-            [middle - half, middle + half],
-            [0.0, high],
-            [0.0, out],
-            color,
-        );
+        for side in [[-half, -DOORWAY_M], [DOORWAY_M, half]] {
+            let along = side.map(|at| middle + at);
+            face.slab(&mut kit, along, [0.0, high], [0.0, out], color);
+        }
+        let along = [middle - half, middle + half];
+        face.slab(&mut kit, along, [doorway.y[1], high], [0.0, out], color);
     }
-    for at in [-1.45, 0.0, 1.45] {
-        let door = Opening {
-            wide: 1.15,
-            high: 3.6,
-            arched: false,
-            frame: bronze,
-            lit: true,
-        };
-        let mut leaf = Kit::default();
-        Wall::new([-7.4, front - 1.24], [7.4, front - 1.24]).opening(
-            &mut leaf,
-            middle + at,
-            0.15,
-            &door,
+    for side in [-1.0, 1.0] {
+        let hinge = side * (DOORWAY_M - 0.04);
+        kit.slab(
+            [hinge - 0.04, hinge + 0.04],
+            [0.05, 3.6],
+            [LOBBY.z[0] + 0.05, LOBBY.z[0] + 1.75],
+            bronze,
         );
-        kit.add_all(leaf.into_pieces(), Vec3::ZERO, Quat::IDENTITY);
     }
     // Small squares of tile up both sides of it.
     for side in [-1.0, 1.0] {
@@ -213,7 +227,275 @@ pub(crate) fn city_hall() -> LandmarkModel {
         }
     }
     kit.post(tower + Vec3::Y * 25.0, 5.0, 0.16, shade);
-    kit.finish("city hall")
+    let lights = lobby(&mut kit);
+    LandmarkModel {
+        rooms: vec![LOBBY.room(lights)],
+        ..kit.finish("city hall")
+    }
+}
+
+/// Half the width of City Hall's doorway, in metres.
+const DOORWAY_M: f32 = 1.95;
+/// The space of City Hall's lobby, in metres. It reaches from just behind
+/// the front wall to under the tower.
+const LOBBY: Hollow = Hollow {
+    x: [-6.8, 6.8],
+    y: [0.0, 5.7],
+    z: [-27.75, -10.6],
+};
+
+/// City Hall's lobby: a floor of polished stone in a pattern of squares, a
+/// high band of tile, a mural of the hills and one of the bay, lamps on
+/// rods and a desk at the far end. The murals are our own and are not
+/// drawn after those in the real one. Returns its lights.
+fn lobby(kit: &mut Kit) -> Vec<RoomLight> {
+    /// How high the tile goes up the walls, in metres.
+    const TILE_M: f32 = 1.7;
+    /// How far apart the squares of the floor are, in metres.
+    const SQUARE_M: f32 = 1.7;
+    let plaster = paint([240, 230, 206]);
+    let sand = paint([214, 194, 156]);
+    let dark = paint([92, 62, 48]);
+    let blue = paint([26, 88, 150]);
+    let yellow = paint([236, 178, 44]);
+    let terracotta = paint([188, 84, 48]);
+    let bronze = paint([92, 76, 54]);
+    let wood = paint([116, 72, 42]);
+    let (x, y, z) = (LOBBY.x, LOBBY.y, LOBBY.z);
+    // The floor: squares set cornerwise, with a border.
+    kit.slab(x, [0.0, 0.02], z, sand);
+    for column in 0..7_u8 {
+        for row in 0..9_u8 {
+            let at = Vec3::new(
+                (f32::from(column) - 3.0) * SQUARE_M,
+                0.02,
+                z[0] + 1.75 + f32::from(row) * SQUARE_M,
+            );
+            let color = if (row + column) % 2 == 0 {
+                terracotta
+            } else {
+                dark
+            };
+            let square = Piece::block(Vec3::ZERO, Vec3::new(0.62, 0.02, 0.62), color);
+            kit.add(square.carried(at, Quat::from_rotation_y(FRAC_PI_4)));
+        }
+    }
+    let walls = LOBBY.walls();
+    for (index, wall) in walls.iter().enumerate() {
+        // The front wall has the doorway in its middle.
+        let half = wall.long * 0.5;
+        let lengths = if index == 0 {
+            vec![[0.0, half - DOORWAY_M], [half + DOORWAY_M, wall.long]]
+        } else {
+            vec![[0.0, wall.long]]
+        };
+        for along in lengths {
+            for (up, out, color) in [
+                ([0.0, 0.16], 0.06, dark),
+                ([0.16, TILE_M], 0.03, blue),
+                ([TILE_M - 0.42, TILE_M - 0.32], 0.045, yellow),
+                ([TILE_M, TILE_M + 0.1], 0.07, terracotta),
+            ] {
+                wall.slab(kit, along, up, [0.0, out], color);
+            }
+            // Small tiles set cornerwise in the band.
+            let count = ((along[1] - along[0]) / 0.6) as u16;
+            let step = (along[1] - along[0]) / f32::from(count.max(1));
+            for tile in 0..count {
+                let at = along[0] + step * (f32::from(tile) + 0.5);
+                let color = if tile % 2 == 0 { terracotta } else { yellow };
+                let up = [TILE_M - 0.24, TILE_M - 0.08];
+                wall.slab(kit, [at - 0.08, at + 0.08], up, [0.0, 0.045], color);
+            }
+        }
+        let long = [0.0, wall.long];
+        wall.slab(kit, long, [y[1] - 0.35, y[1]], [0.0, 0.16], plaster);
+        wall.slab(kit, long, [y[1] - 0.42, y[1] - 0.35], [0.0, 0.1], yellow);
+    }
+    hills(kit, &walls[1]);
+    bay(kit, &walls[3]);
+    // Doors to the offices, shut, on both sides of the desk.
+    for side in [-1.0, 1.0] {
+        let at = walls[2].long * 0.5 + side * 4.7;
+        walls[2].slab(
+            kit,
+            [at - 0.75, at + 0.75],
+            [0.0, 2.55],
+            [0.0, 0.08],
+            bronze,
+        );
+        for leaf in [-0.34, 0.34] {
+            let along = [at + leaf - 0.3, at + leaf + 0.3];
+            walls[2].slab(kit, along, [0.06, 2.4], [0.0, 0.12], wood);
+        }
+    }
+    kit.add_all(
+        lettering("INFORMATION", 0.4, 0.06, bronze),
+        Vec3::new(0.0, 3.3, z[1] - 0.03),
+        Quat::IDENTITY,
+    );
+    // The desk, with its ends turned back.
+    let desk = z[1] - 2.6;
+    for (x, z) in [
+        ([-2.1, 2.1], [desk, desk + 0.55]),
+        ([-2.1, -1.55], [desk + 0.55, desk + 1.4]),
+        ([1.55, 2.1], [desk + 0.55, desk + 1.4]),
+    ] {
+        kit.slab(x, [0.0, 1.0], z, wood);
+        kit.slab(
+            [x[0] - 0.05, x[1] + 0.05],
+            [1.0, 1.06],
+            [z[0] - 0.05, z[1] + 0.05],
+            dark,
+        );
+    }
+    kit.slab([-1.9, 1.9], [0.3, 0.7], [desk - 0.03, desk], yellow);
+    kit.slab([-1.8, 1.8], [0.38, 0.62], [desk - 0.05, desk], blue);
+    // Benches along both sides.
+    for side in [-1.0_f32, 1.0] {
+        for along in [z[0] + 5.0, z[0] + 9.6] {
+            let seat = [side * 6.3 - 0.3, side * 6.3 + 0.3];
+            kit.slab(seat, [0.38, 0.46], [along - 1.1, along + 1.1], wood);
+            for end in [-0.95, 0.95] {
+                kit.slab(
+                    [seat[0] + 0.05, seat[1] - 0.05],
+                    [0.0, 0.38],
+                    [along + end - 0.08, along + end + 0.08],
+                    bronze,
+                );
+            }
+        }
+    }
+    // Lamps on rods: a bronze ring round a bright drum.
+    let lamps = [z[0] + 4.2, z[0] + 12.0].map(|along| Vec3::new(0.0, y[1] - 1.5, along));
+    for at in lamps {
+        kit.post(at + Vec3::Y * 0.4, 1.1, 0.05, bronze);
+        kit.add(Piece::drum(at, Vec3::new(0.9, 0.5, 0.9), 1.0, plaster).glowing(LAMP_LIGHT));
+        for up in [-0.27, 0.27] {
+            kit.add(Piece::drum(
+                at + Vec3::Y * up,
+                Vec3::new(1.0, 0.08, 1.0),
+                1.0,
+                bronze,
+            ));
+        }
+    }
+    lamps
+        .map(|at| RoomLight {
+            at: at - Vec3::Y * 0.5,
+            lumens: 7_000.0,
+            reach_m: 16.0,
+        })
+        .to_vec()
+}
+
+/// The light of a lamp in City Hall's lobby, in candela per square metre.
+const LAMP_LIGHT: [f32; 3] = [4.6, 3.9, 2.7];
+/// Where the murals start up the wall and end, in metres.
+const MURAL_M: [f32; 2] = [2.0, 5.1];
+
+/// Fills a mural under a line: `line` gives how high it is, from 0 at the
+/// foot of the mural to 1 at its top, for a share of the way along.
+fn under(kit: &mut Kit, wall: &Wall, out: f32, color: [f32; 4], line: impl Fn(f32) -> f32) {
+    /// How many strips a line is made of.
+    const STRIPS: u8 = 96;
+    let ends = [0.5, wall.long - 0.5];
+    let step = (ends[1] - ends[0]) / f32::from(STRIPS);
+    for strip in 0..STRIPS {
+        let high = line((f32::from(strip) + 0.5) / f32::from(STRIPS));
+        let from = ends[0] + step * f32::from(strip);
+        let up = [
+            MURAL_M[0],
+            MURAL_M[0] + (MURAL_M[1] - MURAL_M[0]) * high.clamp(0.02, 1.0),
+        ];
+        wall.slab(kit, [from, from + step], up, [0.0, out], color);
+    }
+}
+
+/// The frame of a mural, and its sky.
+fn mural(kit: &mut Kit, wall: &Wall, sky: [f32; 4]) {
+    let ends = [0.5, wall.long - 0.5];
+    let frame = paint([92, 76, 54]);
+    wall.slab(kit, ends, MURAL_M, [0.0, 0.02], sky);
+    for up in [MURAL_M[0] - 0.08, MURAL_M[1]] {
+        let along = [ends[0] - 0.08, ends[1] + 0.08];
+        wall.slab(kit, along, [up, up + 0.08], [0.0, 0.14], frame);
+    }
+    for at in [ends[0] - 0.08, ends[1]] {
+        wall.slab(kit, [at, at + 0.08], MURAL_M, [0.0, 0.14], frame);
+    }
+}
+
+/// A mural of the mountains at sunrise, in flat shapes.
+fn hills(kit: &mut Kit, wall: &Wall) {
+    mural(kit, wall, paint([246, 208, 150]));
+    let sun = (wall.long * 0.68, 3.95);
+    for (across, out, color) in [
+        (2.1, 0.03, [250, 224, 168]),
+        (1.5, 0.036, [246, 186, 84]),
+        (1.0, 0.042, [232, 122, 52]),
+    ] {
+        wall.disc(kit, sun, across, out, paint(color));
+    }
+    for (out, color, high, sway, waves, from) in [
+        (0.052, [176, 132, 150], 0.56, 0.16, 7.0, 0.4),
+        (0.064, [128, 96, 124], 0.44, 0.13, 10.0, 2.1),
+        (0.076, [84, 104, 92], 0.32, 0.10, 8.0, 4.0),
+        (0.088, [58, 82, 58], 0.18, 0.07, 13.0, 1.0),
+    ] {
+        under(kit, wall, out, paint(color), |share| {
+            let turn = share * waves + from;
+            high + sway * (turn.sin() * 0.7 + (turn * 2.3).sin() * 0.3)
+        });
+    }
+}
+
+/// A mural of the bay with sails on it, in flat shapes.
+fn bay(kit: &mut Kit, wall: &Wall) {
+    mural(kit, wall, paint([168, 210, 226]));
+    for (at, up, across) in [(0.24, 4.5, 0.9), (0.28, 4.4, 0.7), (0.72, 4.7, 0.8)] {
+        let cloud = paint([244, 240, 228]);
+        wall.disc(kit, (wall.long * at, up), across, 0.03, cloud);
+    }
+    for (row, (out, color, high)) in [
+        (0.04, [70, 150, 172], 0.50),
+        (0.056, [44, 118, 152], 0.38),
+        (0.072, [30, 88, 126], 0.25),
+        (0.088, [226, 204, 158], 0.10),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let from = row as f32 * 1.3;
+        under(kit, wall, out, paint(color), |share| {
+            high + 0.025 * (share * 40.0 + from).sin()
+        });
+    }
+    for (at, up, tall, color) in [
+        (0.2, 3.35, 1.0, [246, 240, 224]),
+        (0.45, 3.1, 1.3, [214, 92, 52]),
+        (0.62, 3.4, 0.8, [246, 240, 224]),
+        (0.82, 3.05, 1.2, [238, 184, 62]),
+    ] {
+        let at = wall.long * at;
+        let sail = PieceShape::Prism { sides: 3, top: 0.0 };
+        let half = tall * 0.32;
+        wall.shape(
+            kit,
+            sail,
+            [at - half, at + half],
+            [up, up + tall],
+            [0.05, 0.1],
+            paint(color),
+        );
+        wall.slab(
+            kit,
+            [at - half, at + half],
+            [up - 0.12, up - 0.04],
+            [0.05, 0.1],
+            paint([92, 62, 48]),
+        );
+    }
 }
 
 /// A clock face with its hands at ten past ten, looking along -Z.
