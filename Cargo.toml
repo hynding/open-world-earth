@@ -51,6 +51,7 @@ earth-physics-rapier = { path = "crates/adapters/earth-physics-rapier" }
 earth-physics-avian = { path = "crates/adapters/earth-physics-avian" }
 earth-audio-kira = { path = "crates/adapters/earth-audio-kira" }
 earth-net-tungstenite = { path = "crates/adapters/earth-net-tungstenite" }
+earth-net-webtransport = { path = "crates/adapters/earth-net-webtransport" }
 earth-geodata-pack = { path = "crates/adapters/earth-geodata-pack" }
 earth-script-rhai = { path = "crates/adapters/earth-script-rhai" }
 earth-script-wasm = { path = "crates/adapters/earth-script-wasm" }
@@ -73,7 +74,14 @@ rhai = { version = "~1.27", default-features = false, features = ["std", "sync",
 # number results the same on every machine, which replays need.
 wasmi = { version = "2.0.6", features = ["deterministic"] }
 wgpu = { version = "30.0.2", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12"] }
+rustls = { version = "0.23.49", default-features = false, features = ["std", "aws_lc_rs", "prefer-post-quantum"] }
+rustls-native-certs = "0.8.5"
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+# WebTransport over QUIC. `aws-lc-rs` does the cryptography, as it does for the
+# WebSocket adapter; "self-signed" makes a server's own short-lived
+# certificate; "quinn" gives the settings that bound what a stranger can cost.
+wtransport = { version = "0.7.2", default-features = false, features = ["aws-lc-rs", "self-signed", "quinn"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time"] }
 kira = { version = "0.12", default-features = false, features = ["cpal", "wav", "pcm"] }
 wasm-bindgen = "0.2"
 web-sys = "0.3"

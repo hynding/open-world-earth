@@ -13,12 +13,21 @@
 //! what it sends leaves late and what it receives is handed over late.
 //! What is held back leaves on a later `poll`, so an end with a delay
 //! must be polled for its messages to go.
+//!
+//! An address that begins with `wss://` is encrypted, with TLS, and the
+//! client makes sure of whom it speaks to: by the hash of the server's
+//! certificate where the address carries one, and otherwise by the
+//! machine's own certificate authorities.
 
-use ow_port_net::{Delivery, NetCapabilities, NetError, NetEvent, NetPort, PeerId};
+mod stream;
+
+use ow_port_net::{Delivery, NetCapabilities, NetError, NetEvent, NetPort, PeerId, ServerAddress};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+use stream::{Stream, TlsServer};
 use tungstenite::handshake::MidHandshake;
 use tungstenite::handshake::client::ClientHandshake;
 use tungstenite::handshake::server::{NoCallback, ServerHandshake};
@@ -30,6 +39,12 @@ pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 pub const SERVER: PeerId = PeerId(0);
 /// How long a client waits to reach its server, in seconds.
 const CONNECT_SECONDS: u64 = 5;
+/// How long a caller may take over the handshake, in seconds.
+const HANDSHAKE_SECONDS: u64 = 10;
+/// The most callers in the middle of the handshake. More wait at the door.
+const MAX_SHAKING: usize = 256;
+/// The scheme of an encrypted address.
+pub const ENCRYPTED_SCHEME: &str = "wss";
 /// The first byte of a message sent as unreliable.
 const UNRELIABLE: u8 = 0;
 /// The first byte of a message sent as reliable and ordered.
@@ -84,7 +99,11 @@ fn ended(error: &tungstenite::Error) -> bool {
         tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed => true,
         tungstenite::Error::Io(io) => matches!(
             io.kind(),
-            ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::BrokenPipe
+            ErrorKind::ConnectionReset
+                | ErrorKind::ConnectionAborted
+                | ErrorKind::BrokenPipe
+                // An encrypted connection cut off with no goodbye.
+                | ErrorKind::UnexpectedEof
         ),
         _ => false,
     }
@@ -108,7 +127,7 @@ impl Unsent {
 
 /// One connection that has finished its handshake.
 struct Link {
-    socket: WebSocket<TcpStream>,
+    socket: WebSocket<Stream>,
 }
 
 /// What reading a link found.
@@ -211,14 +230,17 @@ impl Lag {
     }
 }
 
-type Shaking = MidHandshake<ServerHandshake<TcpStream, NoCallback>>;
+type Shaking = MidHandshake<ServerHandshake<Stream, NoCallback>>;
 
 /// The server's end: listens on an address and serves every client
 /// that connects.
 pub struct WsServer {
     listener: TcpListener,
     address: SocketAddr,
-    shaking: Vec<Shaking>,
+    /// What encrypts connections, if they are encrypted.
+    tls: Option<Arc<TlsServer>>,
+    /// The handshakes under way, each with when it is given up.
+    shaking: Vec<(Instant, Shaking)>,
     links: BTreeMap<PeerId, Link>,
     next_peer: u64,
     lag: Lag,
@@ -232,6 +254,26 @@ impl WsServer {
     /// free port. `delay_seconds` holds everything back that long each
     /// way, and is 0 in ordinary use.
     pub fn listen(address: &str, delay_seconds: f64) -> Result<Self, String> {
+        Self::listen_with(address, delay_seconds, None)
+    }
+
+    /// Listens for encrypted connections only. The certificate, with those
+    /// that vouch for it after it, and its private key are given as PEM text.
+    pub fn listen_encrypted(
+        address: &str,
+        delay_seconds: f64,
+        certificate_pem: &str,
+        key_pem: &str,
+    ) -> Result<Self, String> {
+        let tls = stream::server_tls(certificate_pem, key_pem)?;
+        Self::listen_with(address, delay_seconds, Some(tls))
+    }
+
+    fn listen_with(
+        address: &str,
+        delay_seconds: f64,
+        tls: Option<Arc<TlsServer>>,
+    ) -> Result<Self, String> {
         let listener = TcpListener::bind(address)
             .map_err(|error| format!("cannot listen on {address}: {error}"))?;
         listener
@@ -243,6 +285,7 @@ impl WsServer {
         Ok(Self {
             listener,
             address,
+            tls,
             shaking: Vec::new(),
             closed: Vec::new(),
             links: BTreeMap::new(),
@@ -256,7 +299,7 @@ impl WsServer {
         self.address.to_string()
     }
 
-    fn welcome(&mut self, socket: WebSocket<TcpStream>, events: &mut Vec<NetEvent>) {
+    fn welcome(&mut self, socket: WebSocket<Stream>, events: &mut Vec<NetEvent>) {
         let peer = PeerId(self.next_peer);
         self.next_peer += 1;
         self.links.insert(peer, Link { socket });
@@ -265,15 +308,13 @@ impl WsServer {
 
     fn shake(
         &mut self,
-        result: Result<
-            WebSocket<TcpStream>,
-            HandshakeError<ServerHandshake<TcpStream, NoCallback>>,
-        >,
+        result: Result<WebSocket<Stream>, HandshakeError<ServerHandshake<Stream, NoCallback>>>,
+        give_up_at: Instant,
         events: &mut Vec<NetEvent>,
     ) {
         match result {
             Ok(socket) => self.welcome(socket, events),
-            Err(HandshakeError::Interrupted(mid)) => self.shaking.push(mid),
+            Err(HandshakeError::Interrupted(mid)) => self.shaking.push((give_up_at, mid)),
             // Not a WebSocket client, or gone already.
             Err(HandshakeError::Failure(_)) => {}
         }
@@ -286,17 +327,27 @@ impl WsServer {
             events.push(NetEvent::Disconnected(peer, "closed locally".to_owned()));
         }
         // New connections.
-        while let Ok((stream, _)) = self.listener.accept() {
+        while self.shaking.len() < MAX_SHAKING
+            && let Ok((stream, _)) = self.listener.accept()
+        {
             if stream.set_nonblocking(true).is_err() {
                 continue;
             }
             let _ = stream.set_nodelay(true);
+            let Some(stream) = Stream::as_server(stream, self.tls.as_ref()) else {
+                continue;
+            };
+            let give_up_at = Instant::now() + Duration::from_secs(HANDSHAKE_SECONDS);
             let result = tungstenite::accept(stream);
-            self.shake(result, events);
+            self.shake(result, give_up_at, events);
         }
-        for mid in std::mem::take(&mut self.shaking) {
-            let result = mid.handshake();
-            self.shake(result, events);
+        let now = Instant::now();
+        for (give_up_at, mid) in std::mem::take(&mut self.shaking) {
+            // Whoever calls and then says nothing takes up a place.
+            if now < give_up_at {
+                let result = mid.handshake();
+                self.shake(result, give_up_at, events);
+            }
         }
         // What was held back to stand in for distance.
         for (to, message) in self.lag.due_messages() {
@@ -393,7 +444,7 @@ impl NetPort for WsServer {
 /// A client's end: one connection to a server.
 pub struct WsClient {
     /// The handshake, until the server has answered it.
-    shaking: Option<MidHandshake<ClientHandshake<TcpStream>>>,
+    shaking: Option<MidHandshake<ClientHandshake<Stream>>>,
     link: Option<Link>,
     /// Told to the client on its next poll.
     news: Vec<NetEvent>,
@@ -401,22 +452,25 @@ pub struct WsClient {
 }
 
 impl WsClient {
-    /// Connects to a server at an address such as `ws://example.org:7777`
-    /// or `127.0.0.1:7777`. The server's answer is waited for in `poll`,
-    /// which tells of the connection once it is made. `delay_seconds`
-    /// holds everything back that long each way, and is 0 in ordinary
-    /// use.
+    /// Connects to a server at an address such as `ws://example.org:7777`,
+    /// `127.0.0.1:7777` or, encrypted, `wss://example.org:7777`. The server's
+    /// answer is waited for in `poll`, which tells of the connection once it
+    /// is made. `delay_seconds` holds everything back that long each way, and
+    /// is 0 in ordinary use.
     pub fn connect(address: &str, delay_seconds: f64) -> Result<Self, String> {
-        if address.starts_with("wss://") {
-            return Err(format!(
-                "{address}: encrypted connections are not supported yet; use ws://"
-            ));
-        }
-        let host = address
-            .trim_start_matches("ws://")
-            .trim_end_matches('/')
-            .to_owned();
-        let target = host
+        let server = ServerAddress::parse(address)?;
+        let tls = match server.scheme.as_str() {
+            ENCRYPTED_SCHEME => Some(stream::client_tls(server.certificate)?),
+            "ws" if server.certificate.is_some() => {
+                return Err(format!(
+                    "{address}: a certificate can only be checked over {ENCRYPTED_SCHEME}://"
+                ));
+            }
+            "ws" => None,
+            other => return Err(format!("{address}: {other}:// is not a WebSocket address")),
+        };
+        let target = server
+            .machine()
             .to_socket_addrs()
             .map_err(|error| format!("{address}: {error}"))?
             .next()
@@ -433,7 +487,9 @@ impl WsClient {
             news: Vec::new(),
             lag: Lag::new(delay_seconds),
         };
-        match tungstenite::client(format!("ws://{host}/"), stream) {
+        let stream = Stream::as_client(stream, tls, &server.host)?;
+        // Whatever encrypts is below this already, so the scheme is plain.
+        match tungstenite::client(format!("ws://{}/", server.machine()), stream) {
             Ok((socket, _)) => client.connected(socket),
             Err(HandshakeError::Interrupted(mid)) => client.shaking = Some(mid),
             Err(HandshakeError::Failure(error)) => {
@@ -443,7 +499,7 @@ impl WsClient {
         Ok(client)
     }
 
-    fn connected(&mut self, socket: WebSocket<TcpStream>) {
+    fn connected(&mut self, socket: WebSocket<Stream>) {
         self.link = Some(Link { socket });
         self.news.push(NetEvent::Connected(SERVER));
     }
@@ -535,6 +591,9 @@ impl NetPort for WsClient {
         }
     }
 }
+
+#[cfg(test)]
+mod encrypted_tests;
 
 #[cfg(test)]
 mod tests {
