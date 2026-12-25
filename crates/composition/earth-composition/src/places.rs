@@ -1,6 +1,11 @@
 //! Named views of the first region, and the tour through them.
 
+use ow_assembly::WheelShape;
+use ow_geo::Geodetic;
+use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
+use ow_runtime::play::PlacedCourt;
+use std::f64::consts::FRAC_PI_2;
 
 /// A named place to look from.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -49,16 +54,20 @@ pub struct Start {
     pub longitude_deg: f64,
     /// The compass direction faced, in degrees clockwise from north.
     pub heading_deg: f64,
+    /// About how high the deck stood on is, in metres above the
+    /// ellipsoid, where the start is not on the ground.
+    pub deck_m: Option<f64>,
 }
 
 /// The named starts.
-pub const STARTS: [Start; 6] = [
+pub const STARTS: [Start; 7] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
         latitude_deg: 34.01835,
         longitude_deg: -118.49927,
         heading_deg: 45.0,
+        deck_m: None,
     },
     Start {
         name: "beach",
@@ -66,6 +75,15 @@ pub const STARTS: [Start; 6] = [
         latitude_deg: 34.01000,
         longitude_deg: -118.49830,
         heading_deg: 225.0,
+        deck_m: None,
+    },
+    Start {
+        name: "wheel",
+        description: "on Santa Monica Pier, at the foot of the Pacific Wheel",
+        latitude_deg: 34.00823,
+        longitude_deg: -118.49803,
+        heading_deg: 90.0,
+        deck_m: Some(PIER_DECK_M),
     },
     Start {
         name: "village",
@@ -73,6 +91,7 @@ pub const STARTS: [Start; 6] = [
         latitude_deg: 34.04553,
         longitude_deg: -118.52571,
         heading_deg: 270.0,
+        deck_m: None,
     },
     Start {
         name: "bluff",
@@ -80,6 +99,7 @@ pub const STARTS: [Start; 6] = [
         latitude_deg: 34.01640,
         longitude_deg: -118.50160,
         heading_deg: 150.0,
+        deck_m: None,
     },
     Start {
         name: "shop",
@@ -88,6 +108,7 @@ pub const STARTS: [Start; 6] = [
         latitude_deg: 34.015460,
         longitude_deg: -118.496450,
         heading_deg: 316.0,
+        deck_m: None,
     },
     Start {
         name: "airport",
@@ -96,8 +117,49 @@ pub const STARTS: [Start; 6] = [
         latitude_deg: 34.01901,
         longitude_deg: -118.44697,
         heading_deg: 225.0,
+        deck_m: None,
     },
 ];
+
+/// The Pacific Wheel's name, as it is on the map.
+const PACIFIC_WHEEL: &str = "Pacific Wheel";
+/// Where the middle of the Pacific Wheel's axle is over, in degrees north
+/// and east: the middle of its outline on the map.
+const PACIFIC_WHEEL_AT_DEG: (f64, f64) = (34.008_227_5, -118.497_834);
+/// The height of the pier's deck under it, in metres, as in the tiles.
+const PIER_DECK_M: f64 = 7.2;
+
+/// The big wheels of the world: the Pacific Wheel on Santa Monica Pier,
+/// which the map has only as a block. Its outline there runs north and
+/// south, so its axle points east.
+pub fn big_wheels() -> Vec<PlacedWheel> {
+    vec![PlacedWheel {
+        name: PACIFIC_WHEEL.to_owned(),
+        foot: Geodetic::from_degrees(PACIFIC_WHEEL_AT_DEG.0, PACIFIC_WHEEL_AT_DEG.1, PIER_DECK_M),
+        facing_rad: FRAC_PI_2,
+        shape: WheelShape::default(),
+    }]
+}
+
+/// Where the volleyball courts on the sand north of the pier are, in
+/// degrees north and east. The map has none there to go by, so these are
+/// placed by us, in the open beside the "beach" start.
+const COURTS_AT_DEG: [(f64, f64); 2] = [(34.009_713, -118.498_185), (34.009_803, -118.498_078)];
+/// The compass direction the shore runs in there, in degrees.
+const SHORE_RUNS_DEG: f64 = 315.0;
+
+/// The volleyball courts of the world: two on the beach at Santa Monica,
+/// side by side and laid along the shore.
+pub fn volleyball_courts() -> Vec<PlacedCourt> {
+    COURTS_AT_DEG
+        .iter()
+        .map(|(latitude_deg, longitude_deg)| PlacedCourt {
+            name: "Santa Monica Beach".to_owned(),
+            middle: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
+            facing_rad: SHORE_RUNS_DEG.to_radians(),
+        })
+        .collect()
+}
 
 /// The start with the given name.
 pub fn start(name: &str) -> Option<&'static Start> {

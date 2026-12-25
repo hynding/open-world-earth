@@ -23,7 +23,8 @@ struct Instance {
     base_color: vec4<f32>,
     // Emitted light, and in w the fraction by which to draw nearer.
     emissive_bias: vec4<f32>,
-    // One over the scale squared, and in w 1 for an unlit surface.
+    // One over the scale squared, and in w 1 for an unlit surface
+    // and -1 for one whose vertex colours are not to be drawn.
     normal_scale_unlit: vec4<f32>,
 };
 
@@ -31,6 +32,8 @@ struct Instance {
 @group(1) @binding(0) var<uniform> instance: Instance;
 @group(2) @binding(0) var color_texture: texture_2d<f32>;
 @group(2) @binding(1) var color_sampler: sampler;
+@group(3) @binding(0) var light_texture: texture_2d<f32>;
+@group(3) @binding(1) var light_sampler: sampler;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
@@ -59,7 +62,7 @@ fn vertex(in: VertexIn) -> VertexOut {
     let scaled = in.normal * instance.normal_scale_unlit.xyz;
     out.normal = (instance.model_view * vec4<f32>(scaled, 0.0)).xyz;
     out.uv = in.uv;
-    out.color = in.color;
+    out.color = select(in.color, vec4<f32>(1.0), instance.normal_scale_unlit.w < -0.5);
     return out;
 }
 
@@ -67,6 +70,8 @@ fn vertex(in: VertexIn) -> VertexOut {
 fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surface = instance.base_color * in.color
         * textureSample(color_texture, color_sampler, in.uv);
+    let given = instance.emissive_bias.rgb
+        * textureSample(light_texture, light_sampler, in.uv).rgb;
     var shown = surface.rgb;
     if instance.normal_scale_unlit.w < 0.5 {
         var normal = normalize(in.normal);
@@ -79,7 +84,7 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
             light += one.color.rgb * max(dot(normal, one.toward.xyz), 0.0) * one.toward.w;
         }
         // A matt surface sends back its colour over pi of the light on it.
-        let lit = surface.rgb * light / 3.14159265 + instance.emissive_bias.rgb;
+        let lit = surface.rgb * light / 3.14159265 + given;
         // Bright values are folded into what a screen can show.
         shown = vec3<f32>(1.0) - exp(-lit);
     }

@@ -8,14 +8,17 @@ use crate::platform_port::BevyPlatform;
 use crate::render_port::BevyRender;
 use crate::shared::SharedHandle;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
+use crate::water::WaterPlugin;
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
 use bevy::render::settings::WgpuFeatures;
+use bevy::time::TimeUpdateStrategy;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowResolution};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformError, Viewport};
 use ow_port_render::RenderCapabilities;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 /// The shared state, as a Bevy resource.
 #[derive(Resource)]
@@ -137,6 +140,7 @@ impl HostPort for BevyHost {
             primary_window: Some(window),
             ..WindowPlugin::default()
         }))
+        .add_plugins(WaterPlugin)
         .insert_resource(SharedResource(shared))
         .insert_resource(Handler(Mutex::new(handler)))
         .insert_resource(FixedFrame(config.fixed_frame_seconds))
@@ -156,6 +160,11 @@ impl HostPort for BevyHost {
             )
                 .chain(),
         );
+        if let Some(seconds) = config.fixed_frame_seconds {
+            // What moves by itself keeps time with the frames too.
+            let frame = Duration::try_from_secs_f64(seconds).unwrap_or_default();
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(frame));
+        }
         match app.run() {
             AppExit::Success => Ok(()),
             AppExit::Error(code) => Err(PlatformError::StartupFailed(format!(

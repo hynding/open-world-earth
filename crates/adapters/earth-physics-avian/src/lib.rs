@@ -822,12 +822,13 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_breach, check_collide, check_crash, check_crowd_timed, check_cycle,
-        check_damage, check_day, check_drive_lead, check_fire, check_fishing, check_gear,
-        check_handover, check_jump, check_junctions, check_knock, check_law, check_pet, check_play,
-        check_quake, check_rewind, check_round, check_session, check_shared, check_shove,
-        check_solid, check_sub, check_surf, check_surge, check_swim_lead, check_together,
-        check_town,
+        CROWD, check_blackout, check_body_lead, check_breach, check_collide, check_craft_lead,
+        check_crash, check_crossing, check_crowd_timed, check_cycle, check_damage, check_day,
+        check_deck, check_drive_lead, check_fire, check_fishing, check_gear, check_handover,
+        check_jump, check_junctions, check_kerb, check_knock, check_lamp, check_law, check_pet,
+        check_play, check_quake, check_rewind, check_round, check_session, check_shared,
+        check_shove, check_solid, check_sub, check_surf, check_surge, check_swim_lead,
+        check_together, check_town, check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1050,6 +1051,30 @@ mod tests {
     }
 
     #[test]
+    fn a_start_and_a_save_stand_on_the_deck_on_avian() {
+        let report = check_deck(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.on_m > report.under_m + 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_rides_the_big_wheel_on_avian() {
+        let report = check_wheel(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.highest_m > 22.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_power_cut_stops_the_wheel_and_the_lights_on_avian() {
+        let report = check_blackout(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.took_turns > 0, "{report:?}");
+    }
+
+    #[test]
+    fn whatever_a_player_moves_in_answers_at_once_on_avian() {
+        let report = check_craft_lead(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.legs.len(), 7, "{report:?}");
+    }
+
+    #[test]
     fn a_driver_sees_their_own_steering_at_once_on_avian() {
         let report = check_drive_lead(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.answered_after_s < report.went_after_s, "{report:?}");
@@ -1065,6 +1090,48 @@ mod tests {
     fn traffic_minds_the_junctions_on_avian() {
         let report = check_junctions(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.crossed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_diver_a_surfer_and_a_swinger_see_their_own_moves_at_once() {
+        let report = check_body_lead(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.swing.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn a_player_joins_a_game_of_volleyball_and_plays_the_ball() {
+        let report = check_volley(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.by_player >= 3, "{report:?}");
+    }
+
+    #[test]
+    fn walls_stop_a_jetpack_and_wreck_an_aeroplane() {
+        let report = check_walls(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.pilot_hurt > 0.0 && report.slid_m > 3.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_parked_car_is_shoved_by_one_and_another_is_driven_off() {
+        let report = check_kerb(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.hit_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_brings_a_street_light_down_on_avian() {
+        let report = check_lamp(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.went_on_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn people_cross_with_care_on_avian() {
+        let report = check_crossing(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.people.crossed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_boat_and_a_swimmer_ride_the_waves_on_avian() {
+        let report = check_waves(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.boat_rose_m > 0.0, "{report:?}");
     }
 
     #[test]

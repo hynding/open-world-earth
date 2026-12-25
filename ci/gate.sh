@@ -312,6 +312,11 @@ went_through play-boat "on foot" swimming
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
+# The big wheel on the pier: the player starts on the deck, not in the
+# water under it, walks to the foot of the wheel and is carried round.
+play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
+    --time 2024-09-05T01:20Z --script '45:+w 73:-w 75:e'
+went_through play-wheel "on foot"
 play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
 play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
     --script '110:f'
@@ -402,8 +407,10 @@ step "dedicated server: a ban outlasts the server"
 # list. The same device under another name must be told it is banned, and
 # must be let in once the ban is lifted.
 bans="$out/bans.txt"
+moderators="$out/moderators.txt"
+servers="$out/servers.txt"
 console="$out/bans-console"
-rm -f "$bans" "$console" "$out"/bans-*.log
+rm -f "$bans" "$moderators" "$servers" "$console" "$out"/bans-*.log
 serving=""
 stop_serving() {
     # In a group: a redirection on a bare exec would stay on the gate itself.
@@ -417,7 +424,7 @@ trap stop_serving EXIT
 serve_bans() {
     mkfifo "$console"
     target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
-        --name "The door" --bans "$bans" < "$console" > "$1" 2>&1 &
+        --name "The door" --bans "$bans" --moderators "$moderators" < "$console" > "$1" 2>&1 &
     serving=$!
     exec 9> "$console"
     bans_say "$1" 'listening on ws://'
@@ -455,14 +462,67 @@ bans_say "$out/bans-second.log" 'lobby: Bo may come back'
 bans_join Bo "$out/bans-back.log"
 grep -q 'session: welcomed to "The door" as Bo' "$out/bans-back.log" \
     || { echo "bans: Bo was kept out after the ban was lifted" >&2; exit 1; }
+
+# Another device chooses this server from a list, by the number it has
+# there: the first on the list is not there to be chosen. While it is in,
+# whoever runs the server makes it a moderator, which is kept.
+printf '# Servers\nws://127.0.0.1:1 nobody\n%s ours\n' "$address" > "$servers"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 900 \
+    --servers "$servers" --name Chooser --token 9021 --script '200:1 300:2' \
+    > "$out/bans-chooser.log" 2>&1 &
+joining=$!
+bans_say "$out/bans-second.log" 'lobby: Chooser joined'
+echo "moderator Chooser" >&9
+bans_say "$out/bans-second.log" 'lobby: Chooser is a moderator'
+wait "$joining"
+grep -q 'session: welcomed to "The door" as Chooser' "$out/bans-chooser.log" \
+    || { echo "servers: the server chosen from the list was not joined" >&2; exit 1; }
 stop_serving
+grep -q '^000000000000233d Chooser$' "$moderators" \
+    || { echo "moderators: the moderator was not kept" >&2; exit 1; }
 trap - EXIT
 if [ "$(grep -vc '^#' "$bans")" -ne 0 ]; then
     echo "bans: the lifted ban is still in the file" >&2
     exit 1
 fi
-rm -f "$bans"
-echo "  Bo: $(sed -n 's/.*session: \(refused: .*\)/\1/p' "$out/bans-Bo.log" "$out/bans-Robert.log" | tr '\n' ' ')then welcomed"
+rm -f "$bans" "$moderators" "$servers"
+echo "  Bo: $(sed -n 's/.*session: \(refused: .*\)/\1/p' "$out/bans-Bo.log" "$out/bans-Robert.log" | tr '\n' ' ')then welcomed, and chose the server from a list"
+
+step "dedicated server: a desktop player over UDP on a poor line"
+# Two in a hundred datagrams are lost each way and every one is 40 ms late.
+# What the player presses must still reach the server, whose log says that
+# they joined a game, and another player must come in over WebSocket at the
+# same door.
+rm -f "$out"/udp-*.log
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play 34.009762,-118.498245,135 \
+    --name "The sand" < /dev/null > "$out/udp-server.log" 2>&1 &
+serving=$!
+trap stop_serving EXIT
+bans_say "$out/udp-server.log" 'listening on ws://'
+address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$out/udp-server.log" | head -n 1)"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 1200 \
+    --connect "udp${address#ws}" --loss-percent 2 --lag-ms 40 --name Uma --token 9031 \
+    --script '700:e' > "$out/udp-Uma.log" 2>&1 &
+joining=$!
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 1200 \
+    --connect "$address" --name Wes --token 9032 > "$out/udp-Wes.log" 2>&1
+wait "$joining"
+stop_serving
+trap - EXIT
+if grep '^\[\(warning\|error\)\]' "$out"/udp-*.log >&2; then
+    echo "udp: problems were reported" >&2
+    exit 1
+fi
+for name in Uma Wes; do
+    grep -q "session: welcomed to \"The sand\" as $name" "$out/udp-$name.log" \
+        || { echo "udp: $name was never welcomed" >&2; exit 1; }
+    grep -q 'session: 2 here' "$out/udp-$name.log" \
+        || { echo "udp: $name was never told of the other" >&2; exit 1; }
+    on_the_ground "udp: $name" "$out/udp-$name.log"
+done
+grep -q 'play: a player joined a volleyball game' "$out/udp-server.log" \
+    || { echo "udp: what Uma pressed never reached the server" >&2; exit 1; }
+echo "  $(grep -o 'lobby: Uma joined.*' "$out/udp-server.log")"
 fi
 
 if wanted living; then
@@ -612,11 +672,14 @@ step "events: a push, an officer and a penalty"
 # several to send an officer, which the headless check shows. Here the
 # law is set to send one at the first push, so one passer-by is enough.
 # The player walks up the pavement pressing the push control until
-# someone is in front of them, then stands and waits.
+# someone is in front of them, then stands and waits. The run is recorded
+# because a recorded one waits for its tiles, so the same people are on the
+# pavement every time, however busy the machine is.
 pushes=""
 for frame in $(seq 125 4 300); do pushes="$pushes $frame:q"; done
 play play-push "on foot" --play street --rule traffic.density=0 --rule law.sought_at=1 \
-    --frame-seconds 0.1 --frames 575 --script "100:+d 106:-d 106:+w$pushes 300:-w"
+    --record "$out/push.owrp" --frame-seconds 0.1 --frames 575 \
+    --script "100:+d 103:-d 103:+w$pushes 300:-w"
 said play-push 'play: a player pushed someone over' \
     'play: an officer set out on foot [0-9]* m from a player' \
     'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$250.00'
@@ -686,6 +749,21 @@ said play-collide 'play: a car ran into a car in traffic at [0-9]* m/s, which ' 
     'play: someone called the police about a player, who was warned'
 echo "  $(grep -o 'a car ran into.*' "$out/native-play-collide.log")"
 
+step "events: a parked car taken from a residential street"
+# Up the street and across to the car at the right-hand kerb, in, and away
+# along the road. The car is somebody's, so the police hear of it.
+play play-kerb "driving" --play 34.0227,-118.4933,315 --frame-seconds 0.1 \
+    --frames 300 --script '100:+w 100:+d 125:-w 125:-d 130:e 140:+w'
+said play-kerb "play: a player drove off in someone's parked car" \
+    'play: someone called the police about a player, who was warned'
+
+step "events: a game of volleyball on the sand"
+# On to the nearer court, into the game, and up to the net to wait for a
+# ball: the locals play on around the player.
+play play-volley "on foot" --play 34.009762,-118.498245,135 --frame-seconds 0.1 \
+    --frames 330 --script '100:e 120:+w 128:-w'
+said play-volley 'play: a player joined a volleyball game at Santa Monica Beach'
+
 step "events: a wave caught and ridden at the beach"
 # Down the sand and out through the shallows, round to face the beach,
 # and paddling when a breaker arrives. The frame is taken on the wave.
@@ -703,6 +781,35 @@ play play-surge "swimming" --play beach --frame-seconds 0.1 --frames 400 \
     --script '100:+w 100:+shift 240:-w 240:-shift'
 said play-surge 'play: a storm surge began: the sea rises 3.0 m over 20 s'
 echo "  $(grep -o 'a storm surge began.*' "$out/native-play-surge.log")"
+
+step "events: what if the power went out"
+# The scenario cuts the power five seconds in. The frame is taken in the
+# dark, at the foot of the big wheel with its lamps out.
+play play-power-cut "on foot" --play wheel --frame-seconds 0.2 --frames 130 \
+    --time 2024-09-05T03:20Z --scenario-file scenarios/what-if-power-cut.scenario
+said play-power-cut 'play: The power has gone out'
+
+step "events: a street at night, lit and in a power cut"
+# The same moment on the same street. With the power on, the lamps, the
+# road under them and the walls beside them are lit, so that frame must be
+# clearly the brighter.
+night="--play street --frame-seconds 0.2 --frames 130 --time 2024-02-06T04:30Z --weather clear"
+# shellcheck disable=SC2086
+play play-street-lit "on foot" $night
+# shellcheck disable=SC2086
+play play-street-dark "on foot" $night --scenario-file scenarios/what-if-power-cut.scenario
+said play-street-dark 'play: The power has gone out'
+# The road ahead and the walls beside it, clear of the words on the screen.
+street_brightness() {
+    convert "$1" -crop 420x90+440+205 +repage -colorspace Gray -format '%[fx:mean]' info:
+}
+lit="$(street_brightness "$out/native-play-street-lit.png")"
+dark="$(street_brightness "$out/native-play-street-dark.png")"
+if ! awk -v l="$lit" -v d="$dark" 'BEGIN { exit !(l > d * 1.3) }'; then
+    echo "the lit street (brightness $lit) is not brighter than the dark one ($dark)" >&2
+    exit 1
+fi
+echo "  brightness $lit with the lights on, $dark in the power cut"
 fi
 
 if wanted together; then

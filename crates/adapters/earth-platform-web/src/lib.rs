@@ -1,10 +1,10 @@
 //! The platform adapter for browsers.
 //!
 //! It finds out what the browser offers, checks that WebGPU is there (the
-//! project draws with WebGPU only), fetches blobs from the web server, reads
-//! the page address's parameters, writes logs to the console, puts error
-//! text on the page and connects to a session's server by WebSocket or
-//! WebTransport. On any
+//! project draws with WebGPU only), fetches blobs from the web server, keeps
+//! saved games in the browser, reads the page address's parameters, writes
+//! logs to the console, puts error text on the page and connects to a
+//! session's server by WebSocket or WebTransport. On any
 //! target that is not a browser the same functions exist and report that
 //! there is no browser, so the workspace builds everywhere.
 
@@ -14,11 +14,13 @@ use ow_port_platform::{PlatformCapabilities, PlatformError};
 mod browser;
 mod console_telemetry;
 mod fetch_storage;
+mod kept_storage;
 mod web_socket_net;
 mod web_transport_net;
 
 pub use console_telemetry::ConsoleTelemetry;
 pub use fetch_storage::FetchStorage;
+pub use kept_storage::KeptStorage;
 pub use web_socket_net::{MAX_MESSAGE_BYTES, SERVER, WebSocketNet};
 pub use web_transport_net::WebTransportNet;
 

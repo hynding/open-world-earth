@@ -2,6 +2,7 @@
 
 use crate::host::SharedResource;
 use crate::shared::RenderCommand;
+use crate::water::{WaterMaterial, Waves, has_waves};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
@@ -15,7 +16,7 @@ use bevy::render::render_resource::{
 use ow_math::DVec3;
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
-    TextureData, TextureFormat,
+    SeaDesc, TextureData, TextureFormat, TextureHandle,
 };
 use std::collections::HashMap;
 
@@ -34,6 +35,15 @@ const MAX_DEPTH_BIAS_FRACTION: f32 = 0.1;
 /// The fraction of light fog lets through at its half distance.
 const FOG_HALF: f32 = 0.5;
 
+/// A material as Bevy holds it.
+#[derive(Clone)]
+enum Surface {
+    /// Bevy's own lit material.
+    Plain(Handle<StandardMaterial>),
+    /// The same with waves.
+    Water(Handle<WaterMaterial>),
+}
+
 /// Bevy's side of every handle the core holds, plus the values needed to
 /// re-place everything when the origin moves.
 #[derive(Resource, Default)]
@@ -41,11 +51,12 @@ pub(crate) struct Mirror {
     origin: DVec3,
     meshes: HashMap<u64, Handle<Mesh>>,
     textures: HashMap<u64, Handle<Image>>,
-    materials: HashMap<u64, Handle<StandardMaterial>>,
+    materials: HashMap<u64, Surface>,
     instances: HashMap<u64, (Entity, ow_math::Transform)>,
     lights: HashMap<u64, (Entity, LightDesc)>,
     camera: Option<(Entity, CameraDesc)>,
     environment: Option<EnvironmentDesc>,
+    sea: SeaDesc,
 }
 
 /// Narrows a world transform to Bevy's 32-bit transform, relative to the origin.
@@ -167,11 +178,13 @@ fn with_mip_chain(mut pixels: Vec<u8>, width: u32, height: u32) -> (Vec<u8>, u32
 
 fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -> StandardMaterial {
     let [r, g, b, a] = desc.base_color;
+    let picture = |texture: Option<TextureHandle>| {
+        texture.and_then(|texture| textures.get(&texture.0).cloned())
+    };
     StandardMaterial {
         base_color: Color::linear_rgba(r, g, b, a),
-        base_color_texture: desc
-            .base_color_texture
-            .and_then(|texture| textures.get(&texture.0).cloned()),
+        base_color_texture: picture(desc.base_color_texture),
+        emissive_texture: picture(desc.emissive_texture),
         metallic: desc.metallic,
         perceptual_roughness: desc.roughness,
         emissive: LinearRgba::rgb(desc.emissive[0], desc.emissive[1], desc.emissive[2]),
@@ -305,6 +318,7 @@ pub(crate) fn apply_commands(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut waters: ResMut<Assets<WaterMaterial>>,
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
 ) {
@@ -331,13 +345,25 @@ pub(crate) fn apply_commands(
             }
             RenderCommand::CreateMaterial(handle, desc) => {
                 let material = build_material(&desc, &mirror.textures);
-                mirror.materials.insert(handle, materials.add(material));
+                let surface = if has_waves(&desc) {
+                    Surface::Water(waters.add(WaterMaterial {
+                        base: material,
+                        extension: Waves::new(&desc, &mirror.sea),
+                    }))
+                } else {
+                    Surface::Plain(materials.add(material))
+                };
+                mirror.materials.insert(handle, surface);
             }
-            RenderCommand::DestroyMaterial(handle) => {
-                if let Some(material) = mirror.materials.remove(&handle) {
+            RenderCommand::DestroyMaterial(handle) => match mirror.materials.remove(&handle) {
+                Some(Surface::Plain(material)) => {
                     materials.remove(&material);
                 }
-            }
+                Some(Surface::Water(material)) => {
+                    waters.remove(&material);
+                }
+                None => {}
+            },
             RenderCommand::SpawnInstance(handle, desc) => {
                 let InstanceDesc {
                     mesh,
@@ -359,10 +385,13 @@ pub(crate) fn apply_commands(
                 };
                 let mut entity = commands.spawn((
                     Mesh3d(mesh.clone()),
-                    MeshMaterial3d(material.clone()),
                     place(&transform, mirror.origin),
                     visibility,
                 ));
+                match material {
+                    Surface::Plain(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::Water(material) => entity.insert(MeshMaterial3d(material.clone())),
+                };
                 if !casts_shadows {
                     entity.insert(NotShadowCaster);
                 }
@@ -435,6 +464,18 @@ pub(crate) fn apply_commands(
                     insert_fog(&mut commands, camera, &environment);
                 }
                 mirror.environment = Some(environment);
+            }
+            RenderCommand::SetSea(sea) => {
+                if sea != mirror.sea {
+                    mirror.sea = sea;
+                    for surface in mirror.materials.values() {
+                        if let Surface::Water(water) = surface
+                            && let Some(mut water) = waters.get_mut(water)
+                        {
+                            water.extension.set(&sea);
+                        }
+                    }
+                }
             }
             RenderCommand::SetOrigin(origin) => {
                 mirror.origin = origin;
