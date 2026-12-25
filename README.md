@@ -72,6 +72,10 @@ Options, as `--name value` on the desktop or `?name=value` in the browser:
 version of the world; a state holds only the layers that differ from
 `base`).
 
+A game is saved while it is played. In the browser that needs nothing, and
+`?continue` carries on from the newest save; on the desktop add
+`--saves FOLDER`, and `--continue` to carry on. F9 saves at once.
+
 For the browser, build the client and serve it with the tiles beside it:
 
 ```sh

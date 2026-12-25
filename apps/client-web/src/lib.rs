@@ -6,6 +6,8 @@
 //! `tiles` folder beside the page. The page address takes the same options
 //! as the desktop command line, for example `?view=pier&quality=high`, and
 //! `?scene=test` shows the phase 0 test scene.
+//! A game that is played is saved in the browser, and `?continue` carries
+//! on from the newest one.
 //! `?connect=ws://HOST:PORT&name=NAME` joins a session a server keeps. On other targets the crate is
 //! empty apart from the constants, so the workspace builds everywhere.
 
@@ -39,17 +41,17 @@ mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        ClientAdapters, EarthOptions, Following, NetPort, remote_earth, single_player_earth,
-        single_player_test_scene,
+        AUTOSAVE_EVERY_S, ClientAdapters, EarthOptions, Following, NetPort, keep_saves,
+        remote_earth, single_player_earth, single_player_test_scene,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
-        ConsoleTelemetry, FetchStorage, WebSocketNet, device_token, probe, query_parameter,
-        report_panics_to_console, require_webgpu, show_message,
+        ConsoleTelemetry, FetchStorage, KeptStorage, WebSocketNet, device_token, probe,
+        query_parameter, report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_platform::{FrameHandler, HostPort};
-    use ow_port_telemetry::Severity;
+    use ow_port_telemetry::{Severity, TelemetryPort};
     use wasm_bindgen::prelude::wasm_bindgen;
 
     /// Called by the browser when the module has loaded.
@@ -83,7 +85,7 @@ mod start {
                 }
             }
             let tiles = query_parameter("tiles").unwrap_or_else(|| DEFAULT_TILES_URL.to_owned());
-            let adapters = ClientAdapters {
+            let mut adapters = ClientAdapters {
                 render: Box::new(render),
                 platform: Box::new(platform),
                 ui: Box::new(ui),
@@ -110,7 +112,27 @@ mod start {
                     following = true;
                     remote_earth(adapters, Box::new(net), &options, &name, device_token())
                 }
-                None => single_player_earth(adapters, &options),
+                None => {
+                    if query_parameter("continue").is_some() {
+                        match options.set_newest_save(&mut KeptStorage::new()) {
+                            Ok(words) => adapters.telemetry.log(
+                                Severity::Info,
+                                "saves",
+                                &format!("play: {words}"),
+                            ),
+                            Err(problem) => {
+                                show_message(MESSAGE_ELEMENT_ID, &problem);
+                                return;
+                            }
+                        }
+                    }
+                    let mut simulation = single_player_earth(adapters, &options);
+                    if options.play.is_some() {
+                        let store = Box::new(KeptStorage::new());
+                        keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
+                    }
+                    simulation
+                }
             }
         };
         let session: Box<dyn FrameHandler> = if following {

@@ -4,6 +4,7 @@
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use ow_geo::Geodetic;
 use ow_port_physics::PhysicsPort;
+use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
@@ -415,6 +416,25 @@ impl EarthOptions {
         self.scenario = Scenario::parse(text)
             .map_err(|error| format!("the scenario does not read: {error}"))?;
         Ok(())
+    }
+
+    /// Carries on from the newest game in `store`, as [`Self::set_save_bytes`]
+    /// does, and says in words which it was. With nothing there to carry on
+    /// from, play starts where the options already say, or on the street.
+    pub fn set_newest_save(&mut self, store: &mut dyn StoragePort) -> Result<String, String> {
+        let Some(found) = ow_runtime::newest_save(store) else {
+            if self.play.is_none() {
+                self.set("play", "street")?;
+            }
+            return Ok("there is no saved game yet, so this is a new one".to_owned());
+        };
+        self.set_save_bytes(&found.save.encode())?;
+        let passed_over = match found.unreadable {
+            0 => String::new(),
+            1 => "; one other save was damaged and passed over".to_owned(),
+            many => format!("; {many} other saves were damaged and passed over"),
+        };
+        Ok(format!("carrying on from {}{passed_over}", found.name))
     }
 
     /// Carries on from the saved game in `bytes`: play starts where and

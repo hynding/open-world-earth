@@ -66,6 +66,7 @@ fn key_named(name: &str) -> Option<Key> {
         "space" => Key::Space,
         "shift" => Key::ShiftLeft,
         "enter" => Key::Enter,
+        "f9" => Key::F9,
         "escape" => Key::Escape,
         "backspace" => Key::Backspace,
         "left" => Key::ArrowLeft,

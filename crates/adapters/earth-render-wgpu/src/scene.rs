@@ -133,6 +133,9 @@ impl RenderPort for WgpuRender {
     }
 
     fn create_material(&mut self, material: MaterialDesc) -> Result<MaterialHandle, RenderError> {
+        // Ripples are not drawn: this renderer has no mirror-like shine for
+        // them to catch.
+        material.validate()?;
         let mut scene = self.scene.lock();
         if let Some(texture) = material.base_color_texture {
             require(scene.textures.contains_key(&texture.0), texture.0)?;

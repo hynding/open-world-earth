@@ -32,6 +32,12 @@ pub(crate) struct Options {
     pub(crate) record_path: Option<String>,
     /// Save the game here when the client closes.
     pub(crate) save_path: Option<String>,
+    /// The folder the game is saved to while it is played.
+    pub(crate) saves: Option<String>,
+    /// Carry on from the newest game in that folder.
+    pub(crate) carry_on: bool,
+    /// How often the game saves itself there, in seconds; 0 for never.
+    pub(crate) autosave_s: f64,
     /// The address of a server to join, when playing with others.
     pub(crate) connect: Option<String>,
     /// The name to go by on a server.
@@ -76,6 +82,13 @@ usage: earth-client [options]
                                              for earth-server --replay
   --save FILE                                save the game when the client
                                              closes
+  --saves FOLDER                             save the game here while it is
+                                             played: when F9 is pressed, every
+                                             two minutes and at the end
+  --continue                                 carry on from the newest game in
+                                             the --saves folder
+  --autosave-seconds N                       how often the game saves itself
+                                             there (120; 0 for never)
   --load FILE                                carry on from a saved game: the
                                              place, the hour, what the player
                                              had and what was broken
@@ -110,6 +123,9 @@ and, each with -- in front:";
             headless: false,
             record_path: None,
             save_path: None,
+            saves: None,
+            carry_on: false,
+            autosave_s: earth_composition::AUTOSAVE_EVERY_S,
             connect: None,
             name: "Player".to_owned(),
             token: None,
@@ -173,6 +189,18 @@ and, each with -- in front:";
                     options.earth.record = true;
                 }
                 "--save" => options.save_path = Some(value()?.clone()),
+                "--saves" => options.saves = Some(value()?.clone()),
+                "--continue" => options.carry_on = true,
+                "--autosave-seconds" => {
+                    let text = value()?;
+                    options.autosave_s = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|every| every.is_finite() && *every >= 0.0)
+                        .ok_or_else(|| {
+                            format!("--autosave-seconds: {text} is not a number from 0 up")
+                        })?;
+                }
                 "--connect" => options.connect = Some(value()?.clone()),
                 "--name" => options.name = value()?.clone(),
                 "--token" => {
@@ -237,10 +265,20 @@ and, each with -- in front:";
                 }
             }
         }
+        if options.carry_on && options.saves.is_none() {
+            return Err("--continue needs --saves, the folder the games are in".to_owned());
+        }
+        if options.carry_on && options.earth.load.is_some() {
+            return Err("--continue and --load each name a game to carry on from".to_owned());
+        }
         if options.connect.is_some() {
-            if options.record_path.is_some() || options.save_path.is_some() {
+            if options.record_path.is_some()
+                || options.save_path.is_some()
+                || options.saves.is_some()
+            {
                 return Err(
-                    "--record and --save belong to the server when playing with others".to_owned(),
+                    "--record, --save and --saves belong to the server when playing with others"
+                        .to_owned(),
                 );
             }
             // The camera waits where the server's players usually start
@@ -282,6 +320,18 @@ mod tests {
                 .map(|text| (*text).to_owned())
                 .collect::<Vec<_>>(),
         )
+    }
+
+    #[test]
+    fn a_folder_of_saves_is_read() {
+        let options = parse(&["--saves", "games", "--continue"]).unwrap();
+        assert_eq!(options.saves.as_deref(), Some("games"));
+        assert!(options.carry_on && options.autosave_s > 0.0);
+        let never = parse(&["--saves", "games", "--autosave-seconds", "0"]).unwrap();
+        assert_eq!(never.autosave_s, 0.0);
+        assert!(parse(&["--continue"]).is_err());
+        assert!(parse(&["--saves", "games", "--connect", "a"]).is_err());
+        assert!(parse(&["--autosave-seconds", "-1"]).is_err());
     }
 
     #[test]

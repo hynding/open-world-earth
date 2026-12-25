@@ -2,6 +2,7 @@
 
 use crate::host::SharedResource;
 use crate::shared::RenderCommand;
+use crate::water::{Ripples, WaterMaterial};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
@@ -34,6 +35,15 @@ const MAX_DEPTH_BIAS_FRACTION: f32 = 0.1;
 /// The fraction of light fog lets through at its half distance.
 const FOG_HALF: f32 = 0.5;
 
+/// A material as Bevy holds it.
+#[derive(Clone)]
+enum Surface {
+    /// Bevy's own lit material.
+    Plain(Handle<StandardMaterial>),
+    /// The same with ripples.
+    Water(Handle<WaterMaterial>),
+}
+
 /// Bevy's side of every handle the core holds, plus the values needed to
 /// re-place everything when the origin moves.
 #[derive(Resource, Default)]
@@ -41,7 +51,7 @@ pub(crate) struct Mirror {
     origin: DVec3,
     meshes: HashMap<u64, Handle<Mesh>>,
     textures: HashMap<u64, Handle<Image>>,
-    materials: HashMap<u64, Handle<StandardMaterial>>,
+    materials: HashMap<u64, Surface>,
     instances: HashMap<u64, (Entity, ow_math::Transform)>,
     lights: HashMap<u64, (Entity, LightDesc)>,
     camera: Option<(Entity, CameraDesc)>,
@@ -305,6 +315,7 @@ pub(crate) fn apply_commands(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut waters: ResMut<Assets<WaterMaterial>>,
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
 ) {
@@ -331,13 +342,25 @@ pub(crate) fn apply_commands(
             }
             RenderCommand::CreateMaterial(handle, desc) => {
                 let material = build_material(&desc, &mirror.textures);
-                mirror.materials.insert(handle, materials.add(material));
+                let surface = if desc.ripples.is_empty() {
+                    Surface::Plain(materials.add(material))
+                } else {
+                    Surface::Water(waters.add(WaterMaterial {
+                        base: material,
+                        extension: Ripples::new(&desc.ripples),
+                    }))
+                };
+                mirror.materials.insert(handle, surface);
             }
-            RenderCommand::DestroyMaterial(handle) => {
-                if let Some(material) = mirror.materials.remove(&handle) {
+            RenderCommand::DestroyMaterial(handle) => match mirror.materials.remove(&handle) {
+                Some(Surface::Plain(material)) => {
                     materials.remove(&material);
                 }
-            }
+                Some(Surface::Water(material)) => {
+                    waters.remove(&material);
+                }
+                None => {}
+            },
             RenderCommand::SpawnInstance(handle, desc) => {
                 let InstanceDesc {
                     mesh,
@@ -359,10 +382,13 @@ pub(crate) fn apply_commands(
                 };
                 let mut entity = commands.spawn((
                     Mesh3d(mesh.clone()),
-                    MeshMaterial3d(material.clone()),
                     place(&transform, mirror.origin),
                     visibility,
                 ));
+                match material {
+                    Surface::Plain(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::Water(material) => entity.insert(MeshMaterial3d(material.clone())),
+                };
                 if !casts_shadows {
                     entity.insert(NotShadowCaster);
                 }

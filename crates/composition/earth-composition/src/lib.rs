@@ -10,6 +10,8 @@ mod scripts;
 
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
 pub use ow_port_net::NetPort;
+pub use ow_port_storage::StoragePort;
+pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::AdminRequest;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
@@ -334,6 +336,13 @@ pub fn remote_earth(
         client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
     }
     simulation
+}
+
+/// Has `simulation` save itself into `store`: when the player presses F9,
+/// every `every_s` seconds of real time, and as it ends. Zero seconds
+/// leaves out the second of these.
+pub fn keep_saves(simulation: &mut Simulation, store: Box<dyn StoragePort>, every_s: f64) {
+    simulation.keep_saves(ow_runtime::SaveKeeper::new(store, every_s));
 }
 
 /// The session as it would be saved now, as the bytes of a save file,

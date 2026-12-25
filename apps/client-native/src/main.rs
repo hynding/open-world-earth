@@ -13,7 +13,7 @@ mod still;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, EarthOptions, Following, recording_of, remote_earth, save_of,
+    ClientAdapters, EarthOptions, Following, keep_saves, recording_of, remote_earth, save_of,
     single_player_earth, single_player_test_scene,
 };
 use earth_geodata_pack::open_tiles;
@@ -107,7 +107,7 @@ struct Front {
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let options = match Options::parse(&arguments) {
+    let mut options = match Options::parse(&arguments) {
         Ok(options) => options,
         Err(problem) => {
             let _ = writeln!(
@@ -119,6 +119,20 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let (true, Some(folder)) = (options.carry_on, &options.saves) {
+        let words = options
+            .earth
+            .set_newest_save(&mut FileStorage::read_only(folder));
+        match words {
+            Ok(words) => {
+                let _ = writeln!(std::io::stderr(), "play: {words}");
+            }
+            Err(problem) => {
+                let _ = writeln!(std::io::stderr(), "--continue: {problem}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     let Front {
         host,
         render,
@@ -196,7 +210,7 @@ fn main() -> ExitCode {
     } else {
         Box::new(ScriptedPlatform::new(platform, options.script))
     };
-    let simulation = if options.test_scene {
+    let mut simulation = if options.test_scene {
         single_player_test_scene(render, platform)
     } else if let Some(address) = &options.connect {
         let net = match WsClient::connect(address, options.lag_ms / 1000.0) {
@@ -238,6 +252,10 @@ fn main() -> ExitCode {
         };
         single_player_earth(adapters, &options.earth)
     };
+    if let Some(folder) = &options.saves {
+        let store = Box::new(FileStorage::new(folder));
+        keep_saves(&mut simulation, store, options.autosave_s);
+    }
     let session: Box<dyn FrameHandler> =
         if options.record_path.is_some() || options.save_path.is_some() {
             Box::new(Recorded {

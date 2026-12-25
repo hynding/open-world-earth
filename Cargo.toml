@@ -12,33 +12,33 @@ repository = "https://github.com/hynding/open-world-earth"
 [workspace.dependencies]
 # The framework, pinned to one commit of open-world. ci/use-local-core.sh
 # points these at a sibling checkout while both repositories change together.
-ow-math = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-render = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-conformance = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-net = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-tile-store = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-geodata = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-wire = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-geo = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-terrain = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-built = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-economy = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-ui = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-world = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-sky = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-null = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-runtime = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-physics = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-audio = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-scenario = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-port-script = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-weather = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-rules = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
-ow-session = { git = "https://github.com/hynding/open-world", rev = "a78c32311954121cfa88068a6fc08d083cb76a62" }
+ow-math = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-render = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-conformance = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-net = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-tile-store = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-geodata = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-wire = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-geo = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-terrain = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-built = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-economy = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-ui = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-world = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-sky = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-null = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-runtime = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-physics = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-audio = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-scenario = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-port-script = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-weather = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-rules = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
+ow-session = { git = "https://github.com/hynding/open-world", rev = "0e36ede8b7a90fbb37b465f7b0219c73c3ab0532" }
 
 # Adapters in this workspace.
 earth-render-bevy = { path = "crates/adapters/earth-render-bevy" }
