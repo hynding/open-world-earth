@@ -601,10 +601,10 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_breach, check_collide, check_crash, check_crowd_timed, check_cycle,
-        check_damage, check_day, check_fire, check_fishing, check_gear, check_handover, check_jump,
-        check_knock, check_law, check_pet, check_play, check_quake, check_round, check_session,
-        check_shared, check_shove, check_solid, check_sub, check_surf, check_surge, check_together,
-        check_town,
+        check_damage, check_day, check_drive_lead, check_fire, check_fishing, check_gear,
+        check_handover, check_jump, check_knock, check_law, check_pet, check_play, check_quake,
+        check_rewind, check_round, check_session, check_shared, check_shove, check_solid,
+        check_sub, check_surf, check_surge, check_swim_lead, check_together, check_town,
     };
 
     #[test]
@@ -818,6 +818,24 @@ mod tests {
         assert_eq!(report.players, 8, "{report:?}");
         assert!(report.bytes_per_second < 64_000.0, "{report:?}");
         assert!(report.largest_step_m < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn a_push_lands_on_whom_the_pusher_saw_on_rapier() {
+        let report = check_rewind(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.landed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_driver_sees_their_own_steering_at_once_on_rapier() {
+        let report = check_drive_lead(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.answered_after_s < report.went_after_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_swimmer_sees_their_own_stroke_at_once_on_rapier() {
+        let report = check_swim_lead(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.swum_m > 0.0, "{report:?}");
     }
 
     #[test]

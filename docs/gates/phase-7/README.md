@@ -173,26 +173,28 @@ second `a player handed over riding has what they rode`, and her own
 log has her riding on both. The core's check also counts the
 motorcycles on each side.
 
-**An aeroplane and a boat cross, between three servers in a row.**
+**An aeroplane, a boat and a submersible cross, between three servers in
+a row.**
 Whoever flew or sailed over an edge stayed with the server they left.
 The handover now also carries a boat, a submersible or an aeroplane,
 with its height, how fast it rises and, for the aeroplane, its throttle
 and whether its wheels are down. The gate starts three more servers:
 Field with the airport, Shore with the town and the beach (on Avian,
-with a neighbour on each side) and Sea with the water from 100 m off
+with a neighbour on each side) and Sea with the water from 80 m off
 the sand. These three are a part of their own, `ci/gate.sh crossings`,
-which takes about a minute and a quarter and needs no browser build. Amy takes off from Santa Monica Airport on Field and crosses
+which takes about two minutes and needs no browser build. Amy takes off from Santa Monica Airport on Field and crosses
 the edge 700 m on in the air: Field says `Amy is handed over to Shore
 flying`, and her own log has her flying over Shore about 155 m above
 the ground, which the gate requires to be at least 50 m. Bo swims out
 to the boat on Shore and sails it to Sea: `Bo is handed over to Sea at
-the helm`. Whoever arrives in a vehicle is told to wait for the moment
+the helm`. Cy swims out to the submersible, gets in, dives and drives
+over the same edge: `Cy is handed over to Sea in a submersible`, and
+they arrive still under water, 2 m above the sea floor. Whoever arrives in a vehicle is told to wait for the moment
 before it is under them again, not that they stand, fall or swim where
 it was. A motorcycle that meets one of the loose crates by the street
 start now shoves it aside: before, the crate stopped it dead, which
 failed Kay's ride in about one run in three. The core's check also takes off, turns and flies
-over an edge on both physics adapters. A submersible is checked only
-as a message there and back; nobody has taken one over an edge. An
+over an edge on both physics adapters. An
 aeroplane's bank and a boat's sideways drift are not carried, and a
 wrecked aeroplane stays where it fell. Nothing here is drawn: these
 players have no screens.
@@ -239,6 +241,7 @@ along one of them.
 | Roads | 20,067 | 743,873 |
 | Trees | 118,598 | 2,682,341 |
 | Build time | about 6 minutes | 30 minutes |
+| As one packed file | 107 MB | 1,484 MB, 100,146 files, packed in a minute |
 
 ![On foot on Hollywood Boulevard](native-greater-hollywood.jpg)
 
@@ -256,6 +259,13 @@ wreck with a fine: the rules of the first region hold in this one.
 ![On foot in the middle of Pomona](native-greater-pomona.jpg)
 
 ![On foot in Valencia, Santa Clarita](native-greater-santa-clarita.jpg)
+
+![Hollywood Boulevard in a browser tab, read from the one packed file](web-greater.jpg)
+
+The whole region also packs into one file of 1.5 GB. The browser tab
+above is told only that file's address and asks for the parts it needs:
+26 MB in 506 requests before its street is drawn. The gate packs the
+region, opens the tab on it and fails if it reads more than 60 MB.
 
 It was built twice. The first time it was 5,400 km² and ended where one
 imagery scene ends, short of Anaheim and Santa Clarita. A region file may
@@ -356,8 +366,8 @@ coast with no town, traffic or animals, and one thread.
   or fighting, and timed without a town around them.
 - Greater Los Angeles: five drawn steps, four on foot and one drive of
   340 m in Hollywood. A scripted drive in Long Beach ended against a
-  wall and was taken out. Not run in the browser, on two
-  servers, or packed into one file. Its tiles are hosted nowhere.
+  wall and was taken out. One browser tab on foot, from
+  the packed file. Not run on two servers. Its tiles are hosted nowhere.
 - Avian: one server of the two-server run uses it, over sockets; no
   browser build, and one drawn step only. Its speed is measured against
   Rapier in the crowd check alone.

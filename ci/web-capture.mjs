@@ -3,7 +3,9 @@
 //
 //   node ci/web-capture.mjs <dist folder> <output.png> [options]
 //     --query TEXT       the page address's query, such as "view=pier"
-//     --tiles FOLDER     a tileset to serve at tiles/ beside the page
+//     --tiles FOLDER     a tileset to serve at tiles/ beside the page, or
+//                        a pack to serve as tiles.owpk, which the query
+//                        then names: "tiles=tiles.owpk"
 //     --wait-for TEXT    wait until a console line contains this text
 //     --and-for TEXT     and until another line contains this text too
 //     --seconds N        how long to wait at most (default 60); with no
@@ -17,7 +19,7 @@
 // Exits non-zero if the page reports an error, shows its failure message, or
 // never prints the awaited line.
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { createRequire } from "node:module";
 
@@ -57,6 +59,36 @@ const settleSeconds = 4;
 const screenshotSeconds = 300;
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
 
+// How much of a pack the page has asked for.
+const packed = { reads: 0, bytes: 0 };
+
+// Answers a request for part of a file with that part alone.
+async function sendPart(file, range, response) {
+  const handle = await open(file);
+  try {
+    const { size } = await handle.stat();
+    const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(range) ?? [];
+    const start = Number(first);
+    const end = last ? Math.min(Number(last), size - 1) : size - 1;
+    if (first === undefined || start > end) {
+      response.writeHead(416, { "content-range": `bytes */${size}` });
+      response.end();
+      return;
+    }
+    const body = Buffer.alloc(end - start + 1);
+    await handle.read(body, 0, body.length, start);
+    packed.reads += 1;
+    packed.bytes += body.length;
+    response.writeHead(206, {
+      "content-type": "application/octet-stream",
+      "content-range": `bytes ${start}-${end}/${size}`,
+    });
+    response.end(body);
+  } finally {
+    await handle.close();
+  }
+}
+
 const server = createServer(async (request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
   const tilesPrefix = `${sep}tiles${sep}`;
@@ -64,7 +96,12 @@ const server = createServer(async (request, response) => {
   if (options.tiles && path.startsWith(tilesPrefix)) {
     file = join(options.tiles, path.slice(tilesPrefix.length));
   }
+  if (options.tiles.endsWith(".owpk") && path === `${sep}tiles.owpk`) file = options.tiles;
   try {
+    if (request.headers.range) {
+      await sendPart(file, request.headers.range, response);
+      return;
+    }
     const body = await readFile(file);
     response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" });
     response.end(body);
@@ -146,5 +183,8 @@ if (!reached) {
 if (errors.length > 0) {
   console.error(errors.join("\n"));
   process.exit(1);
+}
+if (packed.reads > 0) {
+  console.log(`pack: ${packed.reads} parts read, ${(packed.bytes / 1e6).toFixed(1)} MB`);
 }
 console.log(`saved ${output}`);

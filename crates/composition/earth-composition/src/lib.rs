@@ -13,6 +13,7 @@ pub use ow_port_net::NetPort;
 pub use ow_runtime::AdminRequest;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
+pub use ow_session::BanList;
 pub use scripts::{Scripts, is_webassembly_text};
 
 use earth_codec_image::ImageCodec;
@@ -28,7 +29,8 @@ use ow_runtime::play::check::{DaySeen, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
-    AdminRequests, ClientPorts, Handovers, Members, ServerKey, ServerName, ServerPorts, Simulation,
+    AdminRequests, Bans, ClientPorts, Handovers, Members, ServerKey, ServerName, ServerPorts,
+    Simulation,
 };
 
 /// How many times a second the server advances the world.
@@ -278,6 +280,22 @@ pub fn ask_server(simulation: &mut Simulation, request: AdminRequest) {
             .unwrap_or_default();
         requests.0.push(request);
         server.world_mut().insert_resource(requests);
+    }
+}
+
+/// Who may not come into a dedicated session, as it stands now.
+pub fn bans_of(simulation: &Simulation) -> BanList {
+    simulation
+        .server()
+        .and_then(|server| server.world().resource::<Bans>())
+        .map(|bans| bans.0.clone())
+        .unwrap_or_default()
+}
+
+/// Gives a dedicated session the list of who may not come in.
+pub fn set_bans(simulation: &mut Simulation, bans: BanList) {
+    if let Some(server) = simulation.server_mut() {
+        server.world_mut().insert_resource(Bans(bans));
     }
 }
 

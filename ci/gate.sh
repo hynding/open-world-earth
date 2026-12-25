@@ -21,7 +21,8 @@
 #   4. The browser client draws four views in a WebGPU tab, within the
 #      browser's tile memory, and puts a player on the beach.
 #   5. Both still draw the phase 0 test scene.
-#   6. The dedicated server ticks at its rate with no window.
+#   6. The dedicated server ticks at its rate with no window, and keeps a
+#      banned player out after it has been stopped and started again.
 #   7. The living world: the desktop client stands a player on a street
 #      on a rainy evening and on the same evening held clear, and the
 #      rain must be told, traffic must be out and the wet frame must be
@@ -70,11 +71,13 @@
 #                          earthquake, the dog and the submersible
 #   ci/gate.sh greater     only greater Los Angeles: the third region, built
 #                          from its region file if it is not there (most
-#                          of an hour), and two places in it
+#                          of an hour), places in it, and a browser tab
+#                          on it packed into one file
 #   ci/gate.sh servers     only two servers sharing the street, with players
 #                          walking from one to the other
 #   ci/gate.sh crossings   only three servers in a row, with an aeroplane
-#                          flown and a boat sailed from one to the next;
+#                          flown and a boat and a submersible taken from
+#                          one to the next;
 #                          a few minutes, with no browser client to build
 #   ci/gate.sh together    only the shared session: a server and eight
 #                          players on desktop and in a browser
@@ -342,7 +345,7 @@ desktop "$out/native-test-scene.log" --test-scene --capture "$out/native-test-sc
 not_blank "$out/native-test-scene.png"
 fi
 
-if wanted browser || [ "$part" = play ] || [ "$part" = together ] || [ "$part" = scale ] || [ "$part" = servers ]; then
+if wanted browser || [ "$part" = play ] || [ "$part" = together ] || [ "$part" = scale ] || [ "$part" = servers ] || [ "$part" = greater ]; then
 step "browser client: build"
 ci/build-web.sh > "$out/web-build.log" 2>&1
 echo "built; see $out/web-build.log"
@@ -393,6 +396,73 @@ tail -n 1 "$out/server.log" | awk '
         if (tick < 270 || tick > 300) { print "server reached tick " tick ", expected about 300" > "/dev/stderr"; exit 1 }
         if (entities < 1) { print "server world is empty" > "/dev/stderr"; exit 1 }
     }'
+
+step "dedicated server: a ban outlasts the server"
+# Bo is banned, and the server is stopped and started again on the same
+# list. The same device under another name must be told it is banned, and
+# must be let in once the ban is lifted.
+bans="$out/bans.txt"
+console="$out/bans-console"
+rm -f "$bans" "$console" "$out"/bans-*.log
+serving=""
+stop_serving() {
+    # In a group: a redirection on a bare exec would stay on the gate itself.
+    { exec 9>&-; } 2>/dev/null || true
+    [ -z "$serving" ] || { kill "$serving" 2>/dev/null || true; wait "$serving" 2>/dev/null || true; }
+    serving=""
+    rm -f "$console"
+}
+trap stop_serving EXIT
+# Starts the server, writing its log to $1, and sets $address.
+serve_bans() {
+    mkfifo "$console"
+    target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
+        --name "The door" --bans "$bans" < "$console" > "$1" 2>&1 &
+    serving=$!
+    exec 9> "$console"
+    bans_say "$1" 'listening on ws://'
+    address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$1" | head -n 1)"
+}
+# Waits a minute at most for the log $1 to say $2.
+bans_say() {
+    local waited=0
+    until grep -q "$2" "$1" 2>/dev/null; do
+        [ "$waited" -lt 60 ] || { echo "bans: $1 never said \"$2\"" >&2; exit 1; }
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+# Has the device numbered 9020 try to join as $1, writing its log to $2.
+bans_join() {
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 600 \
+        --connect "$address" --name "$1" --token 9020 > "$2" 2>&1 || true
+}
+serve_bans "$out/bans-first.log"
+bans_join Bo "$out/bans-Bo.log" &
+joining=$!
+bans_say "$out/bans-first.log" 'lobby: Bo joined'
+echo "ban Bo" >&9
+wait "$joining"
+grep -q 'session: refused: You have been banned from this server' "$out/bans-Bo.log" \
+    || { echo "bans: Bo was never told of the ban" >&2; exit 1; }
+stop_serving
+serve_bans "$out/bans-second.log"
+bans_join Robert "$out/bans-Robert.log"
+grep -q 'session: refused: You are banned from this server' "$out/bans-Robert.log" \
+    || { echo "bans: the banned device was let in after the server started again" >&2; exit 1; }
+echo "unban Bo" >&9
+bans_say "$out/bans-second.log" 'lobby: Bo may come back'
+bans_join Bo "$out/bans-back.log"
+grep -q 'session: welcomed to "The door" as Bo' "$out/bans-back.log" \
+    || { echo "bans: Bo was kept out after the ban was lifted" >&2; exit 1; }
+stop_serving
+trap - EXIT
+if [ "$(grep -vc '^#' "$bans")" -ne 0 ]; then
+    echo "bans: the lifted ban is still in the file" >&2
+    exit 1
+fi
+rm -f "$bans"
+echo "  Bo: $(sed -n 's/.*session: \(refused: .*\)/\1/p' "$out/bans-Bo.log" "$out/bans-Robert.log" | tr '\n' ' ')then welcomed"
 fi
 
 if wanted living; then
@@ -846,6 +916,9 @@ fi
 # are not there yet, which takes most of an hour.
 if wanted greater; then
 third="${GREATER_TILES:-data/tiles-greater-los-angeles}"
+# The most of the packed region a browser tab may read to show one street,
+# in megabytes.
+GREATER_TAB_MOST_MB=60
 cargo build --quiet --release -p earth-pipeline
 step "greater: greater Los Angeles, built from its region file alone"
 if [ ! -f "$third/terrain/base/index.txt" ] || [ ! -f "$third/built/base/index.txt" ]; then
@@ -875,6 +948,27 @@ play greater-pomona "on foot" --play 34.0553,-117.7500,90 --frame-seconds 0.1 --
     --script '100:+w 128:-w'
 play greater-santa-clarita "on foot" --play 34.4164,-118.5560,90 --frame-seconds 0.1 --frames 200 \
     --script '100:+w 128:-w'
+
+# The whole region as one file, read by a browser tab a part at a time.
+step "greater: a browser tab on the region packed into one file"
+rm -f "$out/greater.owpk" "$out/web-greater.png"
+target/release/earth-pipeline pack --out "$third" --pack "$out/greater.owpk" | tail -n 1
+node ci/web-capture.mjs apps/client-web/dist "$out/web-greater.png" --tiles "$out/greater.owpk" \
+    --query "tiles=tiles.owpk&play=34.1016,-118.3387,90&fixed-detail" \
+    --wait-for "terrain settled" --seconds 1800 | tee "$out/web-greater.log"
+rm -f "$out/greater.owpk"
+not_blank "$out/web-greater.png"
+if ! grep -q 'play: now on foot at' "$out/web-greater.log"; then
+    echo "greater: the player in the browser tab never stood on Hollywood Boulevard" >&2
+    exit 1
+fi
+on_the_ground "greater in the browser" "$out/web-greater.log"
+# A tab that fetched the file whole would have asked for over a gigabyte.
+read_mb="$(sed -n 's/^pack: [0-9]* parts read, \([0-9]*\)\.[0-9]* MB$/\1/p' "$out/web-greater.log")"
+if [ -z "$read_mb" ] || [ "$read_mb" -gt "$GREATER_TAB_MOST_MB" ]; then
+    echo "greater: the browser tab read ${read_mb:-no} MB of the pack, more than $GREATER_TAB_MOST_MB" >&2
+    exit 1
+fi
 tiles="$first"
 fi
 
@@ -1104,13 +1198,13 @@ echo "  Joy, in a browser tab: $(grep -o 'welcomed to "East" as Joy' "$out/serve
 fi
 
 if wanted crossings; then
-step "crossings: an aeroplane and a boat go from server to server"
+step "crossings: an aeroplane, a boat and a submersible go from server to server"
 # Three servers in a row share the map from the airport to the sea:
 # Field has the airport, Shore the town and the beach, Sea the water
-# from 100 m off the sand. Shore, in the middle, has a neighbour on each
+# from 80 m off the sand. Shore, in the middle, has a neighbour on each
 # side, and its bodies are simulated by Avian.
 field_edge=-118.45455
-sea_edge=-118.5005
+sea_edge=-118.5002
 field_area="33.9,$field_edge,34.2,-118.3"
 shore_area="33.9,$sea_edge,34.2,$field_edge"
 sea_area="33.9,-118.7,34.2,$sea_edge"
@@ -1119,7 +1213,7 @@ shore_port=$((west_port + 5))
 sea_port=$((west_port + 6))
 started=""
 trap stop_started EXIT
-rm -f "$out"/servers-air-console-* "$out"/servers-{field,shore,sea,Amy,Bo}.log
+rm -f "$out"/servers-air-console-* "$out"/servers-{field,shore,sea,Amy,Bo,Cy}.log
 mkfifo "$out/servers-air-console-field" "$out/servers-air-console-shore" "$out/servers-air-console-sea"
 target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$field_port" \
     --play airport --name Field --area "$field_area" --server-key 9 \
@@ -1149,7 +1243,7 @@ done
 # the air. The aeroplane goes with her and flies on over Shore.
 timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
     --frames 3600 --connect "ws://127.0.0.1:$field_port" --name Amy --token 9007 \
-    --script '600:+a 600:+shift 840:-a 840:-shift 870:e 900:+w 900:+space' \
+    --script '600:+d 600:+shift 840:-d 840:-shift 870:e 900:+w 900:+space' \
     > "$out/servers-Amy.log" 2>&1 &
 amy=$!
 
@@ -1160,9 +1254,18 @@ timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --
     --script '600:+w 600:+shift 1200:e 1380:e 1560:e 1740:e 1920:e 2100:e 2280:e 2460:e 2640:e' \
     > "$out/servers-Bo.log" 2>&1 &
 bo=$!
-started="$started $amy $bo"
+
+# Cy swims on past where the boat lay to the submersible, gets in, dives
+# and drives under water over the edge to Sea.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 6700 --connect "ws://127.0.0.1:$shore_port" --name Cy --token 9010 --play beach \
+    --script '600:+w 600:+shift 5100:e 5130:+c 5340:-c' \
+    > "$out/servers-Cy.log" 2>&1 &
+cy=$!
+started="$started $amy $bo $cy"
 wait "$amy" || { echo "crossings: the flying client failed; see $out/servers-Amy.log" >&2; exit 1; }
 wait "$bo" || { echo "crossings: the sailing client failed; see $out/servers-Bo.log" >&2; exit 1; }
+wait "$cy" || { echo "crossings: the diving client failed; see $out/servers-Cy.log" >&2; exit 1; }
 
 if ! grep -q 'Amy is handed over to Shore flying' "$out/servers-field.log" \
     || ! grep -q 'a player handed over riding has what they rode' "$out/servers-shore.log"; then
@@ -1194,6 +1297,24 @@ case "$sailed" in
     *'welcomed to "Shore" as Bo|'*'play: now boating at |welcomed to "Sea" as Bo|play: now waiting at |play: now boating at |') ;;
     *) echo "crossings: Bo's trip went: $sailed" >&2; exit 1 ;;
 esac
+
+if ! grep -q 'Cy is handed over to Sea in a submersible' "$out/servers-shore.log" \
+    || [ "$(grep -c 'a player handed over riding has what they rode' "$out/servers-sea.log")" -ne 2 ]; then
+    echo "crossings: Cy and the submersible were not handed from Shore to Sea" >&2
+    exit 1
+fi
+dived="$(grep -o 'welcomed to "[A-Za-z]*" as Cy\|play: now [a-z ]*' "$out/servers-Cy.log" | grep -v 'play: now waiting at' | tr '\n' '|')"
+case "$dived" in
+    *'play: now in a submersible at |welcomed to "Sea" as Cy|play: now in a submersible at |') ;;
+    *) echo "crossings: Cy's dive went: $dived" >&2; exit 1 ;;
+esac
+# Afloat there the submersible rides more than 4 m above the sea floor;
+# arriving under water it is nearer the floor than that.
+under="$(sed -n 's/.*play: now in a submersible at .*, \([0-9]*\)\.[0-9]* m above the ground.*/\1/p' "$out/servers-Cy.log" | tail -n 1)"
+if [ -z "$under" ] || [ "$under" -ge 4 ]; then
+    echo "crossings: Cy arrived on Sea ${under:-no} m above the sea floor, not under water" >&2
+    exit 1
+fi
 for name in field shore sea; do
     if grep -q '^\[\(warning\|error\)\]' "$out/servers-$name.log"; then
         echo "crossings: the $name server warned; see $out/servers-$name.log" >&2
@@ -1204,6 +1325,7 @@ stop_started
 trap - EXIT
 echo "  Amy: $flew$flew_up m up"
 echo "  Bo: $sailed"
+echo "  Cy: $dived"
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"
