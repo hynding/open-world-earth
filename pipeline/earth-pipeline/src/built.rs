@@ -637,8 +637,8 @@ fn meeting(at: Position) -> Meeting {
 /// A square of the map, for finding what is near.
 type Cell = (i64, i64);
 
-/// How many cells there are to a degree: each is about 200 metres across.
-const CELLS_PER_DEGREE: f64 = 500.0;
+/// How many cells there are to a degree: each is about 30 metres across.
+const CELLS_PER_DEGREE: f64 = 4000.0;
 
 /// The cells a stretch of line may go through.
 fn cells(pair: &[Position]) -> impl Iterator<Item = Cell> + use<> {
