@@ -22,3 +22,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0015](0015-a-second-scripting-adapter-webassembly.md) | WebAssembly scripts on wasmi beside Rhai; each script runs on the adapter for its language; scripts in the browser |
 | [0016](0016-a-second-renderer-thin-wgpu.md) | A thin second renderer on wgpu draws the world viewer off screen to a picture; the port needed no change |
 | [0017](0017-datagrams-for-desktop-players.md) | Desktop players can come in over UDP, at the same port, with our own small adapter; WebTransport and TLS stay owed |
+| [0040](0040-joints-in-both-physics-engines.md) | Joints in Rapier and Avian for bodies that fall limb by limb; what each engine needs to keep to the limits |
