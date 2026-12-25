@@ -23,7 +23,7 @@ pub const MESSAGE_ELEMENT_ID: &str = "message";
 /// address says otherwise with `?tiles=`.
 pub const DEFAULT_TILES_URL: &str = "tiles";
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 15] = [
+pub const OPTION_NAMES: [&str; 16] = [
     "view",
     "time",
     "time-rate",
@@ -38,6 +38,7 @@ pub const OPTION_NAMES: [&str; 15] = [
     "scenario",
     "arcade",
     "aloft",
+    "carry",
     "voice",
 ];
 
