@@ -3,7 +3,7 @@
 use super::SourceRecord;
 use crate::fetch::Download;
 use earth_raster_tiff::{GeoRaster, Georeference, RasterError};
-use ow_geo::{Geodetic, TransverseMercator, UtmZone};
+use ow_geo::{GeoRect, Geodetic, TransverseMercator, UtmZone};
 use std::path::Path;
 
 /// Where scenes are published as cloud-optimised files.
@@ -19,6 +19,12 @@ const SMALLEST_COPY_PX: u32 = 128;
 /// The scene fades out over this many metres from its edge, so that it
 /// blends into whatever lies around it.
 const FEATHER_M: f64 = 6_000.0;
+/// How many pixels are kept beyond each side of a wanted area, for the
+/// blend at its edge and the slight curve of its sides on the scene's grid.
+const WINDOW_MARGIN_PX: f64 = 16.0;
+/// An area's sides are followed through this many points to find the pixels
+/// it covers.
+const SIDE_POINTS: u32 = 9;
 
 /// The scene's name: the last part of its path.
 fn scene_name(scene_path: &str) -> &str {
@@ -50,20 +56,54 @@ pub fn record(scene_path: &str, date: &str, cache: &Path) -> SourceRecord {
     }
 }
 
-/// One copy of the scene at some reduction.
-#[derive(Debug)]
-struct Copy {
+/// Some of a picture's pixels: from a column and row on, so many across and
+/// down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Window {
+    column: u32,
+    row: u32,
     width: u32,
     height: u32,
-    /// Red, green and blue bytes, row by row from the top.
+}
+
+/// One copy of the scene at some reduction.
+#[derive(Debug)]
+struct Picture {
+    width: u32,
+    height: u32,
+    /// The part of the picture that is held.
+    held: Window,
+    /// Red, green and blue bytes of the held part, row by row from the top.
     pixels: Vec<u8>,
 }
 
-impl Copy {
+impl Picture {
+    /// A picture held whole.
+    fn whole(width: u32, height: u32, pixels: Vec<u8>) -> Self {
+        let held = Window {
+            column: 0,
+            row: 0,
+            width,
+            height,
+        };
+        Self {
+            width,
+            height,
+            held,
+            pixels,
+        }
+    }
+
+    /// The colour of a pixel. Beyond the picture it is that of the nearest
+    /// edge; in a part that is not held it is black, the marker for no data.
     fn pixel(&self, column: i64, row: i64) -> [f32; 3] {
-        let column = column.clamp(0, i64::from(self.width) - 1) as usize;
-        let row = row.clamp(0, i64::from(self.height) - 1) as usize;
-        let start = (row * self.width as usize + column) * 3;
+        let column = column.clamp(0, i64::from(self.width) - 1) - i64::from(self.held.column);
+        let row = row.clamp(0, i64::from(self.height) - 1) - i64::from(self.held.row);
+        let across = i64::from(self.held.width);
+        if !(0..across).contains(&column) || !(0..i64::from(self.held.height)).contains(&row) {
+            return [0.0; 3];
+        }
+        let start = (row * across + column) as usize * 3;
         match self.pixels.get(start..start + 3) {
             Some(rgb) => [f32::from(rgb[0]), f32::from(rgb[1]), f32::from(rgb[2])],
             None => [0.0; 3],
@@ -106,11 +146,7 @@ impl Copy {
                 }
             }
         }
-        Self {
-            width,
-            height,
-            pixels,
-        }
+        Self::whole(width, height, pixels)
     }
 }
 
@@ -120,12 +156,34 @@ impl Copy {
 pub struct Scene {
     projection: TransverseMercator,
     placement: Georeference,
-    copies: Vec<Copy>,
+    copies: Vec<Picture>,
 }
 
 impl Scene {
     /// Loads a scene's true-colour picture.
     pub fn load(path: &Path) -> Result<Self, RasterError> {
+        let mut scene = Self::read(path, None)?;
+        while let Some(last) = scene
+            .copies
+            .last()
+            .filter(|copy| copy.width > SMALLEST_COPY_PX)
+        {
+            let halved = last.halved();
+            scene.copies.push(halved);
+        }
+        Ok(scene)
+    }
+
+    /// Loads the part of a scene's true-colour picture that covers `area`,
+    /// at full size only. Inside the area it reads as the whole scene does
+    /// for a footprint of one pixel; a wider footprint reads no smoother,
+    /// and beyond the area the scene has no data.
+    pub fn load_part(path: &Path, area: &GeoRect) -> Result<Self, RasterError> {
+        Self::read(path, Some(area))
+    }
+
+    /// Reads a scene at full size, whole or only where it covers `area`.
+    fn read(path: &Path, area: Option<&GeoRect>) -> Result<Self, RasterError> {
         let mut raster = GeoRaster::open(path)?;
         let placement = raster.georeference();
         let zone = match placement.epsg {
@@ -149,33 +207,33 @@ impl Scene {
             ));
         }
         let (width, height, bands) = (raster.width(), raster.height(), raster.bands() as usize);
-        let mut pixels = Vec::with_capacity(width as usize * height as usize * 3);
-        let mut row = 0;
-        while row < height {
-            let rows = ROWS_PER_READ.min(height - row);
-            let grid = raster.read_window(0, row, width, rows)?;
+        let projection = zone.projection();
+        let mut picture = Picture::whole(width, height, Vec::new());
+        if let Some(area) = area {
+            picture.held = window_over(area, &projection, &placement, width, height);
+        }
+        let held = picture.held;
+        picture
+            .pixels
+            .reserve_exact(held.width as usize * held.height as usize * 3);
+        let mut read = 0;
+        while read < held.height && held.width > 0 {
+            let rows = ROWS_PER_READ.min(held.height - read);
+            let grid = raster.read_window(held.column, held.row + read, held.width, rows)?;
             for pixel in grid.values.chunks_exact(bands) {
-                pixels.extend(
+                picture.pixels.extend(
                     pixel
                         .iter()
                         .take(3)
                         .map(|value| value.clamp(0.0, 255.0) as u8),
                 );
             }
-            row += rows;
-        }
-        let mut copies = vec![Copy {
-            width,
-            height,
-            pixels,
-        }];
-        while let Some(last) = copies.last().filter(|copy| copy.width > SMALLEST_COPY_PX) {
-            copies.push(last.halved());
+            read += rows;
         }
         Ok(Self {
-            projection: zone.projection(),
+            projection,
             placement,
-            copies,
+            copies: vec![picture],
         })
     }
 
@@ -213,6 +271,39 @@ impl Scene {
         }
         let to_edge_m = x.min(y).min(width - x).min(height - y) * pixel_m;
         Some((color, (to_edge_m / FEATHER_M).clamp(0.0, 1.0) as f32))
+    }
+}
+
+/// The pixels of a scene of `width` by `height` that cover an area, with a
+/// margin; none across or down where the scene does not reach it.
+fn window_over(
+    area: &GeoRect,
+    projection: &TransverseMercator,
+    placement: &Georeference,
+    width: u32,
+    height: u32,
+) -> Window {
+    let (mut left, mut top) = (f64::INFINITY, f64::INFINITY);
+    let (mut right, mut bottom) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let last = f64::from(SIDE_POINTS - 1);
+    for down in 0..SIDE_POINTS {
+        for across in 0..SIDE_POINTS {
+            let latitude = area.south_rad + area.height_rad() * f64::from(down) / last;
+            let longitude = area.west_rad + area.width_rad() * f64::from(across) / last;
+            let (easting, northing) = projection.forward(Geodetic::new(latitude, longitude, 0.0));
+            let (x, y) = placement.pixel_of(easting, northing);
+            (left, right) = (left.min(x), right.max(x));
+            (top, bottom) = (top.min(y), bottom.max(y));
+        }
+    }
+    let within = |value: f64, limit: u32| value.clamp(0.0, f64::from(limit)) as u32;
+    let column = within((left - WINDOW_MARGIN_PX).floor(), width);
+    let row = within((top - WINDOW_MARGIN_PX).floor(), height);
+    Window {
+        column,
+        row,
+        width: within((right + WINDOW_MARGIN_PX).ceil(), width).saturating_sub(column),
+        height: within((bottom + WINDOW_MARGIN_PX).ceil(), height).saturating_sub(row),
     }
 }
 
@@ -289,11 +380,7 @@ mod tests {
                 }
             })
             .collect();
-        let mut copies = vec![Copy {
-            width,
-            height,
-            pixels,
-        }];
+        let mut copies = vec![Picture::whole(width, height, pixels)];
         while let Some(last) = copies.last().filter(|copy| copy.width > SMALLEST_COPY_PX) {
             copies.push(last.halved());
         }
@@ -329,6 +416,57 @@ mod tests {
             "{color:?}"
         );
         assert_eq!(trust, 1.0);
+    }
+
+    #[test]
+    fn a_part_of_a_scene_reads_as_the_whole_does_inside_its_area() {
+        let whole = checker();
+        let (south, west) = position(&whole, 355_000.0, 3_765_000.0);
+        let (north, east) = position(&whole, 362_000.0, 3_772_000.0);
+        let area = GeoRect {
+            west_rad: west,
+            south_rad: south,
+            east_rad: east,
+            north_rad: north,
+        };
+        let full = whole.copies.first().unwrap();
+        let held = window_over(
+            &area,
+            &whole.projection,
+            &whole.placement,
+            full.width,
+            full.height,
+        );
+        assert!(held.width < 800 && held.height < 800, "{held:?}");
+        let mut pixels = Vec::new();
+        for row in held.row..held.row + held.height {
+            let start = (row * full.width + held.column) as usize * 3;
+            pixels.extend_from_slice(&full.pixels[start..start + held.width as usize * 3]);
+        }
+        let part = Scene {
+            projection: whole.projection,
+            placement: whole.placement,
+            copies: vec![Picture {
+                width: full.width,
+                height: full.height,
+                held,
+                pixels,
+            }],
+        };
+        for down in 0..=20 {
+            for across in 0..=20 {
+                let latitude = south + (north - south) * f64::from(down) / 20.0;
+                let longitude = west + (east - west) * f64::from(across) / 20.0;
+                let read = part.sample(latitude, longitude, 10.0);
+                assert!(read.is_some());
+                assert_eq!(read, whole.sample(latitude, longitude, 10.0));
+            }
+        }
+        let (latitude, longitude) = position(&whole, 351_000.0, 3_779_000.0);
+        assert_eq!(
+            part.sample(latitude, longitude, 10.0),
+            Some(([0.0; 3], 0.0))
+        );
     }
 
     #[test]

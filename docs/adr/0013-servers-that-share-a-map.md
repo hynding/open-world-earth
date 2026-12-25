@@ -47,10 +47,9 @@ once.
   connections are encrypted (owed from decision 0010).
 - A player handed to a neighbour that stays down is lost between the
   two: their client is told to move and finds nobody there.
-- The browser client's following is built and not run: no gate step has a
-  browser tab cross.
-- What does not cross, and that only players are seen over the edge, is
-  recorded in open-world decisions 0032 and 0033. A driven car crosses
+- What does not cross is recorded in open-world decisions 0032 and 0033,
+  and what is seen over the edge in 0034: players, townspeople, traffic
+  and parked vehicles, but not animals, loose things or damage. A driven car crosses
   with its driver since 0033, and `ci/gate.sh servers` has a step for it
   with nothing drawn.
 - Areas are typed by hand. Nothing cuts a region into parts, starts the

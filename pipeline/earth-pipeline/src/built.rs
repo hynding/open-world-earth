@@ -18,6 +18,7 @@ use ow_economy::ShopKind;
 use ow_geo::{GeoRect, TileId};
 use ow_world::TilesetIndex;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::RangeInclusive;
 
 /// The coarsest level of the built layer. A tile here is about 10 km across.
 pub const COARSEST_LEVEL: u8 = 11;
@@ -27,6 +28,9 @@ pub const FINEST_LEVEL: u8 = 15;
 /// at which each level takes over from the one above: with 17, the finest
 /// level is drawn within about 4 km on a 1080-line screen at medium quality.
 pub const INDEX_SAMPLES: u16 = 17;
+/// The most tiles built and held in memory at one time, unless one row of
+/// a level is longer.
+const BAND_TILES: u32 = 2_048;
 /// Metres in one degree of latitude.
 const METRES_PER_DEGREE: f64 = 111_320.0;
 
@@ -1181,12 +1185,23 @@ impl<'a> City<'a> {
         laid
     }
 
-    /// Builds every tile of one level. Tiles with nothing in them are
-    /// included, empty, because the index promises every tile in its range.
-    pub fn tiles(&self, level: u8) -> Vec<BuiltTile> {
+    /// The rows of tiles of one level, in bands small enough to hold in
+    /// memory one at a time. Together they are the whole level.
+    pub fn bands(&self, level: u8) -> Vec<RangeInclusive<u32>> {
+        self.ranges()
+            .into_iter()
+            .filter(|(of, _)| *of == level)
+            .flat_map(|(_, (x0, y0, x1, y1))| split_rows(y0..=y1, x1 - x0 + 1))
+            .collect()
+    }
+
+    /// Builds the tiles of one level that lie in some of its rows. Tiles
+    /// with nothing in them are included, empty, because the index promises
+    /// every tile in its range.
+    pub fn tiles(&self, level: u8, rows: &RangeInclusive<u32>) -> Vec<BuiltTile> {
         let mut tiles: BTreeMap<TileId, BuiltTile> = BTreeMap::new();
         if let Some((_, (x0, y0, x1, y1))) = self.ranges().into_iter().find(|(l, _)| *l == level) {
-            for y in y0..=y1 {
+            for y in y0.max(*rows.start())..=y1.min(*rows.end()) {
                 for x in x0..=x1 {
                     if let Some(id) = TileId::new(level, x, y) {
                         tiles.insert(id, BuiltTile::empty(id));
@@ -1257,7 +1272,7 @@ impl<'a> City<'a> {
                 3 => matches!(way.kind, RoadKind::Motorway | RoadKind::Major),
                 _ => way.kind == RoadKind::Motorway,
             };
-            if !kept {
+            if !kept || !reaches_rows(way, level, rows) {
                 continue;
             }
             for piece in cut_at_tile_edges(&self.laid(way, tolerance_m), tile_degrees) {
@@ -1347,6 +1362,33 @@ impl<'a> City<'a> {
     }
 }
 
+/// Splits rows of tiles into bands of at most [`BAND_TILES`] tiles, or of
+/// one row where a row alone is longer.
+fn split_rows(rows: RangeInclusive<u32>, columns: u32) -> Vec<RangeInclusive<u32>> {
+    let deep = (BAND_TILES / columns.max(1)).max(1);
+    let last = *rows.end();
+    rows.step_by(deep as usize)
+        .map(|first| first..=last.min(first.saturating_add(deep - 1)))
+        .collect()
+}
+
+/// Whether any of a road may lie in some rows of tiles. A row to spare on
+/// each side allows for rounding where a road runs along a tile's edge.
+fn reaches_rows(way: &Way, level: u8, rows: &RangeInclusive<u32>) -> bool {
+    let row = |latitude_deg: f64| TileId::containing(level, latitude_deg.to_radians(), 0.0).y;
+    let mut least = f64::INFINITY;
+    let mut most = f64::NEG_INFINITY;
+    for (_, latitude_deg) in &way.points {
+        least = least.min(*latitude_deg);
+        most = most.max(*latitude_deg);
+    }
+    if least > most {
+        return false;
+    }
+    let (a, b) = (row(least), row(most));
+    a.min(b) <= rows.end().saturating_add(1) && a.max(b).saturating_add(1) >= *rows.start()
+}
+
 /// Cuts a line wherever it crosses the edge of a tile, so that each piece
 /// lies in one tile. Pieces share the point on the edge.
 fn cut_at_tile_edges(line: &[(Position, f32)], tile_degrees: f64) -> Vec<Vec<(Position, f32)>> {
@@ -1412,6 +1454,39 @@ mod tests {
         assert!(!set.contains(100, 5) && !set.contains(-1, 5) && !set.contains(5, 70));
         // (100, 5) must not have wrapped round to the start of row 6.
         assert!(!set.contains(0, 6));
+    }
+
+    #[test]
+    fn bands_cover_every_row_once_and_stay_small() {
+        for (rows, columns) in [(5..=5, 1), (10..=999, 256), (0..=7, BAND_TILES * 3)] {
+            let bands = split_rows(rows.clone(), columns);
+            let covered: Vec<u32> = bands.iter().cloned().flatten().collect();
+            assert_eq!(covered, rows.collect::<Vec<_>>());
+            for band in bands {
+                let deep = band.end() - band.start() + 1;
+                assert!(deep == 1 || deep * columns <= BAND_TILES);
+            }
+        }
+    }
+
+    #[test]
+    fn a_road_reaches_the_rows_it_crosses_and_no_far_ones() {
+        let way = Way {
+            kind: RoadKind::Minor,
+            width_m: 6.0,
+            points: vec![(-118.5, 34.00), (-118.5, 34.10)],
+            on_pier: false,
+        };
+        let level = FINEST_LEVEL;
+        let row = |latitude_deg: f64| TileId::containing(level, latitude_deg.to_radians(), 0.0).y;
+        let (a, b) = (row(34.00), row(34.10));
+        let (first, last) = (a.min(b), a.max(b));
+        assert!(last > first + 1);
+        for y in first..=last {
+            assert!(reaches_rows(&way, level, &(y..=y)));
+        }
+        assert!(!reaches_rows(&way, level, &(last + 5..=last + 9)));
+        assert!(!reaches_rows(&way, level, &(first - 9..=first - 5)));
     }
 
     #[test]

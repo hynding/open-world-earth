@@ -36,6 +36,12 @@ clients hold up when a region is twenty times that.
   the group, that region's built layer peaks at 3.4 GB and comes out
   byte for byte the same. Roads are still read whole, because a road's
   name goes on its longest stretch.
+- **The city is built and let go before the ground's own sources are
+  loaded** (2026-12-24). It loads the heights, and of each imagery scene
+  only the full-size pixels inside the region, which is all that planting
+  trees reads. Tiles are cut and written a band of rows at a time, 2,048
+  tiles at most. The city of greater Los Angeles now peaks at 3.9 GB
+  where it took 6.3 GB, and comes out byte for byte the same.
 
 The first region's built layer comes out byte for byte as it did before
 each of these changes.
@@ -52,7 +58,7 @@ Measured on this machine (4 cores, 15 GB, software rendering):
 | Roads | 20,067 | 743,873 |
 | Trees | 118,598 | 2,682,341 |
 | Build time | about 6 minutes | 30 minutes, with 3 GB of sources to fetch |
-| Most memory | not measured | 6.3 GB |
+| Most memory | 1.4 GB (city) | 3.9 GB for the city, then 3.8 GB for the ground (its first 1,500 tiles) |
 
 `ci/gate.sh greater` builds the region if it is not there, validates it
 and plays on foot in four places that are in neither earlier region:
@@ -63,9 +69,8 @@ different scene than the first two.
 ## Consequences and what is owed
 
 - The build still holds every sited building, road and tree of the
-  region until the tiles are written, and four scenes take 1.9 GB:
-  6.3 GB for this region. A region several times larger, or a machine
-  with 8 GB, needs the built layer written a piece at a time.
+  region until the tiles are written, and reads the roads whole. A region
+  several times larger needs its features read a piece at a time too.
 - A scene is chosen by hand and named in the region file. Scenes from
   different days would show a change of light where they meet.
 - The tiles are built here and hosted nowhere (1.7 GB on disk). A

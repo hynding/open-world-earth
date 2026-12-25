@@ -100,11 +100,18 @@ put 0.9 m from where the first server had them, and while walking up to
 the edge is shown to the players beyond it within 2.2 m of where their
 own screen has them.
 
-What this is not: the two halves are two worlds that meet at a line.
-Only players, and what they drive or ride, are seen over the edge, and
-they cannot be touched or talked to from the other side. Each server
-has its own townspeople, cars, animals and damage on both sides. Someone on foot
-crosses with their health, money and belongings.
+What starts on a server's side is that server's, and its neighbour shows
+it (open-world decision 0034). Townspeople, cars in traffic and vehicles
+left standing within 300 m of anyone near the edge are seen over it, a
+car shown this way is solid, and each server's own traffic waits behind
+the other's. `check_shared` runs this on Rapier and on Avian in
+`ci/check.sh`, and `ci/gate.sh servers` fails unless each server was
+shown some of the other's.
+
+What this is not: whoever is on the other side cannot be talked to,
+struck or robbed from here, and animals, loose things and damage are
+still each server's own. Someone on foot crosses with their health,
+money and belongings.
 
 **A car crosses with its driver** (open-world decision 0033). Five
 metres past the edge the first server hands over the driver and the car
@@ -173,7 +180,8 @@ with its height, how fast it rises and, for the aeroplane, its throttle
 and whether its wheels are down. The gate starts three more servers:
 Field with the airport, Shore with the town and the beach (on Avian,
 with a neighbour on each side) and Sea with the water from 100 m off
-the sand. Amy takes off from Santa Monica Airport on Field and crosses
+the sand. These three are a part of their own, `ci/gate.sh crossings`,
+which takes about a minute and a quarter and needs no browser build. Amy takes off from Santa Monica Airport on Field and crosses
 the edge 700 m on in the air: Field says `Amy is handed over to Shore
 flying`, and her own log has her flying over Shore about 155 m above
 the ground, which the gate requires to be at least 50 m. Bo swims out
@@ -260,7 +268,7 @@ while planting trees: the pipeline kept a table entry for every 3 m cell
 under a roof or a road. It now keeps one bit a cell. It also read every
 building row of the region before siting any, which took 4.6 GB for the
 smaller region; it now reads them a group at a time. The larger region
-builds in 6.3 GB at most, less than the smaller one did before, and the
+builds in 6.3 GB at most (3.9 GB for its city since 2026-12-24), and the
 first region's built layer comes out byte for byte the same.
 
 ## A second scripting adapter: WebAssembly
@@ -329,12 +337,13 @@ coast with no town, traffic or animals, and one thread.
 - **Bevy is named by two adapters now**, the renderer and Avian's. That
   breaks the letter of the one-library-one-crate rule. Steve approved
   the exception on 2026-12-19 (decision 0012).
-- **Several servers**: two, side by side, with areas typed by hand. Only
-  players and what they drive are seen over the edge. Of vehicles a
+- **Several servers**: two, side by side, with areas typed by hand. Of
+  vehicles a
   driven car and a ridden motorcycle or bicycle cross, and neither has
   been drawn crossing. Players seen over
-  the edge are named. The servers keep one clock, and so one sky; each still makes its own townspeople,
-  traffic and animals. A browser tab has crossed on foot.
+  the edge are named. The servers keep one clock, and so one sky, and
+  show each other their townspeople, traffic and parked vehicles, but
+  not animals, loose things or damage. A browser tab has crossed on foot.
 - **WebAssembly scripts** are written by hand as text; no script was
   compiled from another language, binary modules are not taken, and no
   speed was measured. Rhai scripts still do not run in a browser tab.

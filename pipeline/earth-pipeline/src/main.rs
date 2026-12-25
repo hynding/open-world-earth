@@ -219,41 +219,28 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         })
         .unwrap_or(region.bounds)
         .expanded(TileId::size_rad(FIRST_DETAILED_LEVEL) * 0.05);
-    say("loading detailed heights");
-    let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
-        .map_err(|error| error.to_string())?;
-    say("loading imagery");
-    let mut scenes = Vec::new();
-    for scene_path in &chosen.scene_paths {
-        scenes.push(
-            Scene::load(&sentinel2::download(scene_path, &cache).path)
-                .map_err(|error| format!("{scene_path}: {error}"))?,
-        );
-    }
-    let scene = Mosaic::new(scenes);
-    say("measuring the sea");
-    let sea_floor = SeaFloor::new(&detailed_area, |latitude, longitude| {
-        elevation.sample(latitude, longitude)
-    });
-    let sources = Sources {
-        elevation,
-        terrarium: Terrarium::new(&cache),
-        scene,
-        sea_floor,
-    };
-
     let only = options.get("only").map(String::as_str);
     if !matches!(only, None | Some("terrain" | "built")) {
         return Err("--only needs terrain or built".to_owned());
     }
+    // The city is built and let go before the ground's own sources are
+    // loaded, because a large region's would not fit in memory together.
     let built_summary = match (&chosen.overture, only) {
-        (Some(overture), None | Some("built")) => Some(build_city(
-            &region,
-            overture,
-            &sources,
-            &overture.record().attribution,
-            &out,
-        )?),
+        (Some(overture), None | Some("built")) => {
+            say("loading heights and imagery for the city");
+            let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
+                .map_err(|error| error.to_string())?;
+            let scene = load_scenes(&chosen.scene_paths, &cache, |path| {
+                Scene::load_part(path, &region.bounds)
+            })?;
+            Some(build_city(
+                &region,
+                overture,
+                City::new(region.bounds, &elevation, &scene),
+                &overture.record().attribution,
+                &out,
+            )?)
+        }
         _ => None,
     };
     if only == Some("built") {
@@ -266,6 +253,22 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             built_summary,
         );
     }
+
+    say("loading detailed heights");
+    let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
+        .map_err(|error| error.to_string())?;
+    say("loading imagery");
+    let scene = load_scenes(&chosen.scene_paths, &cache, Scene::load)?;
+    say("measuring the sea");
+    let sea_floor = SeaFloor::new(&detailed_area, |latitude, longitude| {
+        elevation.sample(latitude, longitude)
+    });
+    let sources = Sources {
+        elevation,
+        terrarium: Terrarium::new(&cache),
+        scene,
+        sea_floor,
+    };
 
     say(&format!("building on {threads} threads"));
     let next = AtomicUsize::new(0);
@@ -337,11 +340,27 @@ fn write_manifest(
     check(out)
 }
 
+/// Loads each imagery scene with `load` and lays them side by side.
+fn load_scenes<E: std::fmt::Display>(
+    scene_paths: &[String],
+    cache: &Path,
+    load: impl Fn(&Path) -> Result<Scene, E>,
+) -> Result<Mosaic, String> {
+    let scenes: Result<Vec<Scene>, String> = scene_paths
+        .iter()
+        .map(|scene_path| {
+            load(&sentinel2::download(scene_path, cache).path)
+                .map_err(|error| format!("{scene_path}: {error}"))
+        })
+        .collect();
+    Ok(Mosaic::new(scenes?))
+}
+
 /// Reads the region's buildings, roads and names and writes the built layer.
 fn build_city(
     region: &Region,
     overture: &Overture,
-    sources: &Sources,
+    mut city: City<'_>,
     attribution: &str,
     out: &Path,
 ) -> Result<Summary, String> {
@@ -351,7 +370,6 @@ fn build_city(
         east: region.bounds.east_rad.to_degrees(),
         north: region.bounds.north_rad.to_degrees(),
     };
-    let mut city = City::new(region.bounds, &sources.elevation, &sources.scene);
     say("reading piers");
     city.add_infrastructure(&overture.rows(
         collections::INFRASTRUCTURE,
@@ -406,22 +424,26 @@ fn build_city(
             .map_err(|error| format!("{}: {error}", folder.display()))?;
     }
     for level in built::COARSEST_LEVEL..=built::FINEST_LEVEL {
-        let tiles = city.tiles(level);
+        let mut count = 0;
         let mut bytes = 0;
-        for tile in &tiles {
-            let encoded = tile.encode();
-            bytes += encoded.len() as u64;
-            write_file(
-                &tile_path(out, &index.layer, &index.state, tile.id),
-                &encoded,
-            )?;
+        // A level is built and written a band of rows at a time, because
+        // the tiles of a large region would not fit in memory together.
+        for rows in city.bands(level) {
+            for tile in city.tiles(level, &rows) {
+                let encoded = tile.encode();
+                count += 1;
+                bytes += encoded.len() as u64;
+                write_file(
+                    &tile_path(out, &index.layer, &index.state, tile.id),
+                    &encoded,
+                )?;
+            }
         }
         say(&format!(
-            "  level {level}: {} tiles, {:.1} MB",
-            tiles.len(),
+            "  level {level}: {count} tiles, {:.1} MB",
             bytes as f64 / 1.0e6
         ));
-        city.wrote(tiles.len(), bytes);
+        city.wrote(count, bytes);
     }
     write_file(&index_path(out, &index), index.to_text().as_bytes())?;
     let summary = city.summary();
