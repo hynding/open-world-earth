@@ -6,12 +6,12 @@
 //! the wires between them, so poles that stand in a row are wired up.
 
 use super::{
-    City, FINEST_LEVEL, LaidPoint, Metric, Position, Row, Shape, cut_at_tile_edges, inside, point,
-    shape, simplify, tag, text,
+    Cell, City, FINEST_LEVEL, LaidPoint, Metric, Position, Row, Shape, Way, cells,
+    cut_at_tile_edges, inside, point, shape, simplify, tag, text,
 };
 use ow_built::{Barrier, BarrierKind, BuiltTile, Pole, PoleKind, RoadKind, RoadPoint};
 use ow_geo::TileId;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Barriers follow the ground in steps no longer than this, in metres.
 const STEP_M: f64 = 6.0;
@@ -177,7 +177,77 @@ fn level_runs(metric: &Metric, laid: Vec<LaidPoint>) -> Vec<Vec<LaidPoint>> {
     runs
 }
 
+/// How far from the middle of a road a barrier keeps, in metres.
+fn clear_of_m(way: &Way) -> f64 {
+    match way.kind {
+        RoadKind::Path => CLEAR_OF_PATH_M,
+        _ => f64::from(way.width_m) * 0.5 + CLEAR_OF_ROAD_M,
+    }
+}
+
+/// What may be in the way at a place, by the cell of the map it is in: a
+/// region has too many roads and buildings to go through them all each time.
+struct Near {
+    /// Stretches of road, as the number of the road and of the stretch.
+    roads: HashMap<Cell, Vec<(usize, usize)>>,
+    /// Numbers of buildings.
+    buildings: HashMap<Cell, Vec<usize>>,
+}
+
+impl Near {
+    fn roads(&self, at: Position) -> impl Iterator<Item = (usize, usize)> + '_ {
+        cells(&[at, at])
+            .filter_map(|cell| self.roads.get(&cell))
+            .flatten()
+            .copied()
+    }
+
+    fn buildings(&self, at: Position) -> impl Iterator<Item = usize> + '_ {
+        cells(&[at, at])
+            .filter_map(|cell| self.buildings.get(&cell))
+            .flatten()
+            .copied()
+    }
+}
+
 impl City<'_> {
+    fn what_is_near(&self) -> Near {
+        let mut near = Near {
+            roads: HashMap::new(),
+            buildings: HashMap::new(),
+        };
+        for (index, way) in self.ways.iter().enumerate() {
+            let clear_m = clear_of_m(way);
+            let (east, north) = (
+                clear_m / self.metric.east_m_per_degree,
+                clear_m / super::METRES_PER_DEGREE,
+            );
+            for (number, pair) in way.points.windows(2).enumerate() {
+                let &[a, b] = pair else { continue };
+                let low = (a.0.min(b.0) - east, a.1.min(b.1) - north);
+                let high = (a.0.max(b.0) + east, a.1.max(b.1) + north);
+                for cell in cells(&[low, high]) {
+                    near.roads.entry(cell).or_default().push((index, number));
+                }
+            }
+        }
+        for (index, sited) in self.buildings.iter().enumerate() {
+            let corners = &sited.building.footprint;
+            let low = corners.iter().fold((f64::MAX, f64::MAX), |low, at| {
+                (low.0.min(at.longitude_deg), low.1.min(at.latitude_deg))
+            });
+            let high = corners.iter().fold((f64::MIN, f64::MIN), |high, at| {
+                (high.0.max(at.longitude_deg), high.1.max(at.latitude_deg))
+            });
+            if low.0 <= high.0 {
+                for cell in cells(&[low, high]) {
+                    near.buildings.entry(cell).or_default().push(index);
+                }
+            }
+        }
+        near
+    }
+
     /// Adds barriers, poles and wires from infrastructure rows. Call after
     /// the buildings and the roads, which they keep clear of.
     pub fn add_barriers(&mut self, rows: &[Row]) {
@@ -194,6 +264,7 @@ impl City<'_> {
                 _ => None,
             })
             .collect();
+        let near = self.what_is_near();
         for row in rows {
             let Some(kind) = barrier_kind(row) else {
                 continue;
@@ -205,7 +276,7 @@ impl City<'_> {
             };
             let said_m = height_m(row, HEIGHTS_M);
             for line in lines {
-                for part in self.in_the_open(&line, &gates) {
+                for part in self.in_the_open(&line, &gates, &near) {
                     let on_deck = part.iter().any(|at| self.foot_m(*at) > self.ground_m(*at));
                     let high_m = said_m.unwrap_or(match kind {
                         BarrierKind::Fence if on_deck => DECK_RAIL_M,
@@ -226,7 +297,7 @@ impl City<'_> {
             }
         }
         self.summary.barriers = self.lines.barriers.len();
-        self.add_power(rows);
+        self.add_power(rows, &near);
     }
 
     /// How high a barrier's foot is, in metres. One along the edge of a pier
@@ -247,54 +318,42 @@ impl City<'_> {
 
     /// The parts of a barrier that are inside the region and clear of roads
     /// and gates.
-    fn in_the_open(&self, line: &[Position], gates: &[Position]) -> Vec<Vec<Position>> {
-        let near = |a: Position, b: Position, most_m: f64| {
-            // Whether the box about the barrier, that much wider, meets the
-            // box about the two.
-            let (east, north) = (
-                most_m / self.metric.east_m_per_degree,
-                most_m / super::METRES_PER_DEGREE,
-            );
-            let low = line.iter().fold((f64::MAX, f64::MAX), |low, p| {
-                (low.0.min(p.0), low.1.min(p.1))
-            });
-            let high = line.iter().fold((f64::MIN, f64::MIN), |high, p| {
-                (high.0.max(p.0), high.1.max(p.1))
-            });
-            a.0.max(b.0) > low.0 - east
-                && a.0.min(b.0) < high.0 + east
-                && a.1.max(b.1) > low.1 - north
-                && a.1.min(b.1) < high.1 + north
-        };
+    fn in_the_open(
+        &self,
+        line: &[Position],
+        gates: &[Position],
+        near: &Near,
+    ) -> Vec<Vec<Position>> {
+        // The box about the barrier, as much wider as half a gate.
+        let (east, north) = (
+            GATE_HALF_M / self.metric.east_m_per_degree,
+            GATE_HALF_M / super::METRES_PER_DEGREE,
+        );
+        let low = line.iter().fold((f64::MAX, f64::MAX), |low, p| {
+            (low.0.min(p.0 - east), low.1.min(p.1 - north))
+        });
+        let high = line.iter().fold((f64::MIN, f64::MIN), |high, p| {
+            (high.0.max(p.0 + east), high.1.max(p.1 + north))
+        });
         let mut gates: Vec<Position> = gates
             .iter()
-            .filter(|gate| near(**gate, **gate, GATE_HALF_M))
+            .filter(|gate| gate.0 > low.0 && gate.0 < high.0 && gate.1 > low.1 && gate.1 < high.1)
             .copied()
             .collect();
         if gates.is_empty() {
             gates = ways_in(&self.metric, line);
-        }
-        let mut roads: Vec<(Position, Position, f64)> = Vec::new();
-        for way in &self.ways {
-            let clear_m = match way.kind {
-                RoadKind::Path => CLEAR_OF_PATH_M,
-                _ => f64::from(way.width_m) * 0.5 + CLEAR_OF_ROAD_M,
-            };
-            for (from, pair) in way.points.windows(2).enumerate() {
-                let [a, b] = pair else { continue };
-                if !way.is_bridge(from) && near(*a, *b, clear_m) {
-                    roads.push((*a, *b, clear_m));
-                }
-            }
         }
         let is_open = |at: Position| {
             !self.within(at)
                 || gates
                     .iter()
                     .any(|gate| self.metric.distance_m(*gate, at) < GATE_HALF_M)
-                || roads
-                    .iter()
-                    .any(|(a, b, clear_m)| away_m(&self.metric, at, *a, *b) < *clear_m)
+                || near.roads(at).any(|(index, number)| {
+                    self.ways.get(index).is_some_and(|way| {
+                        !way.is_bridge(number)
+                            && self.away_from_m(at, way, number) < clear_of_m(way)
+                    })
+                })
         };
         unbroken(stepped(&self.metric, line, LOOK_M), is_open)
             .into_iter()
@@ -314,28 +373,37 @@ impl City<'_> {
 
     /// Whether a pole may stand somewhere: in the region, and neither in a
     /// road nor in a building.
-    fn has_room(&self, at: Position) -> bool {
+    fn has_room(&self, at: Position, near: &Near) -> bool {
         self.within(at)
-            && !self.ways.iter().any(|way| {
-                way.kind != RoadKind::Path
-                    && way.points.windows(2).any(|pair| {
-                        let [a, b] = pair else { return false };
-                        away_m(&self.metric, at, *a, *b) < f64::from(way.width_m) * 0.5
-                    })
+            && !near.roads(at).any(|(index, number)| {
+                self.ways.get(index).is_some_and(|way| {
+                    way.kind != RoadKind::Path
+                        && self.away_from_m(at, way, number) < f64::from(way.width_m) * 0.5
+                })
             })
-            && !self.buildings.iter().any(|sited| {
-                let ring: Vec<Position> = sited
-                    .building
-                    .footprint
-                    .iter()
-                    .map(|corner| (corner.longitude_deg, corner.latitude_deg))
-                    .collect();
-                self.metric.distance_m(sited.centre, at) < sited.area_m2.sqrt() * 4.0
-                    && inside(&ring, at)
+            && !near.buildings(at).any(|index| {
+                self.buildings.get(index).is_some_and(|sited| {
+                    let ring: Vec<Position> = sited
+                        .building
+                        .footprint
+                        .iter()
+                        .map(|corner| (corner.longitude_deg, corner.latitude_deg))
+                        .collect();
+                    self.metric.distance_m(sited.centre, at) < sited.area_m2.sqrt() * 4.0
+                        && inside(&ring, at)
+                })
             })
     }
 
-    fn add_power(&mut self, rows: &[Row]) {
+    /// How far a place is from a stretch of a road, in metres.
+    fn away_from_m(&self, at: Position, way: &Way, number: usize) -> f64 {
+        match way.points.get(number..number + 2) {
+            Some(&[a, b]) => away_m(&self.metric, at, a, b),
+            _ => f64::MAX,
+        }
+    }
+
+    fn add_power(&mut self, rows: &[Row], near: &Near) {
         for row in rows {
             let (kind, heights) = match text(row, "class") {
                 Some("power_pole") => (PoleKind::Timber, TIMBER_M),
@@ -343,7 +411,7 @@ impl City<'_> {
                 _ => continue,
             };
             if let Some(Shape::Point(at)) = shape(row)
-                && self.has_room(at)
+                && self.has_room(at, near)
             {
                 let pole = self.pole(kind, at, height_m(row, heights));
                 self.lines.poles.push(pole);
@@ -360,7 +428,11 @@ impl City<'_> {
                 .and_then(|text| text.split(';').next())
                 .and_then(|text| text.trim().parse::<f64>().ok());
             for line in lines {
-                self.hang(&line, volts.is_some_and(|volts| volts >= TOWERS_FROM_V));
+                self.hang(
+                    &line,
+                    volts.is_some_and(|volts| volts >= TOWERS_FROM_V),
+                    near,
+                );
             }
         }
         self.wire_up();
@@ -370,7 +442,7 @@ impl City<'_> {
 
     /// Hangs a wire of the map from the poles at its corners, and puts up a
     /// pole at each that has none.
-    fn hang(&mut self, line: &[Position], high_voltage: bool) {
+    fn hang(&mut self, line: &[Position], high_voltage: bool, near: &Near) {
         let mut wire: Vec<(Position, f32)> = Vec::new();
         for corner in line {
             let known = self
@@ -386,7 +458,7 @@ impl City<'_> {
                     PoleKind::Timber
                 };
                 let pole = self
-                    .has_room(*corner)
+                    .has_room(*corner, near)
                     .then(|| self.pole(kind, *corner, None))?;
                 self.lines.poles.push(pole);
                 Some(pole)
