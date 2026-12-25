@@ -20,7 +20,10 @@ ground under its own viaducts.
   ground has none of the banks and walls the track climbs on. A deck that is
   not 5.8 metres over every road it crosses is lifted until it is, and gets a
   ramp of one in twenty at each end, down before the next road the track
-  crosses on the ground.
+  crosses on the ground. If that road is too near for a ramp of one in ten,
+  the deck goes on over it too.
+- The pieces the map has a track in are made one first, so that a ramp runs on
+  from one to the next. Where three meet, at a set of points, they stay apart.
 
 ## Consequences
 
@@ -28,4 +31,6 @@ ground under its own viaducts.
   Monica and Westwood with room for a lorry, and over footpaths, which the
   ramps may cross, with 4 metres or more.
 - The ramps are built as decks on columns, where some are banks in the city.
+- Where a set of points is close to a bridge there is no room for the ramp,
+  and it is steeper than a train could climb. Downtown has three such places.
 - A bridge whose ends lie on two different segments of track is not found.
