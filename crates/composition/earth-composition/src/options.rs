@@ -954,6 +954,7 @@ mod tests {
             damage: Default::default(),
             car: None,
             other_cars: Vec::new(),
+            crafts: Vec::new(),
         };
         let mut options = EarthOptions::default();
         assert!(options.play_config().is_none());
