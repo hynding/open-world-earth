@@ -634,6 +634,24 @@ fn meeting(at: Position) -> Meeting {
     ((at.0 * 1e7).round() as i64, (at.1 * 1e7).round() as i64)
 }
 
+/// A square of the map, for finding what is near.
+type Cell = (i64, i64);
+
+/// How many cells there are to a degree: each is about 200 metres across.
+const CELLS_PER_DEGREE: f64 = 500.0;
+
+/// The cells a stretch of line may go through.
+fn cells(pair: &[Position]) -> impl Iterator<Item = Cell> + use<> {
+    let cell = |degrees: f64| (degrees * CELLS_PER_DEGREE).floor() as i64;
+    let (a, b) = match pair {
+        [a, b] => (*a, *b),
+        _ => ((0.0, 0.0), (0.0, 0.0)),
+    };
+    let (west, east) = (cell(a.0.min(b.0)), cell(a.0.max(b.0)));
+    let (south, north) = (cell(a.1.min(b.1)), cell(a.1.max(b.1)));
+    (west..=east).flat_map(move |x| (south..=north).map(move |y| (x, y)))
+}
+
 /// How many times over the heights where bridges meet are evened out. A
 /// viaduct is seldom more than a few dozen pieces long.
 const DECK_ROUNDS: usize = 400;
@@ -1411,12 +1429,17 @@ impl<'a> City<'a> {
     /// the track climbs on to reach it are not in the survey of the bare
     /// ground. So the track is given a ramp at each end.
     fn lift_railways(&mut self) {
-        let lifted: Vec<(usize, Way)> = self
+        let tracks: Vec<(usize, &Way)> = self
             .ways
             .iter()
             .enumerate()
             .filter(|(_, way)| way.kind == RoadKind::Rail && !way.bridges.is_empty())
-            .map(|(index, way)| (index, self.lifted(way)))
+            .collect();
+        let lines: Vec<&Way> = tracks.iter().map(|(_, way)| *way).collect();
+        let near = self.roads_near(&lines);
+        let lifted: Vec<(usize, Way)> = tracks
+            .into_iter()
+            .map(|(index, way)| (index, self.lifted(way, &near)))
             .collect();
         for (index, way) in lifted {
             if let Some(old) = self.ways.get_mut(index) {
@@ -1425,40 +1448,71 @@ impl<'a> City<'a> {
         }
     }
 
-    /// The roads on the ground that a railway crosses: how far along it, how
-    /// high the road is there and how wide it is, all in metres, in the
-    /// order they come.
-    fn crossed_by(&self, track: &Way, alongs: &[f64]) -> Vec<(f64, f64, f64)> {
-        let line: Vec<(f64, f64)> = track
-            .points
+    /// The stretches of road on the ground in each cell that one of the
+    /// railways goes through, as the number of the road and of the stretch.
+    fn roads_near(&self, tracks: &[&Way]) -> BTreeMap<Cell, Vec<(usize, usize)>> {
+        let mut near: BTreeMap<Cell, Vec<(usize, usize)>> = tracks
             .iter()
-            .map(|at| self.metric.metres(*at))
+            .flat_map(|track| track.points.windows(2))
+            .flat_map(cells)
+            .map(|cell| (cell, Vec::new()))
             .collect();
-        let mut found = Vec::new();
-        for road in &self.ways {
+        for (index, road) in self.ways.iter().enumerate() {
             if matches!(road.kind, RoadKind::Rail | RoadKind::Path) || road.on_pier {
                 continue;
             }
             for (number, pair) in road.points.windows(2).enumerate() {
-                let &[a, b] = pair else { continue };
                 if road.is_bridge(number) {
                     continue;
                 }
-                let (from, to) = (self.metric.metres(a), self.metric.metres(b));
-                for (pair, along) in line.windows(2).zip(alongs.windows(2)) {
-                    let (&[c, d], &[near_m, far_m]) = (pair, along) else {
-                        continue;
-                    };
-                    let Some((share, other)) = crossing((c, d), (from, to)) else {
-                        continue;
-                    };
-                    let at = (a.0 + (b.0 - a.0) * other, a.1 + (b.1 - a.1) * other);
-                    found.push((
-                        near_m + (far_m - near_m) * share,
-                        f64::from(self.beside_m(road.width_m, a, b, at)),
-                        f64::from(road.width_m),
-                    ));
+                for cell in cells(pair) {
+                    if let Some(list) = near.get_mut(&cell) {
+                        list.push((index, number));
+                    }
                 }
+            }
+        }
+        near
+    }
+
+    /// The roads on the ground that a railway crosses: how far along it, how
+    /// high the road is there and how wide it is, all in metres, in the
+    /// order they come.
+    fn crossed_by(
+        &self,
+        track: &Way,
+        alongs: &[f64],
+        near: &BTreeMap<Cell, Vec<(usize, usize)>>,
+    ) -> Vec<(f64, f64, f64)> {
+        let mut found = Vec::new();
+        for (pair, along) in track.points.windows(2).zip(alongs.windows(2)) {
+            let (&[c, d], &[near_m, far_m]) = (pair, along) else {
+                continue;
+            };
+            let line = (self.metric.metres(c), self.metric.metres(d));
+            // A stretch may be in more than one of the cells.
+            let roads: BTreeSet<(usize, usize)> = cells(pair)
+                .filter_map(|cell| near.get(&cell))
+                .flatten()
+                .copied()
+                .collect();
+            for (index, number) in roads {
+                let Some(road) = self.ways.get(index) else {
+                    continue;
+                };
+                let Some(&[a, b]) = road.points.get(number..number + 2) else {
+                    continue;
+                };
+                let across = (self.metric.metres(a), self.metric.metres(b));
+                let Some((share, other)) = crossing(line, across) else {
+                    continue;
+                };
+                let at = (a.0 + (b.0 - a.0) * other, a.1 + (b.1 - a.1) * other);
+                found.push((
+                    near_m + (far_m - near_m) * share,
+                    f64::from(self.beside_m(road.width_m, a, b, at)),
+                    f64::from(road.width_m),
+                ));
             }
         }
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1467,7 +1521,7 @@ impl<'a> City<'a> {
 
     /// A railway with its bridges high enough over the roads they cross and
     /// a ramp up to each that had to be lifted.
-    fn lifted(&self, track: &Way) -> Way {
+    fn lifted(&self, track: &Way, near: &BTreeMap<Cell, Vec<(usize, usize)>>) -> Way {
         let mut alongs = vec![0.0];
         for pair in track.points.windows(2) {
             let &[a, b] = pair else { continue };
@@ -1475,7 +1529,7 @@ impl<'a> City<'a> {
             alongs.push(gone_m + self.metric.distance_m(a, b));
         }
         let long_m = alongs.last().copied().unwrap_or(0.0);
-        let roads = self.crossed_by(track, &alongs);
+        let roads = self.crossed_by(track, &alongs, near);
         let along = |index: usize| alongs.get(index).copied().unwrap_or(long_m);
         // Each deck and how much higher it has to be.
         let mut decks: Vec<(Deck, f64)> = track
