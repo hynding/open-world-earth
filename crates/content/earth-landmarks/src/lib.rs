@@ -56,7 +56,7 @@ const SITES: [Site; 11] = [
         blocks: &[(34.010_089, -118.496_136, 1_000.0)],
     },
     Site {
-        name: "Pier roller coaster",
+        name: "roller coaster",
         foot: (34.008_424, -118.497_408, PIER_DECK_M),
         facing_deg: 317.0,
         build: coaster::coaster,

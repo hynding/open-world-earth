@@ -53,8 +53,12 @@ pub(crate) struct Options {
     pub(crate) lag_ms: f64,
     /// The share of datagrams to lose each way over UDP, in per cent.
     pub(crate) loss_percent: f64,
+    /// Say how long the parts of the frames took when the client closes.
+    pub(crate) timings: bool,
     /// Hear a tone where the microphone would be, to try voices with.
     pub(crate) tone_microphone: bool,
+    /// Save what is heard here when the client closes, in place of playing it.
+    pub(crate) sound_path: Option<String>,
     /// Where to look from, when, and how finely.
     pub(crate) earth: EarthOptions,
 }
@@ -81,6 +85,12 @@ usage: earth-client [options]
   --headless                                 draw nothing and make no sound:
                                              run --frames frames as fast as
                                              they will go, then close
+  --sound-file FILE.wav                      save what is heard to a file when
+                                             the client closes, in place of
+                                             playing it; also with --headless
+  --timings                                  say how long the parts of the
+                                             frames took when the client
+                                             closes
   --scenario-file FILE                       play the scenario in a file; its
                                              script is written in Rhai
   --rules FILE                               rules of the simulation, one
@@ -166,7 +176,9 @@ and, each with -- in front:";
             token: None,
             lag_ms: 0.0,
             loss_percent: 0.0,
+            timings: false,
             tone_microphone: false,
+            sound_path: None,
             earth: EarthOptions::default(),
         };
         let mut rest = arguments.iter();
@@ -221,6 +233,7 @@ and, each with -- in front:";
                     };
                 }
                 "--headless" => options.headless = true,
+                "--timings" => options.timings = true,
                 "--record" => {
                     options.record_path = Some(value()?.clone());
                     options.earth.record = true;
@@ -254,6 +267,7 @@ and, each with -- in front:";
                         }
                     };
                 }
+                "--sound-file" => options.sound_path = Some(value()?.clone()),
                 "--name" => options.name = value()?.clone(),
                 "--token" => {
                     let text = value()?;
@@ -346,7 +360,7 @@ and, each with -- in front:";
             }
             // The camera waits where the server's players usually start
             // until the server says where this one is.
-            if options.earth.play.is_none() {
+            if options.earth.starts_at().is_none() {
                 options
                     .earth
                     .set("play", "street")
@@ -357,10 +371,13 @@ and, each with -- in front:";
             if options.capture_path.is_none() {
                 return Err("--renderer wgpu draws to a picture, so it needs --capture".to_owned());
             }
-            if options.earth.play.is_some() || options.headless {
+            if options.earth.starts_at().is_some()
+                || options.headless
+                || options.sound_path.is_some()
+            {
                 return Err(
-                    "--renderer wgpu draws the world viewer only: not --play, --connect or \
-                     --headless"
+                    "--renderer wgpu draws the world viewer only: not --play, --connect, \
+                     --headless or --sound-file"
                         .to_owned(),
                 );
             }
@@ -398,6 +415,15 @@ mod tests {
     }
 
     #[test]
+    fn what_is_heard_can_go_to_a_file() {
+        let options = parse(&["--headless", "--sound-file", "a.wav"]).unwrap();
+        assert_eq!(options.sound_path.as_deref(), Some("a.wav"));
+        let drawn = ["--renderer", "wgpu", "--capture", "a.png"];
+        assert!(parse(&drawn).is_ok());
+        assert!(parse(&[&drawn[..], &["--sound-file", "a.wav"]].concat()).is_err());
+    }
+
+    #[test]
     fn joining_a_server_is_read_and_plays() {
         let options = parse(&[
             "--connect",
@@ -430,7 +456,8 @@ mod tests {
         assert_eq!(options.capture_path, None);
         assert_eq!((options.width_px, options.height_px), (1280, 720));
         assert_eq!(options.tiles, "data/tiles");
-        assert!(!options.test_scene);
+        assert!(!options.test_scene && !options.timings);
+        assert!(parse(&["--timings"]).unwrap().timings);
         assert_eq!(options.earth, EarthOptions::default());
     }
 

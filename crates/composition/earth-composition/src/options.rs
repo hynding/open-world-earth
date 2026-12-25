@@ -2,17 +2,19 @@
 //! command line and the page address.
 
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
+use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::Geodetic;
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
-use ow_runtime::play::VoiceMode;
+use ow_runtime::play::{Hearing, VoiceMode};
 use ow_runtime::{PlacedLandmark, PlacedWheel};
 use ow_scenario::{Scenario, built_in};
 use ow_session::{Neighbour, SaveGame, ServerArea};
 use ow_sky::WorldTime;
+use ow_sound::EarRules;
 use ow_weather::WeatherKind;
 use ow_world::QualityTier;
 
@@ -61,6 +63,8 @@ pub struct EarthOptions {
     pub physics: PhysicsChoice,
     /// When the player is heard by those nearby, in a session with others.
     pub voice: VoiceMode,
+    /// How the player hears the world.
+    pub hearing: Hearing,
     /// The part of the map a dedicated server looks after, when several
     /// share it.
     pub area: Option<ServerArea>,
@@ -114,19 +118,6 @@ const WEATHER_NAMES: [(&str, WeatherKind); 10] = [
     ("heat-wave", WeatherKind::HeatWave),
     ("santa-ana", WeatherKind::SantaAna),
 ];
-
-/// The name of the one scripted scenario that can be asked for by name,
-/// and so in a browser tab, which reads no scenario files.
-const STORM_RUN_NAME: &str = "storm-run";
-
-/// The storm run with its script in WebAssembly text, which every build
-/// can run. `None` only if the file kept in this repository were broken.
-fn storm_run() -> Option<Scenario> {
-    Scenario::parse(include_str!(
-        "../../../../scenarios/storm-run-wasm.scenario"
-    ))
-    .ok()
-}
 
 /// Which physics engine simulates bodies. Both are behind the same port,
 /// so nothing else in the application knows which was chosen.
@@ -197,13 +188,10 @@ impl Default for EarthOptions {
             names: true,
             map: false,
             play: None,
-            scenario: built_in(DEFAULT_SCENARIO).unwrap_or(Scenario {
+            scenario: built_in(DEFAULT_SCENARIO).unwrap_or_else(|| Scenario {
                 id: DEFAULT_SCENARIO.to_owned(),
                 title: "Free play".to_owned(),
-                start: None,
-                rules: RuleSet::new(),
-                steps: Vec::new(),
-                script: String::new(),
+                ..Scenario::default()
             }),
             arcade: false,
             aloft_m: None,
@@ -212,6 +200,7 @@ impl Default for EarthOptions {
             rules: RuleSet::new(),
             physics: PhysicsChoice::default(),
             voice: VoiceMode::default(),
+            hearing: Hearing::default(),
             area: None,
             neighbours: Vec::new(),
             server_key: 0,
@@ -259,8 +248,11 @@ impl EarthOptions {
   scenario NAME                              what to play: free-play,
                                              tutorial-on-foot,
                                              tutorial-swimming,
-                                             tutorial-driving or
-                                             storm-run
+                                             tutorial-driving, or one of
+                                             those in scenarios/ by its name,
+                                             such as pier-triathlon; one that
+                                             has a start of its own needs no
+                                             play option
   arcade                                     quicker, more forgiving rules
   aloft METRES                               start the player this high over
                                              the ground, already falling
@@ -268,6 +260,18 @@ impl EarthOptions {
                                              one: while B is held (unless
                                              said), whenever they speak, or
                                              never, and then nobody is heard
+  sound full|night                           how far apart loud and quiet sounds
+                                             are: as wide as speakers allow
+                                             (unless said), or closer together
+                                             for playing late
+  captions                                   show in words what is heard, such
+                                             as [car horn, to the left]
+  mono                                       play everything in the middle, for
+                                             one ear or one speaker
+  volume NAME=SHARE                          how loud effects, ambience, music,
+                                             voice or interface is, from 0 to 2
+                                             (1 unless said); may be given for
+                                             each
   weather NAME                               hold one kind of weather: clear,
                                              partly-cloudy, overcast,
                                              marine-layer, fog, drizzle, rain,
@@ -305,6 +309,39 @@ impl EarthOptions {
             "voice" => {
                 self.voice = VoiceMode::named(value)
                     .ok_or_else(|| format!("voice is hold, open or off, not {value:?}"))?;
+            }
+            "sound" => {
+                self.hearing.ear = match value {
+                    "full" => EarRules::default(),
+                    "night" => EarRules::night(),
+                    _ => return Err(format!("sound is full or night, not {value:?}")),
+                };
+            }
+            "captions" => self.hearing.captions = true,
+            "mono" => self.hearing.mono = true,
+            "volume" => {
+                let problem = || {
+                    format!(
+                        "volume is NAME=SHARE, a name of effects, ambience, music, voice or \
+                         interface and a share from 0 to 2, not {value:?}"
+                    )
+                };
+                let (name, share) = value.split_once('=').ok_or_else(problem)?;
+                let share = share
+                    .trim()
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|share| (0.0..=2.0).contains(share))
+                    .ok_or_else(problem)?;
+                let volumes = &mut self.hearing.volumes;
+                *match name.trim() {
+                    "effects" => &mut volumes.effects,
+                    "ambience" => &mut volumes.ambience,
+                    "music" => &mut volumes.music,
+                    "voice" => &mut volumes.voice,
+                    "interface" => &mut volumes.interface,
+                    _ => return Err(problem()),
+                } = share;
             }
             "area" => self.area = Some(parse_area(value)?),
             "neighbour" => {
@@ -350,11 +387,13 @@ impl EarthOptions {
             "play" => self.play = Some(parse_start(value)?),
             "scenario" => {
                 self.scenario = built_in(value)
-                    .or_else(|| (value == STORM_RUN_NAME).then(storm_run).flatten())
+                    .or_else(|| shipped_scenario(value))
                     .ok_or_else(|| {
+                        let shipped: Vec<&str> = SHIPPED.iter().map(|(name, _)| *name).collect();
                         format!(
                             "scenario is free-play, tutorial-on-foot, tutorial-swimming, \
-                             tutorial-driving or storm-run, not {value:?}"
+                             tutorial-driving, {}, not {value:?}",
+                            shipped.join(", ")
                         )
                     })?;
             }
@@ -421,7 +460,14 @@ impl EarthOptions {
     pub fn is_switch(name: &str) -> bool {
         matches!(
             name,
-            "tour" | "fixed-detail" | "map" | "no-city" | "no-names" | "arcade"
+            "tour"
+                | "fixed-detail"
+                | "map"
+                | "no-city"
+                | "no-names"
+                | "arcade"
+                | "captions"
+                | "mono"
         )
     }
 
@@ -439,7 +485,7 @@ impl EarthOptions {
     /// from, play starts where the options already say, or on the street.
     pub fn set_newest_save(&mut self, store: &mut dyn StoragePort) -> Result<String, String> {
         let Some(found) = ow_runtime::newest_save(store) else {
-            if self.play.is_none() {
+            if self.starts_at().is_none() {
                 self.set("play", "street")?;
             }
             return Ok("there is no saved game yet, so this is a new one".to_owned());
@@ -501,22 +547,51 @@ impl EarthOptions {
         }
     }
 
+    /// Where a player starts, when these options are for playing: where
+    /// the `play` option says, or else where the scenario begins.
+    pub fn starts_at(&self) -> Option<PlayStart> {
+        self.play.or_else(|| {
+            self.scenario.start.map(|start| PlayStart {
+                latitude_deg: start.latitude_deg,
+                longitude_deg: start.longitude_deg,
+                heading_deg: start.heading_deg,
+                deck_m: None,
+            })
+        })
+    }
+
+    /// How high over the ground a player starts, in metres, or `None` on
+    /// it. A scenario that begins in the sky does so only at its own start.
+    fn starts_aloft_m(&self) -> Option<f64> {
+        self.aloft_m.or_else(|| {
+            let start = self.scenario.start?;
+            start.aloft_m.filter(|_| self.play.is_none())
+        })
+    }
+
     /// The viewer configuration these options describe.
     pub fn viewer_config(&self) -> EarthViewerConfig {
         // When playing, the camera waits over the start until the player
         // is on the ground, then follows them.
-        let view = self.play.map_or(self.view, |start| {
+        let start = self.starts_at();
+        let view = start.map_or(self.view, |start| {
             CameraPose::from_degrees(
                 start.latitude_deg,
                 start.longitude_deg,
-                WAITING_HEIGHT_M + self.aloft_m.unwrap_or(0.0),
+                WAITING_HEIGHT_M + self.starts_aloft_m().unwrap_or(0.0),
                 start.heading_deg,
                 -15.0,
             )
         });
         EarthViewerConfig {
-            play: self.play.is_some(),
+            play: start.is_some(),
             voice: self.voice,
+            hearing: self.hearing,
+            fixed_sounds: if self.city {
+                crate::places::fixed_sounds()
+            } else {
+                Vec::new()
+            },
             time_rate: self.time_rate,
             tier: self.tier,
             adaptive_detail: self.adaptive_detail,
@@ -533,7 +608,7 @@ impl EarthOptions {
 
     /// The play session these options describe, when they ask for one.
     pub fn play_config(&self) -> Option<PlayConfig> {
-        let start = self.play?;
+        let start = self.starts_at()?;
         let mut config = PlayConfig::free_play(
             Geodetic::from_degrees(start.latitude_deg, start.longitude_deg, 0.0),
             start.heading_deg.to_radians(),
@@ -541,7 +616,8 @@ impl EarthOptions {
         config.state = self.state.clone();
         config.scenario = self.scenario.clone();
         config.arcade = self.arcade;
-        config.aloft_m = self.aloft_m;
+        config.aloft_m = self.starts_aloft_m();
+        config.build = crate::BUILD.to_owned();
         config.deck_m = start.deck_m;
         // The sun, the shops' hours, the streets and the weather all keep
         // the session's clock, which starts at the moment asked for.
@@ -718,6 +794,20 @@ mod tests {
     }
 
     #[test]
+    fn a_scenario_with_a_start_of_its_own_needs_no_play_option() {
+        let mut options = EarthOptions::default();
+        options.set("scenario", "sand-landing").unwrap();
+        let play = options.play_config().unwrap();
+        assert_eq!(play.aloft_m, Some(1500.0));
+        assert_eq!(play.build, crate::BUILD);
+        assert!(options.viewer_config().play);
+        // Elsewhere it begins on the ground, unless said otherwise.
+        options.set("play", "beach").unwrap();
+        assert_eq!(options.play_config().unwrap().aloft_m, None);
+        assert!(options.set("scenario", "nothing").is_err());
+    }
+
+    #[test]
     fn play_starts_on_the_ground_at_a_named_start_or_a_position() {
         let mut options = EarthOptions::default();
         assert!(options.play_config().is_none());
@@ -726,6 +816,32 @@ mod tests {
         options.set("voice", "open").unwrap();
         assert_eq!(options.viewer_config().voice, VoiceMode::Open);
         assert!(options.set("voice", "loud").is_err());
+    }
+
+    #[test]
+    fn how_the_world_is_heard_can_be_set() {
+        let mut options = EarthOptions::default();
+        assert_eq!(options.viewer_config().hearing, Hearing::default());
+        for name in ["captions", "mono"] {
+            assert!(EarthOptions::is_switch(name));
+            options.set(name, "").unwrap();
+        }
+        options.set("sound", "night").unwrap();
+        options.set("volume", "music=0.5").unwrap();
+        let config = options.viewer_config();
+        assert!(config.hearing.captions && config.hearing.mono);
+        assert_eq!(config.hearing.ear, EarRules::night());
+        assert_eq!(config.hearing.volumes.music, 0.5);
+        assert_eq!(config.hearing.volumes.effects, 1.0);
+        assert_eq!(config.fixed_sounds.len(), 1);
+        for (name, value) in [
+            ("sound", "loud"),
+            ("volume", "music"),
+            ("volume", "drums=1"),
+        ] {
+            assert!(options.set(name, value).is_err(), "{name} {value}");
+        }
+        assert!(options.set("volume", "music=9").is_err());
         options.set("play", "beach").unwrap();
         options.set("scenario", "storm-run").unwrap();
         let scripted = options.play_config().unwrap().scenario;
@@ -790,6 +906,7 @@ mod tests {
     #[test]
     fn a_saved_game_moves_the_start_and_the_clock_to_its_own() {
         let save = SaveGame {
+            in_use: Vec::new(),
             world_seconds: 1_707_120_000.0,
             weather_seed: 2024,
             state: "base".to_owned(),

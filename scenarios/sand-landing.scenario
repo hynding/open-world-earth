@@ -1,0 +1,37 @@
+scenario sand-landing
+title Down on the sand
+start 34.00000 -118.51500 48 1500
+limit 240
+medal gold 115
+medal silver 140
+medal bronze 185
+script
+// Out of the sky over the bay with a wingsuit and a parachute. It counts
+// only if the player comes down on the sand beside the marker.
+
+fn start() {
+    say("The beach is ahead. F opens the wingsuit, and F again the parachute.");
+}
+
+fn tick(seconds) {
+    let doing = activity();
+    if doing == "gliding" { keep("glided", true); }
+    if step() < 2 { return; }
+    if doing == "swimming" { fail("In the sea. Open the wingsuit sooner."); }
+    if doing == "on foot" {
+        // The step is done first by whoever is near enough.
+        let away = distance_to(34.0118, -118.5006);
+        if away > 41.0 { fail("Down " + away.to_int() + " m from the marker."); }
+    }
+}
+
+fn finished() {
+    if kept("glided") == true {
+        say("A clean flight and a soft landing.");
+    } else {
+        say("Down safely, and without the wingsuit.");
+    }
+}
+end script
+step reach 34.00000 -118.51500 400 | Jump.
+step stand 34.01180 -118.50060 40 | Land on the sand by the marker.

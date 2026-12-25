@@ -95,6 +95,18 @@ const GAUGE_M: f32 = 1.0;
 /// How many cars a train has, and how far apart they are, in metres.
 const CARS: usize = 5;
 const CAR_SPACING_M: f32 = 2.7;
+/// Where the three benches of a car are, in metres from its middle, the
+/// front one first.
+const BENCHES_M: [f32; 3] = [-0.6, 0.15, 0.9];
+/// How far to each side of the middle riders are, and how high the floor
+/// they have their feet on is over the rails, in metres.
+const SEAT_ASIDE_M: f32 = 0.34;
+const CAR_FLOOR_M: f32 = 0.45;
+/// How far to the left of the rails riders get on and off, on the platform
+/// with the steps, in metres.
+const DOOR_M: f32 = 2.2;
+/// How high the platforms' tops are over their floor level, in metres.
+const PLATFORM_TOP_M: f32 = 0.2;
 
 fn track() -> Result<Track, TrackError> {
     Track::new(&TrackShape {
@@ -125,7 +137,7 @@ fn car(front: bool) -> Vec<Piece> {
             yellow,
         );
     }
-    for bench in [-0.6, 0.15, 0.9] {
+    for bench in BENCHES_M {
         kit.slab([-0.66, 0.66], [0.45, 0.7], [bench - 0.2, bench + 0.2], dark);
         kit.slab(
             [-0.66, 0.66],
@@ -166,7 +178,7 @@ fn station(kit: &mut Kit) {
     for z in [[2.6, 4.9], [7.1, 8.2]] {
         kit.slab(
             [-10.5, 10.5],
-            [STATION_FLOOR_M - 0.25, STATION_FLOOR_M + 0.2],
+            [STATION_FLOOR_M - 0.25, STATION_FLOOR_M + PLATFORM_TOP_M],
             z,
             deck,
         );
@@ -211,7 +223,7 @@ fn station(kit: &mut Kit) {
     for step in 0..steps {
         let share = f32::from(step) / f32::from(steps);
         let x = -10.5 - f32::from(step) * 0.3;
-        let top = (STATION_FLOOR_M + 0.2) * (1.0 - share);
+        let top = (STATION_FLOOR_M + PLATFORM_TOP_M) * (1.0 - share);
         kit.slab([x - 0.3, x], [(top - 0.35).max(0.0), top], [2.7, 3.9], deck);
     }
 }
@@ -236,6 +248,19 @@ pub(crate) fn coaster() -> LandmarkModel {
             track,
             cars: (0..CARS).map(|place| car(place == 0)).collect(),
             spacing_m: CAR_SPACING_M,
+            seats: BENCHES_M
+                .iter()
+                .flat_map(|bench| {
+                    [-SEAT_ASIDE_M, SEAT_ASIDE_M]
+                        // In front of the back rest, clear of the bench.
+                        .map(|aside| Vec3::new(aside, CAR_FLOOR_M, bench - 0.3))
+                })
+                .collect(),
+            door: Vec3::new(
+                -DOOR_M,
+                STATION_FLOOR_M + PLATFORM_TOP_M - THROUGH[0][1],
+                0.0,
+            ),
         }],
         ..kit.finish("coaster")
     }
@@ -256,6 +281,19 @@ mod tests {
             .map(|at| track.at(f32::from(at)).at.y)
             .fold(0.0, f32::max);
         assert!((15.5..17.5).contains(&highest), "{highest}");
+    }
+
+    #[test]
+    fn every_car_is_got_on_from_the_platform_or_its_top_step() {
+        let model = coaster();
+        let train = &model.trains[0];
+        assert_eq!(train.seats.len() * train.cars.len(), 30);
+        for car in train.cars_at(0.0) {
+            let door = car.at + car.rotation.rotate(train.door);
+            assert!((door.y - 3.2).abs() < 0.05, "{door:?}");
+            assert!((2.8..4.8).contains(&door.z), "{door:?}");
+            assert!((-10.9..10.5).contains(&door.x), "{door:?}");
+        }
     }
 
     #[test]

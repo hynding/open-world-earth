@@ -1,5 +1,6 @@
 //! Building the tiles.
 
+use crate::built::grading::Grading;
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
 use crate::seafloor::{SEA_AT_OR_BELOW_M, SeaFloor};
@@ -33,6 +34,8 @@ pub struct Sources {
     pub scene: Mosaic,
     /// The modelled sea floor for the region.
     pub sea_floor: SeaFloor,
+    /// The heights the region's roads have changed.
+    pub grading: Grading,
 }
 
 /// The zoom at which the global heights are read for a tile level: one
@@ -91,7 +94,11 @@ impl Sources {
             let latitude = -90.0 + (first_row + row) as f64 * degrees_per_step;
             for column in -1..=samples {
                 let longitude = -180.0 + (first_column + column) as f64 * degrees_per_step;
-                heights.push(self.ground_m(id.level, latitude, longitude));
+                let graded = self
+                    .grading
+                    .at_m(id.level, first_column + column, first_row + row);
+                heights
+                    .push(graded.unwrap_or_else(|| self.ground_m(id.level, latitude, longitude)));
             }
         }
         heights
