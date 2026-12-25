@@ -73,6 +73,9 @@ impl MicrophonePort for ToneMicrophone {
         *read = due;
         (from..due).map(tone).collect()
     }
+    fn hears_loudspeakers(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

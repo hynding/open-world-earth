@@ -103,6 +103,10 @@ impl MicrophonePort for WebMicrophone {
             .map(|hearing| std::mem::take(&mut lock(hearing).speech))
             .unwrap_or_default()
     }
+    fn hears_loudspeakers(&self) -> bool {
+        // The browser takes the page's own sound out.
+        false
+    }
 }
 
 impl Drop for WebMicrophone {
