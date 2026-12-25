@@ -670,14 +670,14 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_animals, check_blackout, check_body_lead, check_breach, check_bridge,
-        check_collide, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
-        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_fire,
-        check_fishing, check_gear, check_handover, check_jump, check_junctions, check_kerb,
-        check_knock, check_lamp, check_landmark, check_law, check_pet, check_play, check_quake,
-        check_ragdoll, check_rewind, check_round, check_session, check_shared, check_shove,
-        check_solid, check_street_things, check_strike, check_sub, check_surf, check_surge,
-        check_swim_lead, check_together, check_town, check_voice, check_voice_across, check_volley,
-        check_walls, check_waves, check_wheel,
+        check_bus, check_collide, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
+        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_fence,
+        check_fire, check_fishing, check_gear, check_handover, check_jump, check_junctions,
+        check_kerb, check_knock, check_lamp, check_landmark, check_law, check_pet, check_play,
+        check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
+        check_shove, check_solid, check_street_things, check_strike, check_sub, check_surf,
+        check_surge, check_swim_lead, check_together, check_town, check_voice, check_voice_across,
+        check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1022,6 +1022,18 @@ mod tests {
     fn a_car_on_the_pavement_knocks_things_down() {
         let down = check_street_things(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(down >= 2, "{down}");
+    }
+
+    #[test]
+    fn a_player_rides_a_bus_on_rapier() {
+        let report = check_bus(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.rode_m > 80.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_goes_through_a_fence_on_rapier() {
+        let report = check_fence(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.went_on_at_m_s > 1.0, "{report:?}");
     }
 
     #[test]
