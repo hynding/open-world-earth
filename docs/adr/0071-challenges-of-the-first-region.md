@@ -34,6 +34,9 @@ the traffic pushes the car away before anyone gets in.
   impossible, and the script then says which and where the player stood.
 - The drive has less traffic than usual and ends short of the pier, where the
   automatic player ran into the side of an underpass.
+- A seventh, `hospital-flight`, came with the helicopters: from the beach to a
+  landing place on a hospital's roof in Westwood. The automatic player flies
+  it at 150 m above the ground, so whoever dares to go lower beats gold.
 - `higher-ground` is a storm surge that never was. Nothing here is a fire: that
   waits for Steve's word.
 - Work changed after the revision was noted is not always seen, so two builds

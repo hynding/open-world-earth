@@ -7,6 +7,7 @@
 
 mod barriers;
 pub mod grading;
+mod helipads;
 mod platforms;
 mod trams;
 
@@ -716,6 +717,8 @@ pub struct City<'a> {
     trams: trams::Trams,
     trees: Vec<Tree>,
     standing: Vec<Standing>,
+    /// The middles of the helipads, until the buildings are in.
+    helipads: Vec<Position>,
     /// Barriers, poles and wires.
     lines: barriers::Barriers,
     labels: Vec<Label>,
@@ -742,6 +745,7 @@ impl<'a> City<'a> {
             trams: trams::Trams::default(),
             trees: Vec::new(),
             standing: Vec::new(),
+            helipads: Vec::new(),
             lines: barriers::Barriers::default(),
             labels: Vec::new(),
             shopfronts: Vec::new(),

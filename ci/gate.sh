@@ -11,9 +11,10 @@
 #      player runs into the sea and swims, and another gets into the car
 #      and drives down the street. A player on a jetpack lifts off, one
 #      rides the motorcycle, one swims out and takes the boat, one takes
-#      off in the aeroplane from the airport, and one starts high over the
-#      beach, falls, opens the wingsuit and then the parachute, and comes
-#      down in the sea. One walks in through the door of a shop and
+#      off in the aeroplane from the airport, one takes a helicopter up
+#      from beside the beach, and one starts high over the beach, falls,
+#      opens the wingsuit and then the parachute, and comes down in the
+#      sea. One walks in through the door of a shop and
 #      buys something, with shops and people out around them, and one
 #      types the name of a kind of place and is shown the way to it. The
 #      client's log must say each happened and that nobody on the ground
@@ -319,6 +320,12 @@ went_through play-boat "on foot" swimming
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
+# The helicopter stands on the open ground behind the start: into it, up
+# with Space, and away over the car park and the beach.
+play play-helicopter "flying a helicopter" --play 34.0105,-118.4985,315 \
+    --frame-seconds 0.1 --frames 250 \
+    --script '3:+right 15:-right 16:+w 86:e 90:-w 92:+space 180:+w 210:-space'
+went_through play-helicopter "on foot"
 # The big wheel on the pier: the player starts on the deck, not in the
 # water under it, walks to the foot of the wheel and is carried round.
 play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
@@ -1070,10 +1077,11 @@ play greater-hollywood "on foot" --play 34.1016,-118.3387,90 --frame-seconds 0.1
     --script '100:+w 100:+shift 200:-w 200:-shift'
 # A drive east along Hollywood Boulevard from the same start: into the
 # car, and at least 200 m up the road in it (0.0022 degrees of longitude
-# there), among that street's own traffic and people.
+# there), among that street's own traffic and people. The log says where the
+# car is every 50 m or so.
 play greater-hollywood-drive "driving" --play 34.1016,-118.3387,90 --frame-seconds 0.1 --frames 300 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 230:-w 230:+space 280:-space'
-drove_to="$(grep 'play: now driving at' "$out/native-greater-hollywood-drive.log" | tail -n 1 | sed 's/.*driving at [0-9.]*, \(-[0-9.]*\),.*/\1/')"
+drove_to="$(grep 'play: \(now\|still\) driving at' "$out/native-greater-hollywood-drive.log" | tail -n 1 | sed 's/.*driving at [0-9.]*, \(-[0-9.]*\),.*/\1/')"
 if ! awk -v at="$drove_to" 'BEGIN { exit !(at != "" && at > -118.3365 && at < -118.3300) }'; then
     echo "greater-hollywood-drive: the car ended at longitude ${drove_to:-unknown}, not 200 m to 800 m east of the start" >&2
     exit 1

@@ -29,6 +29,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [0022](0022-ground-is-graded-for-roads.md) | The ground is graded for its roads |
 | [0023](0023-railways-cross-on-the-bridges-drawn-along-them.md) | Railways cross on the bridges drawn along them |
 | [0024](0024-tracks-that-trams-run-on.md) | The map says which tracks trams run on, and which way |
+| [0025](0025-helipads-lie-on-the-roof-under-them.md) | A landing place lies on the tallest building under it, or on the ground |
 | [0030](0030-encrypted-sessions-over-webtransport-and-tls.md) | Sessions can be encrypted: WebTransport for browsers and desktops, TLS under WebSocket for the rest, and an address that holds the certificate it should have |
 | [0031](0031-speech-is-packed-with-opus-in-rust.md) | Speech between players is packed with Opus in Rust on every client; microphones on desktop and in the browser |
 | [0032](0032-echo-is-taken-out-with-sonora.md) | The echo of a desktop's loudspeakers is taken out of what the microphone hears, with a port to Rust of what browsers use |
@@ -38,6 +39,6 @@ and the runtime are in open-world's `docs/adr/`.
 | [0052](0052-landmarks-people-walk-into.md) | The carousel building, City Hall's lobby and the lifeguard cabins can be walked into |
 | [0060](0060-kira-gives-each-voice-a-track.md) | Every voice has its own Kira track, with our filter, an echo and a limiter; a session can be recorded to a WAV file |
 | [0070](0070-rhai-runs-in-a-browser-tab.md) | Scripts in Rhai run in a browser tab too, on the thread that calls them |
-| [0071](0071-challenges-of-the-first-region.md) | Six timed challenges, each shown to be possible by an automatic player on the real map |
+| [0071](0071-challenges-of-the-first-region.md) | Seven timed challenges, each shown to be possible by an automatic player on the real map |
 | [0080](0080-jobs-run-on-a-few-threads.md) | Jobs run on a few threads of the standard library, and `--timings` says how long the parts of a frame take |
 | [0100](0100-leaves-sway-in-the-vertex-shader.md) | Leaves sway in the vertex shader of the Bevy adapter; the thin renderer draws them still |

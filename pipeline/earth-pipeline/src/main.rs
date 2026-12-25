@@ -418,6 +418,7 @@ fn build_city(
     let rows = overture.rows(collections::INFRASTRUCTURE, &area, INFRASTRUCTURE_COLUMNS)?;
     city.add_infrastructure(&rows);
     city.add_standing(&rows);
+    city.find_helipads(&rows);
     say("reading buildings");
     for part in collections::BUILDINGS {
         overture.each_group(
@@ -437,6 +438,7 @@ fn build_city(
             &mut |rows| city.add_buildings(&rows),
         )?;
     }
+    city.add_helipads();
     say("reading roads");
     // Roads are read whole: a road's name goes on its longest stretch, which
     // can only be chosen with every stretch in hand.
