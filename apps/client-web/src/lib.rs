@@ -46,9 +46,9 @@ mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
-        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, remote_earth,
-        single_player_earth, single_player_test_scene,
+        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following,
+        InlineTasks, NetPort, Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers,
+        remote_earth, single_player_earth, single_player_test_scene,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
@@ -137,6 +137,9 @@ mod start {
                 microphone: Box::new(WebMicrophone::new()),
                 tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 server_tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
+                // A page has one thread, so its tiles are made in the frame.
+                task: Box::new(InlineTasks::new()),
+                server_task: Box::new(InlineTasks::new()),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 server_telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 // A page runs scripts written in WebAssembly text. Rhai's

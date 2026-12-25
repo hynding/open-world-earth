@@ -22,7 +22,7 @@ use earth_composition::{
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
-use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, probe};
+use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, WorkerTasks, probe};
 use kept::{Kept, PlayerList};
 use ow_port_net::{Delivery, NetEvent, NetPort};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
@@ -560,6 +560,7 @@ fn headless(tiles: &str) -> HeadlessAdapters {
         tiles: open_tiles(tiles, |folder| Box::new(FileStorage::read_only(folder))),
         telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
         script: Box::new(earth_composition::Scripts::new()),
+        task: Box::new(WorkerTasks::for_this_machine()),
     }
 }
 

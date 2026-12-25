@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The native adapters against their ports' conformance checks.
 
-use earth_platform_native::{FileStorage, StderrTelemetry};
-use ow_conformance::{check_storage, check_telemetry};
+use earth_platform_native::{FileStorage, StderrTelemetry, TimedTelemetry, WorkerTasks};
+use ow_conformance::{check_storage, check_task, check_telemetry};
 use ow_port_storage::{StorageError, StoragePort};
 use ow_port_telemetry::Severity;
 use std::path::PathBuf;
@@ -54,6 +54,26 @@ fn read_only_file_storage_passes_and_reads_what_is_there() {
 #[test]
 fn stderr_telemetry_passes_the_telemetry_checks() {
     check_telemetry(&mut StderrTelemetry::new(Severity::Warning))
+        .into_result()
+        .unwrap();
+}
+
+#[test]
+fn worker_threads_pass_the_task_checks() {
+    for threads in [1, 3] {
+        check_task(&mut WorkerTasks::with_threads(threads))
+            .into_result()
+            .unwrap();
+    }
+    check_task(&mut WorkerTasks::for_this_machine())
+        .into_result()
+        .unwrap();
+}
+
+#[test]
+fn timed_telemetry_passes_the_telemetry_checks() {
+    let log = Box::new(StderrTelemetry::new(Severity::Warning));
+    check_telemetry(&mut TimedTelemetry::new(log))
         .into_result()
         .unwrap();
 }

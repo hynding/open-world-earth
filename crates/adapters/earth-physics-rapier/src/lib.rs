@@ -9,7 +9,7 @@ use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_physics::{
     BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
     JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
-    Shape, ShapeHit,
+    ReadyShape, Shape, ShapeHit, ShapeMaker,
 };
 use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::{
@@ -19,7 +19,7 @@ use rapier3d::prelude::{
     Rotation, SharedShape, SoftBodySet, SoftBodyTearEvent, TriMeshFlags, Vector,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// The longest step taken at once, in seconds. A longer one is cut to this,
 /// so a stalled frame cannot throw bodies through the ground.
@@ -256,6 +256,9 @@ impl RapierPhysics {
                 SharedShape::trimesh_with_flags(points, triangles, TriMeshFlags::FIX_INTERNAL_EDGES)
                     .map_err(|error| PhysicsError::InvalidData(error.to_string()))
             }
+            Shape::Ready(ready) => ready.get::<SharedShape>().cloned().ok_or_else(|| {
+                PhysicsError::InvalidData("another adapter worked this shape out".to_owned())
+            }),
             Shape::HeightField { .. } => Err(PhysicsError::Unsupported("height fields".to_owned())),
         }
     }
@@ -336,6 +339,13 @@ impl PhysicsPort for RapierPhysics {
         self.joints
             .retain(|_, joint| world.impulse_joints.get(*joint).is_some());
         Ok(())
+    }
+
+    fn shape_maker(&self) -> ShapeMaker {
+        Arc::new(|shape| match Self::shape(&shape) {
+            Ok(ready) => Shape::Ready(ReadyShape::new(ready)),
+            Err(_) => shape,
+        })
     }
 
     fn add_collider(
@@ -612,7 +622,9 @@ impl PhysicsPort for RapierPhysics {
         }
         let swept = match shape {
             // Only solid shapes with a middle can be swept.
-            Shape::TriangleMesh { .. } | Shape::HeightField { .. } => return None,
+            Shape::TriangleMesh { .. } | Shape::HeightField { .. } | Shape::Ready(_) => {
+                return None;
+            }
             _ => Self::shape(shape).ok()?,
         };
         let pose = self.pose(&from);

@@ -33,10 +33,10 @@ use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_physics::{
     BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
     JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
-    Shape, ShapeHit,
+    ReadyShape, Shape, ShapeHit, ShapeMaker,
 };
 use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 /// The longest step taken at once, in seconds. A longer one is cut to
@@ -268,6 +268,9 @@ impl AvianPhysics {
                 )
                 .map_err(|error| PhysicsError::InvalidData(format!("{error:?}")))
             }
+            Shape::Ready(ready) => ready.get::<Collider>().cloned().ok_or_else(|| {
+                PhysicsError::InvalidData("another adapter worked this shape out".to_owned())
+            }),
             Shape::HeightField { .. } => Err(PhysicsError::Unsupported("height fields".to_owned())),
         }
     }
@@ -454,6 +457,13 @@ impl PhysicsPort for AvianPhysics {
         world.despawn(entity);
         self.settle();
         Ok(())
+    }
+
+    fn shape_maker(&self) -> ShapeMaker {
+        Arc::new(|shape| match Self::shape(&shape) {
+            Ok(ready) => Shape::Ready(ReadyShape::new(ready)),
+            Err(_) => shape,
+        })
     }
 
     fn add_collider(
@@ -855,7 +865,9 @@ impl PhysicsPort for AvianPhysics {
         }
         let swept = match shape {
             // Only solid shapes with a middle can be swept.
-            Shape::TriangleMesh { .. } | Shape::HeightField { .. } => return None,
+            Shape::TriangleMesh { .. } | Shape::HeightField { .. } | Shape::Ready(_) => {
+                return None;
+            }
             _ => Self::shape(shape).ok()?,
         };
         let start = self.local(from.translation);

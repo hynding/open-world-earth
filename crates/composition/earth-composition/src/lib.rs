@@ -14,6 +14,7 @@ mod together;
 pub use delayed::DelayedNet;
 pub use fallback::{FallbackNet, OpenNet};
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
+pub use ow_null::InlineTasks;
 pub use ow_port_net::NetPort;
 pub use ow_port_storage::StoragePort;
 pub use ow_runtime::AUTOSAVE_EVERY_S;
@@ -32,6 +33,7 @@ use ow_port_geodata::GeodataPort;
 use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
 use ow_port_script::ScriptPort;
+use ow_port_task::TaskPort;
 use ow_port_telemetry::{Severity, TelemetryPort};
 use ow_port_ui::UiPort;
 use ow_port_voice::MicrophonePort;
@@ -43,6 +45,7 @@ use ow_runtime::{
     AdminRequests, Bans, ClientPorts, Handovers, Members, Moderators, ServerKey, ServerName,
     ServerPorts, Simulation,
 };
+use std::sync::Arc;
 
 /// How many times a second the server advances the world.
 pub const TICK_RATE_HZ: f64 = 60.0;
@@ -64,6 +67,11 @@ pub struct ClientAdapters {
     /// The same tileset again, for the server half: it reads the ground
     /// players stand on by itself, as a server on another machine would.
     pub server_tiles: Box<dyn GeodataPort>,
+    /// What runs jobs such as making tiles: threads beside the frame where
+    /// there are any, or [`InlineTasks`].
+    pub task: Box<dyn TaskPort>,
+    /// The same for the server half, which makes the ground players stand on.
+    pub server_task: Box<dyn TaskPort>,
     /// Where log lines go.
     pub telemetry: Box<dyn TelemetryPort>,
     /// Where the server half's log lines go.
@@ -82,6 +90,10 @@ pub struct HeadlessAdapters {
     pub telemetry: Box<dyn TelemetryPort>,
     /// What runs a scenario's script.
     pub script: Box<dyn ScriptPort>,
+    /// What runs jobs such as making the ground, or [`InlineTasks`]. A run
+    /// that is to come out the same every time makes it at once, whatever
+    /// this is.
+    pub task: Box<dyn TaskPort>,
 }
 
 impl HeadlessAdapters {
@@ -98,6 +110,7 @@ impl HeadlessAdapters {
             &format!("bodies are simulated by {}", physics.name()),
         );
         ports.geodata = self.tiles;
+        ports.task = self.task;
         ports
     }
 }
@@ -120,7 +133,8 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
-    client_ports.codec = Box::new(ImageCodec);
+    client_ports.codec = Arc::new(ImageCodec);
+    client_ports.task = adapters.task;
     let mut server_ports = ServerPorts::null();
     server_ports.telemetry = adapters.server_telemetry;
     let play = options.play_config();
@@ -133,6 +147,7 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
             &format!("bodies are simulated by {}", options.physics.name()),
         );
         server_ports.geodata = adapters.server_tiles;
+        server_ports.task = adapters.server_task;
     }
     let mut simulation = Simulation::single_player(server_ports, client_ports, TICK_RATE_HZ);
     if let (Some(server), Some(play)) = (simulation.server_mut(), play) {
@@ -429,7 +444,8 @@ pub fn remote_earth(
     client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
-    client_ports.codec = Box::new(ImageCodec);
+    client_ports.codec = Arc::new(ImageCodec);
+    client_ports.task = adapters.task;
     client_ports.net = net;
     let mut simulation = Simulation::remote_client(client_ports);
     if let Some(client) = simulation.client_mut() {
@@ -572,6 +588,7 @@ mod tests {
             tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             telemetry: Box::new(NullTelemetry::new()),
             script: Box::new(ow_null::NullScript::new()),
+            task: Box::new(InlineTasks::new()),
         };
         assert!(replay_session(b"not a recording", adapters).is_err());
     }
@@ -586,6 +603,8 @@ mod tests {
             microphone: Box::new(ow_null::NullMicrophone::new()),
             tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             server_tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
+            server_task: Box::new(InlineTasks::new()),
+            task: Box::new(InlineTasks::new()),
             telemetry: Box::new(NullTelemetry::new()),
             server_telemetry: Box::new(NullTelemetry::new()),
             script: Box::new(ow_null::NullScript::new()),
