@@ -17,8 +17,8 @@ use crate::sources::usgs::Heights;
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use ow_built::{
-    Building, BuiltTile, FittingKind, GeoPoint, Label, LabelKind, Place, Road, RoadKind, RoadPoint,
-    Roof, Standing, Tree, TreeKind,
+    Building, BuiltTile, DOOR_HEIGHT_M, FittingKind, GeoPoint, Label, LabelKind, Place, Road,
+    RoadKind, RoadPoint, Roof, Standing, Tree, TreeKind, room_places, signed_area_m2,
 };
 use ow_economy::ShopKind;
 use ow_geo::{GeoRect, TileId};
@@ -467,6 +467,9 @@ const BACK_LANE_FARTHER_M: f64 = 40.0;
 const SHORTEST_DOOR_WALL_M: f64 = 2.6;
 /// The lowest walls a place is put behind, in metres.
 const LOWEST_SHOP_WALL_M: f32 = 2.6;
+/// The most the floor of a shop is over the ground at its door, in metres:
+/// some six steps.
+const SHOP_RISES_M: f32 = 1.05;
 /// The smallest building a place is put in, in square metres.
 const SMALLEST_SHOP_M2: f64 = 20.0;
 
@@ -478,7 +481,8 @@ struct Shopfront {
     /// The wall the door is in, and how far along it.
     edge: u16,
     along: f32,
-    /// The ground at the door, in metres.
+    /// Its floor, which lies over the ground at the door and in the room, in
+    /// metres.
     floor_m: f32,
     /// The kind of shop, as `ShopKind::index` gives it.
     kind: u8,
@@ -1875,9 +1879,7 @@ impl<'a> City<'a> {
                 a.longitude_deg + (b.longitude_deg - a.longitude_deg) * t,
                 a.latitude_deg + (b.latitude_deg - a.latitude_deg) * t,
             );
-            let floor_m = self
-                .standing_m(at)
-                .max(self.buildings[index].building.base_m);
+            let floor_m = self.shop_floor_m(&self.buildings[index].building, (a, b), at);
             taken.insert(index);
             self.shopfronts.push(Shopfront {
                 building: index,
@@ -1889,6 +1891,32 @@ impl<'a> City<'a> {
             });
         }
         self.summary.places = self.shopfronts.len();
+    }
+
+    /// How high the floor of a shop is whose door is at `at` in the wall from
+    /// one corner of its building to the next: over all the ground its room
+    /// covers, but no more steps up from the door than people walk.
+    fn shop_floor_m(&self, building: &Building, wall: (GeoPoint, GeoPoint), at: Position) -> f32 {
+        let door_m = self.standing_m(at).max(building.base_m);
+        let metres = |corner: &GeoPoint| {
+            self.metric
+                .metres((corner.longitude_deg, corner.latitude_deg))
+        };
+        let (from, to) = (metres(&wall.0), metres(&wall.1));
+        let corners: Vec<(f64, f64)> = building.footprint.iter().map(metres).collect();
+        // The inside is to the left of a wall when the corners run
+        // counter-clockwise, and to the right otherwise.
+        let side = signed_area_m2(&corners).signum();
+        let inward = ((from.1 - to.1) * side, (to.0 - from.0) * side);
+        let highest_m = room_places(building, point(at), inward.0.atan2(inward.1))
+            .iter()
+            .map(|place| self.standing_m((place.longitude_deg, place.latitude_deg)))
+            .fold(door_m, f32::max);
+        // Room for the doorway under the roof.
+        let under_roof_m = building.base_m + building.height_m - DOOR_HEIGHT_M as f32 - 0.5;
+        highest_m
+            .min(door_m + SHOP_RISES_M)
+            .min(under_roof_m.max(door_m))
     }
 
     /// Adds the names of peaks from land rows.
@@ -2624,6 +2652,63 @@ mod tests {
                 (longitude_deg + 118.5).abs() * METRES_PER_DEGREE * latitude_deg.to_radians().cos();
             Some(20.0 + ((away_m - 15.0) / 2.0).clamp(0.0, 10.0) as f32)
         }
+    }
+
+    /// Ground that climbs a tenth of a metre a metre to the north.
+    struct Slope;
+
+    impl Heights for Slope {
+        fn sample(&self, latitude_deg: f64, _: f64) -> Option<f32> {
+            Some((20.0 + (latitude_deg - 34.05) * METRES_PER_DEGREE * 0.1) as f32)
+        }
+    }
+
+    #[test]
+    fn the_floor_of_a_shop_lies_over_the_ground_of_its_room() {
+        let bounds = GeoRect::from_degrees(-118.52, 34.04, -118.48, 34.06);
+        let scene = Mosaic::new(Vec::new());
+        let city = City::new(bounds, &Slope, &scene);
+        let corner = |east_m: f64, north_m: f64| {
+            let across = METRES_PER_DEGREE * 34.05_f64.to_radians().cos();
+            GeoPoint::new(
+                -118.5 + east_m / across,
+                34.05 + north_m / METRES_PER_DEGREE,
+            )
+        };
+        let floor_m = |deep_m: f64, height_m: f32, runs_back: bool| {
+            let mut footprint = vec![
+                corner(0.0, 0.0),
+                corner(20.0, 0.0),
+                corner(20.0, deep_m),
+                corner(0.0, deep_m),
+            ];
+            let mut wall = (footprint[0], footprint[1]);
+            if runs_back {
+                footprint.reverse();
+                wall = (wall.1, wall.0);
+            }
+            let shop = Building {
+                footprint,
+                base_m: 20.0,
+                height_m,
+                roof: Roof::Flat,
+                roof_height_m: 0.0,
+                wall_color: [200; 3],
+                roof_color: [90; 3],
+            };
+            let door = corner(10.0, 0.0);
+            city.shop_floor_m(&shop, wall, (door.longitude_deg, door.latitude_deg))
+        };
+        // Over the ground 8 m in, whichever way round its corners run, and
+        // no higher for a deeper building.
+        for deep_m in [8.5, 60.0] {
+            for runs_back in [false, true] {
+                let floor_m = floor_m(deep_m, 8.0, runs_back);
+                assert!((20.6..20.9).contains(&floor_m), "{floor_m}");
+            }
+        }
+        // A low one keeps its doorway under its roof.
+        assert!((floor_m(60.0, 2.6, false) - 20.0).abs() < 0.01);
     }
 
     /// A segment of road along a line.
