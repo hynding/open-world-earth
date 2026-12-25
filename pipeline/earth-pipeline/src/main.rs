@@ -441,6 +441,7 @@ fn build_city(
     // Roads are read whole: a road's name goes on its longest stretch, which
     // can only be chosen with every stretch in hand.
     city.add_segments(&overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?);
+    city.add_platforms();
     // They keep clear of the buildings and the roads.
     city.add_barriers(&rows);
     say("reading names");
@@ -489,7 +490,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
-         {} names, {} piers, {} things along the streets, {} pieces of wall, fence and hedge, \
+         {} names, {} piers, {} tram stops, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge, \
          {} poles, {} wires, {} of {} places that sell something given a door",
         summary.buildings,
         summary.buildings_in_source,
@@ -499,6 +500,8 @@ fn build_city(
         summary.trees,
         summary.labels,
         summary.piers,
+        summary.tram_stops,
+        summary.platforms,
         summary.standing,
         summary.barriers,
         summary.poles,

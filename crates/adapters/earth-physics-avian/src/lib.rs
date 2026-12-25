@@ -935,8 +935,8 @@ mod tests {
         check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
         check_shove, check_solid, check_sound, check_street_things, check_strike, check_sub,
         check_surf, check_surge, check_swim_lead, check_thicket, check_together, check_town,
-        check_train, check_voice, check_voice_across, check_volley, check_walls, check_waves,
-        check_wheel,
+        check_train, check_tram, check_voice, check_voice_across, check_volley, check_walls,
+        check_waves, check_wheel,
     };
 
     #[test]
@@ -1327,6 +1327,12 @@ mod tests {
     fn a_player_rides_a_bus_on_avian() {
         let report = check_bus(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.rode_m > 80.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_tram_takes_a_player_to_the_next_stop_on_avian() {
+        let report = check_tram(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.rode_m > 200.0, "{report:?}");
     }
 
     #[test]
