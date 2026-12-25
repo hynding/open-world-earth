@@ -125,7 +125,7 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
-    client_ports.codec = Box::new(ImageCodec);
+    client_ports.codec = std::sync::Arc::new(ImageCodec);
     let mut server_ports = ServerPorts::null();
     server_ports.telemetry = adapters.server_telemetry;
     let play = options.play_config();
@@ -434,7 +434,7 @@ pub fn remote_earth(
     client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
-    client_ports.codec = Box::new(ImageCodec);
+    client_ports.codec = std::sync::Arc::new(ImageCodec);
     client_ports.net = net;
     let mut simulation = Simulation::remote_client(client_ports);
     if let Some(client) = simulation.client_mut() {

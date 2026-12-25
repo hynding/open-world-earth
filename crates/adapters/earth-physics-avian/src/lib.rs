@@ -919,10 +919,11 @@ mod tests {
         check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_fence,
         check_fire, check_fishing, check_gear, check_handover, check_jump, check_junctions,
         check_kerb, check_knock, check_lamp, check_landmark, check_law, check_pet, check_play,
-        check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
-        check_shove, check_solid, check_sound, check_street_things, check_strike, check_sub, check_surf,
-        check_surge, check_swim_lead, check_together, check_town, check_train, check_voice,
-        check_voice_across, check_volley, check_walls, check_waves, check_wheel,
+        check_power_pole, check_quake, check_ragdoll, check_rewind, check_round, check_session,
+        check_shared, check_shove, check_solid, check_sound, check_street_things, check_strike,
+        check_sub, check_surf, check_surge, check_swim_lead, check_together, check_town,
+        check_train, check_voice, check_voice_across, check_volley, check_walls, check_waves,
+        check_wheel,
     };
 
     #[test]
@@ -1279,6 +1280,11 @@ mod tests {
     fn a_player_rides_a_bus_on_avian() {
         let report = check_bus(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.rode_m > 80.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_brings_down_a_power_pole_on_avian() {
+        check_power_pole(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]
