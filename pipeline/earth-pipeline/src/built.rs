@@ -181,6 +181,31 @@ impl Metric {
         let (a, b) = (self.metres(a), self.metres(b));
         (a.0 - b.0).hypot(a.1 - b.1)
     }
+
+    /// How far along a line a place on it is, in metres. `None` for a place
+    /// that is further than [`ON_TRACK_M`] from it.
+    fn along_m(&self, line: &[Position], place: Position) -> Option<f64> {
+        let at = self.metres(place);
+        let mut gone_m = 0.0;
+        let mut nearest: Option<(f64, f64)> = None;
+        for pair in line.windows(2) {
+            let &[a, b] = pair else {
+                continue;
+            };
+            let (a, b) = (self.metres(a), self.metres(b));
+            let (east, north) = (b.0 - a.0, b.1 - a.1);
+            let long_m = east.hypot(north);
+            let on = ((at.0 - a.0) * east + (at.1 - a.1) * north) / long_m.max(1e-9);
+            let on = on.clamp(0.0, long_m);
+            let share = on / long_m.max(1e-9);
+            let off_m = (a.0 + east * share - at.0).hypot(a.1 + north * share - at.1);
+            if off_m < nearest.map_or(ON_TRACK_M, |(known, _)| known) {
+                nearest = Some((off_m, gone_m + on));
+            }
+            gone_m += long_m;
+        }
+        nearest.map(|(_, along_m)| along_m)
+    }
 }
 
 /// Drops the points of a line that lie within `tolerance_m` of the line
@@ -336,6 +361,9 @@ const CUT_SLOPE: f64 = 0.08;
 const CUT_STEP_M: f64 = 2.0;
 /// How much longer a bridge is made at each end at most, in metres.
 const CUT_MOST_M: f64 = 20.0;
+/// How near a railway's line the end of a bridge must be to be on it, in
+/// metres: less than half way to the track beside it.
+const ON_TRACK_M: f64 = 1.0;
 /// Two points of a road closer than this are one, in metres.
 const SAME_POINT_M: f64 = 0.05;
 
@@ -345,7 +373,7 @@ fn bridge_shares(row: &Row) -> Vec<(f64, f64)> {
     let Some(Value::List(rules)) = column(row, "road_flags") else {
         return Vec::new();
     };
-    let mut shares: Vec<(f64, f64)> = rules
+    let shares: Vec<(f64, f64)> = rules
         .iter()
         .filter(|rule| {
             rule.get("values")
@@ -359,6 +387,11 @@ fn bridge_shares(row: &Row) -> Vec<(f64, f64)> {
             _ => (0.0, 1.0),
         })
         .collect();
+    apart(shares)
+}
+
+/// Stretches in their order, with those that touch or overlap made one.
+fn apart(mut shares: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
     shares.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut apart: Vec<(f64, f64)> = Vec::new();
     for (from, to) in shares {
@@ -593,6 +626,8 @@ pub struct City<'a> {
     buildings: Vec<Sited>,
     ways: Vec<Way>,
     piers: Vec<Vec<Position>>,
+    /// Where each stretch of railway that is on a bridge begins and ends.
+    rail_bridges: Vec<(Position, Position)>,
     trees: Vec<Tree>,
     standing: Vec<Standing>,
     /// Barriers, poles and wires.
@@ -617,6 +652,7 @@ impl<'a> City<'a> {
             buildings: Vec::new(),
             ways: Vec::new(),
             piers: Vec::new(),
+            rail_bridges: Vec::new(),
             trees: Vec::new(),
             standing: Vec::new(),
             lines: barriers::Barriers::default(),
@@ -683,6 +719,12 @@ impl<'a> City<'a> {
     /// roads, which stand on the decks. A pier becomes a deck on piles.
     pub fn add_infrastructure(&mut self, rows: &[Row]) {
         for row in rows {
+            let of_a_railway =
+                text(row, "class") == Some("bridge") && tag(row, "railway").is_some();
+            if of_a_railway && let Some(Shape::Lines(lines)) = shape(row) {
+                let ends = |line: &Vec<Position>| Some((*line.first()?, *line.last()?));
+                self.rail_bridges.extend(lines.iter().filter_map(ends));
+            }
             if text(row, "class") != Some("pier") {
                 continue;
             }
@@ -886,7 +928,24 @@ impl<'a> City<'a> {
         }
     }
 
-    /// Adds roads, railways and paths from transportation segment rows.
+    /// The stretches of a railway that are on bridges, as shares of its
+    /// length. The segments say so only of roads; the bridges themselves are
+    /// drawn along the same track.
+    fn rail_bridge_shares(&self, line: &[Position], length_m: f64) -> Vec<(f64, f64)> {
+        let share = |at: Position| Some(self.metric.along_m(line, at)? / length_m.max(1e-6));
+        let found = self
+            .rail_bridges
+            .iter()
+            .filter_map(|(from, to)| {
+                let (from, to) = (share(*from)?, share(*to)?);
+                (from != to).then_some((from.min(to), from.max(to)))
+            })
+            .collect();
+        apart(found)
+    }
+
+    /// Adds roads, railways and paths from transportation segment rows, once
+    /// the infrastructure is in.
     pub fn add_segments(&mut self, rows: &[Row]) {
         // The longest named stretch of each road in each neighbourhood-sized
         // area carries the road's name.
@@ -951,6 +1010,11 @@ impl<'a> City<'a> {
                         _ => 0.0,
                     })
                     .sum();
+                let shares = if kind == RoadKind::Rail {
+                    self.rail_bridge_shares(&line, length)
+                } else {
+                    shares.clone()
+                };
                 if let (Some(rank), Some(name)) = (name_rank, primary_name(row)) {
                     let middle = line.get(line.len() / 2).copied().unwrap_or((0.0, 0.0));
                     let area_level = if rank <= 4 { 13 } else { 14 };
@@ -2209,6 +2273,38 @@ mod tests {
             .map(|point| point.height_m)
             .fold(f32::MAX, f32::min);
         assert!((lowest - 20.0).abs() < 0.5, "{lowest}");
+    }
+
+    #[test]
+    fn a_railway_crosses_on_the_bridge_that_is_drawn_along_it() {
+        let track = |east_m: (f64, f64)| {
+            let mut row = segment(east_m, &[]);
+            row[1].1 = Value::Text("rail".to_owned());
+            row[2].1 = Value::Null;
+            row
+        };
+        let mut bridge = segment((-30.0, 30.0), &[]);
+        bridge[2].1 = Value::Text("bridge".to_owned());
+        let tag = |kind: &str| {
+            let tags = vec![(Value::Text(kind.to_owned()), Value::Text("yes".to_owned()))];
+            ("source_tags".to_owned(), Value::Map(tags))
+        };
+        let lowest = |kind: &str| {
+            let bounds = GeoRect::from_degrees(-118.52, 34.04, -118.48, 34.06);
+            let scene = Mosaic::new(Vec::new());
+            let mut city = City::new(bounds, &Cutting, &scene);
+            let mut bridge = bridge.clone();
+            bridge.push(tag(kind));
+            city.add_infrastructure(&[bridge]);
+            city.add_segments(&[track((-100.0, 100.0))]);
+            city.laid(&city.ways[0], 0.0)
+                .iter()
+                .map(|point| point.height_m)
+                .fold(f32::MAX, f32::min)
+        };
+        assert!(lowest("railway") > 29.0, "{}", lowest("railway"));
+        // A road's bridge says nothing of the track.
+        assert!(lowest("highway") < 21.0, "{}", lowest("highway"));
     }
 
     #[test]
