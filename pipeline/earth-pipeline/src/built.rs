@@ -7,6 +7,7 @@
 
 mod barriers;
 pub mod grading;
+mod platforms;
 mod trams;
 
 use crate::sources::overture::{Row, column};

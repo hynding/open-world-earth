@@ -25,10 +25,15 @@ of which way a track is used.
 - A platform near such a track is a deck one metre above it, as high as the
   floor of a tram. Where the map has it nearer than 1.42 m to the middle of
   the track it is moved back. Beside a viaduct it stands on piles.
+- Steps go down to the ground from each end of a platform, along the track,
+  unless a road, a building or a track is in the way. The map has stairs only
+  as footpaths, and few of them. A roof on posts stands over the middle.
 
 ## Consequences
 
 - Santa Monica and the Westside get 9 stops and 6 platforms on the E Line.
 - Where the map has a track in a tunnel there is none, so trams come in and
   leave where a tunnel begins.
-- Stairs up to the platforms of viaducts are not made.
+- Steps are flat-topped blocks, each 25 cm higher than the last, so that a
+  viaduct's platform has some 25 at each end. All platforms in Santa Monica,
+  the Westside and downtown got theirs at both ends.

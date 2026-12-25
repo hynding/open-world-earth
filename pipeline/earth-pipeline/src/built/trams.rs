@@ -6,10 +6,10 @@
 //! trams run along. What joins two of those from the side is a crossover.
 
 use super::{
-    City, LaidPoint, Meeting, OUTLINE_TOLERANCE_M, Position, Row, Shape, Sited, Way, area_m2,
-    centre, meeting, point, shape, simplify, tag, text,
+    City, LaidPoint, Meeting, OUTLINE_TOLERANCE_M, Position, Row, Shape, Way, centre, meeting,
+    point, shape, simplify, tag, text,
 };
-use ow_built::{Building, FittingKind, RoadKind, Roof, Standing};
+use ow_built::{FittingKind, RoadKind, Standing};
 use std::collections::BTreeMap;
 
 /// The most a track turns where it goes straight on into the next, as the
@@ -24,19 +24,9 @@ const BESIDE_M: (f64, f64) = (2.5, 14.0);
 const LOOK_EVERY_M: f64 = 25.0;
 /// How far a platform is from the middle of the track at least, in metres:
 /// a tram goes by with a hand's breadth to spare.
-const CLEAR_OF_TRACK_M: f64 = 1.42;
+pub(super) const CLEAR_OF_TRACK_M: f64 = 1.42;
 /// How far from a track a platform may be and be that track's, in metres.
 const PLATFORM_WITHIN_M: f64 = 8.0;
-/// How high a platform is above the track, in metres: as high as the floor
-/// of a tram.
-const PLATFORM_M: f32 = 1.0;
-/// How far down the sides of a platform go below the track, in metres, so
-/// that they meet the ground beside it.
-const PLATFORM_FOOT_M: f32 = 0.6;
-/// How high a track is above the ground when its platforms stand on piles,
-/// in metres.
-const ON_PILES_FROM_M: f32 = 2.5;
-
 /// What the map says of trams beside the tracks themselves.
 #[derive(Default)]
 pub(super) struct Trams {
@@ -259,7 +249,11 @@ impl City<'_> {
     /// The nearest place on a line to a place given in metres: how far along
     /// the line's points it is, as a number of points and a share of the way
     /// to the next, and the way there, in metres east and north.
-    fn nearest_on(&self, line: &[Position], at: (f64, f64)) -> Option<(f64, (f64, f64))> {
+    pub(super) fn nearest_on(
+        &self,
+        line: &[Position],
+        at: (f64, f64),
+    ) -> Option<(f64, (f64, f64))> {
         line.windows(2)
             .enumerate()
             .filter_map(|(index, pair)| {
@@ -288,7 +282,8 @@ impl City<'_> {
                 (laid.iter().map(|point| point.at).collect(), laid)
             })
             .collect();
-        // The nearest track to a place, as the way there and its height.
+        // The nearest track to a place, as the way there, its height and
+        // which way it goes.
         let nearest = |at: Position| {
             tracks
                 .iter()
@@ -297,13 +292,20 @@ impl City<'_> {
                     let height = |index: usize| laid.get(index).map(|point| point.height_m);
                     let from = height(along as usize)?;
                     let to = height(along as usize + 1).unwrap_or(from);
-                    Some((off, from + (to - from) * along.fract() as f32))
+                    let height_m = from + (to - from) * along.fract() as f32;
+                    // At the very end of the track, the way it came.
+                    let index = (along as usize).min(line.len().checked_sub(2)?);
+                    let a = self.metric.metres(*line.get(index)?);
+                    let b = self.metric.metres(*line.get(index + 1)?);
+                    let long_m = (b.0 - a.0).hypot(b.1 - a.1).max(1e-6);
+                    let way = ((b.0 - a.0) / long_m, (b.1 - a.1) / long_m);
+                    Some((off, height_m, way))
                 })
                 .min_by(|a, b| a.0.0.hypot(a.0.1).total_cmp(&b.0.0.hypot(b.0.1)))
         };
         let mut stops = Vec::new();
         for stop in trams.stops.iter().filter(|stop| self.within(**stop)) {
-            if let Some((off, height_m)) = nearest(*stop)
+            if let Some((off, height_m, _)) = nearest(*stop)
                 && off.0.hypot(off.1) < super::ON_TRACK_M
             {
                 stops.push(Standing {
@@ -313,7 +315,8 @@ impl City<'_> {
                 });
             }
         }
-        let mut platforms = Vec::new();
+        let lines: Vec<Vec<Position>> = tracks.iter().map(|(line, _)| line.clone()).collect();
+        let (mut platforms, mut made) = (0, Vec::new());
         for mut ring in trams.platforms {
             if ring.first() == ring.last() {
                 ring.pop();
@@ -323,14 +326,14 @@ impl City<'_> {
                 continue;
             }
             let middle = centre(&ring);
-            let Some((off, track_m)) = nearest(middle) else {
+            let Some((off, track_m, way)) = nearest(middle) else {
                 continue;
             };
             if off.0.hypot(off.1) > PLATFORM_WITHIN_M {
                 continue;
             }
             for corner in &mut ring {
-                if let Some((off, _)) = nearest(*corner) {
+                if let Some((off, ..)) = nearest(*corner) {
                     let away_m = off.0.hypot(off.1);
                     if away_m > 0.01 && away_m < CLEAR_OF_TRACK_M {
                         let back = (CLEAR_OF_TRACK_M - away_m) / away_m;
@@ -339,29 +342,13 @@ impl City<'_> {
                     }
                 }
             }
-            let above_m = track_m - self.ground_m(middle);
-            platforms.push(Sited {
-                area_m2: area_m2(&self.metric, &ring),
-                centre: middle,
-                building: Building {
-                    footprint: ring.iter().map(|p| point(*p)).collect(),
-                    base_m: track_m - PLATFORM_FOOT_M,
-                    height_m: PLATFORM_FOOT_M + PLATFORM_M,
-                    roof: Roof::Deck,
-                    roof_height_m: if above_m > ON_PILES_FROM_M {
-                        above_m - PLATFORM_FOOT_M
-                    } else {
-                        0.0
-                    },
-                    wall_color: [168, 166, 160],
-                    roof_color: [182, 180, 172],
-                },
-            });
+            platforms += 1;
+            made.extend(self.platform(&ring, (f64::from(track_m), way), &lines));
         }
         self.summary.tram_stops += stops.len();
-        self.summary.platforms += platforms.len();
+        self.summary.platforms += platforms;
         self.standing.extend(stops);
-        self.buildings.extend(platforms);
+        self.buildings.extend(made);
     }
 }
 
@@ -475,7 +462,18 @@ mod tests {
         }
         city.add_platforms();
         assert_eq!((city.summary.tram_stops, city.summary.platforms), (2, 1));
-        let platform = &city.buildings[city.buildings.len() - 1].building;
+        // Steps go down to the ground at both ends, and a roof stands on it.
+        let made: Vec<_> = city.buildings.iter().map(|sited| &sited.building).collect();
+        assert_eq!(made.len(), 1 + 1 + 2 * 3);
+        assert!(made[1].base_m > 33.5);
+        for step in &made[2..] {
+            let top_m = step.base_m + step.height_m;
+            assert!(
+                (30.2..30.8).contains(&top_m) && step.base_m < 30.0,
+                "{step:?}"
+            );
+        }
+        let platform = made[0];
         assert!((platform.base_m + platform.height_m - 31.0).abs() < 0.01);
         // It is moved back from the track it would have touched.
         let nearest = platform
