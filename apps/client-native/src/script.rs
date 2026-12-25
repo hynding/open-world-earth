@@ -59,6 +59,8 @@ fn key_named(name: &str) -> Option<Key> {
         return match only {
             b'a'..=b'z' => LETTERS.get(usize::from(only - b'a')).copied(),
             b'0'..=b'9' => DIGITS.get(usize::from(only - b'0')).copied(),
+            b',' => Some(Key::Comma),
+            b'.' => Some(Key::Period),
             _ => None,
         };
     }
@@ -190,11 +192,12 @@ mod tests {
 
     #[test]
     fn every_letter_and_digit_and_the_keys_that_end_a_line_can_be_scripted() {
-        let keys: Vec<Key> = parse_script("1:+q 2:+7 3:+0 4:+enter 5:+Escape 6:+backspace 7:+T")
-            .unwrap()
-            .into_iter()
-            .map(|stroke| stroke.key)
-            .collect();
+        let keys: Vec<Key> =
+            parse_script("1:+q 2:+7 3:+0 4:+enter 5:+Escape 6:+backspace 7:+T 8:. 9:,")
+                .unwrap()
+                .into_iter()
+                .map(|stroke| stroke.key)
+                .collect();
         assert_eq!(
             keys,
             vec![
@@ -204,7 +207,11 @@ mod tests {
                 Key::Enter,
                 Key::Escape,
                 Key::Backspace,
-                Key::T
+                Key::T,
+                Key::Period,
+                Key::Period,
+                Key::Comma,
+                Key::Comma
             ]
         );
     }

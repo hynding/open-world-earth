@@ -359,6 +359,13 @@ play play-find "on foot" --play shop --frame-seconds 0.1 --frames 165 \
     --script '110:+left 127:-left 130:t 132:c 134:a 136:f 138:e 140:enter'
 said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
+# The player lifts a crate off the road, sets it down behind the parked car,
+# ties the two together with a rope from the bag and drives off with it.
+play play-tow "driving" --play street --carry rope --frame-seconds 0.1 --frames 420 \
+    --weather clear --rule economy.starter_gear=0 --rule traffic.density=0 \
+    --script '60:+w 74:-w 85:+a 97:-a 110:+c 114:e 125:-c 130:+s 145:-s 150:+d 172:-d 180:e
+              200:i 205:1 210:i 215:+d 221:-d 230:+w 246:-w 262:i 267:1 272:i 280:e 285:+w'
+said play-tow 'play: a player lifted something of' 'play: a player tied a rope between two things'
 fi
 
 if wanted desktop; then
