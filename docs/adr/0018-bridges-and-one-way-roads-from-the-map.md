@@ -44,5 +44,5 @@ roads over a made-up cutting.
   smoothed the ground.
 - `examples/bridge_check.rs` lists every bridge with its length, slope and the
   room under it.
-- Railways on bridges stay on the ground: this release of the source has no
-  flags for them.
+- Railways on bridges stayed on the ground, because this release of the source
+  has no flags for them. ADR 0023 takes them from the bridges themselves.

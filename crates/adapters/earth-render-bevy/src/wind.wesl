@@ -1,0 +1,61 @@
+// A lit surface that the wind moves: Bevy's own shader for a lit surface,
+// with each vertex pushed as far as its colour's alpha says.
+
+import bevy_pbr::render::{
+    forward_io::{Vertex, VertexOutput, decompress_vertex},
+    mesh_functions,
+    view_transformations::position_world_to_clip,
+};
+
+const TURN: f32 = 6.2831853;
+// How many gusts and flutters there are to a metre, along the mesh's own
+// axes: neighbours swing one after another, not together.
+const GUSTS: vec3<f32> = vec3<f32>(0.031, 0.017, 0.043);
+const FLUTTERS: vec3<f32> = vec3<f32>(0.23, 0.11, -0.19);
+// How much of the push is steady, and how much comes and goes.
+const LEANS: f32 = 0.45;
+const GUSTS_BY: f32 = 0.4;
+const FLUTTERS_BY: f32 = 0.15;
+
+struct Sway {
+    // How far a vertex that says 1 is pushed, in metres.
+    push: vec4<f32>,
+    // Where the gusts and the flutter are now, in turns.
+    swings: vec4<f32>,
+};
+
+@group(3) @binding(100) var<uniform> sway: Sway;
+
+@vertex
+fn vertex(vertex_in: Vertex) -> VertexOutput {
+    var out: VertexOutput;
+    let vertex = decompress_vertex(vertex_in, vertex_in.instance_index);
+    let world_from_local = mesh_functions::get_world_from_local(vertex_in.instance_index);
+    out.world_normal = mesh_functions::mesh_normal_local_to_world(
+        vertex.normal,
+        vertex_in.instance_index,
+    );
+    out.world_position = mesh_functions::mesh_position_local_to_world(
+        world_from_local,
+        vec4<f32>(vertex.position, 1.0),
+    );
+    @if(VERTEX_COLORS)
+    let share = vertex.color.a;
+    @else
+    let share = 1.0;
+    let gust = sin((dot(vertex.position, GUSTS) - sway.swings.x) * TURN);
+    let flutter = sin((dot(vertex.position, FLUTTERS) - sway.swings.y) * TURN);
+    let bent = LEANS + GUSTS_BY * gust + FLUTTERS_BY * flutter;
+    out.world_position += vec4<f32>(sway.push.xyz * share * bent, 0.0);
+    out.position = position_world_to_clip(out.world_position.xyz);
+    @if(VERTEX_UVS_A)
+    out.uv = vertex.uv;
+    @if(VERTEX_COLORS)
+    out.color = vec4<f32>(vertex.color.rgb, 1.0);
+    @if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    out.instance_index = vertex_in.instance_index;
+    @if(VISIBILITY_RANGE_DITHER)
+    out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(
+        vertex_in.instance_index, world_from_local[3]);
+    return out;
+}

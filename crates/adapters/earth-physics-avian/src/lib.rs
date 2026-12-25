@@ -929,13 +929,14 @@ mod tests {
         CROWD, check_animals, check_blackout, check_body_lead, check_breach, check_bridge,
         check_bus, check_collide, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
         check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_equipment,
-        check_fence, check_fire, check_fishing, check_gear, check_handover, check_jump,
-        check_junctions, check_kerb, check_knock, check_lamp, check_landmark, check_law, check_pet,
-        check_play, check_power_pole, check_quake, check_ragdoll, check_rewind, check_round,
-        check_session, check_shared, check_shove, check_solid, check_sound, check_street_things,
-        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_together,
-        check_town, check_train, check_voice, check_voice_across, check_volley, check_walls,
-        check_waves, check_wheel,
+        check_fence, check_fence_by_hand, check_fire, check_fishing, check_garden_wall, check_gear,
+        check_handover, check_haul, check_jump, check_junctions, check_kerb, check_knock,
+        check_lamp, check_landmark, check_law, check_pass, check_pet, check_play, check_power_pole,
+        check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
+        check_shove, check_solid, check_sound, check_street_things, check_strike, check_sub,
+        check_surf, check_surge, check_swim_lead, check_thicket, check_together, check_town,
+        check_train, check_voice, check_voice_across, check_volley, check_walls, check_waves,
+        check_wheel,
     };
 
     #[test]
@@ -981,7 +982,10 @@ mod tests {
         let report = check_town(|| Box::new(AvianPhysics::new())).unwrap();
         // Through the doorway and over the shop's floor, not through a wall.
         assert!(report.inside_m > 1.0, "{report:?}");
-        assert_eq!(report.money_left_cents, 25_000 - report.paid_cents);
+        assert_eq!(
+            report.money_left_cents,
+            25_000 + report.earned_cents - report.paid_cents
+        );
         assert!(report.stamina.1 > report.stamina.0, "{report:?}");
     }
 
@@ -1053,11 +1057,36 @@ mod tests {
     }
 
     #[test]
+    fn tools_shots_nets_and_holds_do_what_they_should_on_avian() {
+        let report = check_equipment(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.hits >= 1 && report.painted >= 1, "{report:?}");
+        assert!(report.shots < 40, "{report:?}");
+        assert!(report.bought_back < 0.7, "{report:?}");
+    }
+
+    #[test]
+    fn loose_things_are_lifted_thrown_and_towed_on_avian() {
+        let report = check_haul(Box::new(AvianPhysics::new())).unwrap().unwrap();
+        assert!(report.threw_m > 4.0 && report.towed_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_fence_is_cut_and_mended_by_hand_on_avian() {
+        check_fence_by_hand(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
     fn blows_are_answered_blocked_and_mended_on_avian() {
         let report = check_strike(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.landed >= 3 && report.blocked >= 1, "{report:?}");
         assert!(report.health_left > 0.0, "{report:?}");
         assert_eq!(report.landed_when_off, 0, "{report:?}");
+    }
+
+    #[test]
+    fn wild_trees_stop_people_and_scrub_slows_them_on_avian() {
+        let report = check_thicket(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.trees_and_scrub.0 >= 1, "{report:?}");
     }
 
     #[test]
@@ -1140,6 +1169,12 @@ mod tests {
         let report = check_collide(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.closing_m_s >= 1.5, "{report:?}");
         assert!(report.moved_while_stopped_m < 0.05, "{report:?}");
+    }
+
+    #[test]
+    fn drivers_pass_someone_slow_when_nobody_comes() {
+        let report = check_pass(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.passed >= 1, "{report:?}");
     }
 
     #[test]
@@ -1308,6 +1343,12 @@ mod tests {
     fn a_car_goes_through_a_fence_on_avian() {
         let report = check_fence(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.went_on_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_wall_breaks_and_a_guard_rail_holds_on_avian() {
+        let report = check_garden_wall(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.down >= 1, "{report:?}");
     }
 
     #[test]
