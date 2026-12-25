@@ -30,6 +30,8 @@ ow-port-net.workspace = true
 ow-port-storage.workspace = true
 earth-physics-rapier.workspace = true
 earth-codec-image.workspace = true
+earth-landmarks.workspace = true
+earth-echo-sonora.workspace = true
 earth-voice-opus.workspace = true
 earth-script-wasm.workspace = true
 

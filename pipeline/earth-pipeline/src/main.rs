@@ -413,6 +413,8 @@ fn build_city(
             "access_restrictions",
         ],
     )?);
+    // They keep clear of the buildings and the roads.
+    city.add_barriers(&rows);
     say("reading names");
     city.add_divisions(&overture.rows(
         collections::DIVISIONS,
@@ -459,7 +461,8 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
-         {} names, {} piers, {} things along the streets, {} of {} places that sell something given a door",
+         {} names, {} piers, {} things along the streets, {} pieces of wall, fence and hedge, \
+         {} poles, {} wires, {} of {} places that sell something given a door",
         summary.buildings,
         summary.buildings_in_source,
         summary.buildings_with_height,
@@ -469,6 +472,9 @@ fn build_city(
         summary.labels,
         summary.piers,
         summary.standing,
+        summary.barriers,
+        summary.poles,
+        summary.wires,
         summary.places,
         summary.places_in_source
     ));

@@ -5,6 +5,8 @@
 //! level holds everything; each coarser level holds fewer, simpler things,
 //! because it is only drawn from further away.
 
+mod barriers;
+
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Heights;
@@ -533,6 +535,12 @@ pub struct Summary {
     pub places: usize,
     /// Piers given a deck.
     pub piers: usize,
+    /// Pieces of wall, fence and hedge, before cutting at tile edges.
+    pub barriers: usize,
+    /// Poles and towers that carry wires.
+    pub poles: usize,
+    /// Wires, each from pole to pole.
+    pub wires: usize,
     /// Small things the source knows to stand along the streets.
     pub standing: usize,
     /// Tiles written.
@@ -552,6 +560,8 @@ pub struct City<'a> {
     piers: Vec<Vec<Position>>,
     trees: Vec<Tree>,
     standing: Vec<Standing>,
+    /// Barriers, poles and wires.
+    lines: barriers::Barriers,
     labels: Vec<Label>,
     shopfronts: Vec<Shopfront>,
     summary: Summary,
@@ -574,6 +584,7 @@ impl<'a> City<'a> {
             piers: Vec::new(),
             trees: Vec::new(),
             standing: Vec::new(),
+            lines: barriers::Barriers::default(),
             labels: Vec::new(),
             shopfronts: Vec::new(),
             summary: Summary::default(),
@@ -1721,6 +1732,7 @@ impl<'a> City<'a> {
                     tile.standing.push(*thing);
                 }
             }
+            self.lay_barriers(&mut tiles, &tile_of);
         }
 
         // Roads: fewer kinds and straighter lines from afar.

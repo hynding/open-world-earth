@@ -176,6 +176,9 @@ impl MicrophonePort for DeviceMicrophone {
             .map(|listening| std::mem::take(&mut lock(&listening.heard).speech))
             .unwrap_or_default()
     }
+    fn hears_loudspeakers(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

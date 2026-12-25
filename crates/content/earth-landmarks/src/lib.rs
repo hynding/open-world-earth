@@ -1,0 +1,255 @@
+//! The landmarks of Santa Monica and Pacific Palisades.
+//!
+//! Each is a model built by hand from open-world's pieces, put where the
+//! map has the real one, in place of the plain block it has there. Sizes
+//! come from the map's outlines and heights and from what is published of
+//! each place; what neither says is ours. Shops keep their invented names,
+//! and signs say only what a place is.
+//!
+//! The world is as it was before the fire of January 2025.
+
+mod beach;
+mod civic;
+mod coaster;
+mod kit;
+mod palisades;
+mod park;
+mod pier;
+
+use ow_geo::Geodetic;
+use ow_runtime::{Cleared, LandmarkModel, PlacedLandmark};
+use std::sync::Arc;
+
+/// The height of the pier's deck, in metres above the ellipsoid, as in the
+/// tiles.
+const PIER_DECK_M: f64 = 7.2;
+
+/// Blocks to leave out: a place inside each, in degrees north and east, and
+/// the most square metres it may cover.
+type Blocks = &'static [(f64, f64, f64)];
+
+/// Where one landmark stands.
+struct Site {
+    name: &'static str,
+    /// Degrees north and east, and metres above the ellipsoid.
+    foot: (f64, f64, f64),
+    /// The compass direction its front looks, in degrees.
+    facing_deg: f64,
+    build: fn() -> LandmarkModel,
+    blocks: Blocks,
+}
+
+/// Every landmark there is one of.
+const SITES: [Site; 11] = [
+    Site {
+        name: "Santa Monica Pier sign",
+        foot: (34.011_270, -118.495_118, 18.1),
+        facing_deg: 46.0,
+        build: pier::sign,
+        blocks: &[],
+    },
+    Site {
+        name: "Santa Monica Looff Hippodrome",
+        foot: (34.010_083, -118.496_144, PIER_DECK_M),
+        facing_deg: 315.0,
+        build: pier::hippodrome,
+        blocks: &[(34.010_089, -118.496_136, 1_000.0)],
+    },
+    Site {
+        name: "Pier roller coaster",
+        foot: (34.008_424, -118.497_408, PIER_DECK_M),
+        facing_deg: 317.0,
+        build: coaster::coaster,
+        // The station, and what stands for the higher parts of the track.
+        blocks: &[
+            (34.008_241, -118.497_652, 200.0),
+            (34.008_350, -118.497_652, 30.0),
+            (34.008_398, -118.497_673, 20.0),
+            (34.008_335, -118.497_581, 20.0),
+            (34.008_116, -118.497_782, 30.0),
+            (34.008_651, -118.497_110, 80.0),
+            (34.008_740, -118.497_038, 50.0),
+        ],
+    },
+    Site {
+        name: "Pier drop tower",
+        foot: (34.008_094, -118.497_907, PIER_DECK_M),
+        facing_deg: 315.0,
+        build: pier::drop_tower,
+        blocks: &[(34.008_094, -118.497_907, 10.0)],
+    },
+    Site {
+        name: "Santa Monica City Hall",
+        foot: (34.011_932, -118.491_424, 19.9),
+        facing_deg: 224.0,
+        build: civic::city_hall,
+        blocks: &[(34.011_835, -118.491_537, 2_600.0)],
+    },
+    Site {
+        name: "Clock Tower Building",
+        foot: (34.015_520, -118.496_717, 23.7),
+        facing_deg: 226.0,
+        build: civic::clock_tower,
+        blocks: &[(34.015_520, -118.496_717, 600.0)],
+    },
+    Site {
+        name: "Statue of Saint Monica",
+        foot: (34.016_632, -118.501_398, 26.8),
+        facing_deg: 46.0,
+        build: park::saint_monica,
+        blocks: &[],
+    },
+    // The map does not have the pergola: it stands between Idaho and
+    // Washington Avenues, and where between them is ours.
+    Site {
+        name: "Palisades Park pergola",
+        foot: (34.020_370, -118.505_669, 36.4),
+        facing_deg: 226.0,
+        build: park::pergola,
+        blocks: &[],
+    },
+    Site {
+        name: "Idaho Gate",
+        foot: (34.020_827, -118.506_026, 37.4),
+        facing_deg: 46.0,
+        build: park::idaho_gate,
+        blocks: &[],
+    },
+    Site {
+        name: "Pacific Palisades Business Block",
+        foot: (34.047_389, -118.526_237, 98.6),
+        facing_deg: 45.0,
+        build: palisades::business_block,
+        blocks: &[(34.047_389, -118.526_237, 2_400.0)],
+    },
+    Site {
+        name: "Will Rogers' ranch house",
+        foot: (34.054_930, -118.512_562, 137.4),
+        facing_deg: 115.0,
+        build: palisades::ranch_house,
+        blocks: &[(34.055_028, -118.512_507, 750.0)],
+    },
+];
+
+/// The lifeguard towers, as the map has them: degrees north and east, the
+/// height of the sand in metres above the ellipsoid, and the compass
+/// direction of the sea in degrees.
+const LIFEGUARD_TOWERS: [(f64, f64, f64, f64); 11] = [
+    (34.009_614, -118.498_646, 3.7, 225.0),
+    (34.010_572, -118.499_743, 4.1, 225.0),
+    (34.011_780, -118.500_978, 3.9, 225.0),
+    (34.013_088, -118.502_370, 4.1, 225.0),
+    (34.014_341, -118.503_738, 3.9, 225.0),
+    (34.015_816, -118.505_427, 4.0, 225.0),
+    (34.017_382, -118.507_284, 4.1, 224.0),
+    (34.018_555, -118.508_625, 4.3, 222.0),
+    (34.028_056, -118.521_671, 4.0, 213.0),
+    (34.030_250, -118.525_021, 3.9, 210.0),
+    (34.011_013, -118.498_799, 3.8, 225.0),
+];
+/// The most square metres the block the map has for one covers.
+const TOWER_MOST_M2: f64 = 30.0;
+
+/// The landmarks of the world, for the viewer to draw and the server to
+/// make solid.
+pub fn landmarks() -> Vec<PlacedLandmark> {
+    let tower = Arc::new(beach::lifeguard_tower());
+    let towers = LIFEGUARD_TOWERS
+        .iter()
+        .map(|(north, east, sand_m, sea_deg)| {
+            let foot = Geodetic::from_degrees(*north, *east, *sand_m);
+            PlacedLandmark {
+                name: "Lifeguard tower".to_owned(),
+                foot,
+                facing_rad: sea_deg.to_radians(),
+                model: Arc::clone(&tower),
+                cleared: vec![Cleared::at(foot, TOWER_MOST_M2)],
+            }
+        });
+    SITES
+        .iter()
+        .map(|site| PlacedLandmark {
+            name: site.name.to_owned(),
+            foot: Geodetic::from_degrees(site.foot.0, site.foot.1, site.foot.2),
+            facing_rad: site.facing_deg.to_radians(),
+            model: Arc::new((site.build)()),
+            cleared: site
+                .blocks
+                .iter()
+                .map(|(north, east, most_m2)| {
+                    Cleared::at(Geodetic::from_degrees(*north, *east, 0.0), *most_m2)
+                })
+                .collect(),
+        })
+        .chain(towers)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ow_math::Vec3;
+
+    #[test]
+    fn every_landmark_is_sound() {
+        for landmark in landmarks() {
+            let name = &landmark.name;
+            let pieces = landmark.model.pieces();
+            assert!(pieces.len() > 20, "{name} has only {} pieces", pieces.len());
+            // A mesh this size is drawn in one go on the least machine.
+            assert!(pieces.len() < 9_000, "{name} has {} pieces", pieces.len());
+            for piece in &pieces {
+                assert!(piece.center.is_finite() && piece.size.is_finite(), "{name}");
+                assert!(piece.size.min(Vec3::splat(1.0)).length() > 0.0, "{name}");
+                assert!(
+                    piece.size.x > 0.0 && piece.size.y > 0.0 && piece.size.z > 0.0,
+                    "{name}: a piece at {:?} has no thickness",
+                    piece.center
+                );
+                assert!(
+                    piece.color.iter().all(|c| (0.0..=1.0).contains(c)),
+                    "{name}"
+                );
+            }
+            let lowest = pieces
+                .iter()
+                .map(|piece| piece.center.y - piece.size.y * 0.5)
+                .fold(f32::MAX, f32::min);
+            assert!(lowest <= 0.0, "{name} floats {lowest} m up");
+            assert!(landmark.foot.height_m > 0.0 && landmark.foot.height_m < 200.0);
+        }
+    }
+
+    #[test]
+    fn they_are_as_high_as_the_map_and_the_books_say() {
+        let high = |name: &str| {
+            let list = landmarks();
+            let one = list.iter().find(|it| it.name == name).unwrap();
+            one.model
+                .pieces()
+                .iter()
+                .map(|piece| piece.center.y + piece.size.y * 0.5)
+                .fold(0.0, f32::max)
+        };
+        assert!((high("Santa Monica Looff Hippodrome") - 18.2).abs() < 1.5);
+        assert!((high("Clock Tower Building") - 46.0).abs() < 3.0);
+        assert!((high("Santa Monica City Hall") - 29.1).abs() < 1.5);
+        assert!((high("Statue of Saint Monica") - 5.5).abs() < 0.6);
+        assert!((high("Santa Monica Pier sign") - 6.4).abs() < 0.5);
+    }
+
+    #[test]
+    fn landmarks_that_are_alike_share_a_model() {
+        let list = landmarks();
+        let towers: Vec<_> = list
+            .iter()
+            .filter(|it| it.name == "Lifeguard tower")
+            .collect();
+        assert_eq!(towers.len(), LIFEGUARD_TOWERS.len());
+        assert!(
+            towers
+                .iter()
+                .all(|it| Arc::ptr_eq(&it.model, &towers[0].model))
+        );
+    }
+}

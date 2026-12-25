@@ -7,7 +7,7 @@ your task. Decisions are in `docs/adr/` here and in open-world.
 
 - **One library, one adapter crate.** A third-party library is named in
   exactly one crate under `crates/adapters/`, and never in an app or a
-  composition crate. `ci/boundaries.sh` fails otherwise.
+  composition or content crate. `ci/boundaries.sh` fails otherwise.
 - **No library type leaves an adapter.** The public interface of an adapter
   crate uses only standard library and `ow-*` types.
 - **Interfaces live in open-world.** If an adapter needs something a port

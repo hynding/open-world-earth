@@ -8,15 +8,18 @@
 //! capabilities that nothing is audible. No Kira type appears in this
 //! crate's interface.
 
+mod ears;
 mod stream;
 
+use ears::Ears;
 use kira::backend::Backend;
 use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
+use kira::track::MainTrackBuilder;
 use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Tween};
 use ow_math::{DVec3, Transform, Vec3};
 use ow_port_audio::{
-    AudioBus, AudioCapabilities, AudioError, AudioPort, PlayDesc, SoundHandle, VoiceHandle,
+    AudioBus, AudioCapabilities, AudioError, AudioPort, PlayDesc, Played, SoundHandle, VoiceHandle,
 };
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -102,11 +105,30 @@ struct Mixer<B: Backend> {
     next_id: u64,
     listener: Transform,
     bus_gains: [f32; 5],
+    ears: Ears,
 }
 
 impl<B: Backend> Mixer<B> {
+    /// A mixer over a backend, or over nothing if it cannot be opened.
+    fn open(backend_settings: B::Settings) -> Self
+    where
+        B::Settings: Default,
+    {
+        let ears = Ears::default();
+        let settings = AudioManagerSettings::<B> {
+            main_track_builder: MainTrackBuilder::new().with_effect(ears.clone()),
+            backend_settings,
+            ..AudioManagerSettings::<B>::default()
+        };
+        Self {
+            ears,
+            ..Self::new(AudioManager::<B>::new(settings).ok())
+        }
+    }
+
     fn new(manager: Option<AudioManager<B>>) -> Self {
         Self {
+            ears: Ears::default(),
             manager,
             sounds: BTreeMap::new(),
             voices: BTreeMap::new(),
@@ -375,6 +397,14 @@ where
         }
     }
 
+    fn keep_played(&mut self, keep: bool) {
+        self.ears.keep(keep);
+    }
+
+    fn take_played(&mut self) -> Played {
+        self.ears.take()
+    }
+
     fn active_voices(&self) -> usize {
         self.voices
             .values()
@@ -396,9 +426,7 @@ impl KiraAudio {
     /// Opens the default audio device. If there is none the adapter is
     /// still usable and plays nothing; see [`KiraAudio::is_audible`].
     pub fn new() -> Self {
-        Self(Mixer::new(
-            AudioManager::<DefaultBackend>::new(AudioManagerSettings::default()).ok(),
-        ))
+        Self(Mixer::open(Default::default()))
     }
 
     /// True when an audio device was opened.
@@ -445,6 +473,12 @@ impl AudioPort for KiraAudio {
     fn set_bus_gain(&mut self, bus: AudioBus, gain: f32) {
         self.0.set_bus_gain(bus, gain);
     }
+    fn keep_played(&mut self, keep: bool) {
+        self.0.keep_played(keep);
+    }
+    fn take_played(&mut self) -> Played {
+        self.0.take_played()
+    }
     fn active_voices(&self) -> usize {
         self.0.active_voices()
     }
@@ -459,12 +493,9 @@ mod tests {
 
     /// A mixer with a real Kira manager that renders into memory.
     fn mock() -> Mixer<MockBackend> {
-        let manager = AudioManager::<MockBackend>::new(AudioManagerSettings {
-            backend_settings: MockBackendSettings { sample_rate: 8_000 },
-            ..AudioManagerSettings::default()
-        })
-        .unwrap();
-        Mixer::new(Some(manager))
+        let mixer = Mixer::<MockBackend>::open(MockBackendSettings { sample_rate: 8_000 });
+        assert!(mixer.manager.is_some());
+        mixer
     }
 
     /// A tenth of a second of a 440 Hz tone: 16-bit mono at 8 kHz.
@@ -587,5 +618,33 @@ mod tests {
         }
         assert_eq!(mixer.active_voices(), MAX_VOICES);
         assert!(mixer.update_voice(kept, looping).is_ok(), "loops are kept");
+    }
+
+    #[test]
+    fn what_is_played_can_be_taken_while_it_is_asked_for() {
+        let mut mixer = mock();
+        let sound = mixer.load_sound(&tone()).unwrap();
+        let plays = |mixer: &mut Mixer<MockBackend>, keep: bool| {
+            mixer.keep_played(keep);
+            let desc = PlayDesc {
+                looped: true,
+                ..PlayDesc::default()
+            };
+            let voice = mixer.play(sound, desc).unwrap();
+            if let Some(manager) = &mut mixer.manager {
+                for _ in 0..500 {
+                    manager.backend_mut().on_start_processing();
+                    manager.backend_mut().process();
+                }
+            }
+            mixer.stop(voice, 0.0).unwrap();
+            mixer.take_played()
+        };
+        let played = plays(&mut mixer, true);
+        assert_eq!(played.rate_hz, 8_000);
+        assert!(played.samples.len() >= 500, "{}", played.samples.len());
+        let loudest = played.samples.iter().fold(0.0, |most: f32, s| most.max(*s));
+        assert!((0.3..0.4).contains(&loudest), "the tone, not {loudest}");
+        assert!(plays(&mut mixer, false).samples.is_empty());
     }
 }

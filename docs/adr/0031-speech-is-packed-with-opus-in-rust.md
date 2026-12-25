@@ -38,8 +38,8 @@ sound that is played as it arrives.
   `ci/web-microphone.mjs` tries the browser's microphone in Chromium.
 - ropus is young and has few users. It is behind the port, and libopus could
   take its place on desktops without a change to what is sent.
-- On a desktop with loudspeakers, others may hear themselves back: nothing
-  there takes the echo out. Headphones avoid it.
+- On a desktop with loudspeakers, others may hear themselves back, until 0032
+  takes the echo out.
 - No one has listened to it: the machines it was built on have no sound
   devices. What is checked is that the sound that comes out is like the sound
   that went in.
