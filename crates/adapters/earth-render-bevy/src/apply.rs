@@ -1,13 +1,17 @@
 //! Applying queued render calls to Bevy's entities and assets.
 
+use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
 use crate::shared::RenderCommand;
 use crate::water::{WaterMaterial, Waves, has_waves};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::light::NotShadowCaster;
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, NotShadowCaster};
+use bevy::mesh::{
+    AttributeQuantization, Indices, MeshAttributeCompressionFlags, MeshCompressionArgs,
+    PrimitiveTopology,
+};
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
@@ -20,6 +24,11 @@ use ow_port_render::{
 };
 use std::collections::HashMap;
 
+/// How many maps the sun's shadows are drawn in, each for what is further
+/// away than the one before.
+const SHADOW_CASCADES: usize = 3;
+/// How far from the camera the sharpest of them reaches, in metres.
+const SHARPEST_SHADOWS_TO_M: f32 = 14.0;
 /// How many samples a picture seen at a shallow angle may take along the
 /// stretched direction. Ground seen towards the horizon needs this to stay
 /// sharp; 8 is within what every WebGPU device offers.
@@ -42,6 +51,8 @@ enum Surface {
     Plain(Handle<StandardMaterial>),
     /// The same with waves.
     Water(Handle<WaterMaterial>),
+    /// The same with the fine pattern of ground.
+    Ground(Handle<GroundMaterial>),
 }
 
 /// Bevy's side of every handle the core holds, plus the values needed to
@@ -95,7 +106,24 @@ fn build_mesh(data: MeshData) -> Mesh {
     if !has_normals {
         mesh.compute_normals();
     }
-    mesh
+    packed(mesh)
+}
+
+/// The same mesh in two thirds of the memory: a normal in 4 bytes instead of
+/// 12, a colour in 8 instead of 16, and an index in 2 instead of 4 where
+/// there are few enough vertices. Positions and texture coordinates stay as
+/// they are: a tile is too large for 16 bits of either.
+fn packed(mesh: Mesh) -> Mesh {
+    let args = MeshCompressionArgs {
+        compress_indices: true,
+        // Colours are linear, so 8 bits would show in dark ones, and a flame
+        // is brighter than 1.
+        quantize_attributes: vec![(Mesh::ATTRIBUTE_COLOR.id, AttributeQuantization::Float16)]
+            .into(),
+        compress_attributes: MeshAttributeCompressionFlags::COMPRESS_NORMAL,
+    };
+    // A mesh that cannot be packed is drawn as it is.
+    mesh.compressed_mesh(&args).unwrap_or_else(|(mesh, _)| mesh)
 }
 
 fn build_image(data: TextureData) -> Image {
@@ -205,19 +233,35 @@ fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -
     }
 }
 
+/// How the sun's shadows are spread over what is seen: sharpest near by.
+fn cascades(to_m: f32) -> CascadeShadowConfig {
+    let to_m = to_m.max(2.0 * SHARPEST_SHADOWS_TO_M);
+    CascadeShadowConfigBuilder {
+        num_cascades: SHADOW_CASCADES,
+        first_cascade_far_bound: SHARPEST_SHADOWS_TO_M,
+        maximum_distance: to_m,
+        ..CascadeShadowConfigBuilder::default()
+    }
+    .build()
+}
+
 fn insert_light(commands: &mut Commands, entity: Entity, desc: &LightDesc, origin: DVec3) {
     let mut target = commands.entity(entity);
     target.remove::<(DirectionalLight, PointLight, SpotLight)>();
     target.insert(place(&desc.transform, origin));
     let color = linear(desc.color);
+    let casts_shadows = desc.shadows_to_m.is_finite() && desc.shadows_to_m > 0.0;
     match desc.kind {
         LightKind::Directional { illuminance_lux } => {
             target.insert(DirectionalLight {
                 color,
                 illuminance: illuminance_lux,
-                shadow_maps_enabled: desc.casts_shadows,
+                shadow_maps_enabled: casts_shadows,
                 ..DirectionalLight::default()
             });
+            if casts_shadows {
+                target.insert(cascades(desc.shadows_to_m));
+            }
         }
         LightKind::Point {
             power_lumens,
@@ -227,7 +271,7 @@ fn insert_light(commands: &mut Commands, entity: Entity, desc: &LightDesc, origi
                 color,
                 intensity: power_lumens,
                 range: range_m,
-                shadow_maps_enabled: desc.casts_shadows,
+                shadow_maps_enabled: casts_shadows,
                 ..PointLight::default()
             });
         }
@@ -242,7 +286,7 @@ fn insert_light(commands: &mut Commands, entity: Entity, desc: &LightDesc, origi
                 range: range_m,
                 outer_angle: outer_angle_rad,
                 inner_angle: outer_angle_rad * 0.8,
-                shadow_maps_enabled: desc.casts_shadows,
+                shadow_maps_enabled: casts_shadows,
                 ..SpotLight::default()
             });
         }
@@ -319,6 +363,7 @@ pub(crate) fn apply_commands(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut waters: ResMut<Assets<WaterMaterial>>,
+    mut grounds: ResMut<Assets<GroundMaterial>>,
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
 ) {
@@ -350,6 +395,11 @@ pub(crate) fn apply_commands(
                         base: material,
                         extension: Waves::new(&desc, &mirror.sea),
                     }))
+                } else if let Some(grain) = &desc.grain {
+                    Surface::Ground(grounds.add(GroundMaterial {
+                        base: material,
+                        extension: GroundGrain::new(grain),
+                    }))
                 } else {
                     Surface::Plain(materials.add(material))
                 };
@@ -361,6 +411,9 @@ pub(crate) fn apply_commands(
                 }
                 Some(Surface::Water(material)) => {
                     waters.remove(&material);
+                }
+                Some(Surface::Ground(material)) => {
+                    grounds.remove(&material);
                 }
                 None => {}
             },
@@ -391,6 +444,7 @@ pub(crate) fn apply_commands(
                 match material {
                     Surface::Plain(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Water(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::Ground(material) => entity.insert(MeshMaterial3d(material.clone())),
                 };
                 if !casts_shadows {
                     entity.insert(NotShadowCaster);
@@ -487,7 +541,23 @@ pub(crate) fn apply_commands(
 
 #[cfg(test)]
 mod tests {
-    use super::with_mip_chain;
+    use super::{build_mesh, with_mip_chain};
+    use ow_port_render::MeshData;
+
+    #[test]
+    fn a_mesh_is_kept_in_the_size_the_layers_count_with() {
+        let data = MeshData {
+            positions: vec![[0.0, 0.0, 0.0], [600.0, 0.0, 0.0], [0.0, 2.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            uvs: vec![[0.0, 0.0], [600.0, 0.0], [0.0, 2.0]],
+            // A flame is brighter than white.
+            colors: vec![[6.0, 0.02, 0.0, 1.0]; 3],
+            indices: vec![0, 1, 2],
+        };
+        let mesh = build_mesh(data);
+        assert_eq!(mesh.get_vertex_buffer_size(), 3 * (12 + 4 + 8 + 8));
+        assert_eq!(mesh.get_index_buffer_bytes().map(<[u8]>::len), Some(6));
+    }
 
     #[test]
     fn a_picture_gains_every_smaller_level_down_to_one_pixel() {

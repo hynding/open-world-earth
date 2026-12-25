@@ -13,6 +13,7 @@
 mod apply;
 mod capture;
 mod config;
+mod grain;
 mod host;
 mod input;
 mod ledger;

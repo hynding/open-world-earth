@@ -96,7 +96,7 @@ impl FrameHandler for Scene {
                 color: [1.0, 1.0, 1.0],
                 // Shining along -Z, straight onto the squares.
                 transform: Transform::IDENTITY,
-                casts_shadows: false,
+                shadows_to_m: 0.0,
             })
             .unwrap();
         render.set_camera(CameraDesc {
