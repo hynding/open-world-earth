@@ -30,8 +30,8 @@ files to load, licences to track and a loader the thin renderer lacks.
 - The map does not hold the pergola, so its place along the park is ours.
 - A cleared block takes its shop front with it: the carousel building, the
   Clock Tower Building and the Business Block each lose one shop.
-- The coaster's train runs but cannot be ridden, and the drop tower stands
-  still.
+- The coaster is ridden from the platform with the steps (open-world 0081);
+  the start place `coaster` is at their foot. The drop tower stands still.
 - Left out: private landmarks, which the plan says need a check first (the
   Getty Villa and the Lake Shrine), and the Promenade's dinosaur fountains,
   whose design is under copyright.

@@ -60,7 +60,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 7] = [
+pub const STARTS: [Start; 8] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -83,6 +83,14 @@ pub const STARTS: [Start; 7] = [
         latitude_deg: 34.00823,
         longitude_deg: -118.49803,
         heading_deg: 90.0,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "coaster",
+        description: "on Santa Monica Pier, at the foot of the steps to the roller coaster",
+        latitude_deg: 34.008_298,
+        longitude_deg: -118.497_518,
+        heading_deg: 47.0,
         deck_m: Some(PIER_DECK_M),
     },
     Start {

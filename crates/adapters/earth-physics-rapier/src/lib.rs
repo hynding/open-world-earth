@@ -676,8 +676,8 @@ mod tests {
         check_knock, check_lamp, check_landmark, check_law, check_pet, check_play, check_quake,
         check_ragdoll, check_rewind, check_round, check_session, check_shared, check_shove,
         check_solid, check_street_things, check_strike, check_sub, check_surf, check_surge,
-        check_swim_lead, check_together, check_town, check_voice, check_voice_across, check_volley,
-        check_walls, check_waves, check_wheel,
+        check_swim_lead, check_together, check_town, check_train, check_voice, check_voice_across,
+        check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -950,6 +950,12 @@ mod tests {
     fn a_landmark_stands_in_place_of_the_block_and_is_solid_on_rapier() {
         let report = check_landmark(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.held_off_m.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn a_player_rides_a_roller_coaster_on_rapier() {
+        let report = check_train(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.highest_m > 11.0, "{report:?}");
     }
 
     #[test]
