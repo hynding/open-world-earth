@@ -5,7 +5,7 @@ use ow_scenario::Scenario;
 
 /// The name of each scenario that ships, with its text: the files of the
 /// `scenarios` folder.
-pub const SHIPPED: [(&str, &str); 10] = [
+pub const SHIPPED: [(&str, &str); 11] = [
     (
         "pier-triathlon",
         include_str!("../../../../scenarios/pier-triathlon.scenario"),
@@ -29,6 +29,10 @@ pub const SHIPPED: [(&str, &str); 10] = [
     (
         "higher-ground",
         include_str!("../../../../scenarios/higher-ground.scenario"),
+    ),
+    (
+        "hospital-flight",
+        include_str!("../../../../scenarios/hospital-flight.scenario"),
     ),
     // The storm run with its script in WebAssembly text; the folder has
     // the same one in Rhai.
@@ -85,6 +89,6 @@ mod tests {
                 assert!(scenario.timing.medal_s(medal).is_some(), "{name}");
             }
         }
-        assert_eq!(timed, 6);
+        assert_eq!(timed, 7);
     }
 }

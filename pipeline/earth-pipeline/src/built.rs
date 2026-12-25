@@ -7,6 +7,9 @@
 
 mod barriers;
 pub mod grading;
+mod helipads;
+mod platforms;
+mod trams;
 
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
@@ -637,8 +640,8 @@ fn meeting(at: Position) -> Meeting {
 /// A square of the map, for finding what is near.
 type Cell = (i64, i64);
 
-/// How many cells there are to a degree: each is about 200 metres across.
-const CELLS_PER_DEGREE: f64 = 500.0;
+/// How many cells there are to a degree: each is about 30 metres across.
+const CELLS_PER_DEGREE: f64 = 4000.0;
 
 /// The cells a stretch of line may go through.
 fn cells(pair: &[Position]) -> impl Iterator<Item = Cell> + use<> {
@@ -687,6 +690,10 @@ pub struct Summary {
     pub poles: usize,
     /// Wires, each from pole to pole.
     pub wires: usize,
+    /// Places where trams stop.
+    pub tram_stops: usize,
+    /// Platforms beside their tracks.
+    pub platforms: usize,
     /// Small things the source knows to stand along the streets.
     pub standing: usize,
     /// Tiles written.
@@ -706,8 +713,12 @@ pub struct City<'a> {
     piers: Vec<Vec<Position>>,
     /// Where each stretch of railway that is on a bridge begins and ends.
     rail_bridges: Vec<(Position, Position)>,
+    /// Where trams stop, and beside what.
+    trams: trams::Trams,
     trees: Vec<Tree>,
     standing: Vec<Standing>,
+    /// The middles of the helipads, until the buildings are in.
+    helipads: Vec<Position>,
     /// Barriers, poles and wires.
     lines: barriers::Barriers,
     labels: Vec<Label>,
@@ -731,8 +742,10 @@ impl<'a> City<'a> {
             ways: Vec::new(),
             piers: Vec::new(),
             rail_bridges: Vec::new(),
+            trams: trams::Trams::default(),
             trees: Vec::new(),
             standing: Vec::new(),
+            helipads: Vec::new(),
             lines: barriers::Barriers::default(),
             labels: Vec::new(),
             shopfronts: Vec::new(),
@@ -796,6 +809,7 @@ impl<'a> City<'a> {
     /// Adds piers from infrastructure rows. Call before the buildings and
     /// roads, which stand on the decks. A pier becomes a deck on piles.
     pub fn add_infrastructure(&mut self, rows: &[Row]) {
+        self.trams.add(rows);
         for row in rows {
             let of_a_railway =
                 text(row, "class") == Some("bridge") && tag(row, "railway").is_some();
@@ -1143,6 +1157,7 @@ impl<'a> City<'a> {
         }
         self.summary.roads = self.ways.len();
         self.join_railways();
+        self.run_trams();
         self.raise_bridges();
         self.lift_railways();
         let mut names: Vec<_> = named.into_iter().collect();
@@ -2601,7 +2616,7 @@ mod tests {
 
     /// Ground 30 m high with a cutting 10 m deep along the meridian of
     /// 118.5 degrees west: its floor is 30 m wide and each side 20 m.
-    struct Cutting;
+    pub(super) struct Cutting;
 
     impl Heights for Cutting {
         fn sample(&self, latitude_deg: f64, longitude_deg: f64) -> Option<f32> {
@@ -2611,20 +2626,29 @@ mod tests {
         }
     }
 
-    /// A segment of road between two places, given in metres east of the
-    /// cutting's middle, with what else the source says of it.
-    fn segment(east_m: (f64, f64), more: &[(&str, Value)]) -> Row {
-        let mut wkb = vec![1, 2, 0, 0, 0, 2, 0, 0, 0];
-        for east_m in [east_m.0, east_m.1] {
-            let longitude = -118.5 + east_m / (METRES_PER_DEGREE * 34.05_f64.to_radians().cos());
+    /// A segment of road along a line.
+    pub(super) fn segment_at(line: &[Position]) -> Row {
+        let mut wkb = vec![1, 2, 0, 0, 0];
+        wkb.extend((line.len() as u32).to_le_bytes());
+        for (longitude, latitude) in line {
             wkb.extend(longitude.to_le_bytes());
-            wkb.extend(34.05_f64.to_le_bytes());
+            wkb.extend(latitude.to_le_bytes());
         }
-        let mut row = vec![
+        vec![
             ("geometry".to_owned(), Value::Bytes(wkb)),
             ("subtype".to_owned(), Value::Text("road".to_owned())),
             ("class".to_owned(), Value::Text("secondary".to_owned())),
-        ];
+        ]
+    }
+
+    /// A segment of road between two places, given in metres east of the
+    /// cutting's middle, with what else the source says of it.
+    fn segment(east_m: (f64, f64), more: &[(&str, Value)]) -> Row {
+        let line = [east_m.0, east_m.1].map(|east_m| {
+            let degree_m = METRES_PER_DEGREE * 34.05_f64.to_radians().cos();
+            (-118.5 + east_m / degree_m, 34.05)
+        });
+        let mut row = segment_at(&line);
         row.extend(
             more.iter()
                 .map(|(name, value)| ((*name).to_owned(), value.clone())),

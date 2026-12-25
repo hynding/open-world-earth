@@ -6,7 +6,7 @@
 
 use ow_assembly::{Assembly, Connection, Part, Piece, PieceShape};
 use ow_math::{Quat, Vec3};
-use ow_runtime::LandmarkModel;
+use ow_runtime::{LandmarkModel, Room, RoomLight};
 use std::f32::consts::FRAC_PI_2;
 
 /// The light of a lit window, in candela per square metre: a warm room
@@ -14,6 +14,9 @@ use std::f32::consts::FRAC_PI_2;
 const WINDOW_LIGHT: [f32; 3] = [3.2, 2.4, 1.15];
 /// Window glass by day.
 const GLASS: [f32; 4] = [0.035, 0.05, 0.065, 1.0];
+/// The same glass seen from indoors, with some daylight or a street lamp
+/// behind it.
+const GLASS_INDOORS: [f32; 4] = [0.16, 0.23, 0.30, 1.0];
 /// How far window glass and its frame stand out from a wall, in metres.
 const GLASS_OUT_M: f32 = 0.06;
 const FRAME_OUT_M: f32 = 0.03;
@@ -58,6 +61,37 @@ impl Kit {
     /// A box between two values along each axis.
     pub(crate) fn slab(&mut self, x: [f32; 2], y: [f32; 2], z: [f32; 2], color: [f32; 4]) {
         self.shape(PieceShape::Box, x, y, z, color);
+    }
+
+    /// A box with a room left out of it: what of the box is under, over,
+    /// beside, before and behind the room.
+    pub(crate) fn slab_round(
+        &mut self,
+        x: [f32; 2],
+        y: [f32; 2],
+        z: [f32; 2],
+        room: &Hollow,
+        color: [f32; 4],
+    ) {
+        let within = |outer: [f32; 2], inner: [f32; 2]| {
+            [
+                inner[0].clamp(outer[0], outer[1]),
+                inner[1].clamp(outer[0], outer[1]),
+            ]
+        };
+        let (rx, ry, rz) = (within(x, room.x), within(y, room.y), within(z, room.z));
+        for (x, y, z) in [
+            (x, [y[0], ry[0]], z),
+            (x, [ry[1], y[1]], z),
+            ([x[0], rx[0]], ry, z),
+            ([rx[1], x[1]], ry, z),
+            (rx, ry, [z[0], rz[0]]),
+            (rx, ry, [rz[1], z[1]]),
+        ] {
+            if x[0] < x[1] && y[0] < y[1] && z[0] < z[1] {
+                self.slab(x, y, z, color);
+            }
+        }
     }
 
     /// Any shape, filling the space between two values along each axis.
@@ -155,7 +189,34 @@ impl Kit {
                 pieces: self.pieces,
             }])
             .unwrap_or_default(),
-            trains: Vec::new(),
+            rides: Vec::new(),
+            rooms: Vec::new(),
+        }
+    }
+}
+
+/// The space of a room between two values along each axis, in metres.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Hollow {
+    pub(crate) x: [f32; 2],
+    pub(crate) y: [f32; 2],
+    pub(crate) z: [f32; 2],
+}
+
+impl Hollow {
+    /// Its walls from indoors, the front one first. Seen from indoors they
+    /// run from right to left too.
+    pub(crate) fn walls(&self) -> Vec<Wall> {
+        let outside = Wall::of_box(self.x, self.z);
+        outside.iter().map(|wall| wall.inside(0.0)).collect()
+    }
+
+    /// The room for whoever is in it, with its lights.
+    pub(crate) fn room(&self, lights: Vec<RoomLight>) -> Room {
+        Room {
+            low: Vec3::new(self.x[0], self.y[0], self.z[0]),
+            high: Vec3::new(self.x[1], self.y[1], self.z[1]),
+            lights,
         }
     }
 }
@@ -185,6 +246,8 @@ pub(crate) struct Wall {
     turned: Quat,
     /// How long it is.
     pub(crate) long: f32,
+    /// Whether this is the side seen from indoors.
+    indoors: bool,
 }
 
 impl Wall {
@@ -195,6 +258,7 @@ impl Wall {
             from: Vec3::new(from[0], 0.0, from[1]),
             turned: Quat::from_rotation_y((-z).atan2(x)),
             long: x.hypot(z),
+            indoors: false,
         }
     }
 
@@ -239,6 +303,110 @@ impl Wall {
         kit.add_all(one.pieces, self.from, self.turned);
     }
 
+    /// The wall itself, `thick` metres thick inward from the line, between
+    /// two heights, with a doorway through it: `wide` metres wide, `high` to
+    /// where its round arch springs, with its middle `along` the wall. It
+    /// stands on the lower of the two heights.
+    pub(crate) fn with_doorway(
+        &self,
+        kit: &mut Kit,
+        up: [f32; 2],
+        thick: f32,
+        (along, wide, high): (f32, f32, f32),
+        color: [f32; 4],
+    ) {
+        /// How many strips the wall over the arch is made of.
+        const STRIPS: u8 = 12;
+        let out = [-thick, 0.0];
+        let half = wide * 0.5;
+        self.slab(kit, [0.0, along - half], up, out, color);
+        self.slab(kit, [along + half, self.long], up, out, color);
+        let strip = wide / f32::from(STRIPS);
+        for index in 0..STRIPS {
+            let from = -half + f32::from(index) * strip;
+            let middle = from + strip * 0.5;
+            let arch = up[0] + high + (half * half - middle * middle).max(0.0).sqrt();
+            self.slab(
+                kit,
+                [along + from, along + from + strip],
+                [arch, up[1]],
+                out,
+                color,
+            );
+        }
+    }
+
+    /// A frame round a doorway of [`Self::with_doorway`], on this face of
+    /// the wall.
+    pub(crate) fn door_frame(
+        &self,
+        kit: &mut Kit,
+        foot: f32,
+        (along, wide, high): (f32, f32, f32),
+        color: [f32; 4],
+    ) {
+        /// How many straight lengths the arch is made of, and how wide the
+        /// frame is, in metres.
+        const LENGTHS: u8 = 12;
+        const WIDE_M: f32 = 0.2;
+        let half = wide * 0.5;
+        for side in [-half - WIDE_M, half] {
+            let along = [along + side, along + side + WIDE_M];
+            self.slab(kit, along, [foot, foot + high], [0.0, 0.08], color);
+        }
+        let mut one = Kit::default();
+        let out = half + WIDE_M * 0.5;
+        let at = |step: u8| {
+            let turn = std::f32::consts::PI * f32::from(step) / f32::from(LENGTHS);
+            Vec3::new(
+                along + out * turn.cos(),
+                foot + high + out * turn.sin(),
+                0.0,
+            )
+        };
+        for step in 0..LENGTHS {
+            one.add(Piece::bar(at(step), at(step + 1), WIDE_M, color));
+        }
+        kit.add_all(one.pieces, self.from, self.turned);
+    }
+
+    /// How the wall is turned from one that looks out along -Z.
+    pub(crate) fn turned(&self) -> Quat {
+        self.turned
+    }
+
+    /// The same wall seen from its other side, `thick` metres further in.
+    pub(crate) fn inside(&self, thick: f32) -> Self {
+        let along = self.turned.rotate(Vec3::X * self.long);
+        let inward = self.turned.rotate(Vec3::Z * thick);
+        Self {
+            from: self.from + along + inward,
+            turned: self.turned * Quat::from_rotation_y(std::f32::consts::PI),
+            long: self.long,
+            indoors: true,
+        }
+    }
+
+    /// A round plate on the wall with its middle `along` it and `up` it,
+    /// `across` metres wide.
+    pub(crate) fn disc(
+        &self,
+        kit: &mut Kit,
+        (along, up): (f32, f32),
+        across: f32,
+        out: f32,
+        color: [f32; 4],
+    ) {
+        let plate = Piece::drum(
+            Vec3::new(along, up, -out * 0.5),
+            Vec3::new(across, out, across),
+            1.0,
+            color,
+        )
+        .turned(Quat::from_rotation_x(FRAC_PI_2));
+        kit.add_all([plate], self.from, self.turned);
+    }
+
     /// An opening with its middle `along` the wall and its foot `sill` up.
     pub(crate) fn opening(&self, kit: &mut Kit, along: f32, sill: f32, opening: &Opening) {
         let mut one = Kit::default();
@@ -266,8 +434,14 @@ impl Wall {
             }
         };
         pane(0.14, FRAME_OUT_M, opening.frame);
-        pane(0.0, GLASS_OUT_M, GLASS);
-        let light = opening.lit.then_some(WINDOW_LIGHT);
+        // From indoors a window after dark is not a light.
+        let (glass, lit) = if self.indoors {
+            (GLASS_INDOORS, false)
+        } else {
+            (GLASS, opening.lit)
+        };
+        pane(0.0, GLASS_OUT_M, glass);
+        let light = lit.then_some(WINDOW_LIGHT);
         kit.add_all(
             one.pieces.into_iter().map(|piece| Piece {
                 light: light.filter(|_| piece.color == GLASS),

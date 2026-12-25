@@ -681,17 +681,19 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_animals, check_blackout, check_body_lead, check_breach, check_bridge,
-        check_bus, check_collide, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
-        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_equipment,
-        check_fence, check_fence_by_hand, check_fire, check_fishing, check_garden_wall, check_gear,
-        check_handover, check_haul, check_jump, check_junctions, check_kerb, check_knock,
-        check_lamp, check_landmark, check_law, check_pass, check_pet, check_play, check_power_pole,
-        check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
-        check_shove, check_solid, check_sound, check_street_things, check_strike, check_sub,
-        check_surf, check_surge, check_swim_lead, check_thicket, check_together, check_town,
-        check_train, check_voice, check_voice_across, check_volley, check_walls, check_waves,
-        check_wheel,
+        CROWD, check_along, check_animals, check_bench, check_blackout, check_body_lead,
+        check_breach, check_bridge, check_bus, check_carousel, check_collide, check_company,
+        check_craft_lead, check_crash, check_crossing, check_crowd_timed, check_cycle,
+        check_damage, check_day, check_deck, check_drive_lead, check_equipment, check_fence,
+        check_fence_by_hand, check_fire, check_fishing, check_garage, check_garden_wall,
+        check_gear, check_handover, check_haul, check_helicopter, check_home, check_jet_ski,
+        check_jump, check_junctions, check_kerb, check_knock, check_lamp, check_landmark,
+        check_law, check_pass, check_pet, check_play, check_power_pole, check_quake, check_ragdoll,
+        check_rewind, check_round, check_sail, check_session, check_shared, check_shove,
+        check_solid, check_sound, check_street_things, check_strike, check_sub, check_surf,
+        check_surge, check_swim_lead, check_thicket, check_together, check_tow, check_town,
+        check_train, check_tram, check_voice, check_voice_across, check_volley, check_walls,
+        check_waves, check_wheel,
     };
 
     #[test]
@@ -828,6 +830,36 @@ mod tests {
     #[test]
     fn a_fence_is_cut_and_mended_by_hand_on_rapier() {
         check_fence_by_hand(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_car_tows_another_on_rapier() {
+        check_tow(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn company_rides_sails_and_crosses_over_on_rapier() {
+        check_along(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn someone_comes_along_and_people_remember_on_rapier() {
+        check_company(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn someone_sits_down_to_rest_on_rapier() {
+        check_bench(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_car_runs_dry_and_goes_better_with_better_parts_on_rapier() {
+        check_garage(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_house_is_bought_used_and_sold_on_rapier() {
+        check_home(|| Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]
@@ -1007,6 +1039,13 @@ mod tests {
     }
 
     #[test]
+    fn a_player_rides_a_carousel_on_rapier() {
+        let report = check_carousel(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.carried_m > 1.0, "{report:?}");
+        assert!(report.rose_m > 0.3, "{report:?}");
+    }
+
+    #[test]
     fn a_power_cut_stops_the_wheel_and_the_lights_on_rapier() {
         let report = check_blackout(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.took_turns > 0, "{report:?}");
@@ -1049,6 +1088,27 @@ mod tests {
     }
 
     #[test]
+    fn a_helicopter_flies_lands_and_breaks_its_rotor_on_a_wall() {
+        let report = check_helicopter(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.pilot_hurt.is_some_and(|hurt| hurt > 0.0),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_dinghy_sails_by_the_wind_on_rapier() {
+        let report = check_sail(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.across_m_s > report.in_irons_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_jet_ski_turns_by_its_jet_on_rapier() {
+        let report = check_jet_ski(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.speed_m_s > 15.0, "{report:?}");
+    }
+
+    #[test]
     fn walls_stop_a_jetpack_and_wreck_an_aeroplane() {
         let report = check_walls(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.pilot_hurt > 0.0 && report.slid_m > 3.0, "{report:?}");
@@ -1082,6 +1142,12 @@ mod tests {
     fn a_player_rides_a_bus_on_rapier() {
         let report = check_bus(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.rode_m > 80.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_tram_takes_a_player_to_the_next_stop_on_rapier() {
+        let report = check_tram(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.rode_m > 200.0, "{report:?}");
     }
 
     #[test]

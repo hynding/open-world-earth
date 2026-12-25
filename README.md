@@ -83,7 +83,7 @@ the pier, at the foot of the big wheel), `village`, `bluff`, `shop`,
 shop's counter, the wheel. `--scenario-file scenarios/what-if-power-cut.scenario`
 and the files beside it are things to try.
 
-Six of them are challenges against the clock, with medals. Ask for one by
+Seven of them are challenges against the clock, with medals. Ask for one by
 name with `--scenario NAME`, or `?scenario=NAME` in the browser; each has its
 own start. An orange marker stands at the next place to go to.
 
@@ -95,6 +95,7 @@ own start. An orange marker stands at the next place to go to.
 | `coast-drive` | From Pacific Palisades village down to the coast road |
 | `gift-run` | Buy a present and take it to the park on the bluff |
 | `higher-ground` | Out of the way of a storm surge at dusk |
+| `hospital-flight` | By helicopter from the beach to the roof of a hospital in Westwood |
 
 `earth-server --attempt NAME` has an automatic player attempt one.
 

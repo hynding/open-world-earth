@@ -9,6 +9,7 @@
 //! The world is as it was before the fire of January 2025.
 
 mod beach;
+mod carousel;
 mod civic;
 mod coaster;
 mod kit;
@@ -80,7 +81,8 @@ const SITES: [Site; 11] = [
     },
     Site {
         name: "Santa Monica City Hall",
-        foot: (34.011_932, -118.491_424, 19.9),
+        // The floor of its lobby is clear of the highest ground inside.
+        foot: (34.011_932, -118.491_424, 20.25),
         facing_deg: 224.0,
         build: civic::city_hall,
         blocks: &[(34.011_835, -118.491_537, 2_600.0)],
@@ -236,6 +238,56 @@ mod tests {
         assert!((high("Santa Monica City Hall") - 29.1).abs() < 1.5);
         assert!((high("Statue of Saint Monica") - 5.5).abs() < 0.6);
         assert!((high("Santa Monica Pier sign") - 6.4).abs() < 0.5);
+    }
+
+    /// Fails if someone 1.8 m tall and 0.6 m across cannot go straight
+    /// from one place to another, feet first.
+    fn walks(name: &str, from: Vec3, to: Vec3) {
+        let list = landmarks();
+        let one = list.iter().find(|it| it.name == name).unwrap();
+        let steps = (from.distance(to) / 0.05).ceil() as u16;
+        for piece in one.model.pieces() {
+            for step in 0..=steps {
+                let feet = from.lerp(to, f32::from(step) / f32::from(steps));
+                // Steps this high are walked up.
+                for up in [0.45, 0.9, 1.35, 1.8] {
+                    for side in [Vec3::X, Vec3::Z, Vec3::ZERO] {
+                        for way in [-0.3, 0.3] {
+                            let at = feet + Vec3::Y * up + side * way;
+                            let in_piece = piece.rotation.inverse().rotate(at - piece.center);
+                            let half = piece.size * 0.5;
+                            assert!(
+                                in_piece.x.abs() > half.x
+                                    || in_piece.y.abs() > half.y
+                                    || in_piece.z.abs() > half.z,
+                                "{name}: {piece:?} is in the way at {at:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_open_ones_can_be_walked_into() {
+        let carousel = "Santa Monica Looff Hippodrome";
+        for out in [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z] {
+            walks(carousel, out * 18.0, out * 10.5);
+        }
+        let lobby = "Santa Monica City Hall";
+        walks(lobby, Vec3::Z * -32.0, Vec3::Z * -14.5);
+        // Up the ramp, across the deck and in.
+        let tower = "Lifeguard tower";
+        let (deck, inside) = (Vec3::new(-0.8, 1.7, 2.1), Vec3::new(-0.8, 1.7, 0.6));
+        walks(tower, Vec3::new(-0.8, 0.0, 7.4), deck);
+        walks(tower, deck, inside);
+        let rooms = |name: &str| {
+            let list = landmarks();
+            let one = list.iter().find(|it| it.name == name).unwrap();
+            one.model.rooms.len()
+        };
+        assert_eq!([carousel, lobby, tower].map(rooms), [1, 1, 0]);
     }
 
     #[test]
