@@ -6,10 +6,10 @@ use ow_geo::Geodetic;
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
-use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
 use ow_runtime::play::VoiceMode;
+use ow_runtime::{PlacedLandmark, PlacedWheel};
 use ow_scenario::{Scenario, built_in};
 use ow_session::{Neighbour, SaveGame, ServerArea};
 use ow_sky::WorldTime;
@@ -492,6 +492,15 @@ impl EarthOptions {
         }
     }
 
+    /// The landmarks of the world, left out with the buildings.
+    fn landmarks(&self) -> Vec<PlacedLandmark> {
+        if self.city {
+            earth_landmarks::landmarks()
+        } else {
+            Vec::new()
+        }
+    }
+
     /// The viewer configuration these options describe.
     pub fn viewer_config(&self) -> EarthViewerConfig {
         // When playing, the camera waits over the start until the player
@@ -517,6 +526,7 @@ impl EarthOptions {
             labels: self.names,
             map: self.map,
             wheels: self.wheels(),
+            landmarks: self.landmarks(),
             ..EarthViewerConfig::new(view, self.time)
         }
     }
@@ -543,6 +553,7 @@ impl EarthOptions {
         config.area = self.area;
         config.neighbours = self.neighbours.clone();
         config.wheels = self.wheels();
+        config.landmarks = self.landmarks();
         config.courts = crate::places::volleyball_courts();
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();

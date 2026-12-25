@@ -460,6 +460,7 @@ pub fn replay_session(bytes: &[u8], adapters: HeadlessAdapters) -> Result<Replay
         &recording,
         places::big_wheels(),
         places::volleyball_courts(),
+        earth_landmarks::landmarks(),
     )?));
     for _ in 0..recording.ticks.len() {
         server.tick();
