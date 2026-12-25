@@ -317,6 +317,12 @@ play play-ride "riding" --play street --frame-seconds 0.1 --frames 220 \
 play play-boat "boating" --play beach --frame-seconds 0.1 --frames 520 \
     --script '100:+w 100:+shift 200:e 230:e 260:e 290:e 320:e 350:e 380:e 410:e 440:e'
 went_through play-boat "on foot" swimming
+# The dinghy is moored beside the boat: the player starts in the water, swims
+# to it, hauls in the sail and turns it off the beach.
+play play-sail "sailing" --play 34.00962,-118.50085,35 --time 2024-12-20T23:00Z \
+    --rule weather.fixed=1 --frame-seconds 0.1 --frames 250 \
+    --script '3:+w 145:e 160:+a 215:-a'
+went_through play-sail swimming
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
