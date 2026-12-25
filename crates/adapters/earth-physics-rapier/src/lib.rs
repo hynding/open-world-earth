@@ -693,7 +693,7 @@ mod tests {
         check_session, check_shared, check_shove, check_solid, check_sound, check_street_things,
         check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_thicket,
         check_together, check_tow, check_town, check_train, check_tram, check_voice,
-        check_voice_across, check_volley, check_walls, check_waves, check_wheel,
+        check_voice_across, check_volley, check_walls, check_waves, check_wheel, check_window_shot,
     };
 
     #[test]
@@ -860,6 +860,11 @@ mod tests {
     #[test]
     fn a_shot_puts_a_street_lamp_out_on_rapier() {
         check_lamp_shot(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_shot_breaks_a_shop_window_on_rapier() {
+        check_window_shot(|| Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]
