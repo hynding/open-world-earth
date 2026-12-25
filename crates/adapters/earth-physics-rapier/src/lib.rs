@@ -601,11 +601,12 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_blackout, check_breach, check_collide, check_craft_lead, check_crash,
-        check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_drive_lead,
-        check_fire, check_fishing, check_gear, check_handover, check_jump, check_junctions,
-        check_knock, check_law, check_pet, check_play, check_quake, check_rewind, check_round,
-        check_session, check_shared, check_shove, check_solid, check_sub, check_surf, check_surge,
-        check_swim_lead, check_together, check_town, check_wheel,
+        check_crossing, check_crowd_timed, check_cycle, check_damage, check_day, check_deck,
+        check_drive_lead, check_fire, check_fishing, check_gear, check_handover, check_jump,
+        check_junctions, check_knock, check_lamp, check_law, check_pet, check_play, check_quake,
+        check_rewind, check_round, check_session, check_shared, check_shove, check_solid,
+        check_sub, check_surf, check_surge, check_swim_lead, check_together, check_town,
+        check_waves, check_wheel,
     };
 
     #[test]
@@ -867,6 +868,24 @@ mod tests {
     fn traffic_minds_the_junctions_on_rapier() {
         let report = check_junctions(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.crossed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_brings_a_street_light_down_on_rapier() {
+        let report = check_lamp(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.went_on_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn people_cross_with_care_on_rapier() {
+        let report = check_crossing(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.people.crossed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_boat_and_a_swimmer_ride_the_waves_on_rapier() {
+        let report = check_waves(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.boat_rose_m > 0.0, "{report:?}");
     }
 
     #[test]

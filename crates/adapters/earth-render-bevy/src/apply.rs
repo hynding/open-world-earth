@@ -2,7 +2,7 @@
 
 use crate::host::SharedResource;
 use crate::shared::RenderCommand;
-use crate::water::{Ripples, WaterMaterial};
+use crate::water::{WaterMaterial, Waves, has_waves};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
@@ -16,7 +16,7 @@ use bevy::render::render_resource::{
 use ow_math::DVec3;
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
-    TextureData, TextureFormat,
+    SeaDesc, TextureData, TextureFormat,
 };
 use std::collections::HashMap;
 
@@ -40,7 +40,7 @@ const FOG_HALF: f32 = 0.5;
 enum Surface {
     /// Bevy's own lit material.
     Plain(Handle<StandardMaterial>),
-    /// The same with ripples.
+    /// The same with waves.
     Water(Handle<WaterMaterial>),
 }
 
@@ -56,6 +56,7 @@ pub(crate) struct Mirror {
     lights: HashMap<u64, (Entity, LightDesc)>,
     camera: Option<(Entity, CameraDesc)>,
     environment: Option<EnvironmentDesc>,
+    sea: SeaDesc,
 }
 
 /// Narrows a world transform to Bevy's 32-bit transform, relative to the origin.
@@ -342,13 +343,13 @@ pub(crate) fn apply_commands(
             }
             RenderCommand::CreateMaterial(handle, desc) => {
                 let material = build_material(&desc, &mirror.textures);
-                let surface = if desc.ripples.is_empty() {
-                    Surface::Plain(materials.add(material))
-                } else {
+                let surface = if has_waves(&desc) {
                     Surface::Water(waters.add(WaterMaterial {
                         base: material,
-                        extension: Ripples::new(&desc.ripples),
+                        extension: Waves::new(&desc, &mirror.sea),
                     }))
+                } else {
+                    Surface::Plain(materials.add(material))
                 };
                 mirror.materials.insert(handle, surface);
             }
@@ -461,6 +462,18 @@ pub(crate) fn apply_commands(
                     insert_fog(&mut commands, camera, &environment);
                 }
                 mirror.environment = Some(environment);
+            }
+            RenderCommand::SetSea(sea) => {
+                if sea != mirror.sea {
+                    mirror.sea = sea;
+                    for surface in mirror.materials.values() {
+                        if let Surface::Water(water) = surface
+                            && let Some(mut water) = waters.get_mut(water)
+                        {
+                            water.extension.set(&sea);
+                        }
+                    }
+                }
             }
             RenderCommand::SetOrigin(origin) => {
                 mirror.origin = origin;

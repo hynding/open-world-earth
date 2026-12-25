@@ -6,7 +6,7 @@ use ow_math::{DVec3, Transform};
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc, LightHandle,
     MaterialDesc, MaterialHandle, MeshData, MeshHandle, RenderCapabilities, RenderError,
-    RenderPort, RenderStats, TextureData, TextureHandle,
+    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle,
 };
 
 /// The rendering port backed by Bevy.
@@ -180,6 +180,10 @@ impl RenderPort for BevyRender {
             .lock()
             .commands
             .push(RenderCommand::SetEnvironment(environment));
+    }
+
+    fn set_sea(&mut self, sea: SeaDesc) {
+        self.shared.lock().commands.push(RenderCommand::SetSea(sea));
     }
 
     fn set_origin(&mut self, origin: DVec3) {

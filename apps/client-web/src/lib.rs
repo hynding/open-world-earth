@@ -51,7 +51,7 @@ mod start {
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_platform::{FrameHandler, HostPort};
-    use ow_port_telemetry::{Severity, TelemetryPort};
+    use ow_port_telemetry::Severity;
     use wasm_bindgen::prelude::wasm_bindgen;
 
     /// Called by the browser when the module has loaded.

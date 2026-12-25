@@ -715,6 +715,28 @@ step "events: what if the power went out"
 play play-power-cut "on foot" --play wheel --frame-seconds 0.2 --frames 130 \
     --time 2024-09-05T03:20Z --scenario-file scenarios/what-if-power-cut.scenario
 said play-power-cut 'play: The power has gone out'
+
+step "events: a street at night, lit and in a power cut"
+# The same moment on the same street. With the power on, the lamps, the
+# road under them and the walls beside them are lit, so that frame must be
+# clearly the brighter.
+night="--play street --frame-seconds 0.2 --frames 130 --time 2024-02-06T04:30Z --weather clear"
+# shellcheck disable=SC2086
+play play-street-lit "on foot" $night
+# shellcheck disable=SC2086
+play play-street-dark "on foot" $night --scenario-file scenarios/what-if-power-cut.scenario
+said play-street-dark 'play: The power has gone out'
+# The road ahead and the walls beside it, clear of the words on the screen.
+street_brightness() {
+    convert "$1" -crop 420x90+440+205 +repage -colorspace Gray -format '%[fx:mean]' info:
+}
+lit="$(street_brightness "$out/native-play-street-lit.png")"
+dark="$(street_brightness "$out/native-play-street-dark.png")"
+if ! awk -v l="$lit" -v d="$dark" 'BEGIN { exit !(l > d * 1.3) }'; then
+    echo "the lit street (brightness $lit) is not brighter than the dark one ($dark)" >&2
+    exit 1
+fi
+echo "  brightness $lit with the lights on, $dark in the power cut"
 fi
 
 if wanted together; then

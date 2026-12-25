@@ -649,7 +649,13 @@ impl Gpu {
                 inverse_square(scale.x),
                 inverse_square(scale.y),
                 inverse_square(scale.z),
-                if material.unlit { 1.0 } else { 0.0 },
+                // What the colours of a surface with swell say is not
+                // drawn.
+                match (material.swell.is_empty(), material.unlit) {
+                    (false, _) => -1.0,
+                    (true, true) => 1.0,
+                    (true, false) => 0.0,
+                },
             ],
         );
     }

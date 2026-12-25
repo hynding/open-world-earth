@@ -23,7 +23,8 @@ struct Instance {
     base_color: vec4<f32>,
     // Emitted light, and in w the fraction by which to draw nearer.
     emissive_bias: vec4<f32>,
-    // One over the scale squared, and in w 1 for an unlit surface.
+    // One over the scale squared, and in w 1 for an unlit surface
+    // and -1 for one whose vertex colours are not to be drawn.
     normal_scale_unlit: vec4<f32>,
 };
 
@@ -59,7 +60,7 @@ fn vertex(in: VertexIn) -> VertexOut {
     let scaled = in.normal * instance.normal_scale_unlit.xyz;
     out.normal = (instance.model_view * vec4<f32>(scaled, 0.0)).xyz;
     out.uv = in.uv;
-    out.color = in.color;
+    out.color = select(in.color, vec4<f32>(1.0), instance.normal_scale_unlit.w < -0.5);
     return out;
 }
 

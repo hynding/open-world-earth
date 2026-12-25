@@ -29,4 +29,4 @@ fn finished() {
 }
 end script
 step script lights_out | Wait.
-step script lights_on | The power is out. Drivers take turns where the lights were, and the big wheel stands still.
+step script lights_on | The power is out: dark streets, and drivers take turns.
