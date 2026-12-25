@@ -324,11 +324,11 @@ went_through play-fly "on foot"
 play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
     --time 2024-09-05T01:20Z --script '45:+w 73:-w 75:e'
 went_through play-wheel "on foot"
-# The roller coaster beside it: the player climbs the steps to the platform,
-# waits for the train, which is in from 57 to 92 seconds of play, and is
-# carried up the lift.
+# The roller coaster beside it: once the pier is drawn, the player climbs the
+# steps to the platform, waits for the train, which is in from 57 to 92
+# seconds of play, and is carried up the lift.
 play play-coaster "riding the roller coaster" --play coaster --frame-seconds 0.133 --frames 790 \
-    --time 2024-09-04T22:30Z --script '70:+w 103:-w 480:e'
+    --time 2024-09-04T22:30Z --script '250:+w 283:-w 480:e'
 went_through play-coaster "on foot"
 play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
 play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
