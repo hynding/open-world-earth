@@ -2,17 +2,19 @@
 //!
 //! It finds out what the machine offers and provides [`PacedHost`], a frame
 //! loop with no window for the dedicated server, [`FileStorage`], blobs as
-//! files under a folder, and [`StderrTelemetry`], log lines on standard
-//! error. It needs nothing beyond the standard library.
+//! files under a folder, [`StderrTelemetry`], log lines on standard error,
+//! and [`ToneMicrophone`], a stand-in for someone speaking. It needs nothing beyond the standard library.
 
 mod device_token;
 mod file_storage;
 mod paced_host;
 mod probe;
 mod stderr_telemetry;
+mod tone_microphone;
 
 pub use device_token::device_token;
 pub use file_storage::FileStorage;
 pub use paced_host::PacedHost;
 pub use probe::probe;
 pub use stderr_telemetry::StderrTelemetry;
+pub use tone_microphone::ToneMicrophone;

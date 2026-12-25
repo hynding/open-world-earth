@@ -57,6 +57,11 @@
 #      one browser tab. The server must count eight, each drawn client
 #      must be told of eight and show the street, and what the server
 #      says must reach a player.
+#  11. Secure: everything in a session is encrypted. The browser's side of
+#      the connection and of the microphone are tried by themselves. Then
+#      a server is started with an address made for it, and two desktop
+#      clients and a browser tab join it by that address. One player and
+#      the tab speak, and each must be heard by the other two.
 #
 #   ci/gate.sh             every part
 #   ci/gate.sh desktop     only the desktop client
@@ -81,6 +86,8 @@
 #                          a few minutes, with no browser client to build
 #   ci/gate.sh together    only the shared session: a server and eight
 #                          players on desktop and in a browser
+#   ci/gate.sh secure      only an encrypted session with voices, on desktop
+#                          and in a browser
 #
 # Needs a tileset in data/tiles (or the folder named by TILES); build one
 # with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
@@ -92,7 +99,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -350,7 +357,7 @@ desktop "$out/native-test-scene.log" --test-scene --capture "$out/native-test-sc
 not_blank "$out/native-test-scene.png"
 fi
 
-if wanted browser || [ "$part" = play ] || [ "$part" = together ] || [ "$part" = scale ] || [ "$part" = servers ] || [ "$part" = greater ]; then
+if wanted browser || [ "$part" = play ] || [ "$part" = together ] || [ "$part" = scale ] || [ "$part" = servers ] || [ "$part" = greater ] || [ "$part" = secure ]; then
 step "browser client: build"
 ci/build-web.sh > "$out/web-build.log" 2>&1
 echo "built; see $out/web-build.log"
@@ -1434,6 +1441,89 @@ trap - EXIT
 echo "  Amy: $flew$flew_up m up"
 echo "  Bo: $sailed"
 echo "  Cy: $dived"
+fi
+
+if wanted secure; then
+step "secure: the browser's connection and microphone by themselves"
+cargo build --quiet -p earth-net-webtransport --example echo
+node ci/web-transport.mjs target/debug/examples/echo
+node ci/web-microphone.mjs
+
+step "secure: an encrypted session in which players speak"
+started=""
+console="$out/secure-console"
+stop_started() {
+    local pid
+    # In a group: a redirection on a bare exec would stay on the gate itself.
+    { exec 9>&-; } 2>/dev/null || true
+    for pid in $started; do kill "$pid" 2>/dev/null || true; done
+    rm -f "$console"
+}
+trap stop_started EXIT
+# Waits until the file $1 has a line matching $2, for at most $3 seconds.
+await_line() {
+    local waited=0
+    until grep -q "$2" "$1" 2>/dev/null; do
+        if [ "$waited" -ge "$3" ]; then
+            echo "secure: $1 never said \"$2\" in $3 seconds" >&2
+            exit 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+rm -f "$console" "$out"/secure-*.log "$out/web-secure.png"
+mkfifo "$console"
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
+    --name "The vault" --encrypt < "$console" > "$out/secure-server.log" 2>&1 &
+started="$started $!"
+exec 9> "$console"
+await_line "$out/secure-server.log" 'listening on https://' 300
+address="$(sed -n 's/.*listening on \(https:[^,]*\),.*/\1/p' "$out/secure-server.log" | head -n 1)"
+
+# Ada holds B down and Ben only listens. Both stay until they are stopped.
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "$address" --name Ada --token 9041 --microphone tone --script '60:+b' \
+    > "$out/secure-Ada.log" 2>&1 &
+started="$started $!"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "$address" --name Ben --token 9042 > "$out/secure-Ben.log" 2>&1 &
+started="$started $!"
+await_line "$out/secure-Ben.log" 'session: speaking nearby: Ada' 300
+
+# Hal is a browser tab whose microphone is open. The certificate's hash
+# follows a # in the address, so the address goes last in the page's own.
+# The tab is small, because what is tried here is what it hears.
+node ci/web-capture.mjs apps/client-web/dist "$out/web-secure.png" --tiles "$tiles" \
+    --query "name=Hal&fixed-detail&voice=open&connect=$address" --microphone beeps --size 480x270 \
+    --wait-for 'session: speaking nearby: Ada' --and-for "terrain settled" --seconds 1800 \
+    > "$out/secure-web.log" 2>&1 \
+    || { echo "secure: the browser tab failed; see $out/secure-web.log" >&2; tail -n 5 "$out/secure-web.log" >&2; exit 1; }
+for name in Ada Ben; do
+    await_line "$out/secure-$name.log" 'session: speaking nearby: .*Hal' 10
+done
+stop_started
+trap - EXIT
+
+for log in "$out"/secure-*.log; do
+    if grep '^\[\(warning\|error\)\]' "$log" >&2; then
+        echo "secure: $log reports problems" >&2
+        exit 1
+    fi
+done
+# Whoever fell back to the slower encrypted connection says so.
+if grep 'no answer over WebTransport' "$out"/secure-*.log >&2; then
+    echo "secure: a player did not get through over WebTransport" >&2
+    exit 1
+fi
+if grep -q 'speaking nearby: .*Ada' "$out/secure-Ada.log"; then
+    echo "secure: Ada was played her own voice" >&2
+    exit 1
+fi
+not_blank "$out/web-secure.png"
+echo "  Ben: $(grep -o 'session: speaking nearby.*' "$out/secure-Ben.log" | head -n 1)"
+echo "  Hal, in a browser tab: $(grep -o 'session: speaking nearby.*' "$out/secure-web.log" | head -n 1)"
+echo "  Ada: $(grep -o 'session: speaking nearby.*' "$out/secure-Ada.log" | head -n 1)"
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

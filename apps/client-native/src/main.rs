@@ -18,7 +18,10 @@ use earth_composition::{
     recording_of, remote_earth, save_of, single_player_earth, single_player_test_scene,
 };
 use earth_geodata_pack::open_tiles;
-use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, device_token, probe};
+use earth_microphone_cpal::DeviceMicrophone;
+use earth_platform_native::{
+    FileStorage, PacedHost, StderrTelemetry, ToneMicrophone, device_token, probe,
+};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use earth_render_wgpu::{WgpuHostConfig, wgpu_adapters};
 use options::Options;
@@ -29,6 +32,7 @@ use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformPort};
 use ow_port_render::RenderPort;
 use ow_port_telemetry::Severity;
 use ow_port_ui::UiPort;
+use ow_port_voice::MicrophonePort;
 use ow_runtime::Simulation;
 use script::ScriptedPlatform;
 use std::io::Write;
@@ -207,6 +211,11 @@ fn main() -> ExitCode {
             audio: Box::new(KiraAudio::new()),
         }
     };
+    let microphone: Box<dyn MicrophonePort> = if options.tone_microphone {
+        Box::new(ToneMicrophone::new())
+    } else {
+        Box::new(DeviceMicrophone::new())
+    };
     let platform: Box<dyn PlatformPort> = if options.script.is_empty() {
         platform
     } else {
@@ -231,6 +240,7 @@ fn main() -> ExitCode {
             platform,
             ui,
             audio,
+            microphone,
             tiles: tiles_at(&options.tiles),
             server_tiles: tiles_at(&options.tiles),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
@@ -250,6 +260,7 @@ fn main() -> ExitCode {
             platform,
             ui,
             audio,
+            microphone,
             tiles: tiles_at(&options.tiles),
             server_tiles: tiles_at(&options.tiles),
             telemetry: Box::new(StderrTelemetry::new(Severity::Info)),

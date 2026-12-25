@@ -9,6 +9,7 @@ use ow_rules::RuleSet;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
+use ow_runtime::play::VoiceMode;
 use ow_scenario::{Scenario, built_in};
 use ow_session::{Neighbour, SaveGame, ServerArea};
 use ow_sky::WorldTime;
@@ -58,6 +59,8 @@ pub struct EarthOptions {
     pub rules: RuleSet,
     /// Which engine simulates bodies where this app simulates any.
     pub physics: PhysicsChoice,
+    /// When the player is heard by those nearby, in a session with others.
+    pub voice: VoiceMode,
     /// The part of the map a dedicated server looks after, when several
     /// share it.
     pub area: Option<ServerArea>,
@@ -208,6 +211,7 @@ impl Default for EarthOptions {
             weather_seed: 0,
             rules: RuleSet::new(),
             physics: PhysicsChoice::default(),
+            voice: VoiceMode::default(),
             area: None,
             neighbours: Vec::new(),
             server_key: 0,
@@ -260,6 +264,10 @@ impl EarthOptions {
   arcade                                     quicker, more forgiving rules
   aloft METRES                               start the player this high over
                                              the ground, already falling
+  voice hold|open|off                        when the players nearby hear this
+                                             one: while B is held (unless
+                                             said), whenever they speak, or
+                                             never, and then nobody is heard
   weather NAME                               hold one kind of weather: clear,
                                              partly-cloudy, overcast,
                                              marine-layer, fog, drizzle, rain,
@@ -293,6 +301,10 @@ impl EarthOptions {
                 self.physics = PhysicsChoice::named(value).ok_or_else(|| {
                     format!("physics is one of {}, not {value:?}", PhysicsChoice::NAMES)
                 })?;
+            }
+            "voice" => {
+                self.voice = VoiceMode::named(value)
+                    .ok_or_else(|| format!("voice is hold, open or off, not {value:?}"))?;
             }
             "area" => self.area = Some(parse_area(value)?),
             "neighbour" => {
@@ -495,6 +507,7 @@ impl EarthOptions {
         });
         EarthViewerConfig {
             play: self.play.is_some(),
+            voice: self.voice,
             time_rate: self.time_rate,
             tier: self.tier,
             adaptive_detail: self.adaptive_detail,
@@ -698,6 +711,10 @@ mod tests {
         let mut options = EarthOptions::default();
         assert!(options.play_config().is_none());
         assert!(!options.viewer_config().play);
+        assert_eq!(options.viewer_config().voice, VoiceMode::Hold);
+        options.set("voice", "open").unwrap();
+        assert_eq!(options.viewer_config().voice, VoiceMode::Open);
+        assert!(options.set("voice", "loud").is_err());
         options.set("play", "beach").unwrap();
         options.set("scenario", "storm-run").unwrap();
         let scripted = options.play_config().unwrap().scenario;

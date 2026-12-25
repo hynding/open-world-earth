@@ -8,6 +8,8 @@
 //! capabilities that nothing is audible. No Kira type appears in this
 //! crate's interface.
 
+mod stream;
+
 use kira::backend::Backend;
 use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
@@ -19,6 +21,7 @@ use ow_port_audio::{
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::time::Duration;
+use stream::{LiveSound, Tap};
 
 /// The most sounds that play at once. One more stops the oldest that is
 /// not looping.
@@ -62,19 +65,31 @@ fn decibels(gain: f32) -> Decibels {
     }
 }
 
+/// What plays a sound.
+enum Playing {
+    /// Nothing: there is no device.
+    Nowhere,
+    /// Kira, from a sound that was loaded.
+    Loaded(StaticSoundHandle),
+    /// Kira, from what is fed to it.
+    Live(Tap),
+}
+
 /// One playing sound.
 struct Voice {
-    /// Kira's handle. `None` when there is no device.
-    handle: Option<StaticSoundHandle>,
+    playing: Playing,
+    /// Whether it is a stream, which plays until it is stopped.
+    live: bool,
     desc: PlayDesc,
 }
 
 impl Voice {
     fn is_playing(&self) -> bool {
-        match &self.handle {
-            Some(handle) => handle.state() != PlaybackState::Stopped,
-            // With nothing to play it, only a loop lasts.
-            None => self.desc.looped,
+        match &self.playing {
+            Playing::Loaded(handle) => handle.state() != PlaybackState::Stopped,
+            Playing::Live(_) => true,
+            // With nothing to play it, only what has no end lasts.
+            Playing::Nowhere => self.desc.looped || self.live,
         }
     }
 }
@@ -139,17 +154,17 @@ impl<B: Backend> Mixer<B> {
             return;
         };
         let (gain, side) = self.heard(&desc);
-        if let Some(handle) = self
-            .voices
-            .get_mut(&id)
-            .and_then(|voice| voice.handle.as_mut())
-        {
-            handle.set_volume(decibels(gain), smooth());
-            handle.set_panning(side, smooth());
-            handle.set_playback_rate(
-                f64::from(desc.pitch.clamp(PITCH_RANGE.0, PITCH_RANGE.1)),
-                smooth(),
-            );
+        match self.voices.get_mut(&id).map(|voice| &mut voice.playing) {
+            Some(Playing::Loaded(handle)) => {
+                handle.set_volume(decibels(gain), smooth());
+                handle.set_panning(side, smooth());
+                handle.set_playback_rate(
+                    f64::from(desc.pitch.clamp(PITCH_RANGE.0, PITCH_RANGE.1)),
+                    smooth(),
+                );
+            }
+            Some(Playing::Live(tap)) => tap.set_level(gain, side),
+            Some(Playing::Nowhere) | None => {}
         }
     }
 
@@ -157,7 +172,28 @@ impl<B: Backend> Mixer<B> {
         self.voices.retain(|_, voice| voice.is_playing());
     }
 
-    /// Stops the oldest sound that is not looping when every voice is taken.
+    fn keep(&mut self, voice: Voice) -> VoiceHandle {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.voices.insert(id, voice);
+        VoiceHandle(id)
+    }
+
+    /// The feeding end of a stream, or `None` when there is no device to
+    /// play it.
+    fn stream(&self, stream: VoiceHandle) -> Result<Option<&Tap>, AudioError> {
+        let voice = self
+            .voices
+            .get(&stream.0)
+            .filter(|voice| voice.live)
+            .ok_or(AudioError::UnknownVoice(stream))?;
+        Ok(match &voice.playing {
+            Playing::Live(tap) => Some(tap),
+            Playing::Loaded(_) | Playing::Nowhere => None,
+        })
+    }
+
+    /// Stops the oldest sound that has an end when every voice is taken.
     fn make_room(&mut self) -> bool {
         self.forget_finished();
         if self.voices.len() < MAX_VOICES {
@@ -166,11 +202,11 @@ impl<B: Backend> Mixer<B> {
         let oldest = self
             .voices
             .iter()
-            .find(|(_, voice)| !voice.desc.looped)
+            .find(|(_, voice)| !voice.desc.looped && !voice.live)
             .map(|(id, _)| *id);
         match oldest.and_then(|id| self.voices.remove(&id)) {
             Some(mut voice) => {
-                if let Some(handle) = voice.handle.as_mut() {
+                if let Playing::Loaded(handle) = &mut voice.playing {
                     handle.stop(smooth());
                 }
                 true
@@ -232,14 +268,49 @@ where
         if !self.make_room() {
             return Err(AudioError::NoDevice);
         }
-        let handle = match &mut self.manager {
-            Some(manager) => Some(manager.play(data).map_err(|_| AudioError::NoDevice)?),
-            None => None,
+        let playing = match &mut self.manager {
+            Some(manager) => Playing::Loaded(manager.play(data).map_err(|_| AudioError::NoDevice)?),
+            None => Playing::Nowhere,
         };
-        let id = self.next_id;
-        self.next_id += 1;
-        self.voices.insert(id, Voice { handle, desc });
-        Ok(VoiceHandle(id))
+        Ok(self.keep(Voice {
+            playing,
+            live: false,
+            desc,
+        }))
+    }
+
+    fn open_stream(
+        &mut self,
+        sample_rate_hz: u32,
+        desc: PlayDesc,
+    ) -> Result<VoiceHandle, AudioError> {
+        if !self.make_room() {
+            return Err(AudioError::NoDevice);
+        }
+        let (gain, side) = self.heard(&desc);
+        let playing = match &mut self.manager {
+            Some(manager) => {
+                let sound = LiveSound::new(sample_rate_hz, gain, side);
+                Playing::Live(manager.play(sound).map_err(|_| AudioError::NoDevice)?)
+            }
+            None => Playing::Nowhere,
+        };
+        Ok(self.keep(Voice {
+            playing,
+            live: true,
+            desc,
+        }))
+    }
+
+    fn feed_stream(&mut self, stream: VoiceHandle, samples: &[f32]) -> Result<(), AudioError> {
+        if let Some(tap) = self.stream(stream)? {
+            tap.feed(samples);
+        }
+        Ok(())
+    }
+
+    fn stream_waiting_seconds(&self, stream: VoiceHandle) -> Result<f64, AudioError> {
+        Ok(self.stream(stream)?.map_or(0.0, Tap::waiting_seconds))
     }
 
     fn update_voice(&mut self, voice: VoiceHandle, desc: PlayDesc) -> Result<(), AudioError> {
@@ -261,16 +332,18 @@ where
             .voices
             .remove(&voice.0)
             .ok_or(AudioError::UnknownVoice(voice))?;
-        if let Some(handle) = held.handle.as_mut() {
-            let seconds = if fade_out_seconds.is_finite() {
-                f64::from(fade_out_seconds).clamp(SMOOTHING_SECONDS, 60.0)
-            } else {
-                SMOOTHING_SECONDS
-            };
-            handle.stop(Tween {
+        let seconds = if fade_out_seconds.is_finite() {
+            f64::from(fade_out_seconds).clamp(SMOOTHING_SECONDS, 60.0)
+        } else {
+            SMOOTHING_SECONDS
+        };
+        match &mut held.playing {
+            Playing::Loaded(handle) => handle.stop(Tween {
                 duration: Duration::from_secs_f64(seconds),
                 ..Tween::default()
-            });
+            }),
+            Playing::Live(tap) => tap.end(seconds),
+            Playing::Nowhere => {}
         }
         Ok(())
     }
@@ -346,6 +419,19 @@ impl AudioPort for KiraAudio {
     }
     fn play(&mut self, sound: SoundHandle, desc: PlayDesc) -> Result<VoiceHandle, AudioError> {
         self.0.play(sound, desc)
+    }
+    fn open_stream(
+        &mut self,
+        sample_rate_hz: u32,
+        desc: PlayDesc,
+    ) -> Result<VoiceHandle, AudioError> {
+        self.0.open_stream(sample_rate_hz, desc)
+    }
+    fn feed_stream(&mut self, stream: VoiceHandle, samples: &[f32]) -> Result<(), AudioError> {
+        self.0.feed_stream(stream, samples)
+    }
+    fn stream_waiting_seconds(&self, stream: VoiceHandle) -> Result<f64, AudioError> {
+        self.0.stream_waiting_seconds(stream)
     }
     fn update_voice(&mut self, voice: VoiceHandle, desc: PlayDesc) -> Result<(), AudioError> {
         self.0.update_voice(voice, desc)

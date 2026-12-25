@@ -1,20 +1,45 @@
 //! Reaching the servers on a list without holding the window up.
 
-use earth_composition::{NetPort, Reach, Reached};
-use earth_net_tungstenite::WsClient;
+use earth_composition::{DelayedNet, FallbackNet, NetPort, Reach, Reached};
+use earth_net_tungstenite::{ENCRYPTED_SCHEME, WsClient};
 use earth_net_udp::{SCHEME, UdpClient, Weather};
+use earth_net_webtransport::WtClient;
+use ow_port_net::ServerAddress;
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::Instant;
 
-/// Connects to a server: over UDP where the address asks for it, and over
-/// WebSocket otherwise. `weather` is what the link is to be like on top of
-/// what it is; a stream loses nothing, so only its delay counts there.
+/// Connects to a server: over UDP or WebTransport where the address asks for
+/// it, and over WebSocket otherwise. `weather` is what the link is to be like
+/// on top of what it is; only over UDP can it lose anything.
 pub(crate) fn connect(address: &str, weather: Weather) -> Result<Box<dyn NetPort>, String> {
     if address.starts_with(SCHEME) {
-        Ok(Box::new(UdpClient::connect(address, weather)?))
-    } else {
-        Ok(Box::new(WsClient::connect(address, weather.delay_seconds)?))
+        return Ok(Box::new(UdpClient::connect(address, weather)?));
     }
+    let server = ServerAddress::parse(address)?;
+    if server.scheme != earth_net_webtransport::SCHEME {
+        return Ok(Box::new(WsClient::connect(address, weather.delay_seconds)?));
+    }
+    let mut first: Box<dyn NetPort> = Box::new(WtClient::connect(&server)?);
+    if weather.delay_seconds > 0.0 {
+        let since = Instant::now();
+        let clock = Box::new(move || since.elapsed().as_secs_f64());
+        first = Box::new(DelayedNet::new(first, weather.delay_seconds, clock));
+    }
+    // Some networks let no UDP through. The other way is encrypted too, and
+    // held to the same certificate.
+    let second = server.over(ENCRYPTED_SCHEME).to_string();
+    Ok(Box::new(FallbackNet::new(
+        first,
+        Box::new(move || {
+            let _ = writeln!(
+                std::io::stderr(),
+                "no answer over WebTransport; trying {second}"
+            );
+            Ok(Box::new(WsClient::connect(&second, weather.delay_seconds)?))
+        }),
+    )))
 }
 
 /// The address to go on to when a server hands the player to its
@@ -58,6 +83,31 @@ pub(crate) fn reach(weather: Weather) -> Reach {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use earth_net_tungstenite::WsServer;
+    use earth_net_webtransport::{certificate_hash, make_certificate};
+    use ow_port_net::NetEvent;
+    use std::time::Duration;
+
+    #[test]
+    fn a_server_no_webtransport_reaches_is_joined_by_encrypted_websocket() {
+        let made = make_certificate(&["localhost"]).unwrap();
+        let mut server =
+            WsServer::listen_encrypted("127.0.0.1:0", 0.0, &made.certificate_pem, &made.key_pem)
+                .unwrap();
+        let hash = certificate_hash(&made.certificate_pem).unwrap();
+        let address = format!("https://{}/#sha256={hash}", server.address());
+        let mut client = connect(&address, Weather::CLEAR).unwrap();
+        let since = Instant::now();
+        while client.peers().is_empty() {
+            assert!(since.elapsed() < Duration::from_secs(30), "never connected");
+            for event in client.poll() {
+                assert!(matches!(event, NetEvent::Connected(_)), "{event:?}");
+            }
+            server.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(connect("https://a:1#sha256=12", Weather::CLEAR).is_err());
+    }
 
     #[test]
     fn whoever_came_over_udp_goes_on_that_way() {
