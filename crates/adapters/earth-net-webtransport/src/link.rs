@@ -178,7 +178,13 @@ async fn write(
     }
     // Closing drops whatever is still on its way, so what was said last is
     // waited for: it is often why the peer is put out.
-    let _ = tokio::time::timeout(LAST_WORDS_TIME, send.finish()).await;
+    let _ = tokio::time::timeout(LAST_WORDS_TIME, async {
+        // Arrived is not yet read, so it is left to the other end to close
+        // when it has come to the end of the stream.
+        let _ = send.finish().await;
+        connection.closed().await;
+    })
+    .await;
     connection.close(VarInt::from_u32(0), b"closed by peer");
 }
 
