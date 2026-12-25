@@ -6,11 +6,13 @@
 //! of fixed length, saves the last as a PNG and closes.
 //! `earth-client --headless --frames N` runs the same session with nothing
 //! drawn and no sound, as fast as it will go, to try a scripted run quickly.
+//! `--sound-file FILE.wav` saves what is heard, headless too.
 
 mod options;
 mod script;
 mod servers;
 mod still;
+mod tape;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
@@ -38,6 +40,7 @@ use script::ScriptedPlatform;
 use std::io::Write;
 use std::process::ExitCode;
 use still::{StillPlatform, save_png};
+use tape::Taped;
 
 /// The tiles at a location: a folder of them, or a pack file.
 fn tiles_at(location: &str) -> Box<dyn GeodataPort> {
@@ -211,6 +214,13 @@ fn main() -> ExitCode {
             audio: Box::new(KiraAudio::new()),
         }
     };
+    let (audio, tape): (Box<dyn AudioPort>, _) = match options.sound_path {
+        Some(path) => {
+            let (audio, recorder) = earth_audio_kira::recorded(tape::RATE_HZ);
+            (Box::new(audio), Some((recorder, path)))
+        }
+        None => (audio, None),
+    };
     let microphone: Box<dyn MicrophonePort> = if options.tone_microphone {
         Box::new(ToneMicrophone::new())
     } else {
@@ -304,6 +314,10 @@ fn main() -> ExitCode {
         } else {
             Box::new(simulation)
         };
+    let session = match tape {
+        Some((recorder, path)) => Box::new(Taped::new(session, recorder, path)),
+        None => session,
+    };
     match host.run(session) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {

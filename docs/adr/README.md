@@ -31,3 +31,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0040](0040-joints-in-both-physics-engines.md) | Joints in Rapier and Avian for bodies that fall limb by limb; what each engine needs to keep to the limits |
 | [0050](0050-landmarks-of-the-first-region.md) | The landmarks of Santa Monica and Pacific Palisades are written in code, in a content crate |
 | [0051](0051-piers-stand-on-piles.md) | Piers stand on piles and are open underneath |
+| [0060](0060-kira-gives-each-voice-a-track.md) | Every voice has its own Kira track, with our filter, an echo and a limiter; a session can be recorded to a WAV file |
