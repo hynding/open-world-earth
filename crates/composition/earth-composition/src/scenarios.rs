@@ -89,6 +89,6 @@ mod tests {
                 assert!(scenario.timing.medal_s(medal).is_some(), "{name}");
             }
         }
-        assert_eq!(timed, 6);
+        assert_eq!(timed, 7);
     }
 }
