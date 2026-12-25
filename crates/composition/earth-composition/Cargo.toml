@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 ow-runtime.workspace = true
+ow-assembly.workspace = true
 ow-port-render.workspace = true
 ow-port-platform.workspace = true
 ow-port-ui.workspace = true

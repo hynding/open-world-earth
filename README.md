@@ -76,6 +76,12 @@ A game is saved while it is played. In the browser that needs nothing, and
 `?continue` carries on from the newest save; on the desktop add
 `--saves FOLDER`, and `--continue` to carry on. F9 saves at once.
 
+To play, add `--play START`, where START is `street`, `beach`, `wheel` (on
+the pier, at the foot of the big wheel), `village`, `bluff`, `shop`,
+`airport` or `LAT,LON[,HEADING]`. E uses whatever is near: a car, a boat, a
+shop's counter, the wheel. `--scenario-file scenarios/what-if-power-cut.scenario`
+and the files beside it are things to try.
+
 For the browser, build the client and serve it with the tiles beside it:
 
 ```sh

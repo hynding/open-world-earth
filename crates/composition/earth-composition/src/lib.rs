@@ -376,7 +376,10 @@ pub fn replay_session(bytes: &[u8], adapters: HeadlessAdapters) -> Result<Replay
             recording.tick_rate_hz,
         );
     let server = simulation.server_mut().ok_or("no server half")?;
-    server.add_module(Box::new(PlayServer::replaying(&recording)?));
+    server.add_module(Box::new(PlayServer::replaying(
+        &recording,
+        places::big_wheels(),
+    )?));
     for _ in 0..recording.ticks.len() {
         server.tick();
     }

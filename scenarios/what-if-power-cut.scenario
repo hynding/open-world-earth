@@ -1,0 +1,32 @@
+scenario what-if-power-cut
+title What if: a power cut
+script
+// The power goes out all over town, a few seconds in, for two minutes.
+// The server cuts it; this only asks for it and watches.
+
+fn start() {
+    say("An ordinary day in town. Watch the traffic lights.");
+}
+
+fn tick(seconds) {
+    if seconds >= 5 && seconds < 6 {
+        if cut_power(120.0) {
+            log("a power cut is asked for");
+        }
+    }
+}
+
+fn lights_out() {
+    !power()
+}
+
+fn lights_on() {
+    power()
+}
+
+fn finished() {
+    say("The lights are on again.");
+}
+end script
+step script lights_out | Wait.
+step script lights_on | The power is out. Drivers take turns where the lights were, and the big wheel stands still.

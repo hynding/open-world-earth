@@ -312,6 +312,11 @@ went_through play-boat "on foot" swimming
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
+# The big wheel on the pier: the player starts on the deck, not in the
+# water under it, walks to the foot of the wheel and is carried round.
+play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
+    --time 2024-09-05T01:20Z --script '45:+w 73:-w 75:e'
+went_through play-wheel "on foot"
 play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
 play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
     --script '110:f'
@@ -703,6 +708,13 @@ play play-surge "swimming" --play beach --frame-seconds 0.1 --frames 400 \
     --script '100:+w 100:+shift 240:-w 240:-shift'
 said play-surge 'play: a storm surge began: the sea rises 3.0 m over 20 s'
 echo "  $(grep -o 'a storm surge began.*' "$out/native-play-surge.log")"
+
+step "events: what if the power went out"
+# The scenario cuts the power five seconds in. The frame is taken in the
+# dark, at the foot of the big wheel with its lamps out.
+play play-power-cut "on foot" --play wheel --frame-seconds 0.2 --frames 130 \
+    --time 2024-09-05T03:20Z --scenario-file scenarios/what-if-power-cut.scenario
+said play-power-cut 'play: The power has gone out'
 fi
 
 if wanted together; then

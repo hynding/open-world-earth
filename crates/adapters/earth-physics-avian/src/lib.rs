@@ -822,12 +822,12 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_breach, check_collide, check_craft_lead, check_crash, check_crowd_timed,
-        check_cycle, check_damage, check_day, check_drive_lead, check_fire, check_fishing,
-        check_gear, check_handover, check_jump, check_junctions, check_knock, check_law, check_pet,
-        check_play, check_quake, check_rewind, check_round, check_session, check_shared,
-        check_shove, check_solid, check_sub, check_surf, check_surge, check_swim_lead,
-        check_together, check_town,
+        CROWD, check_blackout, check_breach, check_collide, check_craft_lead, check_crash,
+        check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_drive_lead,
+        check_fire, check_fishing, check_gear, check_handover, check_jump, check_junctions,
+        check_knock, check_law, check_pet, check_play, check_quake, check_rewind, check_round,
+        check_session, check_shared, check_shove, check_solid, check_sub, check_surf, check_surge,
+        check_swim_lead, check_together, check_town, check_wheel,
     };
 
     #[test]
@@ -1047,6 +1047,24 @@ mod tests {
     fn a_push_lands_on_whom_the_pusher_saw_on_avian() {
         let report = check_rewind(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.landed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_start_and_a_save_stand_on_the_deck_on_avian() {
+        let report = check_deck(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.on_m > report.under_m + 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_rides_the_big_wheel_on_avian() {
+        let report = check_wheel(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.highest_m > 22.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_power_cut_stops_the_wheel_and_the_lights_on_avian() {
+        let report = check_blackout(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.took_turns > 0, "{report:?}");
     }
 
     #[test]
