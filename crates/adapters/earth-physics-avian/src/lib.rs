@@ -933,11 +933,11 @@ mod tests {
         check_fire, check_fishing, check_garage, check_garden_wall, check_gear, check_handover,
         check_haul, check_helicopter, check_home, check_jump, check_junctions, check_kerb,
         check_knock, check_lamp, check_landmark, check_law, check_pass, check_pet, check_play,
-        check_power_pole, check_quake, check_ragdoll, check_rewind, check_round, check_session,
-        check_shared, check_shove, check_solid, check_sound, check_street_things, check_strike,
-        check_sub, check_surf, check_surge, check_swim_lead, check_thicket, check_together,
-        check_tow, check_town, check_train, check_tram, check_voice, check_voice_across,
-        check_volley, check_walls, check_waves, check_wheel,
+        check_power_pole, check_quake, check_ragdoll, check_rewind, check_round, check_sail,
+        check_session, check_shared, check_shove, check_solid, check_sound, check_street_things,
+        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_thicket,
+        check_together, check_tow, check_town, check_train, check_tram, check_voice,
+        check_voice_across, check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1333,6 +1333,12 @@ mod tests {
             report.pilot_hurt.is_some_and(|hurt| hurt > 0.0),
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn a_dinghy_sails_by_the_wind_on_avian() {
+        let report = check_sail(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.across_m_s > report.in_irons_m_s, "{report:?}");
     }
 
     #[test]
