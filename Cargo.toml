@@ -78,6 +78,8 @@ avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-
 # unknown function calls to the host; its shape may change between releases,
 # so the version is held to one minor release.
 rhai = { version = "~1.27", default-features = false, features = ["std", "sync", "internals", "no_module", "no_time", "no_custom_syntax"] }
+# Lends the host to Rhai's callbacks for the length of one call.
+scoped-tls-hkt = "0.1.5"
 # The text format is read by the interpreter itself; "deterministic" keeps
 # number results the same on every machine, which replays need.
 wasmi = { version = "2.0.6", features = ["deterministic"] }

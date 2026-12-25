@@ -40,7 +40,8 @@ browser tab, which has none to give, ran no scripts at all.
   that begins `(module` is WebAssembly text; anything else is Rhai. The
   apps hand over `Scripts` and never name an adapter, so a scenario file
   needs no word about its language and a recording replays on whichever
-  adapter its script wants. A browser tab has only the WebAssembly one.
+  adapter its script wants. A browser tab has only the WebAssembly one
+  (both, since 0070).
 - **`scenarios/storm-run-wasm.scenario`** is the storm run with its
   script in WebAssembly text, and `scenario=storm-run` asks for it by
   name, which is how a browser tab, which reads no scenario files, gets

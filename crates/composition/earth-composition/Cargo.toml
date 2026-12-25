@@ -34,11 +34,11 @@ earth-codec-image.workspace = true
 earth-landmarks.workspace = true
 earth-echo-sonora.workspace = true
 earth-voice-opus.workspace = true
+earth-script-rhai.workspace = true
 earth-script-wasm.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 earth-physics-avian.workspace = true
-earth-script-rhai.workspace = true
 
 [dev-dependencies]
 ow-tile-store.workspace = true

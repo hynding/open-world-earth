@@ -32,3 +32,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0050](0050-landmarks-of-the-first-region.md) | The landmarks of Santa Monica and Pacific Palisades are written in code, in a content crate |
 | [0051](0051-piers-stand-on-piles.md) | Piers stand on piles and are open underneath |
 | [0060](0060-kira-gives-each-voice-a-track.md) | Every voice has its own Kira track, with our filter, an echo and a limiter; a session can be recorded to a WAV file |
+| [0070](0070-rhai-runs-in-a-browser-tab.md) | Scripts in Rhai run in a browser tab too, on the thread that calls them |
+| [0071](0071-challenges-of-the-first-region.md) | Six timed challenges, each shown to be possible by an automatic player on the real map |

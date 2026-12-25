@@ -16,9 +16,9 @@ mod kept;
 use doors::{Encryption, between_servers, is_encrypted};
 use earth_composition::{
     AdminRequest, BanList, DayOnTheStreets, EarthOptions, HeadlessAdapters, ModeratorList,
-    TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets, dedicated_earth, dedicated_test_scene,
-    handovers_from, moderators_of, players_in, replay_session, said_across_from, set_bans,
-    set_moderators, shown_across_from,
+    PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets,
+    dedicated_earth, dedicated_test_scene, handovers_from, moderators_of, players_in,
+    replay_session, said_across_from, set_bans, set_moderators, shown_across_from,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
@@ -53,7 +53,9 @@ usage: earth-server [--frames N]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
-       earth-server --replay FILE [--tiles FOLDER]
+       earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian]
+       earth-server --attempt SCENARIO [--record FILE] [--tiles FOLDER]
+                    [--play START] [--physics rapier|avian]
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
                     [--time T] [--weather NAME] [--weather-seed N]
                     [--physics rapier|avian]
@@ -93,7 +95,13 @@ usage: earth-server [--frames N]
   --server-key N   a whole number above 0 that all servers of the map are
                    given; none takes a player from a server without it
   --replay FILE    play a recording made with the client's --record back and
-                   say whether the world came out the same
+                   say whether the world came out the same, or else whether
+                   the players were kept on the recorded course. It is played
+                   on the engine it was recorded with unless --physics is given
+  --attempt SCENARIO
+                   have an automatic player attempt a scenario, a file or the
+                   name of one that ships, and say how long each step took
+  --record FILE    keep a recording of the attempt
   --day START      let 24 hours pass around a player standing at a start
                    (street, beach, village, bluff, airport, shop) or LAT,LON
   --speed N        world seconds per second simulated while the day passes
@@ -115,6 +123,17 @@ enum Mode {
         file: String,
         /// The folder the tileset is read from.
         tiles: String,
+        /// The engine to play it on, if not the one it was recorded with.
+        physics: Option<PhysicsChoice>,
+    },
+    /// Have the automatic player attempt a scenario.
+    Attempt {
+        /// The scenario, and where and under which rules it is played.
+        earth: Box<EarthOptions>,
+        /// The folder the tileset is read from.
+        tiles: String,
+        /// The file the recording is written to, if it is kept.
+        record: Option<String>,
     },
     /// Watch a day pass.
     Day {
@@ -404,6 +423,9 @@ impl Drop for ServerLoop {
 fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut frames = None;
     let mut replay = None;
+    let mut attempt = false;
+    let mut record = None;
+    let mut physics = None;
     let mut day = false;
     let mut tiles = DEFAULT_TILES.to_owned();
     let mut speed = DEFAULT_DAY_SPEED;
@@ -431,6 +453,12 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                 );
             }
             "--replay" => replay = Some(value()?.clone()),
+            "--attempt" => {
+                let named = value()?;
+                read_scenario(named, &mut earth).map_err(|why| format!("--attempt: {why}"))?;
+                attempt = true;
+            }
+            "--record" => record = Some(value()?.clone()),
             "--listen" => listen = Some(value()?.clone()),
             "--name" => name = value()?.clone(),
             "--encrypt" => encrypt = true,
@@ -477,6 +505,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                 earth
                     .set(name.trim_start_matches('-'), value()?)
                     .map_err(|problem| format!("{name}: {problem}"))?;
+                if name == "--physics" {
+                    physics = Some(earth.physics);
+                }
             }
             other => return Err(format!("unknown option {other}")),
         }
@@ -492,11 +523,27 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
         }
         _ => return Err("--certificate and --key are given together".to_owned()),
     };
+    if record.is_some() && !attempt {
+        return Err("--record is for an attempt: give --attempt too".to_owned());
+    }
+    if attempt {
+        if listen.is_some() || replay.is_some() || day {
+            return Err("--attempt cannot be given with --listen, --replay or --day".to_owned());
+        }
+        if earth.starts_at().is_none() {
+            return Err("that scenario has no start of its own: give --play START too".to_owned());
+        }
+        return Ok(Mode::Attempt {
+            earth: Box::new(earth),
+            tiles,
+            record,
+        });
+    }
     if let Some(listen) = listen {
         if replay.is_some() || day {
             return Err("--listen cannot be given with --replay or --day".to_owned());
         }
-        if earth.play.is_none() {
+        if earth.starts_at().is_none() {
             return Err("--listen needs --play START: where the players start".to_owned());
         }
         if !earth.neighbours.is_empty() && (earth.area.is_none() || earth.server_key == 0) {
@@ -544,7 +591,11 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     }
     match (replay, day) {
         (Some(_), true) => Err("--replay and --day cannot both be given".to_owned()),
-        (Some(file), false) => Ok(Mode::Replay { file, tiles }),
+        (Some(file), false) => Ok(Mode::Replay {
+            file,
+            tiles,
+            physics,
+        }),
         (None, true) => Ok(Mode::Day {
             earth: Box::new(earth),
             tiles,
@@ -564,25 +615,101 @@ fn headless(tiles: &str) -> HeadlessAdapters {
 }
 
 /// Plays a recording back and says how it went.
-fn replay(file: &str, tiles: &str) -> Result<(), String> {
+fn replay(file: &str, tiles: &str, physics: Option<PhysicsChoice>) -> Result<(), String> {
     let bytes = std::fs::read(file).map_err(|error| format!("{file}: {error}"))?;
-    let outcome = replay_session(&bytes, headless(tiles))?;
+    let outcome = replay_session(&bytes, headless(tiles), physics)?;
     let line = format!(
         "replay of {file}: {} ticks played, {} digests compared",
         outcome.ticks, outcome.compared
     );
     let _ = writeln!(std::io::stdout(), "{line}");
+    let verdict = replay_verdict(&outcome)?;
+    let _ = writeln!(std::io::stdout(), "{verdict}");
+    Ok(())
+}
+
+/// What a replay showed. It is an error when it differs from a recording
+/// made by this same build, or when the players could not be kept on the
+/// recorded course.
+fn replay_verdict(outcome: &SessionReplay) -> Result<String, String> {
     if outcome.matched() {
-        let _ = writeln!(std::io::stdout(), "the replay matched the recording");
-        Ok(())
+        return Ok("the replay matched the recording".to_owned());
+    }
+    let differs = match outcome.first_difference {
+        Some((tick, recorded, played)) => format!(
+            "the replay differs from the recording by tick {tick}: \
+             the recording's digest is {recorded:016x} and this run's {played:016x}"
+        ),
+        None => return Err("the replay did not reach the end of the recording".to_owned()),
+    };
+    if outcome.should_match() {
+        return Err(format!("{differs}, on the build it was made with"));
+    }
+    let with = format!(
+        "recorded with \"{}\" on {}, played with \"{}\" on {}",
+        outcome.recorded_with.build,
+        outcome.recorded_with.physics,
+        outcome.played_with.build,
+        outcome.played_with.physics
+    );
+    if outcome.kept_course() {
+        Ok(format!(
+            "{differs}\n{with}\nthe replay kept to the recorded course: {} marks, \
+             put back {} times, never more than {:.2} m off",
+            outcome.marks, outcome.put_back, outcome.strayed_m
+        ))
     } else {
-        Err(match outcome.first_difference {
-            Some((tick, recorded, played)) => format!(
-                "the replay differs from the recording by tick {tick}: \
-                 the recording's digest is {recorded:016x} and this run's {played:016x}"
-            ),
-            None => "the replay did not reach the end of the recording".to_owned(),
-        })
+        Err(format!(
+            "{differs}\n{with}\nthe replay left the recorded course: \
+             {} of {} marks found someone doing something else",
+            outcome.astray, outcome.marks
+        ))
+    }
+}
+
+/// The most play an attempt at a scenario may take, in seconds.
+const ATTEMPT_AT_MOST_S: f64 = 1_200.0;
+
+/// Chooses the scenario that ships under a name, or the one in a file.
+fn read_scenario(named: &str, earth: &mut EarthOptions) -> Result<(), String> {
+    if earth.set("scenario", named).is_ok() {
+        return Ok(());
+    }
+    let text = std::fs::read_to_string(named).map_err(|error| {
+        format!("{named} is neither a scenario that ships nor a file that reads: {error}")
+    })?;
+    earth
+        .set_scenario_text(&text)
+        .map_err(|problem| format!("{named}: {problem}"))
+}
+
+/// Has the automatic player attempt a scenario and says how it went.
+fn attempt(earth: &EarthOptions, tiles: &str, record: Option<String>) -> Result<(), String> {
+    let (seen, recording) = earth_composition::attempt(earth, headless(tiles), ATTEMPT_AT_MOST_S)?;
+    let mut out = std::io::stdout();
+    for failure in &seen.failures {
+        let _ = writeln!(out, "an attempt failed: {failure}");
+    }
+    for (seconds, text) in &seen.steps {
+        let _ = writeln!(out, "{seconds:>7.1} s  {text}");
+    }
+    if let Some(file) = record {
+        std::fs::write(&file, &recording).map_err(|error| format!("{file}: {error}"))?;
+        let _ = writeln!(out, "recorded in {file}: {} bytes", recording.len());
+    }
+    match (&seen.finished, seen.seconds) {
+        (Some(words), Some(seconds)) => {
+            let _ = writeln!(out, "finished after {seconds:.1} s: {words}");
+            Ok(())
+        }
+        _ => {
+            let (latitude, longitude, activity) = seen.last_seen;
+            Err(format!(
+                "the scenario was not finished; the player was last seen {} at \
+                 {latitude:.5},{longitude:.5}",
+                activity.words()
+            ))
+        }
     }
 }
 
@@ -718,7 +845,16 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let done = match mode(&arguments) {
         Ok(Mode::Scene { frames }) => scene(frames),
-        Ok(Mode::Replay { file, tiles }) => replay(&file, &tiles),
+        Ok(Mode::Replay {
+            file,
+            tiles,
+            physics,
+        }) => replay(&file, &tiles, physics),
+        Ok(Mode::Attempt {
+            earth,
+            tiles,
+            record,
+        }) => attempt(&earth, &tiles, record),
         Ok(Mode::Day {
             earth,
             tiles,
@@ -781,12 +917,46 @@ mod tests {
     }
 
     #[test]
+    fn an_attempt_is_read() {
+        let Ok(Mode::Attempt { earth, record, .. }) =
+            read(&["--attempt", "pier-slalom", "--record", "a.owrp"])
+        else {
+            panic!("not an attempt");
+        };
+        assert_eq!(earth.scenario.id, "pier-slalom");
+        assert_eq!(record.as_deref(), Some("a.owrp"));
+        assert!(read(&["--attempt", "no-such-scenario"]).is_err());
+        assert!(read(&["--attempt", "storm-run"]).is_err());
+        assert!(read(&["--attempt", "storm-run", "--play", "street"]).is_ok());
+        assert!(read(&["--attempt", "pier-slalom", "--replay", "a.owrp"]).is_err());
+        assert!(read(&["--record", "a.owrp"]).is_err());
+    }
+
+    #[test]
+    fn a_replay_that_differs_is_a_fault_only_on_the_same_build() {
+        let mut outcome = SessionReplay {
+            finished: true,
+            compared: 10,
+            marks: 100,
+            ..SessionReplay::default()
+        };
+        assert!(replay_verdict(&outcome).unwrap().contains("matched"));
+        outcome.first_difference = Some((60, 1, 2));
+        assert!(replay_verdict(&outcome).is_err());
+        outcome.recorded_with.build = "another".to_owned();
+        assert!(replay_verdict(&outcome).unwrap().contains("kept to"));
+        outcome.astray = 50;
+        assert!(replay_verdict(&outcome).is_err());
+    }
+
+    #[test]
     fn a_replay_and_a_day_are_read() {
         assert_eq!(
             read(&["--replay", "run.owrp", "--tiles", "/srv/tiles"]),
             Ok(Mode::Replay {
                 file: "run.owrp".to_owned(),
-                tiles: "/srv/tiles".to_owned()
+                tiles: "/srv/tiles".to_owned(),
+                physics: None,
             })
         );
         let Ok(Mode::Day {

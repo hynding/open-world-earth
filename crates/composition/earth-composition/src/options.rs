@@ -2,6 +2,7 @@
 //! command line and the page address.
 
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
+use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::Geodetic;
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
@@ -118,19 +119,6 @@ const WEATHER_NAMES: [(&str, WeatherKind); 10] = [
     ("santa-ana", WeatherKind::SantaAna),
 ];
 
-/// The name of the one scripted scenario that can be asked for by name,
-/// and so in a browser tab, which reads no scenario files.
-const STORM_RUN_NAME: &str = "storm-run";
-
-/// The storm run with its script in WebAssembly text, which every build
-/// can run. `None` only if the file kept in this repository were broken.
-fn storm_run() -> Option<Scenario> {
-    Scenario::parse(include_str!(
-        "../../../../scenarios/storm-run-wasm.scenario"
-    ))
-    .ok()
-}
-
 /// Which physics engine simulates bodies. Both are behind the same port,
 /// so nothing else in the application knows which was chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -200,13 +188,10 @@ impl Default for EarthOptions {
             names: true,
             map: false,
             play: None,
-            scenario: built_in(DEFAULT_SCENARIO).unwrap_or(Scenario {
+            scenario: built_in(DEFAULT_SCENARIO).unwrap_or_else(|| Scenario {
                 id: DEFAULT_SCENARIO.to_owned(),
                 title: "Free play".to_owned(),
-                start: None,
-                rules: RuleSet::new(),
-                steps: Vec::new(),
-                script: String::new(),
+                ..Scenario::default()
             }),
             arcade: false,
             aloft_m: None,
@@ -263,8 +248,11 @@ impl EarthOptions {
   scenario NAME                              what to play: free-play,
                                              tutorial-on-foot,
                                              tutorial-swimming,
-                                             tutorial-driving or
-                                             storm-run
+                                             tutorial-driving, or one of
+                                             those in scenarios/ by its name,
+                                             such as pier-triathlon; one that
+                                             has a start of its own needs no
+                                             play option
   arcade                                     quicker, more forgiving rules
   aloft METRES                               start the player this high over
                                              the ground, already falling
@@ -399,11 +387,13 @@ impl EarthOptions {
             "play" => self.play = Some(parse_start(value)?),
             "scenario" => {
                 self.scenario = built_in(value)
-                    .or_else(|| (value == STORM_RUN_NAME).then(storm_run).flatten())
+                    .or_else(|| shipped_scenario(value))
                     .ok_or_else(|| {
+                        let shipped: Vec<&str> = SHIPPED.iter().map(|(name, _)| *name).collect();
                         format!(
                             "scenario is free-play, tutorial-on-foot, tutorial-swimming, \
-                             tutorial-driving or storm-run, not {value:?}"
+                             tutorial-driving, {}, not {value:?}",
+                            shipped.join(", ")
                         )
                     })?;
             }
@@ -495,7 +485,7 @@ impl EarthOptions {
     /// from, play starts where the options already say, or on the street.
     pub fn set_newest_save(&mut self, store: &mut dyn StoragePort) -> Result<String, String> {
         let Some(found) = ow_runtime::newest_save(store) else {
-            if self.play.is_none() {
+            if self.starts_at().is_none() {
                 self.set("play", "street")?;
             }
             return Ok("there is no saved game yet, so this is a new one".to_owned());
@@ -557,21 +547,44 @@ impl EarthOptions {
         }
     }
 
+    /// Where a player starts, when these options are for playing: where
+    /// the `play` option says, or else where the scenario begins.
+    pub fn starts_at(&self) -> Option<PlayStart> {
+        self.play.or_else(|| {
+            self.scenario.start.map(|start| PlayStart {
+                latitude_deg: start.latitude_deg,
+                longitude_deg: start.longitude_deg,
+                heading_deg: start.heading_deg,
+                deck_m: None,
+            })
+        })
+    }
+
+    /// How high over the ground a player starts, in metres, or `None` on
+    /// it. A scenario that begins in the sky does so only at its own start.
+    fn starts_aloft_m(&self) -> Option<f64> {
+        self.aloft_m.or_else(|| {
+            let start = self.scenario.start?;
+            start.aloft_m.filter(|_| self.play.is_none())
+        })
+    }
+
     /// The viewer configuration these options describe.
     pub fn viewer_config(&self) -> EarthViewerConfig {
         // When playing, the camera waits over the start until the player
         // is on the ground, then follows them.
-        let view = self.play.map_or(self.view, |start| {
+        let start = self.starts_at();
+        let view = start.map_or(self.view, |start| {
             CameraPose::from_degrees(
                 start.latitude_deg,
                 start.longitude_deg,
-                WAITING_HEIGHT_M + self.aloft_m.unwrap_or(0.0),
+                WAITING_HEIGHT_M + self.starts_aloft_m().unwrap_or(0.0),
                 start.heading_deg,
                 -15.0,
             )
         });
         EarthViewerConfig {
-            play: self.play.is_some(),
+            play: start.is_some(),
             voice: self.voice,
             hearing: self.hearing,
             fixed_sounds: if self.city {
@@ -595,7 +608,7 @@ impl EarthOptions {
 
     /// The play session these options describe, when they ask for one.
     pub fn play_config(&self) -> Option<PlayConfig> {
-        let start = self.play?;
+        let start = self.starts_at()?;
         let mut config = PlayConfig::free_play(
             Geodetic::from_degrees(start.latitude_deg, start.longitude_deg, 0.0),
             start.heading_deg.to_radians(),
@@ -603,7 +616,8 @@ impl EarthOptions {
         config.state = self.state.clone();
         config.scenario = self.scenario.clone();
         config.arcade = self.arcade;
-        config.aloft_m = self.aloft_m;
+        config.aloft_m = self.starts_aloft_m();
+        config.build = crate::BUILD.to_owned();
         config.deck_m = start.deck_m;
         // The sun, the shops' hours, the streets and the weather all keep
         // the session's clock, which starts at the moment asked for.
@@ -777,6 +791,20 @@ mod tests {
         assert_eq!(config.tier, Some(QualityTier::Ultra));
         assert!(!config.adaptive_detail && config.tour.is_some());
         assert_eq!(config.time_rate, 600.0);
+    }
+
+    #[test]
+    fn a_scenario_with_a_start_of_its_own_needs_no_play_option() {
+        let mut options = EarthOptions::default();
+        options.set("scenario", "sand-landing").unwrap();
+        let play = options.play_config().unwrap();
+        assert_eq!(play.aloft_m, Some(1500.0));
+        assert_eq!(play.build, crate::BUILD);
+        assert!(options.viewer_config().play);
+        // Elsewhere it begins on the ground, unless said otherwise.
+        options.set("play", "beach").unwrap();
+        assert_eq!(options.play_config().unwrap().aloft_m, None);
+        assert!(options.set("scenario", "nothing").is_err());
     }
 
     #[test]

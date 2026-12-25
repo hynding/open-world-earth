@@ -1,0 +1,41 @@
+scenario higher-ground
+title Higher ground
+start 34.01055 -118.49877 40
+limit 140
+medal gold 70
+medal silver 85
+medal bronze 110
+script
+// A storm at dusk drives the sea up over the beach. The way out is over
+// the sand, across the coast road and up the steps in the bluff.
+
+fn start() {
+    set_hour(19.0);
+    set_weather("a storm");
+    say("The sea is coming up. Get to the top of the bluff.");
+}
+
+fn tick(seconds) {
+    if step() < 2 { return; }
+    if kept("begun") != true {
+        keep("begun", true);
+        surge(4.0);
+        cut_power(180.0);
+        log("the sea rises and the lights go out");
+    }
+    if activity() == "swimming" {
+        fail("The sea caught you.");
+    }
+}
+
+fn finished() {
+    set_weather("");
+    say("Safe. The sea has the beach.");
+}
+end script
+step reach 34.01070 -118.49870 6 | Go to the lifeguard's marker.
+step reach 34.01181 -118.49795 6 | Run up the sand.
+step reach 34.01251 -118.49823 6 | Along the edge of the car park.
+step reach 34.01288 -118.49769 5 | Over the coast road. Mind the cars.
+step reach 34.01308 -118.49749 5 | Up the steps.
+step stand 34.01333 -118.49755 6 | To the top of the bluff.
