@@ -40,6 +40,9 @@ pub(crate) struct Options {
     pub(crate) autosave_s: f64,
     /// The address of a server to join, when playing with others.
     pub(crate) connect: Option<String>,
+    /// The addresses of the servers to choose from, when the player is to
+    /// choose one.
+    pub(crate) servers: Option<Vec<String>>,
     /// The name to go by on a server.
     pub(crate) name: String,
     /// The private number to give a server, in place of this device's own.
@@ -95,6 +98,9 @@ usage: earth-client [options]
   --connect ADDRESS                          play with others on a server,
                                              such as ws://example.org:7777.
                                              Enter opens a line to say
+  --servers FILE                             choose a server to join from the
+                                             list in a file, an address to a
+                                             line, by pressing its number
   --name NAME                                the name to go by there (Player)
   --lag-ms N                                 hold every message to and from
                                              the server back N milliseconds
@@ -107,6 +113,11 @@ and, each with -- in front:";
     const DEFAULT_CAPTURE_FRAMES: u32 = 300;
     /// The default window size in logical pixels.
     const DEFAULT_SIZE_PX: (u32, u32) = (1280, 720);
+
+    /// Whether a server keeps the session, and not this program.
+    pub(crate) fn plays_elsewhere(&self) -> bool {
+        self.connect.is_some() || self.servers.is_some()
+    }
 
     /// Reads the options from the arguments after the program name.
     pub(crate) fn parse(arguments: &[String]) -> Result<Self, String> {
@@ -127,6 +138,7 @@ and, each with -- in front:";
             carry_on: false,
             autosave_s: earth_composition::AUTOSAVE_EVERY_S,
             connect: None,
+            servers: None,
             name: "Player".to_owned(),
             token: None,
             lag_ms: 0.0,
@@ -202,6 +214,12 @@ and, each with -- in front:";
                         })?;
                 }
                 "--connect" => options.connect = Some(value()?.clone()),
+                "--servers" => {
+                    let file = value()?;
+                    let text = std::fs::read_to_string(file)
+                        .map_err(|error| format!("--servers: {file}: {error}"))?;
+                    options.servers = Some(earth_composition::parse_servers(&text));
+                }
                 "--name" => options.name = value()?.clone(),
                 "--token" => {
                     let text = value()?;
@@ -271,7 +289,10 @@ and, each with -- in front:";
         if options.carry_on && options.earth.load.is_some() {
             return Err("--continue and --load each name a game to carry on from".to_owned());
         }
-        if options.connect.is_some() {
+        if options.connect.is_some() && options.servers.is_some() {
+            return Err("--connect and --servers each say what to join".to_owned());
+        }
+        if options.plays_elsewhere() {
             if options.record_path.is_some()
                 || options.save_path.is_some()
                 || options.saves.is_some()
@@ -352,6 +373,7 @@ mod tests {
         assert_eq!(options.token, Some(42));
         assert!(options.earth.play.is_some());
         assert!(parse(&["--connect", "a", "--save", "b"]).is_err());
+        assert!(parse(&["--servers", "/no/such/file"]).is_err());
         assert!(parse(&["--token", "0"]).is_err());
         assert!(parse(&["--lag-ms", "many"]).is_err());
         assert!(parse(&[]).unwrap().connect.is_none());

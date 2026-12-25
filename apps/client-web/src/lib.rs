@@ -8,7 +8,8 @@
 //! `?scene=test` shows the phase 0 test scene.
 //! A game that is played is saved in the browser, and `?continue` carries
 //! on from the newest one.
-//! `?connect=ws://HOST:PORT&name=NAME` joins a session a server keeps. On other targets the crate is
+//! `?connect=ws://HOST:PORT&name=NAME` joins a session a server keeps, and
+//! `?servers=ws://A:PORT,ws://B:PORT&name=NAME` lets the player choose one. On other targets the crate is
 //! empty apart from the constants, so the workspace builds everywhere.
 
 /// The CSS selector of the canvas the page provides.
@@ -41,8 +42,9 @@ mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        AUTOSAVE_EVERY_S, ClientAdapters, EarthOptions, Following, NetPort, keep_saves,
-        remote_earth, single_player_earth, single_player_test_scene,
+        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, Following, NetPort, Reach,
+        Reached, ServerBoard, keep_saves, nowhere, parse_servers, remote_earth,
+        single_player_earth, single_player_test_scene,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
@@ -71,6 +73,8 @@ mod start {
         config.canvas_selector = Some(CANVAS_SELECTOR.to_owned());
         let (host, render, platform, ui) = bevy_adapters(config);
         let mut following = false;
+        // The servers the player is to choose from, if they are to.
+        let mut servers = None;
         let simulation = if query_parameter("scene").as_deref() == Some("test") {
             single_player_test_scene(Box::new(render), Box::new(platform))
         } else {
@@ -99,50 +103,64 @@ mod start {
                 // does not have.
                 script: Box::new(earth_composition::Scripts::new()),
             };
-            match query_parameter("connect") {
-                Some(address) => {
-                    if options.play.is_none()
-                        && let Err(problem) = options.set("play", "street")
-                    {
-                        show_message(MESSAGE_ELEMENT_ID, &problem);
-                        return;
-                    }
-                    let name = query_parameter("name").unwrap_or_else(|| "Player".to_owned());
-                    let net = WebSocketNet::connect(&address);
-                    following = true;
-                    remote_earth(adapters, Box::new(net), &options, &name, device_token())
+            servers =
+                query_parameter("servers").map(|list| parse_servers(&list.replace(',', "\n")));
+            let address = query_parameter("connect");
+            if address.is_some() || servers.is_some() {
+                if options.play.is_none()
+                    && let Err(problem) = options.set("play", "street")
+                {
+                    show_message(MESSAGE_ELEMENT_ID, &problem);
+                    return;
                 }
-                None => {
-                    if query_parameter("continue").is_some() {
-                        match options.set_newest_save(&mut KeptStorage::new()) {
-                            Ok(words) => adapters.telemetry.log(
-                                Severity::Info,
-                                "saves",
-                                &format!("play: {words}"),
-                            ),
-                            Err(problem) => {
-                                show_message(MESSAGE_ELEMENT_ID, &problem);
-                                return;
-                            }
+                let name = query_parameter("name").unwrap_or_else(|| "Player".to_owned());
+                let net: Box<dyn NetPort> = match &address {
+                    Some(address) => Box::new(WebSocketNet::connect(address)),
+                    // The player has yet to choose.
+                    None => nowhere(),
+                };
+                following = true;
+                remote_earth(adapters, net, &options, &name, device_token())
+            } else {
+                if query_parameter("continue").is_some() {
+                    match options.set_newest_save(&mut KeptStorage::new()) {
+                        Ok(words) => adapters.telemetry.log(
+                            Severity::Info,
+                            "saves",
+                            &format!("play: {words}"),
+                        ),
+                        Err(problem) => {
+                            show_message(MESSAGE_ELEMENT_ID, &problem);
+                            return;
                         }
                     }
-                    let mut simulation = single_player_earth(adapters, &options);
-                    if options.play.is_some() {
-                        let store = Box::new(KeptStorage::new());
-                        keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
-                    }
-                    simulation
                 }
+                let mut simulation = single_player_earth(adapters, &options);
+                if options.play.is_some() {
+                    let store = Box::new(KeptStorage::new());
+                    keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
+                }
+                simulation
             }
         };
         let session: Box<dyn FrameHandler> = if following {
             // The player may walk into another server's part of the map.
-            Box::new(Following::new(
-                simulation,
+            let connect: Connect =
                 Box::new(
                     |address| Ok(Box::new(WebSocketNet::connect(address)) as Box<dyn NetPort>),
-                ),
-            ))
+                );
+            Box::new(
+                match servers.filter(|_| query_parameter("connect").is_none()) {
+                    Some(servers) => {
+                        // A browser never waits for a connection.
+                        let reach: Reach = Box::new(|address| {
+                            Reached::Here(Box::new(WebSocketNet::connect(address)))
+                        });
+                        Following::choosing(simulation, ServerBoard::new(servers, reach), connect)
+                    }
+                    None => Following::new(simulation, connect),
+                },
+            )
         } else {
             Box::new(simulation)
         };

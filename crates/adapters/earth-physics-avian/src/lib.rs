@@ -822,13 +822,13 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_blackout, check_breach, check_collide, check_craft_lead, check_crash,
-        check_crossing, check_crowd_timed, check_cycle, check_damage, check_day, check_deck,
-        check_drive_lead, check_fire, check_fishing, check_gear, check_handover, check_jump,
-        check_junctions, check_knock, check_lamp, check_law, check_pet, check_play, check_quake,
-        check_rewind, check_round, check_session, check_shared, check_shove, check_solid,
-        check_sub, check_surf, check_surge, check_swim_lead, check_together, check_town,
-        check_waves, check_wheel,
+        CROWD, check_blackout, check_body_lead, check_breach, check_collide, check_craft_lead,
+        check_crash, check_crossing, check_crowd_timed, check_cycle, check_damage, check_day,
+        check_deck, check_drive_lead, check_fire, check_fishing, check_gear, check_handover,
+        check_jump, check_junctions, check_kerb, check_knock, check_lamp, check_law, check_pet,
+        check_play, check_quake, check_rewind, check_round, check_session, check_shared,
+        check_shove, check_solid, check_sub, check_surf, check_surge, check_swim_lead,
+        check_together, check_town, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1090,6 +1090,24 @@ mod tests {
     fn traffic_minds_the_junctions_on_avian() {
         let report = check_junctions(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.crossed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_diver_a_surfer_and_a_swinger_see_their_own_moves_at_once() {
+        let report = check_body_lead(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.swing.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn walls_stop_a_jetpack_and_wreck_an_aeroplane() {
+        let report = check_walls(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.pilot_hurt > 0.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_parked_car_is_shoved_by_one_and_another_is_driven_off() {
+        let report = check_kerb(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.hit_at_m_s > 1.0, "{report:?}");
     }
 
     #[test]

@@ -407,8 +407,10 @@ step "dedicated server: a ban outlasts the server"
 # list. The same device under another name must be told it is banned, and
 # must be let in once the ban is lifted.
 bans="$out/bans.txt"
+moderators="$out/moderators.txt"
+servers="$out/servers.txt"
 console="$out/bans-console"
-rm -f "$bans" "$console" "$out"/bans-*.log
+rm -f "$bans" "$moderators" "$servers" "$console" "$out"/bans-*.log
 serving=""
 stop_serving() {
     # In a group: a redirection on a bare exec would stay on the gate itself.
@@ -422,7 +424,7 @@ trap stop_serving EXIT
 serve_bans() {
     mkfifo "$console"
     target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
-        --name "The door" --bans "$bans" < "$console" > "$1" 2>&1 &
+        --name "The door" --bans "$bans" --moderators "$moderators" < "$console" > "$1" 2>&1 &
     serving=$!
     exec 9> "$console"
     bans_say "$1" 'listening on ws://'
@@ -460,14 +462,31 @@ bans_say "$out/bans-second.log" 'lobby: Bo may come back'
 bans_join Bo "$out/bans-back.log"
 grep -q 'session: welcomed to "The door" as Bo' "$out/bans-back.log" \
     || { echo "bans: Bo was kept out after the ban was lifted" >&2; exit 1; }
+
+# The same device chooses this server from a list, by the number it has
+# there: the first on the list is not there to be chosen. While it is in,
+# whoever runs the server makes it a moderator, which is kept.
+printf '# Servers\nws://127.0.0.1:1 nobody\n%s ours\n' "$address" > "$servers"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 900 \
+    --servers "$servers" --name Chooser --token 9020 --script '200:1 300:2' \
+    > "$out/bans-chooser.log" 2>&1 &
+joining=$!
+bans_say "$out/bans-second.log" 'lobby: Chooser joined'
+echo "moderator Chooser" >&9
+bans_say "$out/bans-second.log" 'lobby: Chooser is a moderator'
+wait "$joining"
+grep -q 'session: welcomed to "The door" as Chooser' "$out/bans-chooser.log" \
+    || { echo "servers: the server chosen from the list was not joined" >&2; exit 1; }
 stop_serving
+grep -q '^000000000000233c Chooser$' "$moderators" \
+    || { echo "moderators: the moderator was not kept" >&2; exit 1; }
 trap - EXIT
 if [ "$(grep -vc '^#' "$bans")" -ne 0 ]; then
     echo "bans: the lifted ban is still in the file" >&2
     exit 1
 fi
-rm -f "$bans"
-echo "  Bo: $(sed -n 's/.*session: \(refused: .*\)/\1/p' "$out/bans-Bo.log" "$out/bans-Robert.log" | tr '\n' ' ')then welcomed"
+rm -f "$bans" "$moderators" "$servers"
+echo "  Bo: $(sed -n 's/.*session: \(refused: .*\)/\1/p' "$out/bans-Bo.log" "$out/bans-Robert.log" | tr '\n' ' ')then welcomed, and chose the server from a list"
 fi
 
 if wanted living; then
@@ -690,6 +709,14 @@ play play-collide "driving" --play street --frame-seconds 0.1 --frames 405 \
 said play-collide 'play: a car ran into a car in traffic at [0-9]* m/s, which ' \
     'play: someone called the police about a player, who was warned'
 echo "  $(grep -o 'a car ran into.*' "$out/native-play-collide.log")"
+
+step "events: a parked car taken from a residential street"
+# Up the street and across to the car at the right-hand kerb, in, and away
+# along the road. The car is somebody's, so the police hear of it.
+play play-kerb "driving" --play 34.0227,-118.4933,315 --frame-seconds 0.1 \
+    --frames 300 --script '100:+w 100:+d 125:-w 125:-d 130:e 140:+w'
+said play-kerb "play: a player drove off in someone's parked car" \
+    'play: someone called the police about a player, who was warned'
 
 step "events: a wave caught and ridden at the beach"
 # Down the sand and out through the shallows, round to face the beach,

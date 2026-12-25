@@ -10,17 +10,18 @@
 //! `earth-server --day START` lets a day pass around one player standing
 //! at a start and writes what each hour held.
 
-mod bans;
+mod kept;
 
-use bans::KeptBans;
 use earth_composition::{
-    AdminRequest, DayOnTheStreets, EarthOptions, HeadlessAdapters, TICK_RATE_HZ, ask_server,
-    bans_of, day_on_the_streets, dedicated_earth, dedicated_test_scene, handovers_from, players_in,
-    replay_session, set_bans, shown_across_from,
+    AdminRequest, BanList, DayOnTheStreets, EarthOptions, HeadlessAdapters, ModeratorList,
+    TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets, dedicated_earth, dedicated_test_scene,
+    handovers_from, moderators_of, players_in, replay_session, set_bans, set_moderators,
+    shown_across_from,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::{WsClient, WsServer};
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, probe};
+use kept::{Kept, PlayerList};
 use ow_port_net::{Delivery, NetEvent, NetPort};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
 use ow_port_telemetry::Severity;
@@ -45,7 +46,7 @@ const RETRY_SECONDS: f64 = 5.0;
 const USAGE: &str = "\
 usage: earth-server [--frames N]
        earth-server --listen ADDRESS --play START [--name NAME] [--frames N]
-                    [--bans FILE]
+                    [--bans FILE] [--moderators FILE]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
@@ -57,14 +58,17 @@ usage: earth-server [--frames N]
   --frames N       stop after N frames
   --listen ADDRESS serve a shared session to desktop and browser clients
                    on this address, such as 0.0.0.0:7777. While it runs,
-                   type `kick NAME`, `ban NAME`, `unban NAME` or `say WORDS`
-                   and Enter
+                   type `kick NAME`, `ban NAME`, `unban NAME`, `say WORDS`,
+                   `moderator NAME` or `dismiss NAME` and Enter. A moderator
+                   can say /kick, /ban, /unban and /say in the chat
   --play START     where players of a shared session start (street, beach,
                    village, bluff, airport, shop) or LAT,LON
   --name NAME      what the server calls itself to those who join
   --bans FILE      keep the list of banned players in this file, and keep out
                    whoever is on it; without it bans last until the server
                    stops. The file holds the players' private numbers
+  --moderators FILE
+                   keep the list of moderators in this file, in the same way
   --lag-ms N       hold every message back N milliseconds each way
   --area S,W,N,E   the part of the map this server looks after, in degrees,
                    when several servers share the map
@@ -123,6 +127,8 @@ enum Mode {
         lag_ms: f64,
         /// The file the bans are kept in, if they are kept.
         bans: Option<String>,
+        /// The file the moderators are kept in, if they are kept.
+        moderators: Option<String>,
     },
 }
 
@@ -135,7 +141,9 @@ struct ServerLoop {
     /// The standing connections to neighbouring servers.
     carrying: Vec<Carried>,
     /// The file the bans are kept in, if they are kept.
-    bans: Option<KeptBans>,
+    bans: Option<Kept<BanList>>,
+    /// The file the moderators are kept in, if they are kept.
+    moderators: Option<Kept<ModeratorList>>,
 }
 
 /// The standing connection to one neighbouring server.
@@ -259,6 +267,8 @@ fn console_request(line: &str) -> Option<AdminRequest> {
         "ban" => Some(AdminRequest::Ban(rest.to_owned())),
         "unban" => Some(AdminRequest::Unban(rest.to_owned())),
         "say" => Some(AdminRequest::Say(rest.to_owned())),
+        "moderator" => Some(AdminRequest::Appoint(rest.to_owned())),
+        "dismiss" => Some(AdminRequest::Dismiss(rest.to_owned())),
         _ => None,
     }
 }
@@ -338,18 +348,15 @@ impl FrameHandler for ServerLoop {
                 None => {
                     let _ = writeln!(
                         std::io::stderr(),
-                        "not understood: {line:?}. Type kick NAME, ban NAME, unban NAME or \
-                         say WORDS."
+                        "not understood: {line:?}. Type kick NAME, ban NAME, unban NAME, \
+                         say WORDS, moderator NAME or dismiss NAME."
                     );
                 }
             }
         }
         let control = self.simulation.advance(elapsed_seconds);
-        if let Some(kept) = &mut self.bans
-            && let Err(problem) = kept.keep(&bans_of(&self.simulation))
-        {
-            let _ = writeln!(std::io::stderr(), "{problem}");
-        }
+        keep(&mut self.bans, &bans_of(&self.simulation));
+        keep(&mut self.moderators, &moderators_of(&self.simulation));
         self.carry(elapsed_seconds);
         self.since_report_seconds += elapsed_seconds;
         if self.since_report_seconds >= REPORT_INTERVAL_SECONDS {
@@ -378,6 +385,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut name = "Open World Earth".to_owned();
     let mut lag_ms = 0.0;
     let mut bans = None;
+    let mut moderators = None;
     let mut rest = arguments.iter();
     while let Some(argument) = rest.next() {
         let mut value = || {
@@ -396,6 +404,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             "--listen" => listen = Some(value()?.clone()),
             "--name" => name = value()?.clone(),
             "--bans" => bans = Some(value()?.clone()),
+            "--moderators" => moderators = Some(value()?.clone()),
             "--play" => earth
                 .set("play", value()?)
                 .map_err(|problem| format!("--play: {problem}"))?,
@@ -461,10 +470,14 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             frames,
             lag_ms,
             bans,
+            moderators,
         });
     }
     if bans.is_some() {
         return Err("--bans is for a shared session: give --listen too".to_owned());
+    }
+    if moderators.is_some() {
+        return Err("--moderators is for a shared session: give --listen too".to_owned());
     }
     match (replay, day) {
         (Some(_), true) => Err("--replay and --day cannot both be given".to_owned()),
@@ -568,10 +581,28 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
         console: None,
         carrying: Vec::new(),
         bans: None,
+        moderators: None,
     };
     Box::new(host)
         .run(Box::new(handler))
         .map_err(|problem| problem.to_string())
+}
+
+/// Writes a list that is kept in a file, if it has changed.
+fn keep<L: PlayerList>(kept: &mut Option<Kept<L>>, now: &L) {
+    if let Some(kept) = kept
+        && let Err(problem) = kept.keep(now)
+    {
+        let _ = writeln!(std::io::stderr(), "{problem}");
+    }
+}
+
+/// Opens the file an option named, if it did.
+fn open_kept<L: PlayerList>(option: &str, file: Option<String>) -> Result<Option<Kept<L>>, String> {
+    file.map(|file| {
+        Kept::open(std::path::Path::new(&file)).map_err(|problem| format!("{option}: {problem}"))
+    })
+    .transpose()
 }
 
 /// Serves a shared session until stopped.
@@ -582,7 +613,7 @@ fn host(
     name: &str,
     frames: Option<u64>,
     lag_ms: f64,
-    bans: Option<KeptBans>,
+    (bans, moderators): (Option<Kept<BanList>>, Option<Kept<ModeratorList>>),
 ) -> Result<(), String> {
     let net = WsServer::listen(listen, lag_ms / 1000.0)?;
     let _ = writeln!(
@@ -594,6 +625,9 @@ fn host(
     let mut simulation = dedicated_earth(headless(tiles), Box::new(net), earth, name)?;
     if let Some(kept) = &bans {
         set_bans(&mut simulation, kept.list().clone());
+    }
+    if let Some(kept) = &moderators {
+        set_moderators(&mut simulation, kept.list().clone());
     }
     // Lines typed at the server, read on a thread of their own so that
     // waiting for one never holds the world up.
@@ -618,6 +652,7 @@ fn host(
         console: Some(console),
         carrying: Vec::new(),
         bans,
+        moderators,
     };
     Box::new(host)
         .run(Box::new(handler))
@@ -642,13 +677,10 @@ fn main() -> ExitCode {
             frames,
             lag_ms,
             bans,
-        }) => bans
-            .map(|file| {
-                KeptBans::open(std::path::Path::new(&file))
-                    .map_err(|problem| format!("--bans: {problem}"))
-            })
-            .transpose()
-            .and_then(|bans| host(&earth, &tiles, &listen, &name, frames, lag_ms, bans)),
+            moderators,
+        }) => open_kept("--bans", bans)
+            .and_then(|bans| Ok((bans, open_kept("--moderators", moderators)?)))
+            .and_then(|lists| host(&earth, &tiles, &listen, &name, frames, lag_ms, lists)),
         Err(problem) => Err(format!("{problem}\n{USAGE}")),
     };
     match done {
@@ -730,6 +762,7 @@ mod tests {
             frames,
             lag_ms,
             bans,
+            moderators,
             ..
         }) = read(&[
             "--listen",
@@ -744,6 +777,8 @@ mod tests {
             "150",
             "--bans",
             "bans.txt",
+            "--moderators",
+            "moderators.txt",
             "--rule",
             "session.max_players=8",
         ])
@@ -757,6 +792,8 @@ mod tests {
         assert_eq!((frames, lag_ms), (Some(600), 150.0));
         assert_eq!(bans.as_deref(), Some("bans.txt"));
         assert!(read(&["--bans", "bans.txt"]).is_err());
+        assert_eq!(moderators.as_deref(), Some("moderators.txt"));
+        assert!(read(&["--moderators", "moderators.txt"]).is_err());
         assert!(earth.play.is_some());
         assert_eq!(earth.rules.get("session.max_players"), Some(8.0));
         assert!(read(&["--listen", "0.0.0.0:7777"]).is_err());
@@ -781,6 +818,14 @@ mod tests {
         assert_eq!(
             console_request("say Closing soon."),
             Some(AdminRequest::Say("Closing soon.".to_owned()))
+        );
+        assert_eq!(
+            console_request("moderator Bo"),
+            Some(AdminRequest::Appoint("Bo".to_owned()))
+        );
+        assert_eq!(
+            console_request("dismiss Bo"),
+            Some(AdminRequest::Dismiss("Bo".to_owned()))
         );
         assert_eq!(console_request("kick"), None);
         assert_eq!(console_request("dance now"), None);

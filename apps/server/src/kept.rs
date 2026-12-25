@@ -1,0 +1,146 @@
+//! Lists of players, the banned and the moderators, kept in files from one
+//! run to the next.
+
+use earth_composition::{BanList, ModeratorList};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+/// A list of players that can be kept in a file.
+pub(crate) trait PlayerList: Clone + Default + PartialEq {
+    /// What the list is of, for messages.
+    const WHAT: &'static str;
+
+    /// Reads a list, or says what is wrong with it.
+    fn read(text: &str) -> Result<Self, String>;
+
+    /// The list as text.
+    fn written(&self) -> String;
+}
+
+impl PlayerList for BanList {
+    const WHAT: &'static str = "bans";
+
+    fn read(text: &str) -> Result<Self, String> {
+        Self::parse(text).map_err(|error| error.to_string())
+    }
+
+    fn written(&self) -> String {
+        self.to_text()
+    }
+}
+
+impl PlayerList for ModeratorList {
+    const WHAT: &'static str = "moderators";
+
+    fn read(text: &str) -> Result<Self, String> {
+        Self::parse(text).map_err(|error| error.to_string())
+    }
+
+    fn written(&self) -> String {
+        self.to_text()
+    }
+}
+
+/// The file a server keeps a list of players in, and what it holds.
+#[derive(Debug)]
+pub(crate) struct Kept<L> {
+    file: PathBuf,
+    written: L,
+}
+
+impl<L: PlayerList> Kept<L> {
+    /// Reads the list in a file; a file that is not there yet is an empty
+    /// list. One that does not read is an error, so that a server never
+    /// starts with its door open by mistake.
+    pub(crate) fn open(file: &Path) -> Result<Self, String> {
+        let problem = |error: &dyn std::fmt::Display| format!("{}: {error}", file.display());
+        let written = match std::fs::read_to_string(file) {
+            Ok(text) => L::read(&text).map_err(|error| problem(&error))?,
+            Err(error) if error.kind() == ErrorKind::NotFound => L::default(),
+            Err(error) => return Err(problem(&error)),
+        };
+        Ok(Self {
+            file: file.to_owned(),
+            written,
+        })
+    }
+
+    /// The list as the file has it.
+    pub(crate) fn list(&self) -> &L {
+        &self.written
+    }
+
+    /// Writes the list if it is not what the file has. It is written
+    /// beside the file and moved into its place, so that a server stopped
+    /// half way leaves the old list whole. A list that could not be
+    /// written is told of once, and tried again when it next changes.
+    pub(crate) fn keep(&mut self, now: &L) -> Result<(), String> {
+        if *now == self.written {
+            return Ok(());
+        }
+        self.written = now.clone();
+        let mut partial = self.file.clone().into_os_string();
+        partial.push(".partial");
+        std::fs::write(&partial, now.written())
+            .and_then(|()| std::fs::rename(&partial, &self.file))
+            .map_err(|error| {
+                format!(
+                    "{}: the {} were not kept: {error}",
+                    self.file.display(),
+                    L::WHAT
+                )
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder of its own for one test.
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("earth-bans-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn a_ban_is_there_when_the_file_is_opened_again() {
+        let folder = folder("again");
+        let file = folder.join("bans.txt");
+        let mut kept = Kept::<BanList>::open(&file).unwrap();
+        assert!(kept.list().is_empty());
+        let list = BanList::parse("beef Bo\n- Cy\n").unwrap();
+        kept.keep(&list).unwrap();
+        assert_eq!(Kept::<BanList>::open(&file).unwrap().list(), &list);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn moderators_are_kept_the_same_way() {
+        let folder = folder("moderators");
+        let file = folder.join("moderators.txt");
+        let mut kept = Kept::<ModeratorList>::open(&file).unwrap();
+        let mut list = ModeratorList::default();
+        list.appoint(0xbeef, "Bo");
+        kept.keep(&list).unwrap();
+        assert!(
+            Kept::<ModeratorList>::open(&file)
+                .unwrap()
+                .list()
+                .holds(0xbeef)
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_does_not_read_is_an_error_and_is_left_alone() {
+        let folder = folder("broken");
+        let file = folder.join("bans.txt");
+        std::fs::write(&file, "not a ban list\n").unwrap();
+        let problem = Kept::<BanList>::open(&file).unwrap_err();
+        assert!(problem.contains("line 1"), "{problem}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "not a ban list\n");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+}
