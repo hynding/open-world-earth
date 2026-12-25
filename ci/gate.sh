@@ -323,6 +323,11 @@ play play-sail "sailing" --play 34.00962,-118.50085,35 --time 2024-12-20T23:00Z 
     --rule weather.fixed=1 --frame-seconds 0.1 --frames 250 \
     --script '3:+w 145:e 160:+a 215:-a'
 went_through play-sail swimming
+# The jet ski is moored on the boat's other side.
+play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-20T23:00Z \
+    --rule weather.fixed=1 --frame-seconds 0.1 --frames 200 \
+    --script '3:+w 145:e 185:+a'
+went_through play-jet-ski swimming
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
