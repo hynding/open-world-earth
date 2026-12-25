@@ -32,6 +32,8 @@ pub(crate) enum Happened {
     Opened,
     /// A binary message arrived, still with its first byte.
     Arrived(Vec<u8>),
+    /// A message arrived that had no first byte to say how it was delivered.
+    Message(Delivery, Vec<u8>),
     /// The connection closed or failed, with the reason.
     Closed(String),
 }
@@ -49,9 +51,27 @@ impl Shared {
                 self.open = false;
                 self.ended = true;
             }
-            Happened::Arrived(_) => {}
+            Happened::Arrived(_) | Happened::Message(..) => {}
         }
         self.events.push(happened);
+    }
+
+    /// What has happened since the last call, as the network port tells it.
+    pub(crate) fn take_events(shared: &Arc<Mutex<Self>>) -> Vec<NetEvent> {
+        let happened = std::mem::take(&mut lock(shared).events);
+        happened
+            .into_iter()
+            .filter_map(|one| match one {
+                Happened::Opened => Some(NetEvent::Connected(SERVER)),
+                Happened::Arrived(data) => unframe(&data),
+                Happened::Message(delivery, bytes) => Some(NetEvent::Message {
+                    from: SERVER,
+                    delivery,
+                    bytes,
+                }),
+                Happened::Closed(why) => Some(NetEvent::Disconnected(SERVER, why)),
+            })
+            .collect()
     }
 }
 
@@ -102,7 +122,7 @@ impl WebSocketNet {
     }
 }
 
-fn lock(shared: &Arc<Mutex<Shared>>) -> std::sync::MutexGuard<'_, Shared> {
+pub(crate) fn lock(shared: &Arc<Mutex<Shared>>) -> std::sync::MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -175,15 +195,7 @@ impl NetPort for WebSocketNet {
     }
 
     fn poll(&mut self) -> Vec<NetEvent> {
-        let happened = std::mem::take(&mut lock(&self.shared).events);
-        happened
-            .into_iter()
-            .filter_map(|one| match one {
-                Happened::Opened => Some(NetEvent::Connected(SERVER)),
-                Happened::Arrived(data) => unframe(&data),
-                Happened::Closed(why) => Some(NetEvent::Disconnected(SERVER, why)),
-            })
-            .collect()
+        Shared::take_events(&self.shared)
     }
 
     fn peers(&self) -> Vec<PeerId> {

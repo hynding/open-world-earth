@@ -10,17 +10,18 @@
 //! `earth-server --day START` lets a day pass around one player standing
 //! at a start and writes what each hour held.
 
+mod doors;
 mod kept;
 
+use doors::{Encryption, between_servers, is_encrypted};
 use earth_composition::{
     AdminRequest, BanList, DayOnTheStreets, EarthOptions, HeadlessAdapters, ModeratorList,
-    TICK_RATE_HZ, Together, ask_server, bans_of, day_on_the_streets, dedicated_earth,
-    dedicated_test_scene, handovers_from, moderators_of, players_in, replay_session, set_bans,
-    set_moderators, shown_across_from,
+    TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets, dedicated_earth, dedicated_test_scene,
+    handovers_from, moderators_of, players_in, replay_session, set_bans, set_moderators,
+    shown_across_from,
 };
 use earth_geodata_pack::open_tiles;
-use earth_net_tungstenite::{WsClient, WsServer};
-use earth_net_udp::{UdpServer, Weather};
+use earth_net_tungstenite::WsClient;
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, probe};
 use kept::{Kept, PlayerList};
 use ow_port_net::{Delivery, NetEvent, NetPort};
@@ -47,6 +48,7 @@ const RETRY_SECONDS: f64 = 5.0;
 const USAGE: &str = "\
 usage: earth-server [--frames N]
        earth-server --listen ADDRESS --play START [--name NAME] [--frames N]
+                    [--encrypt | --certificate FILE --key FILE]
                     [--bans FILE] [--moderators FILE]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
                     [--area S,W,N,E --server-key N
@@ -66,6 +68,16 @@ usage: earth-server [--frames N]
   --play START     where players of a shared session start (street, beach,
                    village, bluff, airport, shop) or LAT,LON
   --name NAME      what the server calls itself to those who join
+  --encrypt        encrypt everything, with a certificate made for this run.
+                   Players need the whole https:// address that is printed,
+                   which tells them which certificate to expect. It is good
+                   for 13 days: start the server again before then. Browsers
+                   and desktop players come in over WebTransport on UDP, and
+                   desktop players it does not reach over TLS on TCP
+  --certificate FILE --key FILE
+                   encrypt everything with this certificate and its private
+                   key, two PEM files such as a web server uses. Players use
+                   https:// and a name the certificate is for
   --bans FILE      keep the list of banned players in this file, and keep out
                    whoever is on it; without it bans last until the server
                    stops. The file holds the players' private numbers
@@ -127,6 +139,8 @@ enum Mode {
         frames: Option<u64>,
         /// How long every message is held back each way, in milliseconds.
         lag_ms: f64,
+        /// Whether and how everything is encrypted.
+        encryption: Encryption,
         /// The file the bans are kept in, if they are kept.
         bans: Option<String>,
         /// The file the moderators are kept in, if they are kept.
@@ -194,7 +208,7 @@ impl Carried {
             }
         } else if self.link.is_none() && self.retry_in_seconds <= 0.0 {
             let (sender, receiver) = std::sync::mpsc::channel();
-            let address = self.address.clone();
+            let address = between_servers(&self.address);
             std::thread::spawn(move || {
                 // Nobody waiting any more is no fault.
                 let _ = sender.send(WsClient::connect(&address, 0.0));
@@ -386,6 +400,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut listen = None;
     let mut name = "Open World Earth".to_owned();
     let mut lag_ms = 0.0;
+    let mut encrypt = false;
+    let mut certificate = None;
+    let mut key = None;
     let mut bans = None;
     let mut moderators = None;
     let mut rest = arguments.iter();
@@ -405,6 +422,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             "--replay" => replay = Some(value()?.clone()),
             "--listen" => listen = Some(value()?.clone()),
             "--name" => name = value()?.clone(),
+            "--encrypt" => encrypt = true,
+            "--certificate" => certificate = Some(value()?.clone()),
+            "--key" => key = Some(value()?.clone()),
             "--bans" => bans = Some(value()?.clone()),
             "--moderators" => moderators = Some(value()?.clone()),
             "--play" => earth
@@ -450,6 +470,17 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             other => return Err(format!("unknown option {other}")),
         }
     }
+    let encryption = match (encrypt, certificate, key) {
+        (false, None, None) => Encryption::Plain,
+        (true, None, None) => Encryption::Made,
+        (false, Some(certificate), Some(key)) => Encryption::Files { certificate, key },
+        (true, _, _) => {
+            return Err(
+                "--encrypt makes a certificate; --certificate and --key name one".to_owned(),
+            );
+        }
+        _ => return Err("--certificate and --key are given together".to_owned()),
+    };
     if let Some(listen) = listen {
         if replay.is_some() || day {
             return Err("--listen cannot be given with --replay or --day".to_owned());
@@ -464,6 +495,19 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                     .to_owned(),
             );
         }
+        if encryption != Encryption::Plain
+            && let Some(plain) = earth
+                .neighbours
+                .iter()
+                .find(|neighbour| !is_encrypted(&neighbour.address))
+        {
+            // Whoever joined an encrypted session is not sent on to one that
+            // is not.
+            return Err(format!(
+                "--neighbour {}: {} is not encrypted and this server is; give its https:// address",
+                plain.name, plain.address
+            ));
+        }
         return Ok(Mode::Host {
             earth: Box::new(earth),
             tiles,
@@ -471,9 +515,15 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             name,
             frames,
             lag_ms,
+            encryption,
             bans,
             moderators,
         });
+    }
+    if encryption != Encryption::Plain {
+        return Err(
+            "--encrypt and --certificate are for a shared session: give --listen too".to_owned(),
+        );
     }
     if bans.is_some() {
         return Err("--bans is for a shared session: give --listen too".to_owned());
@@ -607,34 +657,16 @@ fn open_kept<L: PlayerList>(option: &str, file: Option<String>) -> Result<Option
     .transpose()
 }
 
-/// Serves a shared session until stopped.
+/// Serves a shared session to whoever comes in by `net` until stopped.
 fn host(
     earth: &EarthOptions,
     tiles: &str,
-    listen: &str,
+    net: Box<dyn NetPort>,
     name: &str,
     frames: Option<u64>,
-    lag_ms: f64,
     (bans, moderators): (Option<Kept<BanList>>, Option<Kept<ModeratorList>>),
 ) -> Result<(), String> {
-    let delay_seconds = lag_ms / 1000.0;
-    let stream = WsServer::listen(listen, delay_seconds)?;
-    let address = stream.address();
-    // Datagrams come in at the same number, which is a door of its own.
-    let datagrams = UdpServer::listen(
-        &address,
-        Weather {
-            delay_seconds,
-            ..Weather::CLEAR
-        },
-    )?;
-    let net = Together::new(vec![Box::new(stream), Box::new(datagrams)]);
-    let _ = writeln!(
-        std::io::stdout(),
-        "earth-server \"{name}\" listening on ws://{address}, {TICK_RATE_HZ} ticks a second, and for desktop \
-         players on udp://{address}"
-    );
-    let mut simulation = dedicated_earth(headless(tiles), Box::new(net), earth, name)?;
+    let mut simulation = dedicated_earth(headless(tiles), net, earth, name)?;
     if let Some(kept) = &bans {
         set_bans(&mut simulation, kept.list().clone());
     }
@@ -688,11 +720,19 @@ fn main() -> ExitCode {
             name,
             frames,
             lag_ms,
+            encryption,
             bans,
             moderators,
         }) => open_kept("--bans", bans)
             .and_then(|bans| Ok((bans, open_kept("--moderators", moderators)?)))
-            .and_then(|lists| host(&earth, &tiles, &listen, &name, frames, lag_ms, lists)),
+            .and_then(|lists| {
+                let (net, words) = doors::open(&listen, lag_ms / 1000.0, &encryption)?;
+                let _ = writeln!(
+                    std::io::stdout(),
+                    "earth-server \"{name}\" listening on {words}; {TICK_RATE_HZ} ticks a second"
+                );
+                host(&earth, &tiles, net, &name, frames, lists)
+            }),
         Err(problem) => Err(format!("{problem}\n{USAGE}")),
     };
     match done {
@@ -804,6 +844,40 @@ mod tests {
         assert_eq!((frames, lag_ms), (Some(600), 150.0));
         assert_eq!(bans.as_deref(), Some("bans.txt"));
         assert!(read(&["--bans", "bans.txt"]).is_err());
+        let hosting = |more: &[&str]| {
+            let given = ["--listen", "0.0.0.0:7777", "--play", "beach"];
+            read(&[&given, more].concat()).map(|mode| match mode {
+                Mode::Host { encryption, .. } => encryption,
+                other => panic!("read as {other:?}"),
+            })
+        };
+        assert_eq!(hosting(&[]), Ok(Encryption::Plain));
+        assert_eq!(hosting(&["--encrypt"]), Ok(Encryption::Made));
+        assert_eq!(
+            hosting(&["--certificate", "a.pem", "--key", "a.key"]),
+            Ok(Encryption::Files {
+                certificate: "a.pem".to_owned(),
+                key: "a.key".to_owned()
+            })
+        );
+        assert!(hosting(&["--certificate", "a.pem"]).is_err());
+        assert!(hosting(&["--encrypt", "--key", "a.key"]).is_err());
+        assert!(read(&["--encrypt"]).is_err());
+        // Nobody is sent on from an encrypted server to one that is not.
+        let beside = |address: &str| {
+            hosting(&[
+                "--encrypt",
+                "--area",
+                "34.0,-118.6,34.1,-118.5",
+                "--server-key",
+                "42",
+                "--neighbour",
+                &format!("East={address}=34.0,-118.5,34.1,-118.4"),
+            ])
+        };
+        assert!(beside("ws://east.example:7778").is_err());
+        let hash = "ab".repeat(32);
+        assert!(beside(&format!("https://east.example:7778/#sha256={hash}")).is_ok());
         assert_eq!(moderators.as_deref(), Some("moderators.txt"));
         assert!(read(&["--moderators", "moderators.txt"]).is_err());
         assert!(earth.play.is_some());

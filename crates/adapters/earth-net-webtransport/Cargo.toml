@@ -1,0 +1,19 @@
+[package]
+name = "earth-net-webtransport"
+description = "The network port over WebTransport, encrypted, for the dedicated server and the desktop client."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-net.workspace = true
+wtransport.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+
+[lints]
+workspace = true

@@ -1,12 +1,15 @@
 //! The parts that talk to the browser.
 
 use crate::fetch_storage::Shared;
+use crate::web_microphone::{self, Hearing};
 use crate::web_socket_net::Happened;
+use ow_port_net::{Delivery, ServerAddress};
 use ow_port_platform::{PlatformCapabilities, PlatformError};
 use ow_port_storage::{StorageError, StorageRequestId, StorageResponse};
 use ow_port_telemetry::Severity;
 use std::sync::{Arc, Mutex, PoisonError};
 use wasm_bindgen::closure::Closure;
+use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{XmlHttpRequest, XmlHttpRequestResponseType};
 
@@ -311,6 +314,191 @@ pub(crate) fn close_socket(number: u32) {
         open.socket.set_onclose(None);
         let _ = open.socket.close();
     }
+}
+
+#[wasm_bindgen(module = "/src/web_transport.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = webTransportIsHere)]
+    fn web_transport_is_here() -> bool;
+
+    type TransportSession;
+    #[wasm_bindgen(constructor, catch)]
+    fn new(
+        url: &str,
+        hash: Option<Vec<u8>>,
+        opened: &Closure<dyn FnMut()>,
+        arrived: &Closure<dyn FnMut(Vec<u8>, bool)>,
+        closed: &Closure<dyn FnMut(String)>,
+    ) -> Result<TransportSession, JsValue>;
+    #[wasm_bindgen(method)]
+    fn send(this: &TransportSession, bytes: &[u8], reliable: bool);
+    #[wasm_bindgen(method)]
+    fn close(this: &TransportSession);
+}
+
+thread_local! {
+    /// The page's open WebTransport sessions, kept as [`SOCKETS`] are.
+    static SESSIONS: std::cell::RefCell<Vec<Option<OpenSession>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A browser session and the callbacks attached to it.
+struct OpenSession {
+    session: TransportSession,
+    _on_open: Closure<dyn FnMut()>,
+    _on_message: Closure<dyn FnMut(Vec<u8>, bool)>,
+    _on_close: Closure<dyn FnMut(String)>,
+}
+
+/// Starts a WebTransport session with a server; what happens to it is
+/// reported to `shared`. Gives the session's number, or `None` when the
+/// browser would not start one (which is reported too).
+pub(crate) fn open_session(
+    shared: &Arc<Mutex<crate::web_socket_net::Shared>>,
+    address: &ServerAddress,
+) -> Option<u32> {
+    if !web_transport_is_here() {
+        let why = "this browser has no WebTransport".to_owned();
+        report(shared, Happened::Closed(why));
+        return None;
+    }
+    let on_open = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut()>::new(move || report(&shared, Happened::Opened))
+    };
+    let on_message = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut(Vec<u8>, bool)>::new(move |bytes: Vec<u8>, reliable: bool| {
+            let delivery = if reliable {
+                Delivery::ReliableOrdered
+            } else {
+                Delivery::Unreliable
+            };
+            report(&shared, Happened::Message(delivery, bytes));
+        })
+    };
+    let on_close = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut(String)>::new(move |why: String| {
+            report(&shared, Happened::Closed(why));
+        })
+    };
+    let session = TransportSession::new(
+        &format!("https://{}/", address.machine()),
+        address.certificate.map(|hash| hash.0.to_vec()),
+        &on_open,
+        &on_message,
+        &on_close,
+    );
+    let session = match session {
+        Ok(session) => session,
+        Err(error) => {
+            report(shared, Happened::Closed(format!("{address}: {error:?}")));
+            return None;
+        }
+    };
+    let open = OpenSession {
+        session,
+        _on_open: on_open,
+        _on_message: on_message,
+        _on_close: on_close,
+    };
+    SESSIONS.with_borrow_mut(|sessions| {
+        sessions.push(Some(open));
+        u32::try_from(sessions.len() - 1).ok()
+    })
+}
+
+/// Sends one message on a session. A session that has ended loses it, and
+/// has reported that it ended.
+pub(crate) fn send_on_session(number: u32, bytes: &[u8], reliable: bool) {
+    SESSIONS.with_borrow(|sessions| {
+        if let Some(open) = sessions.get(number as usize).and_then(Option::as_ref) {
+            open.session.send(bytes, reliable);
+        }
+    });
+}
+
+/// Closes a session, which reports nothing more, and lets go of its
+/// callbacks.
+pub(crate) fn close_session(number: u32) {
+    let open = SESSIONS
+        .with_borrow_mut(|sessions| sessions.get_mut(number as usize).and_then(Option::take));
+    if let Some(open) = open {
+        open.session.close();
+    }
+}
+
+#[wasm_bindgen(module = "/src/microphone.js")]
+extern "C" {
+    type Microphone;
+    #[wasm_bindgen(constructor)]
+    fn new(
+        opened: &Closure<dyn FnMut(f64)>,
+        heard: &Closure<dyn FnMut(Vec<f32>)>,
+        failed: &Closure<dyn FnMut(String)>,
+    ) -> Microphone;
+    #[wasm_bindgen(method)]
+    fn close(this: &Microphone);
+}
+
+/// The microphone while it is open, and the callbacks attached to it.
+struct OpenMicrophone {
+    microphone: Microphone,
+    _opened: Closure<dyn FnMut(f64)>,
+    _heard: Closure<dyn FnMut(Vec<f32>)>,
+    _failed: Closure<dyn FnMut(String)>,
+}
+
+thread_local! {
+    /// The page's one microphone, while it is open.
+    static MICROPHONE: std::cell::RefCell<Option<OpenMicrophone>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Asks the browser for the microphone; what comes of it and what is heard
+/// is put in `hearing`.
+pub(crate) fn open_microphone(hearing: &Arc<Mutex<Hearing>>) {
+    close_microphone();
+    let opened = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(f64)>::new(move |rate_hz: f64| {
+            web_microphone::lock(&hearing).opened(rate_hz);
+        })
+    };
+    let heard = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(Vec<f32>)>::new(move |samples: Vec<f32>| {
+            web_microphone::lock(&hearing).heard(&samples);
+        })
+    };
+    let failed = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(String)>::new(move |why: String| {
+            web_microphone::lock(&hearing).failed(why);
+        })
+    };
+    let open = OpenMicrophone {
+        microphone: Microphone::new(&opened, &heard, &failed),
+        _opened: opened,
+        _heard: heard,
+        _failed: failed,
+    };
+    MICROPHONE.with_borrow_mut(|held| *held = Some(open));
+}
+
+/// Gives the microphone back to the browser.
+pub(crate) fn close_microphone() {
+    if let Some(open) = MICROPHONE.with_borrow_mut(Option::take) {
+        open.microphone.close();
+    }
+}
+
+/// What follows the `#` in the page's address.
+pub(crate) fn page_fragment() -> Option<String> {
+    let hash = web_sys::window()?.location().hash().ok()?;
+    let fragment = hash.trim_start_matches('#');
+    (!fragment.is_empty()).then(|| fragment.to_owned())
 }
 
 /// The text this browser keeps for this site under `name`.

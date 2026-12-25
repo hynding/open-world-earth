@@ -4,11 +4,15 @@
 //! them is decided here, once, so the native client, the browser client and
 //! the server stay the same application.
 
+mod delayed;
+mod fallback;
 mod options;
 pub mod places;
 mod scripts;
 mod together;
 
+pub use delayed::DelayedNet;
+pub use fallback::{FallbackNet, OpenNet};
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
 pub use ow_port_net::NetPort;
 pub use ow_port_storage::StoragePort;
@@ -21,6 +25,7 @@ pub use scripts::{Scripts, is_webassembly_text};
 pub use together::Together;
 
 use earth_codec_image::ImageCodec;
+use earth_voice_opus::OpusVoice;
 use ow_port_audio::AudioPort;
 use ow_port_geodata::GeodataPort;
 use ow_port_platform::PlatformPort;
@@ -28,6 +33,7 @@ use ow_port_render::RenderPort;
 use ow_port_script::ScriptPort;
 use ow_port_telemetry::{Severity, TelemetryPort};
 use ow_port_ui::UiPort;
+use ow_port_voice::MicrophonePort;
 use ow_runtime::earth::EarthViewer;
 use ow_runtime::play::check::{DaySeen, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
@@ -50,6 +56,8 @@ pub struct ClientAdapters {
     pub ui: Box<dyn UiPort>,
     /// Sound.
     pub audio: Box<dyn AudioPort>,
+    /// What the player says to others in a shared session.
+    pub microphone: Box<dyn MicrophonePort>,
     /// Where tiles come from: a folder, a web address or a pack.
     pub tiles: Box<dyn GeodataPort>,
     /// The same tileset again, for the server half: it reads the ground
@@ -106,6 +114,8 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     client_ports.platform = adapters.platform;
     client_ports.ui = adapters.ui;
     client_ports.audio = adapters.audio;
+    client_ports.microphone = adapters.microphone;
+    client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
     client_ports.codec = Box::new(ImageCodec);
@@ -394,6 +404,8 @@ pub fn remote_earth(
     client_ports.platform = adapters.platform;
     client_ports.ui = adapters.ui;
     client_ports.audio = adapters.audio;
+    client_ports.microphone = adapters.microphone;
+    client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
     client_ports.codec = Box::new(ImageCodec);
@@ -549,6 +561,7 @@ mod tests {
             platform: Box::new(NullPlatform::new()),
             ui: Box::new(ow_null::NullUi::new()),
             audio: Box::new(ow_null::NullAudio::new()),
+            microphone: Box::new(ow_null::NullMicrophone::new()),
             tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             server_tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             telemetry: Box::new(NullTelemetry::new()),

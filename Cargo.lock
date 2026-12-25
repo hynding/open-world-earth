@@ -107,7 +107,7 @@ checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
  "const-random",
- "getrandom",
+ "getrandom 0.4.4",
  "once_cell",
  "serde",
  "version_check",
@@ -313,6 +313,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "asn1-rs"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b7f43a50ac4fdca5df8e885c21b835997f0a1cdee65494a6847694a98652d9d8"
+dependencies = [
+ "asn1-rs-derive",
+ "asn1-rs-impl",
+ "displaydoc",
+ "nom 7.1.3",
+ "num-traits",
+ "rusticata-macros",
+ "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
+name = "asn1-rs-derive"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3109e49b1e4909e9db6515a30c633684d68cdeaa252f215214cb4fa1a5bfee2c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "synstructure 0.13.2",
+]
+
+[[package]]
+name = "asn1-rs-impl"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b18050c2cd6fe86c3a76584ef5e0baf286d038cda203eb6223df2cc413565f7"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "assert_type_match"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -478,6 +517,35 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "aws-lc-rs"
+version = "1.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"
+dependencies = [
+ "aws-lc-sys",
+ "untrusted 0.7.1",
+ "zeroize",
+]
+
+[[package]]
+name = "aws-lc-sys"
+version = "0.48.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563"
+dependencies = [
+ "cc",
+ "cmake",
+ "dunce",
+ "pkg-config",
+]
+
+[[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "bevy"
@@ -1988,6 +2056,9 @@ name = "bit-vec"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "bitflags"
@@ -2288,6 +2359,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmake"
+version = "0.1.58"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2374,7 +2454,7 @@ version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d66bb491e9fc48cb3fed9d57df886880a751d540d645ebc86b6d9d35b8fa8457"
 dependencies = [
- "getrandom",
+ "getrandom 0.4.4",
  "tiny-keccak",
 ]
 
@@ -2431,6 +2511,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "core-foundation"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b2a6cd9ae233e7f62ba4e9353e81a88df7fc8a5987b8d445b4d90c879bd156f6"
+dependencies = [
+ "core-foundation-sys",
+ "libc",
+]
+
+[[package]]
 name = "core-foundation-sys"
 version = "0.8.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2443,7 +2533,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c07782be35f9e1140080c6b96f0d44b739e2278479f64e02fdab4e32dfd8b081"
 dependencies = [
  "bitflags 1.3.2",
- "core-foundation",
+ "core-foundation 0.9.4",
  "core-graphics-types",
  "foreign-types",
  "libc",
@@ -2456,7 +2546,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "45390e6114f68f718cc7a830514a96f903cccd70d02a8f6d9f643ac4ba45afaf"
 dependencies = [
  "bitflags 1.3.2",
- "core-foundation",
+ "core-foundation 0.9.4",
  "libc",
 ]
 
@@ -2686,6 +2776,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
+name = "der-parser"
+version = "10.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "07da5016415d5a3c4dd39b11ed26f915f52fc4e0dc197d87908bc916e51bc1a6"
+dependencies = [
+ "asn1-rs",
+ "displaydoc",
+ "nom 7.1.3",
+ "num-bigint 0.4.8",
+ "num-traits",
+ "rusticata-macros",
+]
+
+[[package]]
+name = "deranged"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
+
+[[package]]
 name = "derive_more"
 version = "2.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2791,6 +2901,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
+
+[[package]]
 name = "earth-audio-kira"
 version = "0.1.0"
 dependencies = [
@@ -2808,18 +2924,22 @@ dependencies = [
  "earth-codec-image",
  "earth-composition",
  "earth-geodata-pack",
+ "earth-microphone-cpal",
  "earth-net-tungstenite",
  "earth-net-udp",
+ "earth-net-webtransport",
  "earth-platform-native",
  "earth-render-bevy",
  "earth-render-wgpu",
  "ow-null",
  "ow-port-audio",
  "ow-port-geodata",
+ "ow-port-net",
  "ow-port-platform",
  "ow-port-render",
  "ow-port-telemetry",
  "ow-port-ui",
+ "ow-port-voice",
  "ow-runtime",
 ]
 
@@ -2832,6 +2952,7 @@ dependencies = [
  "earth-geodata-pack",
  "earth-platform-web",
  "earth-render-bevy",
+ "ow-port-net",
  "ow-port-platform",
  "ow-port-telemetry",
  "wasm-bindgen",
@@ -2857,6 +2978,7 @@ dependencies = [
  "earth-physics-rapier",
  "earth-script-rhai",
  "earth-script-wasm",
+ "earth-voice-opus",
  "ow-assembly",
  "ow-conformance",
  "ow-geo",
@@ -2871,6 +2993,7 @@ dependencies = [
  "ow-port-storage",
  "ow-port-telemetry",
  "ow-port-ui",
+ "ow-port-voice",
  "ow-rules",
  "ow-runtime",
  "ow-scenario",
@@ -2895,11 +3018,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "earth-microphone-cpal"
+version = "0.1.0"
+dependencies = [
+ "cpal 0.18.2",
+ "ow-conformance",
+ "ow-port-voice",
+]
+
+[[package]]
 name = "earth-net-tungstenite"
 version = "0.1.0"
 dependencies = [
+ "earth-net-webtransport",
  "ow-conformance",
  "ow-port-net",
+ "rustls",
+ "rustls-native-certs",
  "tungstenite",
 ]
 
@@ -2909,6 +3044,16 @@ version = "0.1.0"
 dependencies = [
  "ow-conformance",
  "ow-port-net",
+]
+
+[[package]]
+name = "earth-net-webtransport"
+version = "0.1.0"
+dependencies = [
+ "ow-conformance",
+ "ow-port-net",
+ "tokio",
+ "wtransport",
 ]
 
 [[package]]
@@ -2960,6 +3105,7 @@ dependencies = [
  "ow-port-platform",
  "ow-port-storage",
  "ow-port-telemetry",
+ "ow-port-voice",
 ]
 
 [[package]]
@@ -2972,6 +3118,7 @@ dependencies = [
  "ow-port-platform",
  "ow-port-storage",
  "ow-port-telemetry",
+ "ow-port-voice",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -3036,6 +3183,7 @@ dependencies = [
  "earth-geodata-pack",
  "earth-net-tungstenite",
  "earth-net-udp",
+ "earth-net-webtransport",
  "earth-platform-native",
  "ow-port-net",
  "ow-port-platform",
@@ -3049,6 +3197,15 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "parquet",
+]
+
+[[package]]
+name = "earth-voice-opus"
+version = "0.1.0"
+dependencies = [
+ "ow-conformance",
+ "ow-port-voice",
+ "ropus",
 ]
 
 [[package]]
@@ -3278,6 +3435,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
+name = "form_urlencoded"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
+dependencies = [
+ "percent-encoding",
+]
+
+[[package]]
 name = "funty"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3355,6 +3521,19 @@ checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
 dependencies = [
  "rustix 1.1.6",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "getrandom"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
+dependencies = [
+ "cfg-if",
+ "js-sys",
+ "libc",
+ "wasi",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -3569,6 +3748,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "httlib-huffman"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a9fcbcc408c5526c3ab80d534e5c86e7967c1fb7aa0a8c76abd1edc27deb877"
+
+[[package]]
 name = "http"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3747,6 +3932,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 
 [[package]]
+name = "idna"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de"
+dependencies = [
+ "idna_adapter",
+ "smallvec",
+ "utf8_iter",
+]
+
+[[package]]
+name = "idna_adapter"
+version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
+dependencies = [
+ "icu_normalizer",
+ "icu_properties",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3911,7 +4117,7 @@ version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
 dependencies = [
- "getrandom",
+ "getrandom 0.4.4",
  "libc",
 ]
 
@@ -4151,6 +4357,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "lru-slab"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
+
+[[package]]
 name = "mach2"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4200,6 +4412,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "minimal-lexical"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4224,6 +4442,17 @@ name = "mint"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e53debba6bda7a793e5f99b8dacf19e626084f525f7829104ba9898f367d85ff"
+
+[[package]]
+name = "mio"
+version = "1.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
+dependencies = [
+ "libc",
+ "wasi",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "moxcms"
@@ -4370,6 +4599,16 @@ dependencies = [
 
 [[package]]
 name = "nom"
+version = "7.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a"
+dependencies = [
+ "memchr",
+ "minimal-lexical",
+]
+
+[[package]]
+name = "nom"
 version = "8.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
@@ -4420,6 +4659,12 @@ checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
 dependencies = [
  "num-traits",
 ]
+
+[[package]]
+name = "num-conv"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
 
 [[package]]
 name = "num-derive"
@@ -4859,6 +5104,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "octets"
+version = "0.3.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d59d30d3ad7f7e1c9a66e51c9cb71ae1c794b28ffe7053fd785defb0d180069"
+
+[[package]]
 name = "offset-allocator"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4866,6 +5117,15 @@ checksum = "e234d535da3521eb95106f40f0b73483d80bfb3aacf27c40d7e2b72f1a3e00a2"
 dependencies = [
  "log",
  "nonmax",
+]
+
+[[package]]
+name = "oid-registry"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12f40cff3dde1b6087cc5d5f5d4d65712f34016a03ed60e9c08dcc392736b5b7"
+dependencies = [
+ "asn1-rs",
 ]
 
 [[package]]
@@ -4888,6 +5148,12 @@ name = "oorandom"
 version = "11.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
+
+[[package]]
+name = "openssl-probe"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "orbclient"
@@ -4921,7 +5187,7 @@ dependencies = [
 [[package]]
 name = "ow-agents"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -4930,7 +5196,7 @@ dependencies = [
 [[package]]
 name = "ow-assembly"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -4939,7 +5205,7 @@ dependencies = [
 [[package]]
 name = "ow-bodies"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -4948,7 +5214,7 @@ dependencies = [
 [[package]]
 name = "ow-built"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -4958,7 +5224,7 @@ dependencies = [
 [[package]]
 name = "ow-character"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-ocean",
@@ -4968,7 +5234,7 @@ dependencies = [
 [[package]]
 name = "ow-conformance"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-port-animation",
@@ -4987,12 +5253,13 @@ dependencies = [
  "ow-port-task",
  "ow-port-telemetry",
  "ow-port-ui",
+ "ow-port-voice",
 ]
 
 [[package]]
 name = "ow-destruction"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -5003,7 +5270,7 @@ dependencies = [
 [[package]]
 name = "ow-economy"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-inventory",
  "ow-math",
@@ -5013,12 +5280,12 @@ dependencies = [
 [[package]]
 name = "ow-entity"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-flight"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5027,7 +5294,7 @@ dependencies = [
 [[package]]
 name = "ow-games"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5036,7 +5303,7 @@ dependencies = [
 [[package]]
 name = "ow-geo"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
 ]
@@ -5044,17 +5311,17 @@ dependencies = [
 [[package]]
 name = "ow-inventory"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-math"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-null"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-port-animation",
@@ -5073,12 +5340,13 @@ dependencies = [
  "ow-port-task",
  "ow-port-telemetry",
  "ow-port-ui",
+ "ow-port-voice",
 ]
 
 [[package]]
 name = "ow-ocean"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5087,7 +5355,7 @@ dependencies = [
 [[package]]
 name = "ow-port-animation"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-port-render",
 ]
@@ -5095,7 +5363,7 @@ dependencies = [
 [[package]]
 name = "ow-port-audio"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
 ]
@@ -5103,7 +5371,7 @@ dependencies = [
 [[package]]
 name = "ow-port-codec"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-port-render",
 ]
@@ -5111,17 +5379,17 @@ dependencies = [
 [[package]]
 name = "ow-port-dialogue"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-port-geodata"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-port-models"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-port-render",
@@ -5130,7 +5398,7 @@ dependencies = [
 [[package]]
 name = "ow-port-nav"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
 ]
@@ -5138,12 +5406,12 @@ dependencies = [
 [[package]]
 name = "ow-port-net"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-port-physics"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
 ]
@@ -5151,12 +5419,12 @@ dependencies = [
 [[package]]
 name = "ow-port-platform"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-port-render"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
 ]
@@ -5164,42 +5432,47 @@ dependencies = [
 [[package]]
 name = "ow-port-script"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-port-storage"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-port-task"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-port-telemetry"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-port-ui"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
+
+[[package]]
+name = "ow-port-voice"
+version = "0.1.0"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-routes"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-rules"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-runtime"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-agents",
  "ow-assembly",
@@ -5232,6 +5505,7 @@ dependencies = [
  "ow-port-task",
  "ow-port-telemetry",
  "ow-port-ui",
+ "ow-port-voice",
  "ow-routes",
  "ow-rules",
  "ow-scenario",
@@ -5250,7 +5524,7 @@ dependencies = [
 [[package]]
 name = "ow-scenario"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-rules",
 ]
@@ -5258,7 +5532,7 @@ dependencies = [
 [[package]]
 name = "ow-session"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-assembly",
  "ow-destruction",
@@ -5272,7 +5546,7 @@ dependencies = [
 [[package]]
 name = "ow-sky"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -5281,7 +5555,7 @@ dependencies = [
 [[package]]
 name = "ow-terrain"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -5291,7 +5565,7 @@ dependencies = [
 [[package]]
 name = "ow-tile-store"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-port-geodata",
  "ow-port-storage",
@@ -5300,12 +5574,12 @@ dependencies = [
 [[package]]
 name = "ow-time"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-traffic"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-rules",
 ]
@@ -5313,7 +5587,7 @@ dependencies = [
 [[package]]
 name = "ow-vehicles"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5322,7 +5596,7 @@ dependencies = [
 [[package]]
 name = "ow-weather"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5332,7 +5606,7 @@ dependencies = [
 [[package]]
 name = "ow-wildlife"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-math",
  "ow-rules",
@@ -5341,12 +5615,12 @@ dependencies = [
 [[package]]
 name = "ow-wire"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 
 [[package]]
 name = "ow-world"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=014a648262bf3ff396c6d3b4628df3af03d3998d#014a648262bf3ff396c6d3b4628df3af03d3998d"
+source = "git+https://github.com/hynding/open-world?rev=93832e3ccbba9941e440642f5e4a528a797cdc03#93832e3ccbba9941e440642f5e4a528a797cdc03"
 dependencies = [
  "ow-geo",
  "ow-math",
@@ -5483,6 +5757,16 @@ name = "pastey"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
+
+[[package]]
+name = "pem"
+version = "3.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
+dependencies = [
+ "base64",
+ "serde_core",
+]
 
 [[package]]
 name = "percent-encoding"
@@ -5634,6 +5918,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "powerfmt"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+
+[[package]]
 name = "presser"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5720,6 +6010,63 @@ dependencies = [
 ]
 
 [[package]]
+name = "quinn"
+version = "0.11.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4051e23e9185c255a7e33ef59cdbca87a22d359052eecd22fc6b901fb37d9d11"
+dependencies = [
+ "bytes",
+ "cfg_aliases",
+ "pin-project-lite",
+ "quinn-proto",
+ "quinn-udp",
+ "rustc-hash 2.1.5",
+ "rustls",
+ "socket2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "web-time",
+]
+
+[[package]]
+name = "quinn-proto"
+version = "0.11.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
+dependencies = [
+ "aws-lc-rs",
+ "bytes",
+ "getrandom 0.4.4",
+ "lru-slab",
+ "rand",
+ "rand_pcg",
+ "ring",
+ "rustc-hash 2.1.5",
+ "rustls",
+ "rustls-pki-types",
+ "slab",
+ "thiserror 2.0.21",
+ "tinyvec",
+ "tracing",
+ "web-time",
+]
+
+[[package]]
+name = "quinn-udp"
+version = "0.5.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af66907df18639dcf4db56ca65490cabc4b27a97dbadd96f2926cca73298f016"
+dependencies = [
+ "cfg_aliases",
+ "libc",
+ "once_cell",
+ "socket2",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5753,7 +6100,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20",
- "getrandom",
+ "getrandom 0.4.4",
  "rand_core",
 ]
 
@@ -5771,6 +6118,15 @@ checksum = "4d431c2703ccf129de4d45253c03f49ebb22b97d6ad79ee3ecfc7e3f4862c1d8"
 dependencies = [
  "num-traits",
  "rand",
+]
+
+[[package]]
+name = "rand_pcg"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
+dependencies = [
+ "rand_core",
 ]
 
 [[package]]
@@ -5798,7 +6154,7 @@ dependencies = [
  "simba",
  "static_assertions",
  "thiserror 2.0.21",
- "wide",
+ "wide 1.8.0",
 ]
 
 [[package]]
@@ -5843,6 +6199,19 @@ checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
 dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
+]
+
+[[package]]
+name = "rcgen"
+version = "0.14.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
+dependencies = [
+ "aws-lc-rs",
+ "rustls-pki-types",
+ "time",
+ "x509-parser",
+ "yasna",
 ]
 
 [[package]]
@@ -5989,6 +6358,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ring"
+version = "0.17.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "getrandom 0.2.17",
+ "libc",
+ "untrusted 0.9.0",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
 name = "robust"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6018,6 +6401,16 @@ dependencies = [
  "serde_derive",
  "typeid",
  "unicode-ident",
+]
+
+[[package]]
+name = "ropus"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa776f60b349773df5eb7f167ac6b2549d6e965a925e0335bc47e95a5b2b5ffd"
+dependencies = [
+ "cc",
+ "wide 0.7.33",
 ]
 
 [[package]]
@@ -6059,6 +6452,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rusticata-macros"
+version = "4.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "faf0c4a6ece9950b9abdb62b1cfcf2a68b3b67a10ba445b3bb85be2a293d0632"
+dependencies = [
+ "nom 7.1.3",
+]
+
+[[package]]
 name = "rustix"
 version = "0.38.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6085,6 +6487,54 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustls"
+version = "0.23.49"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
+dependencies = [
+ "aws-lc-rs",
+ "once_cell",
+ "rustls-pki-types",
+ "rustls-webpki",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "rustls-native-certs"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a073f5dc7469f984c52ad2752b63b0807745133b6de880b7b64c1ac4c48aec4"
+dependencies = [
+ "openssl-probe",
+ "rustls-pki-types",
+ "schannel",
+ "security-framework",
+]
+
+[[package]]
+name = "rustls-pki-types"
+version = "1.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb"
+dependencies = [
+ "web-time",
+ "zeroize",
+]
+
+[[package]]
+name = "rustls-webpki"
+version = "0.103.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
+dependencies = [
+ "aws-lc-rs",
+ "ring",
+ "rustls-pki-types",
+ "untrusted 0.9.0",
+]
+
+[[package]]
 name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6100,6 +6550,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "safe_arch"
+version = "0.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96b02de82ddbe1b636e6170c21be622223aea188ef2e139be0a5b219ec215323"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
 name = "same-file"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6107,6 +6566,12 @@ checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
 ]
+
+[[package]]
+name = "schannel"
+version = "0.1.31"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "scoped-tls"
@@ -6131,6 +6596,29 @@ dependencies = [
  "memmap2",
  "smithay-client-toolkit",
  "tiny-skia",
+]
+
+[[package]]
+name = "security-framework"
+version = "3.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d"
+dependencies = [
+ "bitflags 2.13.2",
+ "core-foundation 0.10.1",
+ "core-foundation-sys",
+ "libc",
+ "security-framework-sys",
+]
+
+[[package]]
+name = "security-framework-sys"
+version = "2.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3"
+dependencies = [
+ "core-foundation-sys",
+ "libc",
 ]
 
 [[package]]
@@ -6215,6 +6703,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha2"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6238,7 +6737,7 @@ dependencies = [
  "approx",
  "num-complex",
  "num-traits",
- "wide",
+ "wide 1.8.0",
 ]
 
 [[package]]
@@ -6358,6 +6857,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "199905e6153d6405f9728fe44daace35f8f837bbf830bb6e85fbd5828709a886"
 
 [[package]]
+name = "socket2"
+version = "0.6.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "spade"
 version = "2.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6435,6 +6944,12 @@ dependencies = [
  "hashbrown 0.15.5",
  "serde",
 ]
+
+[[package]]
+name = "subtle"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "swash"
@@ -6529,6 +7044,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "synstructure"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "728a70f3dbaf5bab7f0c4b1ac8d7ae5ea60a4b5549c8a5914361c99147a709d2"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -6668,6 +7194,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "time"
+version = "0.3.55"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
+dependencies = [
+ "deranged",
+ "num-conv",
+ "powerfmt",
+ "serde_core",
+ "time-core",
+ "time-macros",
+]
+
+[[package]]
+name = "time-core"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
+
+[[package]]
+name = "time-macros"
+version = "0.2.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
+dependencies = [
+ "num-conv",
+ "time-core",
+]
+
+[[package]]
 name = "tiny-keccak"
 version = "2.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6734,7 +7290,24 @@ version = "1.54.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
 dependencies = [
+ "bytes",
+ "libc",
+ "mio",
  "pin-project-lite",
+ "socket2",
+ "tokio-macros",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tokio-macros"
+version = "2.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -6878,7 +7451,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8765b90061cba6c22b5831f675da109ae5561588290f9fa2317adab2714d5a6"
 dependencies = [
  "memchr",
- "nom",
+ "nom 8.0.0",
  "petgraph",
 ]
 
@@ -6973,6 +7546,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
+
+[[package]]
+name = "untrusted"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+
+[[package]]
+name = "url"
+version = "2.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
+dependencies = [
+ "form_urlencoded",
+ "idna",
+ "percent-encoding",
+ "serde",
+]
+
+[[package]]
 name = "utf8_iter"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6999,7 +7596,7 @@ version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
- "getrandom",
+ "getrandom 0.4.4",
  "js-sys",
  "serde_core",
  "wasm-bindgen",
@@ -7045,6 +7642,12 @@ dependencies = [
  "same-file",
  "winapi-util",
 ]
+
+[[package]]
+name = "wasi"
+version = "0.11.1+wasi-snapshot-preview1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
 name = "wasm-bindgen"
@@ -7573,6 +8176,16 @@ dependencies = [
 
 [[package]]
 name = "wide"
+version = "0.7.33"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03"
+dependencies = [
+ "bytemuck",
+ "safe_arch",
+]
+
+[[package]]
+name = "wide"
 version = "1.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd369bff78f02972ae98b7c4f78e737b626266f55d779fb1e40e91babb72a09"
@@ -7892,7 +8505,7 @@ dependencies = [
  "calloop",
  "cfg_aliases",
  "concurrent-queue",
- "core-foundation",
+ "core-foundation 0.9.4",
  "core-graphics",
  "cursor-icon",
  "dpi",
@@ -7963,6 +8576,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
+name = "wtransport"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4273ce3157a3262a68665f8d3f20a0ac0c5b8a69ffd67f05ae986832ebec036"
+dependencies = [
+ "bytes",
+ "pem",
+ "quinn",
+ "rcgen",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-pki-types",
+ "sha2",
+ "socket2",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tracing",
+ "url",
+ "wtransport-proto",
+ "x509-parser",
+]
+
+[[package]]
+name = "wtransport-proto"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aad9059572c7dbd6901ccef37f3b7321678cd708dcf58a64b1921dbeab7bfede"
+dependencies = [
+ "httlib-huffman",
+ "octets",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
 name = "wyz"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8004,6 +8653,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
+name = "x509-parser"
+version = "0.18.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d43b0f71ce057da06bc0851b23ee24f3f86190b07203dd8f567d0b706a185202"
+dependencies = [
+ "asn1-rs",
+ "aws-lc-rs",
+ "data-encoding",
+ "der-parser",
+ "lazy_static",
+ "nom 7.1.3",
+ "oid-registry",
+ "rusticata-macros",
+ "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
 name = "xcursor"
 version = "0.3.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8027,6 +8694,16 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+
+[[package]]
+name = "yasna"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5f6765e852b9b4dc8e2a76843e4d64d1cea8e79bcde0b6901aea8e7c7f08282"
+dependencies = [
+ "bit-vec",
+ "time",
+]
 
 [[package]]
 name = "yazi"
@@ -8054,7 +8731,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
- "synstructure",
+ "synstructure 0.14.0",
 ]
 
 [[package]]
@@ -8101,8 +8778,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
- "synstructure",
+ "synstructure 0.14.0",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zerotrie"

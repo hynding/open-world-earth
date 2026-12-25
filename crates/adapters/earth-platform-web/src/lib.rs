@@ -2,8 +2,10 @@
 //!
 //! It finds out what the browser offers, checks that WebGPU is there (the
 //! project draws with WebGPU only), fetches blobs from the web server, keeps
-//! saved games in the browser, reads the page address's parameters, writes logs to the console, puts error
-//! text on the page and connects to a session's server by WebSocket. On any
+//! saved games in the browser, reads the page address's parameters, writes
+//! logs to the console, puts error text on the page and connects to a
+//! session's server by WebSocket or WebTransport, and listens to the
+//! player's microphone. On any
 //! target that is not a browser the same functions exist and report that
 //! there is no browser, so the workspace builds everywhere.
 
@@ -14,12 +16,16 @@ mod browser;
 mod console_telemetry;
 mod fetch_storage;
 mod kept_storage;
+mod web_microphone;
 mod web_socket_net;
+mod web_transport_net;
 
 pub use console_telemetry::ConsoleTelemetry;
 pub use fetch_storage::FetchStorage;
 pub use kept_storage::KeptStorage;
+pub use web_microphone::WebMicrophone;
 pub use web_socket_net::{MAX_MESSAGE_BYTES, SERVER, WebSocketNet};
+pub use web_transport_net::WebTransportNet;
 
 /// The value of the parameter `name` in a query string such as
 /// `?view=pier&tour=1`, with `%XX` escapes and `+` decoded. A parameter
@@ -68,6 +74,19 @@ pub fn query_parameter(name: &str) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let _ = name;
+        None
+    }
+}
+
+/// What follows the `#` in the page's address, if anything does. Always
+/// `None` outside a browser.
+pub fn page_fragment() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::page_fragment()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
         None
     }
 }

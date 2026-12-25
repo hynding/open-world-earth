@@ -53,6 +53,8 @@ pub(crate) struct Options {
     pub(crate) lag_ms: f64,
     /// The share of datagrams to lose each way over UDP, in per cent.
     pub(crate) loss_percent: f64,
+    /// Hear a tone where the microphone would be, to try voices with.
+    pub(crate) tone_microphone: bool,
     /// Where to look from, when, and how finely.
     pub(crate) earth: EarthOptions,
 }
@@ -101,12 +103,18 @@ usage: earth-client [options]
   --connect ADDRESS                          play with others on a server,
                                              such as ws://example.org:7777, or
                                              udp://example.org:7777 to be held
-                                             up less by a poor line.
-                                             Enter opens a line to say
+                                             up less by a poor line, or the
+                                             https:// address of a server that
+                                             encrypts, whole.
+                                             Enter opens a line to say, and B
+                                             is held to speak
   --servers FILE                             choose a server to join from the
                                              list in a file, an address to a
                                              line, by pressing its number
   --name NAME                                the name to go by there (Player)
+  --microphone device|tone                   what the others hear: this
+                                             computer's microphone (device),
+                                             or a tone, to try voices with
   --lag-ms N                                 hold every message to and from
                                              the server back N milliseconds
   --loss-percent N                           lose that share of what goes each
@@ -158,6 +166,7 @@ and, each with -- in front:";
             token: None,
             lag_ms: 0.0,
             loss_percent: 0.0,
+            tone_microphone: false,
             earth: EarthOptions::default(),
         };
         let mut rest = arguments.iter();
@@ -235,6 +244,15 @@ and, each with -- in front:";
                     let text = std::fs::read_to_string(file)
                         .map_err(|error| format!("--servers: {file}: {error}"))?;
                     options.servers = Some(earth_composition::parse_servers(&text));
+                }
+                "--microphone" => {
+                    options.tone_microphone = match value()?.as_str() {
+                        "device" => false,
+                        "tone" => true,
+                        other => {
+                            return Err(format!("--microphone: {other} is not device or tone"));
+                        }
+                    };
                 }
                 "--name" => options.name = value()?.clone(),
                 "--token" => {
