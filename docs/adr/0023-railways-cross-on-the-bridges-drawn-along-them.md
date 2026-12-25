@@ -16,9 +16,16 @@ ground under its own viaducts.
   out as a road's is (ADR 0018).
 - An end counts for a track it is within 1 metre of, so that the two tracks of
   a line, about 4 metres apart, are not taken for each other.
+- The map ends such a bridge where its deck does, and the survey of the bare
+  ground has none of the banks and walls the track climbs on. A deck that is
+  not 5.8 metres over every road it crosses is lifted until it is, and gets a
+  ramp of one in twenty at each end, down before the next road the track
+  crosses on the ground.
 
 ## Consequences
 
-- Twelve stretches of the E Line between Santa Monica and Westwood are off the
-  ground. They are 27 to 374 metres long.
+- The E Line passes over every street that its viaducts cross between Santa
+  Monica and Westwood with room for a lorry, and over footpaths, which the
+  ramps may cross, with 4 metres or more.
+- The ramps are built as decks on columns, where some are banks in the city.
 - A bridge whose ends lie on two different segments of track is not found.

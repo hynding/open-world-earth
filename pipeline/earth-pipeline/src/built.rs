@@ -364,6 +364,12 @@ const CUT_MOST_M: f64 = 20.0;
 /// How near a railway's line the end of a bridge must be to be on it, in
 /// metres: less than half way to the track beside it.
 const ON_TRACK_M: f64 = 1.0;
+/// How high the rails of a bridge are over a road they cross, at least, in
+/// metres: room for a lorry, and the deck.
+const RAIL_OVER_ROAD_M: f64 = 5.8;
+/// How steep the ramp up to a railway bridge is, as the share of its length
+/// that it climbs. Trams take twice as much.
+const RAIL_RAMP_SLOPE: f64 = 0.05;
 /// Two points of a road closer than this are one, in metres.
 const SAME_POINT_M: f64 = 0.05;
 
@@ -556,6 +562,36 @@ struct Span {
     /// How high the deck is at each, in metres.
     from_m: f32,
     to_m: f32,
+}
+
+/// A straight stretch of deck: how far along its way each end is and how
+/// high, in metres.
+#[derive(Debug, Clone, Copy)]
+struct Deck {
+    from: (f64, f64),
+    to: (f64, f64),
+}
+
+impl Deck {
+    /// How high it is so far along the way, in metres.
+    fn height_m(&self, at_m: f64) -> f64 {
+        let long_m = (self.to.0 - self.from.0).max(1e-6);
+        self.from.1 + (self.to.1 - self.from.1) * (at_m - self.from.0) / long_m
+    }
+}
+
+/// Where two stretches cross on the plan, as shares of each.
+fn crossing(a: ((f64, f64), (f64, f64)), b: ((f64, f64), (f64, f64))) -> Option<(f64, f64)> {
+    let along = (a.1.0 - a.0.0, a.1.1 - a.0.1);
+    let other = (b.1.0 - b.0.0, b.1.1 - b.0.1);
+    let turn = along.0 * other.1 - along.1 * other.0;
+    if turn.abs() < 1e-9 {
+        return None;
+    }
+    let apart = (b.0.0 - a.0.0, b.0.1 - a.0.1);
+    let s = (apart.0 * other.1 - apart.1 * other.0) / turn;
+    let t = (apart.0 * along.1 - apart.1 * along.0) / turn;
+    ((0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t)).then_some((s, t))
 }
 
 /// A point of a road as it is laid.
@@ -1064,6 +1100,7 @@ impl<'a> City<'a> {
             }
         }
         self.raise_bridges();
+        self.lift_railways();
         self.summary.roads = self.ways.len();
         let mut names: Vec<_> = named.into_iter().collect();
         names.sort_by(|a, b| (&a.0.0, a.0.1).cmp(&(&b.0.0, b.0.1)));
@@ -1275,6 +1312,173 @@ impl<'a> City<'a> {
                 span.to_m = height(span.last).unwrap_or(0.0);
             }
         }
+    }
+
+    /// Lifts the railway bridges that would lie on the roads under them. The
+    /// map has such a bridge end where its deck does, and the banks and walls
+    /// the track climbs on to reach it are not in the survey of the bare
+    /// ground. So the track is given a ramp at each end.
+    fn lift_railways(&mut self) {
+        let lifted: Vec<(usize, Way)> = self
+            .ways
+            .iter()
+            .enumerate()
+            .filter(|(_, way)| way.kind == RoadKind::Rail && !way.bridges.is_empty())
+            .map(|(index, way)| (index, self.lifted(way)))
+            .collect();
+        for (index, way) in lifted {
+            if let Some(old) = self.ways.get_mut(index) {
+                *old = way;
+            }
+        }
+    }
+
+    /// The roads on the ground that a railway crosses: how far along it, how
+    /// high the road is there and how wide it is, all in metres, in the
+    /// order they come.
+    fn crossed_by(&self, track: &Way, alongs: &[f64]) -> Vec<(f64, f64, f64)> {
+        let line: Vec<(f64, f64)> = track
+            .points
+            .iter()
+            .map(|at| self.metric.metres(*at))
+            .collect();
+        let mut found = Vec::new();
+        for road in &self.ways {
+            if matches!(road.kind, RoadKind::Rail | RoadKind::Path) || road.on_pier {
+                continue;
+            }
+            for (number, pair) in road.points.windows(2).enumerate() {
+                let &[a, b] = pair else { continue };
+                if road.is_bridge(number) {
+                    continue;
+                }
+                let (from, to) = (self.metric.metres(a), self.metric.metres(b));
+                for (pair, along) in line.windows(2).zip(alongs.windows(2)) {
+                    let (&[c, d], &[near_m, far_m]) = (pair, along) else {
+                        continue;
+                    };
+                    let Some((share, other)) = crossing((c, d), (from, to)) else {
+                        continue;
+                    };
+                    let at = (a.0 + (b.0 - a.0) * other, a.1 + (b.1 - a.1) * other);
+                    found.push((
+                        near_m + (far_m - near_m) * share,
+                        f64::from(self.beside_m(road.width_m, a, b, at)),
+                        f64::from(road.width_m),
+                    ));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        found
+    }
+
+    /// A railway with its bridges high enough over the roads they cross and
+    /// a ramp up to each that had to be lifted.
+    fn lifted(&self, track: &Way) -> Way {
+        let mut alongs = vec![0.0];
+        for pair in track.points.windows(2) {
+            let &[a, b] = pair else { continue };
+            let gone_m = alongs.last().copied().unwrap_or(0.0);
+            alongs.push(gone_m + self.metric.distance_m(a, b));
+        }
+        let long_m = alongs.last().copied().unwrap_or(0.0);
+        let roads = self.crossed_by(track, &alongs);
+        let along = |index: usize| alongs.get(index).copied().unwrap_or(long_m);
+        // Each deck and how much higher it has to be.
+        let mut decks: Vec<(Deck, f64)> = track
+            .bridges
+            .iter()
+            .map(|span| Deck {
+                from: (along(span.first), f64::from(span.from_m)),
+                to: (along(span.last), f64::from(span.to_m)),
+            })
+            .map(|deck| {
+                let lift_m = roads
+                    .iter()
+                    .filter(|(at_m, ..)| (deck.from.0..=deck.to.0).contains(at_m))
+                    .map(|(at_m, road_m, _)| road_m + RAIL_OVER_ROAD_M - deck.height_m(*at_m))
+                    .fold(0.0, f64::max);
+                (deck, lift_m)
+            })
+            .collect();
+        for (deck, lift_m) in &mut decks {
+            deck.from.1 += *lift_m;
+            deck.to.1 += *lift_m;
+        }
+        // The nearest road the track crosses on the ground beyond an end:
+        // the ramp is down before it.
+        let clear_m = |from_m: f64, outward: f64| {
+            roads
+                .iter()
+                .map(|(at_m, _, wide_m)| (at_m - from_m) * outward - wide_m * 0.5)
+                .filter(|away_m| *away_m > 0.0)
+                .fold(f64::INFINITY, f64::min)
+        };
+        let ground_m = |at_m: f64| {
+            let mut line = track.points.clone();
+            let index = self.point_at(&mut line, at_m);
+            line.get(index)
+                .map_or(0.0, |at| f64::from(self.ground_m(*at)))
+        };
+        let mut pieces: Vec<Deck> = Vec::new();
+        for (index, (deck, lift_m)) in decks.iter().enumerate() {
+            let before = pieces.last().map(|last| last.to);
+            if *lift_m > 0.0 || before.is_some_and(|(at_m, _)| at_m > deck.from.0) {
+                let (start_m, _) = deck.from;
+                let ramp_m = (lift_m / RAIL_RAMP_SLOPE).min(clear_m(start_m, -1.0));
+                let foot_m = (start_m - ramp_m).max(0.0);
+                let foot = match before {
+                    Some(last) if last.0 >= foot_m => last,
+                    _ => (foot_m, ground_m(foot_m)),
+                };
+                if start_m > foot.0 + SAME_POINT_M {
+                    pieces.push(Deck {
+                        from: foot,
+                        to: deck.from,
+                    });
+                }
+            }
+            pieces.push(*deck);
+            if *lift_m > 0.0 {
+                let (end_m, _) = deck.to;
+                let ramp_m = (lift_m / RAIL_RAMP_SLOPE).min(clear_m(end_m, 1.0));
+                let foot_m = (end_m + ramp_m).min(long_m);
+                let next_m = decks
+                    .get(index + 1)
+                    .map_or(f64::INFINITY, |(next, _)| next.from.0);
+                // A deck that begins before the foot is gone straight on to.
+                let foot = if foot_m < next_m {
+                    (foot_m, ground_m(foot_m))
+                } else {
+                    decks
+                        .get(index + 1)
+                        .map_or((foot_m, ground_m(foot_m)), |(next, _)| next.from)
+                };
+                if foot.0 > end_m + SAME_POINT_M {
+                    pieces.push(Deck {
+                        from: deck.to,
+                        to: foot,
+                    });
+                }
+            }
+        }
+        let mut way = track.clone();
+        way.bridges = pieces
+            .iter()
+            .map(|piece| {
+                let first = self.point_at(&mut way.points, piece.from.0);
+                let last = self.point_at(&mut way.points, piece.to.0);
+                Span {
+                    first,
+                    last,
+                    from_m: piece.from.1 as f32,
+                    to_m: piece.to.1 as f32,
+                }
+            })
+            .filter(|span| span.first < span.last)
+            .collect();
+        way
     }
 
     fn length_m(&self, line: &[Position]) -> f64 {
@@ -2305,6 +2509,52 @@ mod tests {
         assert!(lowest("railway") > 29.0, "{}", lowest("railway"));
         // A road's bridge says nothing of the track.
         assert!(lowest("highway") < 21.0, "{}", lowest("highway"));
+    }
+
+    #[test]
+    fn a_railway_bridge_on_level_ground_climbs_over_the_road() {
+        // Ground at 30 m, east of the cutting, and a road across it at 500 m.
+        let mut track = segment((100.0, 900.0), &[]);
+        track[1].1 = Value::Text("rail".to_owned());
+        track[2].1 = Value::Null;
+        let mut bridge = segment((460.0, 540.0), &[]);
+        bridge[2].1 = Value::Text("bridge".to_owned());
+        let tags = vec![(
+            Value::Text("railway".to_owned()),
+            Value::Text("light_rail".to_owned()),
+        )];
+        bridge.push(("source_tags".to_owned(), Value::Map(tags)));
+        let mut road = segment((500.0, 500.0), &[]);
+        let longitude = -118.5 + 500.0 / (METRES_PER_DEGREE * 34.05_f64.to_radians().cos());
+        let mut wkb = vec![1, 2, 0, 0, 0, 2, 0, 0, 0];
+        for latitude in [34.049_f64, 34.051] {
+            wkb.extend(longitude.to_le_bytes());
+            wkb.extend(latitude.to_le_bytes());
+        }
+        road[0].1 = Value::Bytes(wkb);
+        let bounds = GeoRect::from_degrees(-118.52, 34.04, -118.48, 34.06);
+        let scene = Mosaic::new(Vec::new());
+        let mut city = City::new(bounds, &Cutting, &scene);
+        city.add_infrastructure(&[bridge]);
+        city.add_segments(&[track, road]);
+        let way = &city.ways[0];
+        assert_eq!(way.bridges.len(), 3, "{:?}", way.bridges);
+        let heights: Vec<(f32, f32)> = way.bridges.iter().map(|s| (s.from_m, s.to_m)).collect();
+        let deck_m = 30.0 + RAIL_OVER_ROAD_M as f32;
+        for (span, (from_m, to_m)) in
+            heights
+                .iter()
+                .zip([(30.0, deck_m), (deck_m, deck_m), (deck_m, 30.0)])
+        {
+            assert!(
+                (span.0 - from_m).abs() < 0.1 && (span.1 - to_m).abs() < 0.1,
+                "{heights:?}"
+            );
+        }
+        // Each ramp is as long as its slope asks for.
+        let ramp = &way.points[way.bridges[0].first..=way.bridges[0].last];
+        let wanted_m = RAIL_OVER_ROAD_M / RAIL_RAMP_SLOPE;
+        assert!((city.length_m(ramp) - wanted_m).abs() < 1.0);
     }
 
     #[test]
