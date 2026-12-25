@@ -940,6 +940,7 @@ mod tests {
             errand: None,
             regard: Vec::new(),
             homes: Vec::new(),
+            company: Vec::new(),
             world_seconds: 1_707_120_000.0,
             weather_seed: 2024,
             state: "base".to_owned(),
@@ -952,6 +953,7 @@ mod tests {
             belongings: vec![("water".to_owned(), 1)],
             damage: Default::default(),
             car: None,
+            other_cars: Vec::new(),
         };
         let mut options = EarthOptions::default();
         assert!(options.play_config().is_none());
