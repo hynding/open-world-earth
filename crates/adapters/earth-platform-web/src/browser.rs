@@ -313,6 +313,22 @@ pub(crate) fn close_socket(number: u32) {
     }
 }
 
+/// The text this browser keeps for this site under `name`.
+pub(crate) fn kept_text(name: &str) -> Option<String> {
+    let storage = web_sys::window()?.local_storage().ok().flatten()?;
+    storage.get_item(name).ok().flatten()
+}
+
+/// Has this browser keep `text` for this site under `name`.
+pub(crate) fn keep_text(name: &str, text: &str) -> Result<(), String> {
+    let storage = web_sys::window()
+        .and_then(|window| window.local_storage().ok().flatten())
+        .ok_or("this browser keeps nothing for the page")?;
+    storage
+        .set_item(name, text)
+        .map_err(|_| "this browser has no more room for the page".to_owned())
+}
+
 /// The number this browser keeps for this site so that a server knows the
 /// device again, made on first use. Private browsing may refuse to keep
 /// it; then every visit gets a new one.

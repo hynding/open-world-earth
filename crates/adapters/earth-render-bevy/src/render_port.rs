@@ -6,7 +6,7 @@ use ow_math::{DVec3, Transform};
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc, LightHandle,
     MaterialDesc, MaterialHandle, MeshData, MeshHandle, RenderCapabilities, RenderError,
-    RenderPort, RenderStats, TextureData, TextureHandle,
+    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle,
 };
 
 /// The rendering port backed by Bevy.
@@ -67,8 +67,10 @@ impl RenderPort for BevyRender {
     }
 
     fn create_material(&mut self, material: MaterialDesc) -> Result<MaterialHandle, RenderError> {
+        material.validate()?;
         let mut shared = self.shared.lock();
-        if let Some(texture) = material.base_color_texture {
+        let pictures = [material.base_color_texture, material.emissive_texture];
+        for texture in pictures.into_iter().flatten() {
             require(shared.ledger.textures.contains_key(&texture.0), texture.0)?;
         }
         let handle = shared.ledger.allocate();
@@ -179,6 +181,10 @@ impl RenderPort for BevyRender {
             .lock()
             .commands
             .push(RenderCommand::SetEnvironment(environment));
+    }
+
+    fn set_sea(&mut self, sea: SeaDesc) {
+        self.shared.lock().commands.push(RenderCommand::SetSea(sea));
     }
 
     fn set_origin(&mut self, origin: DVec3) {

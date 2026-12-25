@@ -4,7 +4,7 @@ use ow_math::{DVec3, Transform};
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc, LightHandle,
     MaterialDesc, MaterialHandle, MeshData, MeshHandle, RenderCapabilities, RenderError,
-    RenderPort, RenderStats, TextureData, TextureHandle,
+    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -133,8 +133,12 @@ impl RenderPort for WgpuRender {
     }
 
     fn create_material(&mut self, material: MaterialDesc) -> Result<MaterialHandle, RenderError> {
+        // Neither ripples nor swell are drawn: this renderer has no
+        // mirror-like shine for them to catch.
+        material.validate()?;
         let mut scene = self.scene.lock();
-        if let Some(texture) = material.base_color_texture {
+        let pictures = [material.base_color_texture, material.emissive_texture];
+        for texture in pictures.into_iter().flatten() {
             require(scene.textures.contains_key(&texture.0), texture.0)?;
         }
         let handle = scene.allocate();
@@ -223,6 +227,10 @@ impl RenderPort for WgpuRender {
 
     fn set_environment(&mut self, environment: EnvironmentDesc) {
         self.scene.lock().environment = environment;
+    }
+
+    fn set_sea(&mut self, _sea: SeaDesc) {
+        // Water is drawn flat and still.
     }
 
     fn set_origin(&mut self, _origin: DVec3) {

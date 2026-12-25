@@ -7,14 +7,18 @@
 mod options;
 pub mod places;
 mod scripts;
+mod together;
 
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
 pub use ow_port_net::NetPort;
-pub use ow_runtime::AdminRequest;
+pub use ow_port_storage::StoragePort;
+pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{DaySeen as DayOnTheStreets, HourSeen};
-pub use ow_session::BanList;
+pub use ow_runtime::{AdminRequest, Reach, Reached, ServerBoard};
+pub use ow_session::{BanList, ModeratorList, parse_servers};
 pub use scripts::{Scripts, is_webassembly_text};
+pub use together::Together;
 
 use earth_codec_image::ImageCodec;
 use ow_port_audio::AudioPort;
@@ -29,8 +33,8 @@ use ow_runtime::play::check::{DaySeen, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
-    AdminRequests, Bans, ClientPorts, Handovers, Members, ServerKey, ServerName, ServerPorts,
-    Simulation,
+    AdminRequests, Bans, ClientPorts, Handovers, Members, Moderators, ServerKey, ServerName,
+    ServerPorts, Simulation,
 };
 
 /// How many times a second the server advances the world.
@@ -238,6 +242,10 @@ pub struct Following {
     /// The address of a server that could not be reached, so that it
     /// is tried once only.
     unreachable: Option<String>,
+    /// The servers to choose from, when the player chooses.
+    board: Option<ServerBoard>,
+    /// Whether a server has been joined and has not sent the player off.
+    joined: bool,
 }
 
 impl Following {
@@ -248,13 +256,59 @@ impl Following {
             simulation,
             connect,
             unreachable: None,
+            board: None,
+            joined: true,
         }
     }
+
+    /// As [`Following::new`] for a player who has yet to choose a server
+    /// from `board`. `simulation` is a client made by [`remote_earth`] with
+    /// [`nowhere`] to connect to. The board comes back when the server
+    /// chosen refuses the player, puts them out or is lost.
+    pub fn choosing(simulation: Simulation, board: ServerBoard, connect: Connect) -> Self {
+        Self {
+            board: Some(board),
+            joined: false,
+            ..Self::new(simulation, connect)
+        }
+    }
+
+    /// Shows the board while the player is in no session, and joins what
+    /// they choose from it.
+    fn choose(&mut self, elapsed_seconds: f64) {
+        let (Some(board), Some(client)) = (&mut self.board, self.simulation.client_mut()) else {
+            return;
+        };
+        self.joined = self.joined && client.is_joining_or_in();
+        let chosen = client.take_server_choice();
+        if self.joined {
+            return;
+        }
+        board.poll(elapsed_seconds);
+        client.show_board(board.lines());
+        let Some(address) = chosen.and_then(|number| board.choose(number)) else {
+            return;
+        };
+        match (self.connect)(address) {
+            Ok(net) => {
+                client.join_server(net);
+                board.rest();
+                self.joined = true;
+            }
+            Err(problem) => client.tell(&problem),
+        }
+    }
+}
+
+/// A connection to no server, for a client that has yet to choose one.
+pub fn nowhere() -> Box<dyn NetPort> {
+    ClientPorts::null().net
 }
 
 impl ow_port_platform::FrameHandler for Following {
     fn frame(&mut self, elapsed_seconds: f64) -> ow_port_platform::FrameControl {
         let control = self.simulation.frame(elapsed_seconds);
+        self.choose(elapsed_seconds);
         if let Some(address) = told_to_move(&self.simulation)
             && self.unreachable.as_deref() != Some(address.as_str())
         {
@@ -299,6 +353,22 @@ pub fn set_bans(simulation: &mut Simulation, bans: BanList) {
     }
 }
 
+/// Who may put others out of a dedicated session, as it stands now.
+pub fn moderators_of(simulation: &Simulation) -> ModeratorList {
+    simulation
+        .server()
+        .and_then(|server| server.world().resource::<Moderators>())
+        .map(|moderators| moderators.0.clone())
+        .unwrap_or_default()
+}
+
+/// Gives a dedicated session the list of who may put others out.
+pub fn set_moderators(simulation: &mut Simulation, moderators: ModeratorList) {
+    if let Some(server) = simulation.server_mut() {
+        server.world_mut().insert_resource(Moderators(moderators));
+    }
+}
+
 /// How many players are in a dedicated session now.
 pub fn players_in(simulation: &Simulation) -> usize {
     simulation
@@ -336,6 +406,13 @@ pub fn remote_earth(
     simulation
 }
 
+/// Has `simulation` save itself into `store`: when the player presses F9,
+/// every `every_s` seconds of real time, and as it ends. Zero seconds
+/// leaves out the second of these.
+pub fn keep_saves(simulation: &mut Simulation, store: Box<dyn StoragePort>, every_s: f64) {
+    simulation.keep_saves(ow_runtime::SaveKeeper::new(store, every_s));
+}
+
 /// The session as it would be saved now, as the bytes of a save file,
 /// once a player is in it. The server brings it up to date once a second.
 pub fn save_of(simulation: &Simulation) -> Option<Vec<u8>> {
@@ -367,7 +444,11 @@ pub fn replay_session(bytes: &[u8], adapters: HeadlessAdapters) -> Result<Replay
             recording.tick_rate_hz,
         );
     let server = simulation.server_mut().ok_or("no server half")?;
-    server.add_module(Box::new(PlayServer::replaying(&recording)?));
+    server.add_module(Box::new(PlayServer::replaying(
+        &recording,
+        places::big_wheels(),
+        places::volleyball_courts(),
+    )?));
     for _ in 0..recording.ticks.len() {
         server.tick();
     }

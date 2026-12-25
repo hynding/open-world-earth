@@ -5,7 +5,7 @@ use ow_math::{DVec3, Transform};
 use ow_port_platform::{InputEvent, PlatformCapabilities, Viewport};
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, MaterialDesc, MeshData,
-    RenderCapabilities, TextureData,
+    RenderCapabilities, SeaDesc, TextureData,
 };
 use ow_port_ui::{UiEvent, UiFrame};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -27,6 +27,7 @@ pub(crate) enum RenderCommand {
     DespawnLight(u64),
     SetCamera(CameraDesc),
     SetEnvironment(EnvironmentDesc),
+    SetSea(SeaDesc),
     SetOrigin(DVec3),
 }
 

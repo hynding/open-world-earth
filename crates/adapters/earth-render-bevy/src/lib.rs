@@ -20,6 +20,7 @@ mod platform_port;
 mod render_port;
 mod shared;
 mod ui_port;
+mod water;
 
 pub use config::{BevyHostConfig, Capture};
 pub use host::{BevyHost, bevy_adapters};

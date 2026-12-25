@@ -9,15 +9,15 @@
 
 mod options;
 mod script;
+mod servers;
 mod still;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, EarthOptions, Following, recording_of, remote_earth, save_of,
-    single_player_earth, single_player_test_scene,
+    ClientAdapters, Connect, EarthOptions, Following, NetPort, ServerBoard, keep_saves, nowhere,
+    recording_of, remote_earth, save_of, single_player_earth, single_player_test_scene,
 };
 use earth_geodata_pack::open_tiles;
-use earth_net_tungstenite::WsClient;
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, device_token, probe};
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use earth_render_wgpu::{WgpuHostConfig, wgpu_adapters};
@@ -107,7 +107,7 @@ struct Front {
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let options = match Options::parse(&arguments) {
+    let mut options = match Options::parse(&arguments) {
         Ok(options) => options,
         Err(problem) => {
             let _ = writeln!(
@@ -119,6 +119,22 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let (true, Some(folder)) = (options.carry_on, &options.saves) {
+        let words = options
+            .earth
+            .set_newest_save(&mut FileStorage::read_only(folder));
+        match words {
+            Ok(words) => {
+                let _ = writeln!(std::io::stderr(), "play: {words}");
+            }
+            Err(problem) => {
+                let _ = writeln!(std::io::stderr(), "--continue: {problem}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let weather = options.weather();
+    let elsewhere = options.plays_elsewhere();
     let Front {
         host,
         render,
@@ -128,7 +144,7 @@ fn main() -> ExitCode {
     } = if options.headless {
         // By itself a headless client runs as fast as it will go. With
         // a server it keeps the server's time.
-        let host: Box<dyn HostPort> = if options.connect.is_some() {
+        let host: Box<dyn HostPort> = if elsewhere {
             Box::new(
                 PacedHost::new(earth_composition::TICK_RATE_HZ)
                     .with_max_frames(u64::from(options.frames)),
@@ -174,7 +190,7 @@ fn main() -> ExitCode {
         config.height_px = options.height_px;
         if let Some(path) = options.capture_path {
             // With a server, frames last as long as they really take.
-            if options.connect.is_none() {
+            if !elsewhere {
                 config.fixed_frame_seconds = Some(options.frame_seconds);
             }
             config.capture = Some(Capture {
@@ -196,15 +212,19 @@ fn main() -> ExitCode {
     } else {
         Box::new(ScriptedPlatform::new(platform, options.script))
     };
-    let simulation = if options.test_scene {
+    let mut simulation = if options.test_scene {
         single_player_test_scene(render, platform)
-    } else if let Some(address) = &options.connect {
-        let net = match WsClient::connect(address, options.lag_ms / 1000.0) {
-            Ok(net) => net,
-            Err(problem) => {
-                let _ = writeln!(std::io::stderr(), "{problem}");
-                return ExitCode::FAILURE;
-            }
+    } else if elsewhere {
+        let net: Box<dyn NetPort> = match &options.connect {
+            // The player has yet to choose.
+            None => nowhere(),
+            Some(address) => match servers::connect(address, weather) {
+                Ok(net) => net,
+                Err(problem) => {
+                    let _ = writeln!(std::io::stderr(), "{problem}");
+                    return ExitCode::FAILURE;
+                }
+            },
         };
         let adapters = ClientAdapters {
             render,
@@ -219,7 +239,7 @@ fn main() -> ExitCode {
         };
         remote_earth(
             adapters,
-            Box::new(net),
+            net,
             &options.earth,
             &options.name,
             options.token.unwrap_or_else(device_token),
@@ -238,6 +258,10 @@ fn main() -> ExitCode {
         };
         single_player_earth(adapters, &options.earth)
     };
+    if let Some(folder) = &options.saves {
+        let store = Box::new(FileStorage::new(folder));
+        keep_saves(&mut simulation, store, options.autosave_s);
+    }
     let session: Box<dyn FrameHandler> =
         if options.record_path.is_some() || options.save_path.is_some() {
             Box::new(Recorded {
@@ -245,22 +269,27 @@ fn main() -> ExitCode {
                 path: options.record_path,
                 save_path: options.save_path,
             })
-        } else if options.connect.is_some() {
+        } else if elsewhere {
             // The player may walk into another server's part of the map.
-            let lag_seconds = options.lag_ms / 1000.0;
-            Box::new(Following::new(
-                simulation,
-                Box::new(move |address| {
-                    let _ = writeln!(std::io::stderr(), "moving to the server at {address}");
-                    match WsClient::connect(address, lag_seconds) {
-                        Ok(net) => Ok(Box::new(net) as Box<dyn earth_composition::NetPort>),
-                        Err(problem) => {
-                            let _ = writeln!(std::io::stderr(), "{problem}");
-                            Err(problem)
-                        }
-                    }
-                }),
-            ))
+            let mut over_udp = options
+                .connect
+                .as_deref()
+                .is_some_and(|address| address.starts_with(earth_net_udp::SCHEME));
+            let connect: Connect = Box::new(move |address| {
+                over_udp |= address.starts_with(earth_net_udp::SCHEME);
+                let address = servers::onward(address, over_udp);
+                let _ = writeln!(std::io::stderr(), "moving to the server at {address}");
+                servers::connect(&address, weather).inspect_err(|problem| {
+                    let _ = writeln!(std::io::stderr(), "{problem}");
+                })
+            });
+            Box::new(match options.servers {
+                Some(servers) => {
+                    let board = ServerBoard::new(servers, servers::reach(weather));
+                    Following::choosing(simulation, board, connect)
+                }
+                None => Following::new(simulation, connect),
+            })
         } else {
             Box::new(simulation)
         };

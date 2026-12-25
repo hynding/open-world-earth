@@ -4,7 +4,9 @@
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use ow_geo::Geodetic;
 use ow_port_physics::PhysicsPort;
+use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
+use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
 use ow_scenario::{Scenario, built_in};
@@ -83,6 +85,9 @@ pub struct PlayStart {
     pub longitude_deg: f64,
     /// The compass direction faced, in degrees clockwise from north.
     pub heading_deg: f64,
+    /// About how high the deck stood on is, in metres above the
+    /// ellipsoid, where the start is not on the ground.
+    pub deck_m: Option<f64>,
 }
 
 /// How far above the ellipsoid the camera waits, in metres, until the
@@ -417,6 +422,25 @@ impl EarthOptions {
         Ok(())
     }
 
+    /// Carries on from the newest game in `store`, as [`Self::set_save_bytes`]
+    /// does, and says in words which it was. With nothing there to carry on
+    /// from, play starts where the options already say, or on the street.
+    pub fn set_newest_save(&mut self, store: &mut dyn StoragePort) -> Result<String, String> {
+        let Some(found) = ow_runtime::newest_save(store) else {
+            if self.play.is_none() {
+                self.set("play", "street")?;
+            }
+            return Ok("there is no saved game yet, so this is a new one".to_owned());
+        };
+        self.set_save_bytes(&found.save.encode())?;
+        let passed_over = match found.unreadable {
+            0 => String::new(),
+            1 => "; one other save was damaged and passed over".to_owned(),
+            many => format!("; {many} other saves were damaged and passed over"),
+        };
+        Ok(format!("carrying on from {}{passed_over}", found.name))
+    }
+
     /// Carries on from the saved game in `bytes`: play starts where and
     /// when the game was saved, on the world state it was saved on, with
     /// what the player had and the world as it had been left.
@@ -427,6 +451,7 @@ impl EarthOptions {
             latitude_deg: save.latitude_rad.to_degrees(),
             longitude_deg: save.longitude_rad.to_degrees(),
             heading_deg: save.facing_rad.to_degrees(),
+            deck_m: save.height_m,
         });
         self.time = WorldTime::from_unix_seconds(save.world_seconds);
         self.weather_seed = save.weather_seed;
@@ -443,6 +468,16 @@ impl EarthOptions {
             RuleSet::parse(text).map_err(|error| format!("the rules do not read: {error}"))?;
         self.rules.overlay(&rules);
         Ok(())
+    }
+
+    /// The big wheels of the world. With the buildings left out, so are
+    /// they.
+    fn wheels(&self) -> Vec<PlacedWheel> {
+        if self.city {
+            crate::places::big_wheels()
+        } else {
+            Vec::new()
+        }
     }
 
     /// The viewer configuration these options describe.
@@ -468,6 +503,7 @@ impl EarthOptions {
             built: self.city,
             labels: self.names,
             map: self.map,
+            wheels: self.wheels(),
             ..EarthViewerConfig::new(view, self.time)
         }
     }
@@ -483,6 +519,7 @@ impl EarthOptions {
         config.scenario = self.scenario.clone();
         config.arcade = self.arcade;
         config.aloft_m = self.aloft_m;
+        config.deck_m = start.deck_m;
         // The sun, the shops' hours, the streets and the weather all keep
         // the session's clock, which starts at the moment asked for.
         config.start_time = self.time;
@@ -492,6 +529,8 @@ impl EarthOptions {
         config.rules = self.rules.clone();
         config.area = self.area;
         config.neighbours = self.neighbours.clone();
+        config.wheels = self.wheels();
+        config.courts = crate::places::volleyball_courts();
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();
         if (self.time_rate - 1.0).abs() > f64::EPSILON {
@@ -571,6 +610,7 @@ fn parse_start(text: &str) -> Result<PlayStart, String> {
             latitude_deg: named.latitude_deg,
             longitude_deg: named.longitude_deg,
             heading_deg: named.heading_deg,
+            deck_m: named.deck_m,
         });
     }
     let problem = || {
@@ -597,6 +637,7 @@ fn parse_start(text: &str) -> Result<PlayStart, String> {
         latitude_deg,
         longitude_deg,
         heading_deg,
+        deck_m: None,
     })
 }
 
@@ -726,6 +767,7 @@ mod tests {
             state: "base".to_owned(),
             latitude_rad: 34.02_f64.to_radians(),
             longitude_rad: (-118.5_f64).to_radians(),
+            height_m: Some(7.2),
             facing_rad: 90.0_f64.to_radians(),
             health: 0.5,
             money_cents: 4_200,
@@ -740,6 +782,7 @@ mod tests {
         assert_eq!(play.load, Some(save));
         assert!((play.start.latitude_rad.to_degrees() - 34.02).abs() < 1e-9);
         assert!((play.heading_rad.to_degrees() - 90.0).abs() < 1e-9);
+        assert_eq!(play.deck_m, Some(7.2));
         assert_eq!(play.start_time.unix_seconds, 1_707_120_000.0);
         assert_eq!(play.weather_seed, 2024);
         assert_eq!(

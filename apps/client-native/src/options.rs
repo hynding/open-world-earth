@@ -2,6 +2,7 @@
 
 use crate::script::{Stroke, parse_script};
 use earth_composition::EarthOptions;
+use earth_net_udp::Weather;
 
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,8 +33,17 @@ pub(crate) struct Options {
     pub(crate) record_path: Option<String>,
     /// Save the game here when the client closes.
     pub(crate) save_path: Option<String>,
+    /// The folder the game is saved to while it is played.
+    pub(crate) saves: Option<String>,
+    /// Carry on from the newest game in that folder.
+    pub(crate) carry_on: bool,
+    /// How often the game saves itself there, in seconds; 0 for never.
+    pub(crate) autosave_s: f64,
     /// The address of a server to join, when playing with others.
     pub(crate) connect: Option<String>,
+    /// The addresses of the servers to choose from, when the player is to
+    /// choose one.
+    pub(crate) servers: Option<Vec<String>>,
     /// The name to go by on a server.
     pub(crate) name: String,
     /// The private number to give a server, in place of this device's own.
@@ -41,6 +51,8 @@ pub(crate) struct Options {
     /// How long every message to and from a server is held back, in
     /// milliseconds.
     pub(crate) lag_ms: f64,
+    /// The share of datagrams to lose each way over UDP, in per cent.
+    pub(crate) loss_percent: f64,
     /// Where to look from, when, and how finely.
     pub(crate) earth: EarthOptions,
 }
@@ -76,15 +88,29 @@ usage: earth-client [options]
                                              for earth-server --replay
   --save FILE                                save the game when the client
                                              closes
+  --saves FOLDER                             save the game here while it is
+                                             played: when F9 is pressed, every
+                                             two minutes and at the end
+  --continue                                 carry on from the newest game in
+                                             the --saves folder
+  --autosave-seconds N                       how often the game saves itself
+                                             there (120; 0 for never)
   --load FILE                                carry on from a saved game: the
                                              place, the hour, what the player
                                              had and what was broken
   --connect ADDRESS                          play with others on a server,
-                                             such as ws://example.org:7777.
+                                             such as ws://example.org:7777, or
+                                             udp://example.org:7777 to be held
+                                             up less by a poor line.
                                              Enter opens a line to say
+  --servers FILE                             choose a server to join from the
+                                             list in a file, an address to a
+                                             line, by pressing its number
   --name NAME                                the name to go by there (Player)
   --lag-ms N                                 hold every message to and from
                                              the server back N milliseconds
+  --loss-percent N                           lose that share of what goes each
+                                             way over udp://, to try a poor line
 and, each with -- in front:";
     /// The folder tiles are read from unless `--tiles` says otherwise: where
     /// the pipeline writes them.
@@ -94,6 +120,19 @@ and, each with -- in front:";
     const DEFAULT_CAPTURE_FRAMES: u32 = 300;
     /// The default window size in logical pixels.
     const DEFAULT_SIZE_PX: (u32, u32) = (1280, 720);
+
+    /// What the link to a server is to be like on top of what it is.
+    pub(crate) fn weather(&self) -> Weather {
+        Weather {
+            delay_seconds: self.lag_ms / 1_000.0,
+            loss: self.loss_percent / 100.0,
+        }
+    }
+
+    /// Whether a server keeps the session, and not this program.
+    pub(crate) fn plays_elsewhere(&self) -> bool {
+        self.connect.is_some() || self.servers.is_some()
+    }
 
     /// Reads the options from the arguments after the program name.
     pub(crate) fn parse(arguments: &[String]) -> Result<Self, String> {
@@ -110,10 +149,15 @@ and, each with -- in front:";
             headless: false,
             record_path: None,
             save_path: None,
+            saves: None,
+            carry_on: false,
+            autosave_s: earth_composition::AUTOSAVE_EVERY_S,
             connect: None,
+            servers: None,
             name: "Player".to_owned(),
             token: None,
             lag_ms: 0.0,
+            loss_percent: 0.0,
             earth: EarthOptions::default(),
         };
         let mut rest = arguments.iter();
@@ -173,7 +217,25 @@ and, each with -- in front:";
                     options.earth.record = true;
                 }
                 "--save" => options.save_path = Some(value()?.clone()),
+                "--saves" => options.saves = Some(value()?.clone()),
+                "--continue" => options.carry_on = true,
+                "--autosave-seconds" => {
+                    let text = value()?;
+                    options.autosave_s = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|every| every.is_finite() && *every >= 0.0)
+                        .ok_or_else(|| {
+                            format!("--autosave-seconds: {text} is not a number from 0 up")
+                        })?;
+                }
                 "--connect" => options.connect = Some(value()?.clone()),
+                "--servers" => {
+                    let file = value()?;
+                    let text = std::fs::read_to_string(file)
+                        .map_err(|error| format!("--servers: {file}: {error}"))?;
+                    options.servers = Some(earth_composition::parse_servers(&text));
+                }
                 "--name" => options.name = value()?.clone(),
                 "--token" => {
                     let text = value()?;
@@ -193,6 +255,14 @@ and, each with -- in front:";
                         .ok()
                         .filter(|lag| (0.0..=2_000.0).contains(lag))
                         .ok_or_else(|| format!("--lag-ms: {text} is not between 0 and 2000"))?;
+                }
+                "--loss-percent" => {
+                    let text = value()?;
+                    options.loss_percent = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|loss| (0.0..=90.0).contains(loss))
+                        .ok_or_else(|| format!("--loss-percent: {text} is not between 0 and 90"))?;
                 }
                 "--load" => {
                     let file = value()?;
@@ -237,10 +307,23 @@ and, each with -- in front:";
                 }
             }
         }
-        if options.connect.is_some() {
-            if options.record_path.is_some() || options.save_path.is_some() {
+        if options.carry_on && options.saves.is_none() {
+            return Err("--continue needs --saves, the folder the games are in".to_owned());
+        }
+        if options.carry_on && options.earth.load.is_some() {
+            return Err("--continue and --load each name a game to carry on from".to_owned());
+        }
+        if options.connect.is_some() && options.servers.is_some() {
+            return Err("--connect and --servers each say what to join".to_owned());
+        }
+        if options.plays_elsewhere() {
+            if options.record_path.is_some()
+                || options.save_path.is_some()
+                || options.saves.is_some()
+            {
                 return Err(
-                    "--record and --save belong to the server when playing with others".to_owned(),
+                    "--record, --save and --saves belong to the server when playing with others"
+                        .to_owned(),
                 );
             }
             // The camera waits where the server's players usually start
@@ -285,6 +368,18 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_of_saves_is_read() {
+        let options = parse(&["--saves", "games", "--continue"]).unwrap();
+        assert_eq!(options.saves.as_deref(), Some("games"));
+        assert!(options.carry_on && options.autosave_s > 0.0);
+        let never = parse(&["--saves", "games", "--autosave-seconds", "0"]).unwrap();
+        assert_eq!(never.autosave_s, 0.0);
+        assert!(parse(&["--continue"]).is_err());
+        assert!(parse(&["--saves", "games", "--connect", "a"]).is_err());
+        assert!(parse(&["--autosave-seconds", "-1"]).is_err());
+    }
+
+    #[test]
     fn joining_a_server_is_read_and_plays() {
         let options = parse(&[
             "--connect",
@@ -302,8 +397,12 @@ mod tests {
         assert_eq!(options.token, Some(42));
         assert!(options.earth.play.is_some());
         assert!(parse(&["--connect", "a", "--save", "b"]).is_err());
+        assert!(parse(&["--servers", "/no/such/file"]).is_err());
         assert!(parse(&["--token", "0"]).is_err());
         assert!(parse(&["--lag-ms", "many"]).is_err());
+        assert!(parse(&["--loss-percent", "100"]).is_err());
+        let poor = parse(&["--connect", "udp://a:1", "--loss-percent", "5"]).unwrap();
+        assert!((poor.weather().loss - 0.05).abs() < 1e-9);
         assert!(parse(&[]).unwrap().connect.is_none());
     }
 
