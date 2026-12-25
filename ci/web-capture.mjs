@@ -10,6 +10,8 @@
 //     --and-for TEXT     and until another line contains this text too
 //     --seconds N        how long to wait at most (default 60); with no
 //                        --wait-for, how long to wait before the screenshot
+//     --size WxH         the page's size in pixels (default 1280x720); a
+//                        smaller one is drawn sooner in software
 //     --microphone beeps give the page a microphone that hears a beep every
 //                        second, without asking
 //     --hold-key KEY     once the awaited lines have come, click the page
@@ -17,6 +19,10 @@
 //     --until TEXT       and let it go when a console line contains this
 //                        text; needs --hold-key, and is waited for as long
 //                        again as --seconds
+//
+// With WEB_CAPTURE_SWIFTSHADER set, the tab is drawn wholly by Chromium's own
+// software renderer. Some machines need it: with the system's Vulkan driver
+// the page runs there and its pictures come out empty.
 //
 // Exits non-zero if the page reports an error, shows its failure message, or
 // never prints the awaited line.
@@ -35,6 +41,7 @@ const options = {
   "wait-for": "",
   "and-for": "",
   seconds: "60",
+  size: "1280x720",
   microphone: "",
   "hold-key": "",
   until: "",
@@ -49,6 +56,11 @@ for (let index = 0; index < rest.length; index += 2) {
 }
 if ((options["hold-key"] === "") !== (options.until === "")) {
   console.error("--hold-key and --until go together");
+  process.exit(2);
+}
+const [, width, height] = (/^(\d+)x(\d+)$/.exec(options.size) ?? []).map(Number);
+if (!width || !height) {
+  console.error("--size is a width and a height, such as 1280x720");
   process.exit(2);
 }
 if (!["", "beeps"].includes(options.microphone)) {
@@ -124,7 +136,9 @@ const browser = await chromium.launch({
   args: [
     "--enable-unsafe-webgpu",
     "--enable-features=Vulkan,WebGPU",
-    "--use-angle=vulkan",
+    ...(process.env.WEB_CAPTURE_SWIFTSHADER
+      ? ["--use-angle=swiftshader", "--use-vulkan=swiftshader"]
+      : ["--use-angle=vulkan"]),
     "--ignore-gpu-blocklist",
     "--enable-webgpu-developer-features",
     ...(options.microphone
@@ -132,7 +146,7 @@ const browser = await chromium.launch({
       : []),
   ],
 });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width, height } });
 const errors = [];
 const lines = [];
 let awaited = options["wait-for"] === "";
@@ -166,7 +180,7 @@ if (options["wait-for"] || options["and-for"]) {
 }
 if (options["hold-key"] && awaited && alsoAwaited) {
   // The keys go to whatever has the focus: the canvas, once clicked.
-  await page.mouse.click(640, 360);
+  await page.mouse.click(width / 2, height / 2);
   await page.keyboard.down(options["hold-key"]);
   const deadline = Date.now() + waitSeconds * 1000;
   while (!reached && Date.now() < deadline) await page.waitForTimeout(250);

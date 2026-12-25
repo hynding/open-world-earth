@@ -1492,8 +1492,9 @@ await_line "$out/secure-Ben.log" 'session: speaking nearby: Ada' 300
 
 # Hal is a browser tab whose microphone is open. The certificate's hash
 # follows a # in the address, so the address goes last in the page's own.
+# The tab is small, because what is tried here is what it hears.
 node ci/web-capture.mjs apps/client-web/dist "$out/web-secure.png" --tiles "$tiles" \
-    --query "name=Hal&fixed-detail&voice=open&connect=$address" --microphone beeps \
+    --query "name=Hal&fixed-detail&voice=open&connect=$address" --microphone beeps --size 480x270 \
     --wait-for 'session: speaking nearby: Ada' --and-for "terrain settled" --seconds 1800 \
     > "$out/secure-web.log" 2>&1 \
     || { echo "secure: the browser tab failed; see $out/secure-web.log" >&2; tail -n 5 "$out/secure-web.log" >&2; exit 1; }
