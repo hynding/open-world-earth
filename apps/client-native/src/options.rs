@@ -53,6 +53,8 @@ pub(crate) struct Options {
     pub(crate) lag_ms: f64,
     /// The share of datagrams to lose each way over UDP, in per cent.
     pub(crate) loss_percent: f64,
+    /// Say how long the parts of the frames took when the client closes.
+    pub(crate) timings: bool,
     /// Hear a tone where the microphone would be, to try voices with.
     pub(crate) tone_microphone: bool,
     /// Save what is heard here when the client closes, in place of playing it.
@@ -86,6 +88,9 @@ usage: earth-client [options]
   --sound-file FILE.wav                      save what is heard to a file when
                                              the client closes, in place of
                                              playing it; also with --headless
+  --timings                                  say how long the parts of the
+                                             frames took when the client
+                                             closes
   --scenario-file FILE                       play the scenario in a file; its
                                              script is written in Rhai
   --rules FILE                               rules of the simulation, one
@@ -171,6 +176,7 @@ and, each with -- in front:";
             token: None,
             lag_ms: 0.0,
             loss_percent: 0.0,
+            timings: false,
             tone_microphone: false,
             sound_path: None,
             earth: EarthOptions::default(),
@@ -227,6 +233,7 @@ and, each with -- in front:";
                     };
                 }
                 "--headless" => options.headless = true,
+                "--timings" => options.timings = true,
                 "--record" => {
                     options.record_path = Some(value()?.clone());
                     options.earth.record = true;
@@ -449,7 +456,8 @@ mod tests {
         assert_eq!(options.capture_path, None);
         assert_eq!((options.width_px, options.height_px), (1280, 720));
         assert_eq!(options.tiles, "data/tiles");
-        assert!(!options.test_scene);
+        assert!(!options.test_scene && !options.timings);
+        assert!(parse(&["--timings"]).unwrap().timings);
         assert_eq!(options.earth, EarthOptions::default());
     }
 

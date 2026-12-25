@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 ow-port-platform.workspace = true
 ow-port-storage.workspace = true
+ow-port-task.workspace = true
 ow-port-telemetry.workspace = true
 ow-port-voice.workspace = true
 

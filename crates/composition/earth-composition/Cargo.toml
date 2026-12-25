@@ -26,7 +26,9 @@ ow-session.workspace = true
 ow-sound.workspace = true
 ow-weather.workspace = true
 ow-port-script.workspace = true
+ow-port-task.workspace = true
 ow-port-physics.workspace = true
+ow-null.workspace = true
 ow-port-net.workspace = true
 ow-port-storage.workspace = true
 earth-physics-rapier.workspace = true
@@ -42,7 +44,6 @@ earth-physics-avian.workspace = true
 
 [dev-dependencies]
 ow-tile-store.workspace = true
-ow-null.workspace = true
 ow-conformance.workspace = true
 
 [lints]

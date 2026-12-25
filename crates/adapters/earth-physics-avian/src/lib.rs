@@ -33,10 +33,10 @@ use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_physics::{
     BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
     JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
-    Shape, ShapeHit,
+    ReadyShape, Shape, ShapeHit, ShapeMaker,
 };
 use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 /// The longest step taken at once, in seconds. A longer one is cut to
@@ -268,6 +268,9 @@ impl AvianPhysics {
                 )
                 .map_err(|error| PhysicsError::InvalidData(format!("{error:?}")))
             }
+            Shape::Ready(ready) => ready.get::<Collider>().cloned().ok_or_else(|| {
+                PhysicsError::InvalidData("another adapter worked this shape out".to_owned())
+            }),
             Shape::HeightField { .. } => Err(PhysicsError::Unsupported("height fields".to_owned())),
         }
     }
@@ -454,6 +457,13 @@ impl PhysicsPort for AvianPhysics {
         world.despawn(entity);
         self.settle();
         Ok(())
+    }
+
+    fn shape_maker(&self) -> ShapeMaker {
+        Arc::new(|shape| match Self::shape(&shape) {
+            Ok(ready) => Shape::Ready(ReadyShape::new(ready)),
+            Err(_) => shape,
+        })
     }
 
     fn add_collider(
@@ -855,7 +865,9 @@ impl PhysicsPort for AvianPhysics {
         }
         let swept = match shape {
             // Only solid shapes with a middle can be swept.
-            Shape::TriangleMesh { .. } | Shape::HeightField { .. } => return None,
+            Shape::TriangleMesh { .. } | Shape::HeightField { .. } | Shape::Ready(_) => {
+                return None;
+            }
             _ => Self::shape(shape).ok()?,
         };
         let start = self.local(from.translation);
@@ -916,14 +928,14 @@ mod tests {
     use ow_runtime::play::check::{
         CROWD, check_animals, check_blackout, check_body_lead, check_breach, check_bridge,
         check_bus, check_collide, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
-        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_fence,
-        check_fire, check_fishing, check_gear, check_handover, check_jump, check_junctions,
-        check_kerb, check_knock, check_lamp, check_landmark, check_law, check_pet, check_play,
-        check_power_pole, check_quake, check_ragdoll, check_rewind, check_round, check_session,
-        check_shared, check_shove, check_solid, check_sound, check_street_things, check_strike,
-        check_sub, check_surf, check_surge, check_swim_lead, check_together, check_town,
-        check_train, check_voice, check_voice_across, check_volley, check_walls, check_waves,
-        check_wheel,
+        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_equipment,
+        check_fence, check_fire, check_fishing, check_gear, check_handover, check_jump,
+        check_junctions, check_kerb, check_knock, check_lamp, check_landmark, check_law, check_pet,
+        check_play, check_power_pole, check_quake, check_ragdoll, check_rewind, check_round,
+        check_session, check_shared, check_shove, check_solid, check_sound, check_street_things,
+        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_together,
+        check_town, check_train, check_voice, check_voice_across, check_volley, check_walls,
+        check_waves, check_wheel,
     };
 
     #[test]
@@ -1285,6 +1297,11 @@ mod tests {
     #[test]
     fn a_car_brings_down_a_power_pole_on_avian() {
         check_power_pole(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn things_are_held_thrown_and_fired_on_avian() {
+        check_equipment(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]

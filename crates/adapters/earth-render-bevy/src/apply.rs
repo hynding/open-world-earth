@@ -173,35 +173,54 @@ fn with_mip_chain(mut pixels: Vec<u8>, width: u32, height: u32) -> (Vec<u8>, u32
     if pixels.len() != w * h * 4 || w == 0 || h == 0 {
         return (pixels, 1);
     }
+    // All the smaller copies together are a third of the size of the first.
+    pixels.reserve(pixels.len() / 3 + 4 * (usize::BITS as usize));
     let mut levels = 1;
     let mut start = 0;
     while w > 1 || h > 1 {
         let (next_w, next_h) = ((w / 2).max(1), (h / 2).max(1));
-        let mut next = Vec::with_capacity(next_w * next_h * 4);
-        for y in 0..next_h {
-            for x in 0..next_w {
-                let (x0, y0) = ((x * 2).min(w - 1), (y * 2).min(h - 1));
-                let (x1, y1) = ((x * 2 + 1).min(w - 1), (y * 2 + 1).min(h - 1));
-                for channel in 0..4 {
-                    let at = |px: usize, py: usize| {
-                        u32::from(
-                            pixels
-                                .get(start + (py * w + px) * 4 + channel)
-                                .copied()
-                                .unwrap_or(0),
-                        )
-                    };
-                    let sum = at(x0, y0) + at(x1, y0) + at(x0, y1) + at(x1, y1);
-                    next.push(((sum + 2) / 4) as u8);
-                }
-            }
+        let end = pixels.len();
+        pixels.resize(end + next_w * next_h * 4, 0);
+        let (before, next) = pixels.split_at_mut(end);
+        let level = before.get(start..).unwrap_or_default();
+        for (y, out) in next.chunks_exact_mut(next_w * 4).enumerate() {
+            let row = |y: usize| {
+                let at = y.min(h - 1) * w * 4;
+                level.get(at..at + w * 4).unwrap_or_default()
+            };
+            halve_rows(row(y * 2), row(y * 2 + 1), out);
         }
-        start = pixels.len();
-        pixels.extend_from_slice(&next);
+        start = end;
         (w, h) = (next_w, next_h);
         levels += 1;
     }
     (pixels, levels)
+}
+
+/// Averages two rows of four-byte pixels, one over the other, into a row of
+/// half as many. Rows one pixel wide are averaged down to that one.
+fn halve_rows(upper: &[u8], lower: &[u8], out: &mut [u8]) {
+    let mean = |a: u8, b: u8, c: u8, d: u8| {
+        ((u16::from(a) + u16::from(b) + u16::from(c) + u16::from(d) + 2) / 4) as u8
+    };
+    if let ([a0, a1, a2, a3], [b0, b1, b2, b3]) = (upper, lower) {
+        let one = [(a0, b0), (a1, b1), (a2, b2), (a3, b3)];
+        for (out, (a, b)) in out.iter_mut().zip(one) {
+            *out = mean(*a, *a, *b, *b);
+        }
+        return;
+    }
+    let (upper, _) = upper.as_chunks::<8>();
+    let (lower, _) = lower.as_chunks::<8>();
+    let (out, _) = out.as_chunks_mut::<4>();
+    for ((out, a), b) in out.iter_mut().zip(upper).zip(lower) {
+        *out = [
+            mean(a[0], a[4], b[0], b[4]),
+            mean(a[1], a[5], b[1], b[5]),
+            mean(a[2], a[6], b[2], b[6]),
+            mean(a[3], a[7], b[3], b[7]),
+        ];
+    }
 }
 
 fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -> StandardMaterial {
@@ -574,6 +593,34 @@ mod tests {
         assert_eq!(chain.len(), (8 + 2 + 1) * 4);
         assert_eq!(&chain[32..40], &[255, 255, 255, 255, 0, 0, 0, 255]);
         assert_eq!(&chain[40..44], &[128, 128, 128, 255]);
+    }
+
+    #[test]
+    fn a_smaller_level_is_the_mean_of_the_four_pixels_under_each_of_its_own() {
+        for (width, height) in [(1, 1), (1, 6), (6, 1), (5, 3), (16, 16), (7, 12)] {
+            let pixels: Vec<u8> = (0..width * height * 4)
+                .map(|at| (at * 37 % 251) as u8)
+                .collect();
+            let (chain, levels) = with_mip_chain(pixels, width as u32, height as u32);
+            let (mut w, mut h, mut start) = (width, height, 0);
+            for _ in 1..levels {
+                let (next_w, next_h) = ((w / 2).max(1), (h / 2).max(1));
+                let next = start + w * h * 4;
+                for at in 0..next_w * next_h * 4 {
+                    let (x, y, channel) = (at / 4 % next_w, at / 4 / next_w, at % 4);
+                    let sum: u32 = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                        .map(|(right, down)| {
+                            let (x, y) = ((x * 2 + right).min(w - 1), (y * 2 + down).min(h - 1));
+                            u32::from(chain[start + (y * w + x) * 4 + channel])
+                        })
+                        .iter()
+                        .sum();
+                    assert_eq!(u32::from(chain[next + at]), (sum + 2) / 4);
+                }
+                (w, h, start) = (next_w, next_h, next);
+            }
+            assert_eq!((w, h, chain.len()), (1, 1, start + 4));
+        }
     }
 
     #[test]

@@ -22,17 +22,19 @@ use earth_composition::{
 use earth_geodata_pack::open_tiles;
 use earth_microphone_cpal::DeviceMicrophone;
 use earth_platform_native::{
-    FileStorage, PacedHost, StderrTelemetry, ToneMicrophone, device_token, probe,
+    FileStorage, PacedHost, StderrTelemetry, TimedTelemetry, Timings, ToneMicrophone, WorkerTasks,
+    device_token, print_timings, probe,
 };
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use earth_render_wgpu::{WgpuHostConfig, wgpu_adapters};
 use options::Options;
-use ow_null::{HeadlessHost, NullAudio, NullPlatform, NullRender, NullUi};
+use ow_null::{HeadlessHost, InlineTasks, NullAudio, NullPlatform, NullRender, NullUi};
 use ow_port_audio::AudioPort;
 use ow_port_geodata::GeodataPort;
 use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformPort};
 use ow_port_render::RenderPort;
-use ow_port_telemetry::Severity;
+use ow_port_task::TaskPort;
+use ow_port_telemetry::{Severity, TelemetryPort};
 use ow_port_ui::UiPort;
 use ow_port_voice::MicrophonePort;
 use ow_runtime::Simulation;
@@ -45,6 +47,41 @@ use tape::Taped;
 /// The tiles at a location: a folder of them, or a pack file.
 fn tiles_at(location: &str) -> Box<dyn GeodataPort> {
     open_tiles(location, |folder| Box::new(FileStorage::read_only(folder)))
+}
+
+/// Where one half of the session's log lines go, and with `timed` what
+/// measures it, kept with its `name` in `measured` for the end.
+fn telemetry(
+    timed: bool,
+    name: &'static str,
+    measured: &mut Vec<(&'static str, Timings)>,
+) -> Box<dyn TelemetryPort> {
+    let log = Box::new(StderrTelemetry::new(Severity::Info));
+    if !timed {
+        return log;
+    }
+    let telemetry = TimedTelemetry::new(log);
+    measured.push((name, telemetry.timings()));
+    Box::new(telemetry)
+}
+
+/// What makes the tiles: threads beside the frame, or the frame itself in
+/// a run that draws nothing, or one picture at its end: its frames would be
+/// over before the threads were done.
+fn tasks(in_frame: bool, workers: fn() -> WorkerTasks) -> Box<dyn TaskPort> {
+    if in_frame {
+        Box::new(InlineTasks::new())
+    } else {
+        Box::new(workers())
+    }
+}
+
+/// How many threads make the ground that players stand on. It is little work
+/// next to what is drawn, but must not wait for that.
+const GROUND_THREADS: usize = 2;
+
+fn ground_tasks() -> WorkerTasks {
+    WorkerTasks::with_threads(GROUND_THREADS)
 }
 
 /// A session that saves its recording, its game or both to files when
@@ -231,6 +268,10 @@ fn main() -> ExitCode {
     } else {
         Box::new(ScriptedPlatform::new(platform, options.script))
     };
+    // A run that draws nothing, or one picture at its end, makes its tiles in
+    // the frame.
+    let in_frame = options.headless || options.thin_renderer;
+    let mut measured = Vec::new();
     let mut simulation = if options.test_scene {
         single_player_test_scene(render, platform)
     } else if elsewhere {
@@ -253,8 +294,11 @@ fn main() -> ExitCode {
             microphone,
             tiles: tiles_at(&options.tiles),
             server_tiles: tiles_at(&options.tiles),
-            telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
-            server_telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
+            task: tasks(in_frame, WorkerTasks::for_this_machine),
+            server_task: Box::new(InlineTasks::new()),
+            telemetry: telemetry(options.timings, "the client's half", &mut measured),
+            // The server is somewhere else.
+            server_telemetry: telemetry(false, "", &mut measured),
             script: Box::new(ow_null::NullScript::new()),
         };
         remote_earth(
@@ -273,8 +317,10 @@ fn main() -> ExitCode {
             microphone,
             tiles: tiles_at(&options.tiles),
             server_tiles: tiles_at(&options.tiles),
-            telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
-            server_telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
+            task: tasks(in_frame, WorkerTasks::for_this_machine),
+            server_task: tasks(in_frame, ground_tasks),
+            telemetry: telemetry(options.timings, "the client's half", &mut measured),
+            server_telemetry: telemetry(options.timings, "the server's half", &mut measured),
             script: Box::new(earth_composition::Scripts::new()),
         };
         single_player_earth(adapters, &options.earth)
@@ -318,7 +364,11 @@ fn main() -> ExitCode {
         Some((recorder, path)) => Box::new(Taped::new(session, recorder, path)),
         None => session,
     };
-    match host.run(session) {
+    let outcome = host.run(session);
+    for (name, timings) in &measured {
+        print_timings(timings, name);
+    }
+    match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             let _ = writeln!(std::io::stderr(), "{problem}");
