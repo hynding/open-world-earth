@@ -6,7 +6,7 @@
 //! those towers stand in.
 
 use crate::kit::{Kit, Wall, paint};
-use ow_assembly::{Piece, PieceShape, Track, TrackError, TrackLook, TrackShape, Train};
+use ow_assembly::{Piece, PieceShape, Ride, Track, TrackError, TrackLook, TrackShape, Train};
 use ow_math::{Quat, Vec3};
 use ow_runtime::LandmarkModel;
 
@@ -244,7 +244,7 @@ pub(crate) fn coaster() -> LandmarkModel {
     };
     kit.add_all(track.pieces(&look), Vec3::ZERO, Quat::IDENTITY);
     LandmarkModel {
-        trains: vec![Train {
+        rides: vec![Ride::Train(Train {
             track,
             cars: (0..CARS).map(|place| car(place == 0)).collect(),
             spacing_m: CAR_SPACING_M,
@@ -261,7 +261,7 @@ pub(crate) fn coaster() -> LandmarkModel {
                 STATION_FLOOR_M + PLATFORM_TOP_M - THROUGH[0][1],
                 0.0,
             ),
-        }],
+        })],
         ..kit.finish("coaster")
     }
 }
@@ -286,7 +286,9 @@ mod tests {
     #[test]
     fn every_car_is_got_on_from_the_platform_or_its_top_step() {
         let model = coaster();
-        let train = &model.trains[0];
+        let Ride::Train(train) = &model.rides[0] else {
+            unreachable!("the coaster has a train");
+        };
         assert_eq!(train.seats.len() * train.cars.len(), 30);
         for car in train.cars_at(0.0) {
             let door = car.at + car.rotation.rotate(train.door);

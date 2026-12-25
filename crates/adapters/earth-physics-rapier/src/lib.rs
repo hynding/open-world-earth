@@ -682,16 +682,16 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_animals, check_blackout, check_body_lead, check_breach, check_bridge,
-        check_bus, check_collide, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
-        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_equipment,
-        check_fence, check_fence_by_hand, check_fire, check_fishing, check_garden_wall, check_gear,
-        check_handover, check_haul, check_jump, check_junctions, check_kerb, check_knock,
-        check_lamp, check_landmark, check_law, check_pass, check_pet, check_play, check_power_pole,
-        check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
-        check_shove, check_solid, check_sound, check_street_things, check_strike, check_sub,
-        check_surf, check_surge, check_swim_lead, check_thicket, check_together, check_town,
-        check_train, check_tram, check_voice, check_voice_across, check_volley, check_walls,
-        check_waves, check_wheel,
+        check_bus, check_carousel, check_collide, check_craft_lead, check_crash, check_crossing,
+        check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_drive_lead,
+        check_equipment, check_fence, check_fence_by_hand, check_fire, check_fishing,
+        check_garden_wall, check_gear, check_handover, check_haul, check_jump, check_junctions,
+        check_kerb, check_knock, check_lamp, check_landmark, check_law, check_pass, check_pet,
+        check_play, check_power_pole, check_quake, check_ragdoll, check_rewind, check_round,
+        check_session, check_shared, check_shove, check_solid, check_sound, check_street_things,
+        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_thicket,
+        check_together, check_town, check_train, check_tram, check_voice, check_voice_across,
+        check_volley, check_walls, check_waves, check_wheel,
     };
 
     #[test]
@@ -1004,6 +1004,13 @@ mod tests {
     fn a_player_rides_a_roller_coaster_on_rapier() {
         let report = check_train(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.highest_m > 11.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_rides_a_carousel_on_rapier() {
+        let report = check_carousel(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.carried_m > 1.0, "{report:?}");
+        assert!(report.rose_m > 0.3, "{report:?}");
     }
 
     #[test]
