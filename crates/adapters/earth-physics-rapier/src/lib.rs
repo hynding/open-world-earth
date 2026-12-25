@@ -7,14 +7,16 @@
 
 use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_physics::{
-    BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, MassProperties,
-    PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit, Shape, ShapeHit,
+    BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
+    JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
+    Shape, ShapeHit,
 };
 use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::{
     ActiveEvents, ColliderBuilder, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
-    EventHandler, PhysicsWorld, Pose, QueryFilter, Ray, Real, RigidBodyBuilder, RigidBodyHandle,
-    RigidBodySet, Rotation, SharedShape, SoftBodySet, SoftBodyTearEvent, TriMeshFlags, Vector,
+    EventHandler, GenericJoint, GenericJointBuilder, ImpulseJointHandle, JointAxesMask, JointAxis,
+    PhysicsWorld, Pose, QueryFilter, Ray, Real, RigidBodyBuilder, RigidBodyHandle, RigidBodySet,
+    Rotation, SharedShape, SoftBodySet, SoftBodyTearEvent, TriMeshFlags, Vector,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -42,6 +44,43 @@ fn quat(r: Rotation) -> Quat {
 
 fn is_finite(v: Vec3) -> bool {
     v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
+}
+
+/// The least angle of a cone that is only limited outward: below any angle
+/// the cone measures, so that the limit never holds the joint at rest.
+const NO_LEAST_RAD: f32 = -1.0;
+
+/// Rapier's own form of a joint: its first angular axis is the port's axis.
+fn joint_data(desc: &JointDesc) -> GenericJoint {
+    let points = JointAxesMask::LIN_AXES;
+    let (axis, locked) = match desc.kind {
+        JointKind::Ball { axis, .. } => (axis, points),
+        JointKind::Hinge { axis, .. } => {
+            (axis, points | JointAxesMask::ANG_Y | JointAxesMask::ANG_Z)
+        }
+    };
+    let turn = GenericJoint::complete_ang_frame(vector(axis.normalize_or(Vec3::X)));
+    let joint = GenericJointBuilder::new(locked)
+        .local_frame1(Pose::from_parts(vector(desc.first_anchor_m), turn))
+        .local_frame2(Pose::from_parts(vector(desc.second_anchor_m), turn))
+        .contacts_enabled(false);
+    match desc.kind {
+        // The two other axes together make a cone about the first.
+        JointKind::Ball {
+            swing_rad,
+            twist_rad,
+            ..
+        } => joint
+            .coupled_axes(JointAxesMask::ANG_Y | JointAxesMask::ANG_Z)
+            .limits(JointAxis::AngX, [-twist_rad, twist_rad])
+            .limits(JointAxis::AngY, [NO_LEAST_RAD, swing_rad]),
+        JointKind::Hinge {
+            least_rad,
+            most_rad,
+            ..
+        } => joint.limits(JointAxis::AngX, [least_rad, most_rad]),
+    }
+    .build()
 }
 
 /// Collects the pairs of colliders that began touching during a step.
@@ -83,6 +122,7 @@ pub struct RapierPhysics {
     origin: DVec3,
     bodies: BTreeMap<u64, RigidBodyHandle>,
     colliders: BTreeMap<u64, ColliderHandle>,
+    joints: BTreeMap<u64, ImpulseJointHandle>,
     next_id: u64,
     /// Bodies given a force or a turning force since the last step.
     pushed: BTreeSet<u64>,
@@ -105,6 +145,7 @@ impl RapierPhysics {
             origin: DVec3::ZERO,
             bodies: BTreeMap::new(),
             colliders: BTreeMap::new(),
+            joints: BTreeMap::new(),
             next_id: 1,
             pushed: BTreeSet::new(),
             started: Started::default(),
@@ -232,6 +273,7 @@ impl PhysicsPort for RapierPhysics {
             triangle_meshes: true,
             height_fields: false,
             shape_casts: true,
+            joints: true,
         }
     }
 
@@ -289,6 +331,10 @@ impl PhysicsPort for RapierPhysics {
             world.colliders.get(*collider).and_then(|c| c.parent()) != Some(handle)
         });
         self.world.remove_body(handle);
+        // Its joints went with it.
+        let world = &self.world;
+        self.joints
+            .retain(|_, joint| world.impulse_joints.get(*joint).is_some());
         Ok(())
     }
 
@@ -346,6 +392,29 @@ impl PhysicsPort for RapierPhysics {
         if let Some(owner) = parent.and_then(|parent| bodies.get_mut(parent)) {
             owner.recompute_mass_properties_from_colliders(colliders);
         }
+        Ok(())
+    }
+
+    fn create_joint(&mut self, desc: JointDesc) -> Result<JointId, PhysicsError> {
+        if let Some(problem) = desc.problem() {
+            return Err(PhysicsError::InvalidData(problem.to_owned()));
+        }
+        let (first, second) = (self.handle(desc.first)?, self.handle(desc.second)?);
+        let handle = self
+            .world
+            .insert_impulse_joint(first, second, joint_data(&desc));
+        let id = self.next_id;
+        self.next_id += 1;
+        self.joints.insert(id, handle);
+        Ok(JointId(id))
+    }
+
+    fn remove_joint(&mut self, joint: JointId) -> Result<(), PhysicsError> {
+        let handle = self
+            .joints
+            .remove(&joint.0)
+            .ok_or(PhysicsError::UnknownJoint(joint))?;
+        self.world.remove_impulse_joint(handle);
         Ok(())
     }
 
@@ -603,9 +672,9 @@ mod tests {
         CROWD, check_breach, check_collide, check_crash, check_crowd_timed, check_cycle,
         check_damage, check_day, check_drive_lead, check_fire, check_fishing, check_gear,
         check_handover, check_jump, check_junctions, check_knock, check_law, check_pet, check_play,
-        check_quake, check_rewind, check_round, check_session, check_shared, check_shove,
-        check_solid, check_sub, check_surf, check_surge, check_swim_lead, check_together,
-        check_town,
+        check_quake, check_ragdoll, check_rewind, check_round, check_session, check_shared,
+        check_shove, check_solid, check_sub, check_surf, check_surge, check_swim_lead,
+        check_together, check_town,
     };
 
     #[test]
@@ -712,6 +781,14 @@ mod tests {
             report.fall_health_left > 0.0 && report.fall_health_left < 1.0,
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn someone_knocked_down_falls_limb_by_limb_on_rapier() {
+        let report = check_ragdoll(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.limp, "{report:?}");
+        assert!(report.neck_most_m > 0.1, "{report:?}");
+        assert!(report.thrown_m > 1.0, "{report:?}");
     }
 
     #[test]

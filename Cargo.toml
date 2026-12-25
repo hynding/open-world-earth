@@ -64,7 +64,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
 bytes = "1"
 rapier3d = "0.36"
-avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-f32"] }
+avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-f32", "xpbd_joints"] }
 # Scripts: no modules, files or clock. `internals` gives the hook that sends
 # unknown function calls to the host; its shape may change between releases,
 # so the version is held to one minor release.
