@@ -691,11 +691,11 @@ mod tests {
         check_lamp_shot, check_landmark, check_law, check_market, check_pass, check_pet,
         check_play, check_power_pole, check_quake, check_ragdoll, check_rewind, check_riders,
         check_round, check_sail, check_scooter, check_session, check_shared, check_shove,
-        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_street_things,
-        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_thicket,
-        check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
-        check_voice, check_voice_across, check_volley, check_walls, check_waves, check_wheel,
-        check_window_shot,
+        check_slide, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
+        check_thicket, check_together, check_tow, check_town, check_train, check_tram,
+        check_tram_riders, check_voice, check_voice_across, check_volley, check_walls, check_waves,
+        check_wheel, check_window_shot,
     };
 
     #[test]
@@ -872,6 +872,12 @@ mod tests {
     #[test]
     fn a_band_plays_on_a_solid_stage() {
         check_concert(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_bank_comes_down_after_days_of_rain() {
+        let report = check_slide(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.on_the_road >= 2, "{report:?}");
     }
 
     #[test]
