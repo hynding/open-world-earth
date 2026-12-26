@@ -22,6 +22,7 @@ web-sys = { workspace = true, features = ["Window", "Navigator", "Document", "El
 
 [dev-dependencies]
 ow-conformance.workspace = true
+ow-null.workspace = true
 
 [lints]
 workspace = true

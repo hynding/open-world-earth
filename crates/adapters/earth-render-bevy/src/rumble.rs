@@ -20,7 +20,8 @@ fn request(rumble: Rumble, gamepad: Entity) -> GamepadRumbleRequest {
 }
 
 /// Passes on what the core asked for in this frame to every gamepad. One without
-/// motors does nothing with it, and so does a browser's.
+/// motors does nothing with it, and so does a browser's, which the platform
+/// adapter for browsers shakes.
 pub(crate) fn shake_gamepads(
     shared: Res<SharedResource>,
     gamepads: Query<Entity, With<Gamepad>>,

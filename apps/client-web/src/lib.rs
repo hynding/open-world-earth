@@ -54,8 +54,8 @@ mod start {
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
         ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebMicrophone, WebNarrator,
-        WebSocketNet, WebTransportNet, device_token, page_fragment, probe, query_parameter,
-        report_panics_to_console, require_webgpu, show_message,
+        WebRumble, WebSocketNet, WebTransportNet, device_token, page_fragment, probe,
+        query_parameter, report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -133,7 +133,7 @@ mod start {
             let tasks = TabTasks::new();
             let mut adapters = ClientAdapters {
                 render: Box::new(render),
-                platform: Box::new(platform),
+                platform: Box::new(WebRumble::new(Box::new(platform))),
                 ui: Box::new(ui),
                 audio: Box::new(KiraAudio::new()),
                 microphone: Box::new(WebMicrophone::new()),

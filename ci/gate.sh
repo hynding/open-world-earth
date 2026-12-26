@@ -328,6 +328,10 @@ play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-2
     --rule weather.fixed=1 --frame-seconds 0.1 --frames 200 \
     --script '3:+w 145:e 185:+a'
 went_through play-jet-ski swimming
+# And to the seaplane beyond them, which leaves two trails of foam.
+play play-seaplane "flying" --play 34.0085,-118.5035,60 --time 2024-12-20T21:00Z \
+    --frame-seconds 0.1 --frames 470 --script '95:+w 385:-w 387:e 397:+w'
+went_through play-seaplane swimming
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
@@ -393,6 +397,13 @@ play play-find "on foot" --play shop --frame-seconds 0.1 --frames 165 \
     --script '110:+left 127:-left 130:t 132:c 134:a 136:f 138:e 140:enter'
 said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
+# The same with a gamepad, which spells the word with letters on the screen.
+play play-find-pad "on foot" --play shop --frame-seconds 0.1 --frames 197 \
+    --script '110:+left 127:-left 130:pad.start 132:pad.up 134:pad.up 136:pad.up
+        138:pad.south 142:pad.down 144:pad.left 146:pad.left 148:pad.south 150:pad.up
+        152:pad.left 154:pad.left 156:pad.south 158:pad.right 160:pad.right 162:pad.right
+        164:pad.south 166:pad.up 168:pad.left 170:pad.south 172:pad.start'
+said play-find-pad 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 # The player takes out the phone, looks at the weather and calls a cab to the
 # beach.
 play play-phone "on foot" --play shop --frame-seconds 0.1 --frames 300 \
@@ -405,6 +416,18 @@ play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 -
     --rule rescue.enabled=0 --weather clear
 said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
     'play: the sea lions on the sand make for the water'
+# The player digs a hole in the sand with a spade.
+play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
+    --rule economy.starter_gear=0 --carry spade \
+    --script '105:+down 108:-down 110:r 119:r 128:r 137:r 146:r 155:r 164:r 173:r 183:+left 190:-left'
+said play-dig 'play: a player digs in the sand at'
+# The player gets into an electric car at the kerb, out again, and plugs it in at
+# the street light beside it.
+play play-charge "on foot" --play 34.007852,-118.487944,50 --rule time.fixed_hour=15 \
+    --weather clear --frame-seconds 0.1 --frames 222 \
+    --script '100:+w 160:-w 168:e 185:e 200:e 210:3'
+went_through play-charge driving
+said play-charge 'play: a player plugged an electric car in'
 # On a warm afternoon a rattlesnake in the hills rattles at the player who comes
 # up to it.
 play play-snake "on foot" --play 34.057998,-118.560265,0 --frame-seconds 0.1 --frames 190 \

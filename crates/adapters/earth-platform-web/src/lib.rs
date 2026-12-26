@@ -5,12 +5,12 @@
 //! saved games in the browser, reads the page address's parameters, writes
 //! logs to the console, puts error text on the page and connects to a
 //! session's server by WebSocket or WebTransport, and listens to the
-//! player's microphone, and reads aloud to them. It also runs jobs a little at a time between the
-//! frames. On any
+//! player's microphone, reads aloud to them and shakes their gamepads. It also
+//! runs jobs a little at a time between the frames. On any
 //! target that is not a browser the same functions exist and report that
 //! there is no browser, so the workspace builds everywhere.
 
-use ow_port_platform::{PlatformCapabilities, PlatformError};
+use ow_port_platform::{PlatformCapabilities, PlatformError, Rumble};
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
@@ -20,6 +20,7 @@ mod kept_storage;
 mod tab_tasks;
 mod web_microphone;
 mod web_narrator;
+mod web_rumble;
 mod web_socket_net;
 mod web_transport_net;
 
@@ -29,6 +30,7 @@ pub use kept_storage::KeptStorage;
 pub use tab_tasks::TabTasks;
 pub use web_microphone::WebMicrophone;
 pub use web_narrator::WebNarrator;
+pub use web_rumble::WebRumble;
 pub use web_socket_net::{MAX_MESSAGE_BYTES, SERVER, WebSocketNet};
 pub use web_transport_net::WebTransportNet;
 
@@ -159,6 +161,21 @@ pub(crate) fn clock_ms() -> f64 {
             .elapsed()
             .as_secs_f64()
             * 1000.0
+    }
+}
+
+/// Shakes every gamepad that can be shaken, in place of whatever it was doing.
+/// Does nothing outside a browser.
+pub(crate) fn shake(rumble: Rumble) {
+    #[cfg(target_arch = "wasm32")]
+    browser::shake(
+        rumble.strong,
+        rumble.weak,
+        f64::from(rumble.seconds) * 1000.0,
+    );
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = rumble;
     }
 }
 

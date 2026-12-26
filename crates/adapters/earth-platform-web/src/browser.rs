@@ -452,6 +452,12 @@ extern "C" {
     pub(crate) fn stop_narrating();
 }
 
+#[wasm_bindgen(module = "/src/rumble.js")]
+extern "C" {
+    /// Shakes the gamepads for so many milliseconds, each motor from 0 to 1.
+    pub(crate) fn shake(strong: f32, weak: f32, ms: f64);
+}
+
 #[wasm_bindgen(module = "/src/microphone.js")]
 extern "C" {
     type Microphone;
