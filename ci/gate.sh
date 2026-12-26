@@ -362,6 +362,11 @@ play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds
 play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
     --frames 1500 --script '110:f 500:f'
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
+# From the glass doors on Ocean Avenue up to a roof 57 m over it.
+play play-lift "on foot" --play 34.016376,-118.500194,226 --frame-seconds 0.1 --frames 270 \
+    --rule time.fixed_hour=17 --weather clear --script '110:e'
+went_through play-lift "riding a lift"
+said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
 play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1 \
     --frames 160 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0

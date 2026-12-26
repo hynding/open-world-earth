@@ -934,13 +934,13 @@ mod tests {
         check_fire, check_fishing, check_garage, check_garden_wall, check_gear, check_handover,
         check_haul, check_haulout, check_helicopter, check_home, check_hydrant, check_jet_ski,
         check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
-        check_lamp_shot, check_landmark, check_law, check_market, check_medics, check_pass,
-        check_pet, check_phone, check_play, check_power_pole, check_pursuit, check_quake,
-        check_ragdoll, check_rescue, check_rewind, check_riders, check_round, check_sail,
-        check_scooter, check_session, check_shared, check_shove, check_slide, check_snakes,
-        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_street_things,
-        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_thicket,
-        check_tide, check_together, check_tow, check_town, check_train, check_tram,
+        check_lamp_shot, check_landmark, check_law, check_lift, check_market, check_medics,
+        check_pass, check_pet, check_phone, check_play, check_power_pole, check_pursuit,
+        check_quake, check_ragdoll, check_rescue, check_rewind, check_riders, check_round,
+        check_sail, check_scooter, check_session, check_shared, check_shove, check_slide,
+        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
+        check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
         check_tram_riders, check_voice, check_voice_across, check_volley, check_walls, check_waves,
         check_wheel, check_window_shot, check_works,
     };
@@ -1149,6 +1149,12 @@ mod tests {
     fn a_car_left_behind_is_brought_by_phone() {
         let report = check_fetch(|| Box::new(AvianPhysics::new())).unwrap();
         assert_eq!(report.cost_cents, 1_200, "{report:?}");
+    }
+
+    #[test]
+    fn a_lift_goes_to_the_roof_of_a_tower_and_back() {
+        let report = check_lift(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.stood, "{report:?}");
     }
 
     #[test]
