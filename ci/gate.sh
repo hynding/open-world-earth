@@ -414,7 +414,7 @@ said play-snake 'play: a rattlesnake rattles at a player'
 # On the morning of 8 April 2024 the moon covered half of the sun over the pier.
 play play-eclipse "on foot" --play 34.0106,-118.4966,150 --time 2024-04-08T18:12Z \
     --frame-seconds 0.1 --frames 134 --weather clear \
-    --script '100:p 104:+up 118:-up 118:+r 130:-r 131:h'
+    --script '100:p 104:+up 113:-up 131:h'
 said play-eclipse 'play: an eclipse over the players: The moon is passing before the sun'
 # A tree by the street burns, and a fire engine comes and puts it out.
 play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 410 \
@@ -931,6 +931,12 @@ play play-film "on foot" --play 34.016790,-118.49752,340 --frame-seconds 0.1 --f
     --weather clear --rule time.fixed_hour=11 --rule street.film_days_a_week=7 \
     --rule street.markets=0 --script '100:+w 108:-w'
 said play-film 'play: a film crew shoots a scene before [0-9]* people'
+
+step "events: what if a gas main leaked and caught fire"
+play play-gas "on foot" --play 34.015460,-118.496450,72 --frame-seconds 0.1 \
+    --frames 200 --weather clear --rule time.fixed_hour=11 \
+    --scenario-file scenarios/what-if-gas-leak.scenario
+said play-gas 'play: a gas main leaks at' 'play: the gas out of a main has caught fire'
 
 step "events: what if the power went out"
 # The scenario cuts the power five seconds in. The frame is taken in the

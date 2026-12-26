@@ -686,19 +686,19 @@ mod tests {
         check_climb, check_collide, check_company, check_concert, check_craft_lead, check_crash,
         check_crossing, check_crowd_timed, check_cycle, check_damage, check_day, check_deck,
         check_drive_lead, check_equipment, check_fence, check_fence_by_hand, check_fetch,
-        check_film, check_fire, check_fishing, check_garage, check_garden_wall, check_gear,
-        check_handover, check_haul, check_haulout, check_helicopter, check_home, check_hydrant,
-        check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_ladder,
-        check_lamp, check_lamp_shot, check_landmark, check_law, check_lift, check_market,
-        check_medics, check_pass, check_pet, check_phone, check_play, check_power_pole,
-        check_pursuit, check_quake, check_ragdoll, check_rescue, check_rewind, check_riders,
-        check_round, check_sail, check_scooter, check_session, check_shared, check_shove,
-        check_skateboard, check_slide, check_snakes, check_solid, check_sound, check_spikes,
-        check_spikes_in_traffic, check_street_things, check_strike, check_sub, check_surf,
-        check_surge, check_swim_lead, check_thicket, check_tide, check_together, check_tow,
-        check_town, check_train, check_tram, check_tram_riders, check_voice, check_voice_across,
-        check_volley, check_walls, check_water_main, check_waves, check_wheel, check_window_shot,
-        check_works,
+        check_film, check_fire, check_fishing, check_garage, check_garden_wall, check_gas,
+        check_gear, check_handover, check_haul, check_haulout, check_helicopter, check_home,
+        check_hydrant, check_jet_ski, check_jump, check_junctions, check_kerb, check_knock,
+        check_ladder, check_lamp, check_lamp_shot, check_landmark, check_law, check_lift,
+        check_market, check_medics, check_pass, check_pet, check_phone, check_play,
+        check_power_pole, check_pursuit, check_quake, check_ragdoll, check_rescue, check_rewind,
+        check_riders, check_round, check_sail, check_scooter, check_session, check_shared,
+        check_shove, check_skateboard, check_slide, check_snakes, check_solid, check_sound,
+        check_spikes, check_spikes_in_traffic, check_street_things, check_strike, check_sub,
+        check_surf, check_surge, check_swim_lead, check_thicket, check_tide, check_together,
+        check_tow, check_town, check_train, check_tram, check_tram_riders, check_voice,
+        check_voice_across, check_volley, check_walls, check_water_main, check_waves, check_wheel,
+        check_window_shot, check_works,
     };
 
     #[test]
@@ -977,6 +977,11 @@ mod tests {
     #[test]
     fn a_scooter_is_hired_by_the_minute() {
         check_scooter(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn gas_leaks_burns_and_is_shut_off_with_rapier() {
+        check_gas(|| Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]
