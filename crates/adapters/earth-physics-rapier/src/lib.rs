@@ -682,8 +682,8 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_along, check_animals, check_bench, check_blackout, check_body_lead,
-        check_breach, check_bridge, check_bus, check_buskers, check_carousel, check_collide,
-        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        check_breach, check_bridge, check_bus, check_buskers, check_carousel, check_climb,
+        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
         check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_drive_lead,
         check_equipment, check_fence, check_fence_by_hand, check_fire, check_fishing, check_garage,
         check_garden_wall, check_gear, check_handover, check_haul, check_helicopter, check_home,
@@ -695,7 +695,7 @@ mod tests {
         check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
         check_thicket, check_together, check_tow, check_town, check_train, check_tram,
         check_tram_riders, check_voice, check_voice_across, check_volley, check_walls, check_waves,
-        check_wheel, check_window_shot,
+        check_wheel, check_window_shot, check_works,
     };
 
     #[test]
@@ -878,6 +878,18 @@ mod tests {
     fn a_bank_comes_down_after_days_of_rain() {
         let report = check_slide(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.on_the_road >= 2, "{report:?}");
+    }
+
+    #[test]
+    fn ledges_are_climbed_and_fences_vaulted() {
+        let report = check_climb(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!((report.stood_m - 2.1).abs() < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn a_lane_is_closed_for_works_and_cars_go_by() {
+        let report = check_works(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.beside_s >= 5, "{report:?}");
     }
 
     #[test]
