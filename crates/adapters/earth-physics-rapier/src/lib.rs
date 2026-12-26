@@ -688,10 +688,10 @@ mod tests {
         check_equipment, check_fence, check_fence_by_hand, check_fire, check_fishing, check_garage,
         check_garden_wall, check_gear, check_handover, check_haul, check_helicopter, check_home,
         check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_lamp,
-        check_lamp_shot, check_landmark, check_law, check_market, check_pass, check_pet,
-        check_play, check_power_pole, check_quake, check_ragdoll, check_rewind, check_riders,
-        check_round, check_sail, check_scooter, check_session, check_shared, check_shove,
-        check_slide, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_lamp_shot, check_landmark, check_law, check_market, check_medics, check_pass,
+        check_pet, check_play, check_power_pole, check_quake, check_ragdoll, check_rewind,
+        check_riders, check_round, check_sail, check_scooter, check_session, check_shared,
+        check_shove, check_slide, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
         check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
         check_thicket, check_together, check_tow, check_town, check_train, check_tram,
         check_tram_riders, check_voice, check_voice_across, check_volley, check_walls, check_waves,
@@ -890,6 +890,12 @@ mod tests {
     fn a_lane_is_closed_for_works_and_cars_go_by() {
         let report = check_works(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.beside_s >= 5, "{report:?}");
+    }
+
+    #[test]
+    fn an_ambulance_comes_to_someone_taken_ill() {
+        let report = check_medics(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.at_the_side >= 1, "{report:?}");
     }
 
     #[test]

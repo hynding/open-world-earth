@@ -25,7 +25,7 @@ fn shaking_over() {
 }
 
 fn finished() {
-    say("It is over. Walls are down along the street.");
+    say("It is over. Shop windows are broken, and some walls are down.");
 }
 end script
 step script shaking_felt | Wait.

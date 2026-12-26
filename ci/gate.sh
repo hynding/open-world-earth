@@ -805,6 +805,19 @@ play play-kerb "driving" --play 34.0227,-118.4933,315 --frame-seconds 0.1 \
 said play-kerb "play: a player drove off in someone's parked car" \
     'play: someone called the police about a player, who was warned'
 
+step "events: an ambulance comes for someone taken ill"
+# The rules have somebody near the shop go down at once and the ambulance
+# start nearer than it would, so that the frame shows its crew at work.
+play play-ambulance "on foot" --play 34.01546,-118.49645,28 --weather clear \
+    --frame-seconds 0.1 --frames 370 --rule emergency.calls_an_hour=3600 \
+    --rule emergency.within_m=22 --rule emergency.sets_out_after_s=1 \
+    --rule emergency.comes_from_m=110 --rule emergency.out_of_sight_m=60 \
+    --rule emergency.treats_s=60 --rule time.fixed_hour=15
+said play-ambulance 'play: someone was taken ill in the street' \
+    'play: an ambulance set out [0-9]* m from someone taken ill' \
+    'play: an ambulance came to someone taken ill after [0-9]* s'
+echo "  $(grep -o 'an ambulance came to.*' "$out/native-play-ambulance.log")"
+
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
 # ball: the locals play on around the player.
