@@ -54,6 +54,14 @@ pub(crate) fn probe() -> PlatformCapabilities {
     }
 }
 
+/// Milliseconds since the page began. A window without the clock gives 0
+/// always, with which jobs take one turn after another.
+pub(crate) fn clock_ms() -> f64 {
+    web_sys::window()
+        .and_then(|window| window.performance())
+        .map_or(0.0, |clock| clock.now())
+}
+
 pub(crate) fn require_webgpu() -> Result<(), PlatformError> {
     let has_gpu = web_sys::window()
         .map(|window| JsValue::from(window.navigator()))
