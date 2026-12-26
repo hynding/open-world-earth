@@ -328,9 +328,10 @@ play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-2
     --rule weather.fixed=1 --frame-seconds 0.1 --frames 200 \
     --script '3:+w 145:e 185:+a'
 went_through play-jet-ski swimming
-# And to the seaplane beyond them, which leaves two trails of foam.
+# And to the seaplane beyond them, which leaves two trails of foam. The water is
+# deep there, so the player starts on its floor and comes up first.
 play play-seaplane "flying" --play 34.0085,-118.5035,60 --time 2024-12-20T21:00Z \
-    --frame-seconds 0.1 --frames 470 --script '95:+w 385:-w 387:e 397:+w'
+    --frame-seconds 0.1 --frames 470 --script '95:+space 95:+w 200:-space 385:-w 387:e 397:+w'
 went_through play-seaplane swimming
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'

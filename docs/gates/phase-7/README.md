@@ -339,6 +339,31 @@ most), of the 16.7 ms a tick has at 60 a second. `ci/gate.sh scale` runs
 it and fails if the mean passes 16.7 ms. This is the check's own small
 coast with no town, traffic or animals, and one thread.
 
+## The whole game, run again with pictures
+
+Every part of `ci/gate.sh` that plays the game was run again on 2026-12-26, on
+software rendering, one part at a time. A part that failed was run again after the game
+was mended, so the parts passed on four versions of this repository and not on one:
+
+| Part | Passed on |
+| --- | --- |
+| `living` and `servers` | 65f9965 |
+| `events` | cbba318 |
+| `damage` | 0bea35f |
+| `desktop` | 0b594f1 |
+
+The desktop part drew 41 pictures. A few of what it showed:
+
+| | |
+| --- | --- |
+| ![On the big wheel over the pier](native-play-wheel.jpg) | ![On the roller coaster](native-play-coaster.jpg) |
+| ![A rattlesnake warns on a hill path](native-play-snake.jpg) | ![A gas leak that burns in the street](native-play-gas.jpg) |
+| ![Up a ladder of the pier](native-play-ladder.jpg) | ![The eclipse of April 2024](native-play-eclipse.jpg) |
+
+In that run's `play-find` a dark block hides most of the picture: the camera stood behind
+a shop's awning. The camera has since been kept out of there, and has not been drawn by
+the gate again.
+
 ## What was not shown
 
 - **The paid geodata adapter the roadmap names is not built.** It needs
