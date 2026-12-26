@@ -30,6 +30,8 @@ if [ "$have" != "$wanted" ]; then
     exit 1
 fi
 
+# Every browser with WebGPU also has the 128-bit vector instructions.
+export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+simd128"
 cargo build --target "$target" --profile "$profile" -p earth-client-web
 out=apps/client-web/dist
 mkdir -p "$out"

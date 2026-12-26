@@ -141,3 +141,26 @@ codegen-units = 1
 strip = false
 debug = false
 panic = "abort"
+
+# What makes tiles, moves bodies and reads pictures runs in the frame of a page,
+# so it is built for speed. Everything else stays small.
+[profile.web-release.package.ow-built]
+opt-level = 3
+
+[profile.web-release.package.ow-terrain]
+opt-level = 3
+
+[profile.web-release.package.ow-traffic]
+opt-level = 3
+
+[profile.web-release.package.ow-world]
+opt-level = 3
+
+[profile.web-release.package.parry3d]
+opt-level = 3
+
+[profile.web-release.package.rapier3d]
+opt-level = 3
+
+[profile.web-release.package.zune-jpeg]
+opt-level = 3

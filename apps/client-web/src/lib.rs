@@ -47,15 +47,15 @@ mod start {
     use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following,
-        InlineTasks, NetPort, Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers,
-        remote_earth, single_player_earth, single_player_test_scene,
+        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
+        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, remote_earth,
+        single_player_earth, single_player_test_scene,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
-        ConsoleTelemetry, FetchStorage, KeptStorage, WebMicrophone, WebSocketNet, WebTransportNet,
-        device_token, page_fragment, probe, query_parameter, report_panics_to_console,
-        require_webgpu, show_message,
+        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebMicrophone, WebSocketNet,
+        WebTransportNet, device_token, page_fragment, probe, query_parameter,
+        report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -130,6 +130,7 @@ mod start {
                 }
             }
             let tiles = query_parameter("tiles").unwrap_or_else(|| DEFAULT_TILES_URL.to_owned());
+            let tasks = TabTasks::new();
             let mut adapters = ClientAdapters {
                 render: Box::new(render),
                 platform: Box::new(platform),
@@ -138,9 +139,10 @@ mod start {
                 microphone: Box::new(WebMicrophone::new()),
                 tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 server_tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
-                // A page has one thread, so its tiles are made in the frame.
-                task: Box::new(InlineTasks::new()),
-                server_task: Box::new(InlineTasks::new()),
+                // A page has one thread, so its tiles are made a few at a
+                // time between the frames. The two halves share the turns.
+                server_task: Box::new(tasks.beside()),
+                task: Box::new(tasks),
                 telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 server_telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
                 script: Box::new(earth_composition::Scripts::new()),

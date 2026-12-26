@@ -5,7 +5,8 @@
 //! saved games in the browser, reads the page address's parameters, writes
 //! logs to the console, puts error text on the page and connects to a
 //! session's server by WebSocket or WebTransport, and listens to the
-//! player's microphone. On any
+//! player's microphone. It also runs jobs a little at a time between the
+//! frames. On any
 //! target that is not a browser the same functions exist and report that
 //! there is no browser, so the workspace builds everywhere.
 
@@ -16,6 +17,7 @@ mod browser;
 mod console_telemetry;
 mod fetch_storage;
 mod kept_storage;
+mod tab_tasks;
 mod web_microphone;
 mod web_socket_net;
 mod web_transport_net;
@@ -23,6 +25,7 @@ mod web_transport_net;
 pub use console_telemetry::ConsoleTelemetry;
 pub use fetch_storage::FetchStorage;
 pub use kept_storage::KeptStorage;
+pub use tab_tasks::TabTasks;
 pub use web_microphone::WebMicrophone;
 pub use web_socket_net::{MAX_MESSAGE_BYTES, SERVER, WebSocketNet};
 pub use web_transport_net::WebTransportNet;
@@ -136,6 +139,24 @@ pub fn require_webgpu() -> Result<(), PlatformError> {
         Err(PlatformError::Unsupported(
             "WebGPU outside a browser".to_owned(),
         ))
+    }
+}
+
+/// Milliseconds since the page began, by a clock that only goes forward.
+/// Outside a browser it counts from the first time it is asked.
+pub(crate) fn clock_ms() -> f64 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::clock_ms()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static BEGAN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        BEGAN
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_secs_f64()
+            * 1000.0
     }
 }
 

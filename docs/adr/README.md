@@ -42,3 +42,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0071](0071-challenges-of-the-first-region.md) | Seven timed challenges, each shown to be possible by an automatic player on the real map |
 | [0080](0080-jobs-run-on-a-few-threads.md) | Jobs run on a few threads of the standard library, and `--timings` says how long the parts of a frame take |
 | [0100](0100-leaves-sway-in-the-vertex-shader.md) | Leaves sway in the vertex shader of the Bevy adapter; the thin renderer draws them still |
+| [0081](0081-a-page-makes-tiles-between-its-frames.md) | A page makes its tiles between its frames, a step at a time |
