@@ -154,7 +154,9 @@ pub(crate) fn apply_ui(
     let pool = &mut *pool;
     let mut texts = 0;
     let mut pictures = 0;
-    for placed in &frame.widgets {
+    for (order, placed) in frame.widgets.iter().enumerate() {
+        // Later ones lie on top, pictures and text alike.
+        let layer = GlobalZIndex(order as i32);
         if let Widget::Image {
             width_px,
             height_px,
@@ -176,13 +178,19 @@ pub(crate) fn apply_ui(
                     commands.entity(picture.node).insert((
                         ImageNode::new(picture.image.clone()),
                         node,
+                        layer,
                         Visibility::Visible,
                     ));
                 }
                 None => {
                     let image = images.add(build_picture(*width_px, *height_px, rgba));
                     let entity = commands
-                        .spawn((ImageNode::new(image.clone()), node, Visibility::Visible))
+                        .spawn((
+                            ImageNode::new(image.clone()),
+                            node,
+                            layer,
+                            Visibility::Visible,
+                        ))
                         .id();
                     pool.pictures.push(Picture {
                         node: entity,
@@ -209,6 +217,7 @@ pub(crate) fn apply_ui(
                 color: Color::linear_rgba(0.0, 0.0, 0.0, 0.8 * a),
             },
             node_for(placed),
+            layer,
             Visibility::Visible,
         );
         match pool.nodes.get(index) {

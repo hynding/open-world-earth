@@ -1,18 +1,28 @@
 //! Translating Bevy's input events into the platform port's plain events.
 
+use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonState;
+use bevy::input::gamepad::{
+    GamepadAxis as BevyAxis, GamepadButton as BevyButton, GamepadConnection,
+    GamepadConnectionEvent, RawGamepadAxisChangedEvent, RawGamepadButtonChangedEvent,
+};
 use bevy::input::gestures::PinchGesture;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
 use bevy::input::mouse::{MouseButton, MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel};
+use bevy::input::touch::{TouchInput, TouchPhase as BevyPhase};
 use bevy::prelude::*;
 use bevy::window::{CursorMoved, WindowFocused};
-use ow_port_platform::{InputEvent, Key, PointerButton};
+use ow_port_platform::{GamepadAxis, GamepadButton, InputEvent, Key, PointerButton, TouchPhase};
 
 use crate::host::SharedResource;
 
 /// The number of pixels of scrolling counted as one line, for devices that
 /// report pixels.
 const SCROLL_PIXELS_PER_LINE: f32 = 40.0;
+
+/// How far a button that says how far it is pressed goes down before it
+/// counts, of 1.
+const PRESSED_FROM: f32 = 0.5;
 
 fn key(code: KeyCode) -> Option<Key> {
     Some(match code {
@@ -100,6 +110,135 @@ fn pointer_button(button: MouseButton) -> Option<PointerButton> {
     }
 }
 
+fn gamepad_button(button: BevyButton) -> Option<GamepadButton> {
+    Some(match button {
+        BevyButton::South => GamepadButton::South,
+        BevyButton::East => GamepadButton::East,
+        BevyButton::West => GamepadButton::West,
+        BevyButton::North => GamepadButton::North,
+        BevyButton::LeftTrigger => GamepadButton::LeftShoulder,
+        BevyButton::RightTrigger => GamepadButton::RightShoulder,
+        BevyButton::LeftTrigger2 => GamepadButton::LeftTrigger,
+        BevyButton::RightTrigger2 => GamepadButton::RightTrigger,
+        BevyButton::LeftThumb => GamepadButton::LeftStick,
+        BevyButton::RightThumb => GamepadButton::RightStick,
+        BevyButton::DPadUp => GamepadButton::DpadUp,
+        BevyButton::DPadDown => GamepadButton::DpadDown,
+        BevyButton::DPadLeft => GamepadButton::DpadLeft,
+        BevyButton::DPadRight => GamepadButton::DpadRight,
+        BevyButton::Start => GamepadButton::Start,
+        BevyButton::Select => GamepadButton::Select,
+        _ => return None,
+    })
+}
+
+/// What a button or a trigger at `value`, 0 to 1, comes out as: a trigger
+/// says how far it is pulled, and every button whether it is down.
+fn from_button(gamepad: u8, button: BevyButton, value: f32) -> Vec<InputEvent> {
+    let axis = match button {
+        BevyButton::LeftTrigger2 => Some(GamepadAxis::LeftTrigger),
+        BevyButton::RightTrigger2 => Some(GamepadAxis::RightTrigger),
+        _ => None,
+    };
+    let axis = axis.map(|axis| InputEvent::GamepadAxis {
+        gamepad,
+        axis,
+        value,
+    });
+    let button = gamepad_button(button).map(|button| InputEvent::GamepadButton {
+        gamepad,
+        button,
+        pressed: value > PRESSED_FROM,
+    });
+    axis.into_iter().chain(button).collect()
+}
+
+fn gamepad_axis(axis: BevyAxis) -> Option<GamepadAxis> {
+    Some(match axis {
+        BevyAxis::LeftStickX => GamepadAxis::LeftStickX,
+        BevyAxis::LeftStickY => GamepadAxis::LeftStickY,
+        BevyAxis::RightStickX => GamepadAxis::RightStickX,
+        BevyAxis::RightStickY => GamepadAxis::RightStickY,
+        _ => return None,
+    })
+}
+
+fn touch_phase(phase: BevyPhase) -> TouchPhase {
+    match phase {
+        BevyPhase::Started => TouchPhase::Started,
+        BevyPhase::Moved => TouchPhase::Moved,
+        BevyPhase::Ended | BevyPhase::Canceled => TouchPhase::Ended,
+    }
+}
+
+/// What gamepads and touch screens did.
+#[derive(SystemParam)]
+pub(crate) struct Handhelds<'w, 's> {
+    /// The gamepads that have done something, in the order they first did:
+    /// a gamepad is called by its place here.
+    known: Local<'s, Vec<Entity>>,
+    connections: MessageReader<'w, 's, GamepadConnectionEvent>,
+    buttons: MessageReader<'w, 's, RawGamepadButtonChangedEvent>,
+    axes: MessageReader<'w, 's, RawGamepadAxisChangedEvent>,
+    touches: MessageReader<'w, 's, TouchInput>,
+}
+
+/// The number a gamepad goes by, counted from 0.
+fn number(known: &mut Vec<Entity>, gamepad: Entity) -> u8 {
+    let place = known
+        .iter()
+        .position(|each| *each == gamepad)
+        .unwrap_or_else(|| {
+            known.push(gamepad);
+            known.len() - 1
+        });
+    u8::try_from(place).unwrap_or(u8::MAX)
+}
+
+impl Handhelds<'_, '_> {
+    fn collect(&mut self, events: &mut Vec<InputEvent>) {
+        for event in self.buttons.read() {
+            let gamepad = number(&mut self.known, event.gamepad);
+            events.extend(from_button(gamepad, event.button, event.value));
+        }
+        for event in self.axes.read() {
+            let gamepad = number(&mut self.known, event.gamepad);
+            if let Some(axis) = gamepad_axis(event.axis) {
+                events.push(InputEvent::GamepadAxis {
+                    gamepad,
+                    axis,
+                    value: event.value,
+                });
+            }
+        }
+        for event in self.connections.read() {
+            if event.connection != GamepadConnection::Disconnected {
+                continue;
+            }
+            // One that is unplugged holds nothing down.
+            let gamepad = number(&mut self.known, event.gamepad);
+            for button in BevyButton::all() {
+                events.extend(from_button(gamepad, button, 0.0));
+            }
+            for axis in BevyAxis::all().into_iter().filter_map(gamepad_axis) {
+                events.push(InputEvent::GamepadAxis {
+                    gamepad,
+                    axis,
+                    value: 0.0,
+                });
+            }
+        }
+        for event in self.touches.read() {
+            events.push(InputEvent::Touch {
+                id: event.id,
+                phase: touch_phase(event.phase),
+                x: event.position.x,
+                y: event.position.y,
+            });
+        }
+    }
+}
+
 /// Gathers this frame's input into the shared queue, before the core runs.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn collect_input(
@@ -111,6 +250,7 @@ pub(crate) fn collect_input(
     mut wheel: MessageReader<MouseWheel>,
     mut pinch: MessageReader<PinchGesture>,
     mut focus: MessageReader<WindowFocused>,
+    mut handhelds: Handhelds<'_, '_>,
 ) {
     let mut events = Vec::new();
     for event in focus.read() {
@@ -162,7 +302,98 @@ pub(crate) fn collect_input(
             scale: 1.0 + event.0,
         });
     }
+    handhelds.collect(&mut events);
     if !events.is_empty() {
         shared.0.lock().input.extend(events);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shared::SharedHandle;
+    use ow_null::NullPlatform;
+    use ow_port_platform::{PlatformPort, Viewport};
+
+    #[test]
+    fn a_trigger_says_how_far_and_whether_it_is_down() {
+        let pulled = from_button(1, BevyButton::RightTrigger2, 0.75);
+        assert_eq!(
+            pulled,
+            vec![
+                InputEvent::GamepadAxis {
+                    gamepad: 1,
+                    axis: GamepadAxis::RightTrigger,
+                    value: 0.75
+                },
+                InputEvent::GamepadButton {
+                    gamepad: 1,
+                    button: GamepadButton::RightTrigger,
+                    pressed: true
+                },
+            ]
+        );
+        // The buttons over the triggers go by another name.
+        let shoulder = from_button(0, BevyButton::LeftTrigger, 1.0);
+        assert_eq!(
+            shoulder,
+            vec![InputEvent::GamepadButton {
+                gamepad: 0,
+                button: GamepadButton::LeftShoulder,
+                pressed: true
+            }]
+        );
+        assert!(from_button(0, BevyButton::Other(40), 1.0).is_empty());
+    }
+
+    #[test]
+    fn a_window_passes_on_fingers_and_gamepads() {
+        let mut app = App::new();
+        let shared = SharedHandle::new(NullPlatform::new().capabilities(), Viewport::default());
+        app.insert_resource(SharedResource(shared))
+            .add_message::<KeyboardInput>()
+            .add_message::<MouseMotion>()
+            .add_message::<CursorMoved>()
+            .add_message::<MouseButtonInput>()
+            .add_message::<MouseWheel>()
+            .add_message::<PinchGesture>()
+            .add_message::<WindowFocused>()
+            .add_message::<GamepadConnectionEvent>()
+            .add_message::<RawGamepadButtonChangedEvent>()
+            .add_message::<RawGamepadAxisChangedEvent>()
+            .add_message::<TouchInput>()
+            .add_systems(Update, collect_input);
+        let pad = app.world_mut().spawn_empty().id();
+        app.world_mut().write_message(TouchInput {
+            phase: BevyPhase::Canceled,
+            position: Vec2::new(12.0, 34.0),
+            window: pad,
+            force: None,
+            id: 5,
+        });
+        app.world_mut()
+            .write_message(RawGamepadAxisChangedEvent::new(
+                pad,
+                BevyAxis::LeftStickY,
+                -0.5,
+            ));
+        app.update();
+        let seen = std::mem::take(&mut app.world().resource::<SharedResource>().0.lock().input);
+        assert_eq!(
+            seen,
+            vec![
+                InputEvent::GamepadAxis {
+                    gamepad: 0,
+                    axis: GamepadAxis::LeftStickY,
+                    value: -0.5
+                },
+                InputEvent::Touch {
+                    id: 5,
+                    phase: TouchPhase::Ended,
+                    x: 12.0,
+                    y: 34.0
+                },
+            ]
+        );
     }
 }

@@ -74,7 +74,10 @@ usage: earth-client [options]
                                              stands for (1/60)
   --script 'F:+KEY F:-KEY F:KEY ...'         press (+), let go (-) or tap keys
                                              on frame F: w a s d e v m space
-                                             shift left right up down
+                                             shift left right up down; also
+                                             pad.south, pad.ly=0.5 and
+                                             finger1@X,Y for a gamepad's
+                                             buttons and sticks and fingers
   --size WIDTHxHEIGHT                        the window size (1280x720)
   --test-scene                               show the phase 0 test scene
   --renderer bevy|wgpu                       what draws (bevy). wgpu is the

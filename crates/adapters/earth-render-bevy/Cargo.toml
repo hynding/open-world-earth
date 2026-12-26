@@ -45,11 +45,13 @@ bevy = { workspace = true, features = [
     "keyboard",
     "mouse",
     "touch",
+    "bevy_gilrs",
     "gestures",
 ] }
 
 [dev-dependencies]
 ow-conformance.workspace = true
+ow-null.workspace = true
 
 [lints]
 workspace = true
