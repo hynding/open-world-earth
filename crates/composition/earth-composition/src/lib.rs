@@ -676,6 +676,8 @@ mod tests {
             simulation.advance(1.0 / TICK_RATE_HZ);
         }
         let stats = simulation.client().unwrap().ports().render.stats();
-        assert_eq!((stats.lights, stats.instances), (1, 0));
+        // The one light, and nothing drawn but the sky itself: its dome, the
+        // lights in it and the blue rim of the Earth.
+        assert_eq!((stats.lights, stats.instances), (1, 3));
     }
 }

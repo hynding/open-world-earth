@@ -9,6 +9,7 @@ use crate::pictures::Album;
 use crate::platform_port::BevyPlatform;
 use crate::render_port::BevyRender;
 use crate::shared::SharedHandle;
+use crate::sky::SkyPlugin;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
 use crate::water::WaterPlugin;
 use crate::wind::WindPlugin;
@@ -147,6 +148,7 @@ impl HostPort for BevyHost {
         .add_plugins(WaterPlugin)
         .add_plugins(GrainPlugin)
         .add_plugins(WindPlugin)
+        .add_plugins(SkyPlugin)
         .insert_resource(SharedResource(shared))
         .insert_resource(Handler(Mutex::new(handler)))
         .insert_resource(FixedFrame(config.fixed_frame_seconds))

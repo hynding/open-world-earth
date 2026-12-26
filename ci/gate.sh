@@ -818,6 +818,16 @@ said play-ambulance 'play: someone was taken ill in the street' \
     'play: an ambulance came to someone taken ill after [0-9]* s'
 echo "  $(grep -o 'an ambulance came to.*' "$out/native-play-ambulance.log")"
 
+step "events: a police car stops a player who drives off in a car"
+# The rules make taking the car enough for an officer to come. The player
+# drives on, pulls up, and looks back at the car behind them.
+play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
+    --frame-seconds 0.1 --frames 462 --rule law.take_car_heat=3 \
+    --rule time.fixed_hour=15 \
+    --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w 192:-w 192:+space 428:+left 443:-left'
+said play-police 'play: a police car set out [0-9]* m from a player' \
+    'play: an officer who set out [0-9]* m away reached a player after [0-9]* s'
+
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
 # ball: the locals play on around the player.

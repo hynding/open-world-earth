@@ -654,7 +654,10 @@ impl Gpu {
                 // drawn.
                 match (material.swell.is_empty(), material.unlit) {
                     (false, _) => -1.0,
+                    // Both of them a step up where there is no fog.
+                    (true, true) if material.beyond_fog => 2.0,
                     (true, true) => 1.0,
+                    (true, false) if material.beyond_fog => 0.25,
                     (true, false) => 0.0,
                 },
             ],

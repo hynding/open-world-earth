@@ -10,6 +10,10 @@ use ow_geo::{GeoRect, MEAN_RADIUS_M};
 /// Heights at or below this, in metres, are the sea in the detailed source,
 /// which flattens open water to within a few centimetres of zero.
 pub const SEA_AT_OR_BELOW_M: f32 = 0.1;
+/// Heights up to this, in metres, are the sea as well where everything round
+/// them is this low: here and there the detailed source bridges the water
+/// between two surveys with a sheet a little above it.
+pub const SHEET_AT_OR_BELOW_M: f32 = 0.3;
 /// The spacing of the distance grid, in metres.
 const CELL_M: f64 = 10.0;
 /// How much deeper the floor gets for each metre from the shore, near it.
@@ -54,15 +58,27 @@ impl SeaFloor {
         // Chamfer distance in two sweeps; edges start as land.
         let far = u32::MAX / 2;
         let mut steps = vec![far; rows * columns];
+        let at_most = |row: usize, column: usize, most_m: f32| {
+            height_m(
+                south_deg + row as f64 * step_lat,
+                west_deg + column as f64 * step_lon,
+            )
+            .is_some_and(|height| height <= most_m)
+        };
         for row in 0..rows {
             for column in 0..columns {
                 let edge = row == 0 || column == 0 || row == rows - 1 || column == columns - 1;
                 let sea = !edge
-                    && height_m(
-                        south_deg + row as f64 * step_lat,
-                        west_deg + column as f64 * step_lon,
-                    )
-                    .is_some_and(|height| height <= SEA_AT_OR_BELOW_M);
+                    && (at_most(row, column, SEA_AT_OR_BELOW_M)
+                        || [
+                            (row, column),
+                            (row - 1, column),
+                            (row + 1, column),
+                            (row, column - 1),
+                            (row, column + 1),
+                        ]
+                        .into_iter()
+                        .all(|(row, column)| at_most(row, column, SHEET_AT_OR_BELOW_M)));
                 if !sea {
                     steps[row * columns + column] = 0;
                 }
@@ -127,6 +143,13 @@ impl SeaFloor {
         south + (north - south) * v
     }
 
+    /// Whether a place whose detailed height is `height_m` metres is the sea.
+    pub fn is_sea(&self, height_m: f32, latitude_deg: f64, longitude_deg: f64) -> bool {
+        height_m <= SEA_AT_OR_BELOW_M
+            || (height_m <= SHEET_AT_OR_BELOW_M
+                && f64::from(self.distance_m(latitude_deg, longitude_deg)) >= CELL_M)
+    }
+
     /// The depth of the modelled floor below the sea's surface in metres,
     /// zero on land and at the water's edge.
     pub fn depth_m(&self, latitude_deg: f64, longitude_deg: f64) -> f32 {
@@ -176,6 +199,32 @@ mod tests {
         }
         let depth = floor.depth_m(34.0 - 200.0 / metres_per_degree, -118.5);
         assert!((depth - 6.0).abs() < 0.4, "{depth}");
+    }
+
+    #[test]
+    fn a_sheet_a_little_above_the_water_is_the_sea_and_a_low_beach_is_not() {
+        let with_sheet = |latitude: f64, longitude: f64| {
+            let sheet = (33.990..33.995).contains(&latitude) && longitude > -118.5;
+            if sheet {
+                Some(0.15)
+            } else {
+                coast(latitude, longitude)
+            }
+        };
+        let floor = SeaFloor::new(&area(), with_sheet);
+        assert!(floor.is_sea(0.15, 33.9925, -118.49));
+        assert!(floor.depth_m(33.9925, -118.49) > 5.0);
+        // A strip of beach one step wide, as low as that, stays dry.
+        let beach = |latitude: f64, longitude: f64| {
+            let strip = (33.9999..34.0).contains(&latitude);
+            if strip {
+                Some(0.2)
+            } else {
+                coast(latitude, longitude)
+            }
+        };
+        let floor = SeaFloor::new(&area(), beach);
+        assert!(!floor.is_sea(0.2, 33.99995, -118.5));
     }
 
     #[test]

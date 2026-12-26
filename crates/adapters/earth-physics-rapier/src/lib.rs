@@ -689,13 +689,13 @@ mod tests {
         check_garden_wall, check_gear, check_handover, check_haul, check_helicopter, check_home,
         check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_lamp,
         check_lamp_shot, check_landmark, check_law, check_market, check_medics, check_pass,
-        check_pet, check_play, check_power_pole, check_quake, check_ragdoll, check_rewind,
-        check_riders, check_round, check_sail, check_scooter, check_session, check_shared,
-        check_shove, check_slide, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
-        check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
-        check_thicket, check_together, check_tow, check_town, check_train, check_tram,
-        check_tram_riders, check_voice, check_voice_across, check_volley, check_walls, check_waves,
-        check_wheel, check_window_shot, check_works,
+        check_pet, check_play, check_power_pole, check_pursuit, check_quake, check_ragdoll,
+        check_rewind, check_riders, check_round, check_sail, check_scooter, check_session,
+        check_shared, check_shove, check_slide, check_solid, check_sound, check_spikes,
+        check_spikes_in_traffic, check_street_things, check_strike, check_sub, check_surf,
+        check_surge, check_swim_lead, check_thicket, check_together, check_tow, check_town,
+        check_train, check_tram, check_tram_riders, check_voice, check_voice_across, check_volley,
+        check_walls, check_waves, check_wheel, check_window_shot, check_works,
     };
 
     #[test]
@@ -896,6 +896,12 @@ mod tests {
     fn an_ambulance_comes_to_someone_taken_ill() {
         let report = check_medics(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.at_the_side >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn a_police_car_comes_after_a_player_who_drives() {
+        let report = check_pursuit(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.took_s > 5.0, "{report:?}");
     }
 
     #[test]

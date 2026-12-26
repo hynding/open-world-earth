@@ -88,7 +88,9 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
         // Bright values are folded into what a screen can show.
         shown = vec3<f32>(1.0) - exp(-lit);
     }
-    let passed = exp(-frame.fog.w * length(in.view_position));
+    let how = instance.normal_scale_unlit.w;
+    let beyond_fog = how > 1.5 || (how > 0.1 && how < 0.5);
+    let passed = select(exp(-frame.fog.w * length(in.view_position)), 1.0, beyond_fog);
     shown = mix(frame.fog.rgb, shown, passed);
     return vec4<f32>(shown, surface.a);
 }

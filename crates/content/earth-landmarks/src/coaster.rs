@@ -138,10 +138,15 @@ fn car(front: bool) -> Vec<Piece> {
         );
     }
     for bench in BENCHES_M {
-        kit.slab([-0.66, 0.66], [0.45, 0.7], [bench - 0.2, bench + 0.2], dark);
         kit.slab(
             [-0.66, 0.66],
-            [0.7, 1.25],
+            [0.45, 0.88],
+            [bench - 0.2, bench + 0.2],
+            dark,
+        );
+        kit.slab(
+            [-0.66, 0.66],
+            [0.88, 1.4],
             [bench + 0.14, bench + 0.24],
             dark,
         );
@@ -252,8 +257,8 @@ pub(crate) fn coaster() -> LandmarkModel {
                 .iter()
                 .flat_map(|bench| {
                     [-SEAT_ASIDE_M, SEAT_ASIDE_M]
-                        // In front of the back rest, clear of the bench.
-                        .map(|aside| Vec3::new(aside, CAR_FLOOR_M, bench - 0.3))
+                        // On the bench, against the back rest.
+                        .map(|aside| Vec3::new(aside, CAR_FLOOR_M, bench - 0.02))
                 })
                 .collect(),
             door: Vec3::new(

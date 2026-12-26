@@ -30,10 +30,10 @@ const CHARIOT_M: f32 = 4.95;
 /// How far the horses rise, in metres, and how often in one turn.
 const RISES_M: f32 = 0.4;
 const RISES_IN_TURN: u16 = 4;
-/// How high a saddle is over the hooves, and how much lower the feet of the
-/// rider are, in metres.
+/// How high a saddle is over the hooves, and how much lower the place of a
+/// sitting rider is measured from, in metres.
 const SADDLE_M: f32 = 1.02;
-const LEGS_M: f32 = 0.86;
+const HIPS_M: f32 = 0.5;
 /// How far beside a horse one gets on, in metres.
 const DOOR_M: f32 = 0.52;
 /// How many times it goes round in a ride, how long each takes, how long it
@@ -80,7 +80,7 @@ pub(crate) fn carousel() -> Result<Carousel, CarouselError> {
                 around_rad: f32::from(place) * TAU / f32::from(PLACES),
                 rises_m: RISES_M,
                 phase_rad: rises,
-                seats: vec![Vec3::new(0.0, HOOVES_M + SADDLE_M * scale - LEGS_M, 0.1)],
+                seats: vec![Vec3::new(0.0, HOOVES_M + SADDLE_M * scale - HIPS_M, 0.1)],
                 door: Vec3::X * DOOR_M,
             });
         }
@@ -91,7 +91,7 @@ pub(crate) fn carousel() -> Result<Carousel, CarouselError> {
             out_m: CHARIOT_M,
             around_rad: f32::from(place) * TAU / f32::from(PLACES),
             seats: [-0.42, 0.42]
-                .map(|aside| Vec3::new(aside, 0.16, 0.12))
+                .map(|aside| Vec3::new(aside, 0.16, 0.42))
                 .to_vec(),
             // Out past its side, between it and the outer row.
             door: Vec3::X * 1.15,

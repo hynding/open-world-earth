@@ -21,6 +21,7 @@ mod pictures;
 mod platform_port;
 mod render_port;
 mod shared;
+mod sky;
 mod ui_port;
 mod water;
 mod wind;

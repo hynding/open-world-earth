@@ -4,6 +4,7 @@ use crate::capture::save_picture;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
 use crate::shared::RenderCommand;
+use crate::sky::{AsGiven, SkyMaterial, is_as_given};
 use crate::water::{WaterMaterial, Waves, has_waves};
 use crate::wind::{LeafMaterial, Sway, has_sway};
 use bevy::asset::RenderAssetUsages;
@@ -57,6 +58,8 @@ enum Surface {
     Ground(Handle<GroundMaterial>),
     /// The same, moved by the wind.
     Leaf(Handle<LeafMaterial>),
+    /// In just the colours it was given.
+    Sky(Handle<SkyMaterial>),
 }
 
 /// Bevy's side of every handle the core holds, plus the values needed to
@@ -240,6 +243,7 @@ fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -
         perceptual_roughness: desc.roughness,
         emissive: LinearRgba::rgb(desc.emissive[0], desc.emissive[1], desc.emissive[2]),
         unlit: desc.unlit,
+        fog_enabled: !desc.beyond_fog,
         double_sided: desc.double_sided,
         cull_mode: if desc.double_sided {
             None
@@ -388,6 +392,7 @@ pub(crate) fn apply_commands(
     mut waters: ResMut<Assets<WaterMaterial>>,
     mut grounds: ResMut<Assets<GroundMaterial>>,
     mut leaves: ResMut<Assets<LeafMaterial>>,
+    mut skies: ResMut<Assets<SkyMaterial>>,
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
 ) {
@@ -429,6 +434,11 @@ pub(crate) fn apply_commands(
                         base: material,
                         extension: Sway::new(&desc, &mirror.sea),
                     }))
+                } else if is_as_given(&desc) {
+                    Surface::Sky(skies.add(SkyMaterial {
+                        base: material,
+                        extension: AsGiven {},
+                    }))
                 } else {
                     Surface::Plain(materials.add(material))
                 };
@@ -446,6 +456,9 @@ pub(crate) fn apply_commands(
                 }
                 Some(Surface::Leaf(material)) => {
                     leaves.remove(&material);
+                }
+                Some(Surface::Sky(material)) => {
+                    skies.remove(&material);
                 }
                 None => {}
             },
@@ -478,6 +491,7 @@ pub(crate) fn apply_commands(
                     Surface::Water(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Ground(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Leaf(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::Sky(material) => entity.insert(MeshMaterial3d(material.clone())),
                 };
                 if !casts_shadows {
                     entity.insert(NotShadowCaster);
@@ -557,7 +571,7 @@ pub(crate) fn apply_commands(
                     mirror.sea = sea;
                     for surface in mirror.materials.values() {
                         match surface {
-                            Surface::Plain(_) | Surface::Ground(_) => {}
+                            Surface::Plain(_) | Surface::Ground(_) | Surface::Sky(_) => {}
                             Surface::Water(water) => {
                                 if let Some(mut water) = waters.get_mut(water) {
                                     water.extension.set(&sea);

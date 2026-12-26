@@ -3,7 +3,7 @@
 use crate::built::grading::Grading;
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
-use crate::seafloor::{SEA_AT_OR_BELOW_M, SeaFloor};
+use crate::seafloor::SeaFloor;
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::terrarium::{self, Terrarium};
 use crate::sources::usgs::{Elevation, Heights};
@@ -69,7 +69,9 @@ impl Sources {
     /// from far away, everything below sea level is the sea's surface.
     pub fn ground_m(&self, level: u8, latitude_deg: f64, longitude_deg: f64) -> f32 {
         let height = self.height_m(level, latitude_deg, longitude_deg);
-        if level >= FIRST_DETAILED_LEVEL && height <= SEA_AT_OR_BELOW_M {
+        if level >= FIRST_DETAILED_LEVEL
+            && self.sea_floor.is_sea(height, latitude_deg, longitude_deg)
+        {
             let depth = self.sea_floor.depth_m(latitude_deg, longitude_deg);
             if depth > 0.0 {
                 return -depth;
