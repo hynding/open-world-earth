@@ -238,6 +238,13 @@ impl RenderPort for WgpuRender {
         // is narrowed, so this renderer needs no origin of its own.
     }
 
+    fn take_picture(&mut self, _name: &str) -> Result<String, RenderError> {
+        // It ends in one picture, which its host asks for.
+        Err(RenderError::Unsupported(
+            "pictures along the way".to_owned(),
+        ))
+    }
+
     fn stats(&self) -> RenderStats {
         let scene = self.scene.lock();
         RenderStats {

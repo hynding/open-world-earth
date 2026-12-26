@@ -30,6 +30,9 @@ pub struct BevyHostConfig {
     pub fixed_frame_seconds: Option<f64>,
     /// Save one frame and close.
     pub capture: Option<Capture>,
+    /// The folder for the pictures the player takes. It is made when the
+    /// first is taken. A browser needs none: it downloads them.
+    pub pictures: Option<std::path::PathBuf>,
 }
 
 impl BevyHostConfig {
@@ -43,6 +46,7 @@ impl BevyHostConfig {
             platform,
             fixed_frame_seconds: None,
             capture: None,
+            pictures: None,
         }
     }
 }

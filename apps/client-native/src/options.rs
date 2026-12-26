@@ -35,6 +35,8 @@ pub(crate) struct Options {
     pub(crate) save_path: Option<String>,
     /// The folder the game is saved to while it is played.
     pub(crate) saves: Option<String>,
+    /// The folder for the pictures taken in photo mode.
+    pub(crate) pictures: String,
     /// Carry on from the newest game in that folder.
     pub(crate) carry_on: bool,
     /// How often the game saves itself there, in seconds; 0 for never.
@@ -106,6 +108,8 @@ usage: earth-client [options]
   --saves FOLDER                             save the game here while it is
                                              played: when F9 is pressed, every
                                              two minutes and at the end
+  --pictures FOLDER                          keep the pictures taken in photo
+                                             mode here (pictures)
   --continue                                 carry on from the newest game in
                                              the --saves folder
   --autosave-seconds N                       how often the game saves itself
@@ -171,6 +175,7 @@ and, each with -- in front:";
             record_path: None,
             save_path: None,
             saves: None,
+            pictures: "pictures".to_owned(),
             carry_on: false,
             autosave_s: earth_composition::AUTOSAVE_EVERY_S,
             connect: None,
@@ -243,6 +248,7 @@ and, each with -- in front:";
                 }
                 "--save" => options.save_path = Some(value()?.clone()),
                 "--saves" => options.saves = Some(value()?.clone()),
+                "--pictures" => options.pictures = value()?.clone(),
                 "--continue" => options.carry_on = true,
                 "--autosave-seconds" => {
                     let text = value()?;

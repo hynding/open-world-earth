@@ -1,6 +1,7 @@
 //! The state shared between the ports and the Bevy systems.
 
 use crate::ledger::Ledger;
+use crate::pictures::Album;
 use ow_math::{DVec3, Transform};
 use ow_port_platform::{InputEvent, PlatformCapabilities, Viewport};
 use ow_port_render::{
@@ -8,6 +9,7 @@ use ow_port_render::{
     RenderCapabilities, SeaDesc, TextureData,
 };
 use ow_port_ui::{UiEvent, UiFrame};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// One render call, waiting to be applied to Bevy at the end of the frame.
@@ -29,6 +31,7 @@ pub(crate) enum RenderCommand {
     SetEnvironment(EnvironmentDesc),
     SetSea(SeaDesc),
     SetOrigin(DVec3),
+    TakePicture(PathBuf),
 }
 
 /// Everything the ports and the Bevy systems both touch.
@@ -41,6 +44,8 @@ pub(crate) struct Shared {
     pub(crate) viewport: Viewport,
     pub(crate) pointer_capture: Option<bool>,
     pub(crate) exit_requested: bool,
+    /// Where the player's pictures go.
+    pub(crate) album: Album,
     /// The interface to draw, when it has changed since it was last drawn.
     pub(crate) ui_frame: Option<UiFrame>,
     /// What the player did to the interface since the core last asked.
@@ -63,6 +68,7 @@ impl SharedHandle {
             viewport,
             pointer_capture: None,
             exit_requested: false,
+            album: Album::default(),
             ui_frame: None,
             ui_events: Vec::new(),
         })))

@@ -17,6 +17,7 @@ mod grain;
 mod host;
 mod input;
 mod ledger;
+mod pictures;
 mod platform_port;
 mod render_port;
 mod shared;

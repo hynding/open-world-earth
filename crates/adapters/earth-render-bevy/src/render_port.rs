@@ -1,6 +1,7 @@
 //! The rendering port, implemented as a checked command queue.
 
 use crate::ledger::require;
+use crate::pictures::words;
 use crate::shared::{RenderCommand, SharedHandle};
 use ow_math::{DVec3, Transform};
 use ow_port_render::{
@@ -192,6 +193,14 @@ impl RenderPort for BevyRender {
             .lock()
             .commands
             .push(RenderCommand::SetOrigin(origin));
+    }
+
+    fn take_picture(&mut self, name: &str) -> Result<String, RenderError> {
+        let mut shared = self.shared.lock();
+        let file = shared.album.file_for(name)?;
+        let words = words(&file);
+        shared.commands.push(RenderCommand::TakePicture(file));
+        Ok(words)
     }
 
     fn stats(&self) -> RenderStats {

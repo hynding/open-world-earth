@@ -232,6 +232,7 @@ fn main() -> ExitCode {
         let mut config = BevyHostConfig::new("Open World Earth", probe());
         config.width_px = options.width_px;
         config.height_px = options.height_px;
+        config.pictures = Some(options.pictures.into());
         if let Some(path) = options.capture_path {
             // With a server, frames last as long as they really take.
             if !elsewhere {

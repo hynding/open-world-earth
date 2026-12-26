@@ -30,5 +30,8 @@ rustc-ice-*.txt
 /apps/client-web/dist/
 /ci/out/
 
+# Pictures taken in photo mode by a client run from here.
+/pictures/
+
 # Downloaded sources and built tiles; neither belongs in git.
 /data/

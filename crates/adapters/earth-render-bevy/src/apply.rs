@@ -1,5 +1,6 @@
 //! Applying queued render calls to Bevy's entities and assets.
 
+use crate::capture::save_picture;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
 use crate::shared::RenderCommand;
@@ -575,6 +576,7 @@ pub(crate) fn apply_commands(
                 mirror.origin = origin;
                 replace_all(&mut commands, &mirror);
             }
+            RenderCommand::TakePicture(file) => save_picture(&mut commands, file),
         }
     }
 }

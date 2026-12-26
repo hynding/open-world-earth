@@ -5,6 +5,7 @@ use crate::capture::{CaptureState, capture_frame};
 use crate::config::BevyHostConfig;
 use crate::grain::GrainPlugin;
 use crate::input::collect_input;
+use crate::pictures::Album;
 use crate::platform_port::BevyPlatform;
 use crate::render_port::BevyRender;
 use crate::shared::SharedHandle;
@@ -48,6 +49,7 @@ pub fn bevy_adapters(config: BevyHostConfig) -> (BevyHost, BevyRender, BevyPlatf
         scale_factor: 1.0,
     };
     let shared = SharedHandle::new(config.platform.clone(), viewport);
+    shared.lock().album = Album::new(config.pictures.clone());
     let render = BevyRender {
         shared: shared.clone(),
     };
