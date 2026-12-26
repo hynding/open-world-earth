@@ -179,6 +179,7 @@ fn main() -> ExitCode {
     }
     let weather = options.weather();
     let elsewhere = options.plays_elsewhere();
+    let settings = options.settings_folder();
     let Front {
         host,
         render,
@@ -331,6 +332,9 @@ fn main() -> ExitCode {
         };
         single_player_earth(adapters, &options.earth)
     };
+    if let (Some(folder), Some(client)) = (&settings, simulation.client_mut()) {
+        client.keep_settings(Box::new(FileStorage::new(folder)));
+    }
     if let Some(folder) = &options.saves {
         let store = Box::new(FileStorage::new(folder));
         keep_saves(&mut simulation, store, options.autosave_s);

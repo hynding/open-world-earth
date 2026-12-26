@@ -4,6 +4,9 @@ use crate::script::{Stroke, parse_script};
 use earth_composition::EarthOptions;
 use earth_net_udp::Weather;
 
+/// Where the settings of whoever plays are kept unless they say otherwise.
+const SETTINGS_FOLDER: &str = "settings";
+
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Options {
@@ -37,6 +40,8 @@ pub(crate) struct Options {
     pub(crate) saves: Option<String>,
     /// The folder for the pictures taken in photo mode.
     pub(crate) pictures: String,
+    /// The folder the player's settings are kept in, if one was named.
+    pub(crate) settings: Option<String>,
     /// Carry on from the newest game in that folder.
     pub(crate) carry_on: bool,
     /// How often the game saves itself there, in seconds; 0 for never.
@@ -66,6 +71,15 @@ pub(crate) struct Options {
 }
 
 impl Options {
+    /// The folder to keep the player's settings in. A run that nobody plays
+    /// neither reads nor changes them, unless it was told where they are.
+    pub(crate) fn settings_folder(&self) -> Option<String> {
+        let played = self.script.is_empty() && self.capture_path.is_none() && !self.headless;
+        self.settings
+            .clone()
+            .or_else(|| played.then(|| SETTINGS_FOLDER.to_owned()))
+    }
+
     /// How to call the program.
     pub(crate) const USAGE: &'static str = "\
 usage: earth-client [options]
@@ -110,6 +124,9 @@ usage: earth-client [options]
                                              two minutes and at the end
   --pictures FOLDER                          keep the pictures taken in photo
                                              mode here (pictures)
+  --settings FOLDER                          keep the player's settings here
+                                             (settings; a run with a script or
+                                             a capture keeps none unless told)
   --continue                                 carry on from the newest game in
                                              the --saves folder
   --autosave-seconds N                       how often the game saves itself
@@ -176,6 +193,7 @@ and, each with -- in front:";
             save_path: None,
             saves: None,
             pictures: "pictures".to_owned(),
+            settings: None,
             carry_on: false,
             autosave_s: earth_composition::AUTOSAVE_EVERY_S,
             connect: None,
@@ -249,6 +267,7 @@ and, each with -- in front:";
                 "--save" => options.save_path = Some(value()?.clone()),
                 "--saves" => options.saves = Some(value()?.clone()),
                 "--pictures" => options.pictures = value()?.clone(),
+                "--settings" => options.settings = Some(value()?.clone()),
                 "--continue" => options.carry_on = true,
                 "--autosave-seconds" => {
                     let text = value()?;

@@ -77,6 +77,13 @@ A game is saved while it is played. In the browser that needs nothing, and
 `?continue` carries on from the newest save; on the desktop add
 `--saves FOLDER`, and `--continue` to carry on. F9 saves at once.
 
+O opens the settings: the size of text and a dark ground behind it, how much
+is seen, volumes, captions, how fast the view turns, and every key. They are
+kept between sessions, in the browser or in the folder `settings`
+(`--settings FOLDER`). P stops the world and takes pictures of it with a camera
+of its own; they go to the folder `pictures` (`--pictures FOLDER`) or are
+downloaded. A gamepad and a touch screen have a button for each.
+
 To play, add `--play START`, where START is `street`, `beach`, `wheel` (on
 the pier, at the foot of the big wheel), `village`, `bluff`, `shop`,
 `airport` or `LAT,LON[,HEADING]`. E uses whatever is near: a car, a boat, a

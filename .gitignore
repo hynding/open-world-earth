@@ -33,5 +33,8 @@ rustc-ice-*.txt
 # Pictures taken in photo mode by a client run from here.
 /pictures/
 
+# The settings of a player who plays from here.
+/settings/
+
 # Downloaded sources and built tiles; neither belongs in git.
 /data/

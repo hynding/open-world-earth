@@ -116,7 +116,7 @@ mod start {
         let mut following = false;
         // The servers the player is to choose from, if they are to.
         let mut servers = None;
-        let simulation = if query_parameter("scene").as_deref() == Some("test") {
+        let mut simulation = if query_parameter("scene").as_deref() == Some("test") {
             single_player_test_scene(Box::new(render), Box::new(platform))
         } else {
             let mut options = EarthOptions::default();
@@ -193,6 +193,9 @@ mod start {
                 simulation
             }
         };
+        if let Some(client) = simulation.client_mut() {
+            client.keep_settings(Box::new(KeptStorage::new()));
+        }
         let session: Box<dyn FrameHandler> = if following {
             // The player may walk into another server's part of the map.
             let going_on: Connect = Box::new(connect);

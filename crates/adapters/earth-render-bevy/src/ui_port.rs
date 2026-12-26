@@ -85,8 +85,10 @@ fn build_picture(width_px: u32, height_px: u32, rgba: &[u8]) -> Image {
     image
 }
 
-/// What a widget shows as text, with its size and colour.
-fn shown(widget: &Widget) -> (String, f32, [f32; 4]) {
+/// What a widget shows as text, with its size and colour. What says no size is
+/// drawn larger than usual by the share `enlarged`.
+fn shown(widget: &Widget, enlarged: f32) -> (String, f32, [f32; 4]) {
+    let control_px = CONTROL_TEXT_PX * (1.0 + enlarged.max(0.0));
     match widget {
         Widget::Text {
             text,
@@ -95,12 +97,12 @@ fn shown(widget: &Widget) -> (String, f32, [f32; 4]) {
         } => (text.clone(), *size_px, *color),
         Widget::Button { label, enabled, .. } => (
             label.clone(),
-            CONTROL_TEXT_PX,
+            control_px,
             [1.0, 1.0, 1.0, if *enabled { 1.0 } else { 0.5 }],
         ),
         Widget::Progress { fraction, label } => (
             format!("{label} {:.0}%", fraction.clamp(0.0, 1.0) * 100.0),
-            CONTROL_TEXT_PX,
+            control_px,
             [1.0, 1.0, 1.0, 1.0],
         ),
         // Pictures have their own nodes.
@@ -152,6 +154,8 @@ pub(crate) fn apply_ui(
         return;
     }
     let pool = &mut *pool;
+    let [r, g, b, a] = frame.backing;
+    let backing = BackgroundColor(Color::linear_rgba(r, g, b, a));
     let mut texts = 0;
     let mut pictures = 0;
     for (order, placed) in frame.widgets.iter().enumerate() {
@@ -204,7 +208,7 @@ pub(crate) fn apply_ui(
         }
         let index = texts;
         texts += 1;
-        let (text, size_px, [r, g, b, a]) = shown(&placed.widget);
+        let (text, size_px, [r, g, b, a]) = shown(&placed.widget, frame.enlarged);
         let parts = (
             Text::new(text),
             TextFont {
@@ -217,6 +221,7 @@ pub(crate) fn apply_ui(
                 color: Color::linear_rgba(0.0, 0.0, 0.0, 0.8 * a),
             },
             node_for(placed),
+            backing,
             layer,
             Visibility::Visible,
         );
