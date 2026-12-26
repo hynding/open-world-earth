@@ -3,7 +3,7 @@
 use crate::ledger::Ledger;
 use crate::pictures::Album;
 use ow_math::{DVec3, Transform};
-use ow_port_platform::{InputEvent, PlatformCapabilities, Viewport};
+use ow_port_platform::{InputEvent, PlatformCapabilities, Rumble, Viewport};
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, MaterialDesc, MeshData,
     RenderCapabilities, SeaDesc, TextureData,
@@ -43,6 +43,8 @@ pub(crate) struct Shared {
     pub(crate) input: Vec<InputEvent>,
     pub(crate) viewport: Viewport,
     pub(crate) pointer_capture: Option<bool>,
+    /// The rumbles the gamepads have not been sent yet.
+    pub(crate) rumbles: Vec<Rumble>,
     pub(crate) exit_requested: bool,
     /// Where the player's pictures go.
     pub(crate) album: Album,
@@ -67,6 +69,7 @@ impl SharedHandle {
             input: Vec::new(),
             viewport,
             pointer_capture: None,
+            rumbles: Vec::new(),
             exit_requested: false,
             album: Album::default(),
             ui_frame: None,

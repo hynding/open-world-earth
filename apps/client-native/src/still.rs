@@ -4,7 +4,7 @@
 
 use earth_codec_image::{RgbImage, encode_png};
 use earth_render_wgpu::Picture;
-use ow_port_platform::{InputEvent, PlatformCapabilities, PlatformPort, Viewport};
+use ow_port_platform::{InputEvent, PlatformCapabilities, PlatformPort, Rumble, Viewport};
 
 /// A drawing area of a fixed size that nobody touches.
 pub(crate) struct StillPlatform {
@@ -42,6 +42,8 @@ impl PlatformPort for StillPlatform {
     }
 
     fn set_pointer_captured(&mut self, _captured: bool) {}
+
+    fn rumble(&mut self, _rumble: Rumble) {}
 
     fn request_exit(&mut self) {}
 }

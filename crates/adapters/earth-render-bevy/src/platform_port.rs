@@ -1,7 +1,7 @@
 //! The platform port, fed by Bevy's window and input events.
 
 use crate::shared::SharedHandle;
-use ow_port_platform::{InputEvent, PlatformCapabilities, PlatformPort, Viewport};
+use ow_port_platform::{InputEvent, PlatformCapabilities, PlatformPort, Rumble, Viewport};
 
 /// The platform port backed by Bevy's window and input.
 pub struct BevyPlatform {
@@ -23,6 +23,10 @@ impl PlatformPort for BevyPlatform {
 
     fn set_pointer_captured(&mut self, captured: bool) {
         self.shared.lock().pointer_capture = Some(captured);
+    }
+
+    fn rumble(&mut self, rumble: Rumble) {
+        self.shared.lock().rumbles.extend(rumble.felt());
     }
 
     fn request_exit(&mut self) {

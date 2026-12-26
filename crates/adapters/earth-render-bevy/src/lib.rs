@@ -20,6 +20,7 @@ mod ledger;
 mod pictures;
 mod platform_port;
 mod render_port;
+mod rumble;
 mod shared;
 mod sky;
 mod ui_port;

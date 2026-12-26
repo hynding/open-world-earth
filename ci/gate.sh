@@ -364,7 +364,7 @@ play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
 # From the sand beside the pier up one of its ladders.
 play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1 \
-    --frames 175 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
+    --frames 160 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
 # A swimmer calls for help beside the player, and a lifeguard fetches them. They
 # are quicker here than they are, for a shorter film.
 play play-rescue "swimming" --play 34.0092,-118.4998,210 --frame-seconds 0.1 --frames 345 \
@@ -732,6 +732,15 @@ play play-breach "driving" --play 34.014626,-118.502467,43.4 --frame-seconds 0.1
 said play-breach 'play: a car at [0-9]* m/s broke through the timber wall of a building; 1 holes' \
     'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again'
 echo "  $(grep -o 'a car at .* broke through.*' "$out/native-play-breach.log")"
+
+step "damage: a car knocks a hydrant off, and water shoots up out of the pipe"
+# A hydrant on the kerb of California Avenue. The car goes over it, stops and backs up
+# until the water is before it.
+play play-hydrant "driving" --play 34.021742,-118.498353,46 --frame-seconds 0.1 --frames 222 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 175:-w 175:+s 210:-s 210:+space'
+said play-hydrant 'play: a car at [0-9]* m/s brought down a [0-9]* m hydrant' \
+    'play: water shoots out of a broken hydrant'
+echo "  $(grep -o 'a car at .* brought down.*hydrant.*' "$out/native-play-hydrant.log")"
 
 step "damage: a car driven into a wall is the worse for it"
 play play-crash "driving" --play street --frame-seconds 0.1 --frames 500 \

@@ -8,6 +8,7 @@ use crate::input::collect_input;
 use crate::pictures::Album;
 use crate::platform_port::BevyPlatform;
 use crate::render_port::BevyRender;
+use crate::rumble::shake_gamepads;
 use crate::shared::SharedHandle;
 use crate::sky::SkyPlugin;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
@@ -162,6 +163,7 @@ impl HostPort for BevyHost {
                 collect_input,
                 sync_window,
                 run_frame,
+                shake_gamepads,
                 apply_commands,
                 apply_ui,
                 capture_frame,

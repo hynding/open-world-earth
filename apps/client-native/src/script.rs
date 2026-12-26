@@ -2,8 +2,8 @@
 //! keys, a gamepad or fingers.
 
 use ow_port_platform::{
-    GamepadAxis, GamepadButton, InputEvent, Key, PlatformCapabilities, PlatformPort, TouchPhase,
-    Viewport,
+    GamepadAxis, GamepadButton, InputEvent, Key, PlatformCapabilities, PlatformPort, Rumble,
+    TouchPhase, Viewport,
 };
 use std::time::Instant;
 
@@ -286,6 +286,10 @@ impl PlatformPort for ScriptedPlatform {
 
     fn set_pointer_captured(&mut self, captured: bool) {
         self.inner.set_pointer_captured(captured);
+    }
+
+    fn rumble(&mut self, rumble: Rumble) {
+        self.inner.rumble(rumble);
     }
 
     fn request_exit(&mut self) {
