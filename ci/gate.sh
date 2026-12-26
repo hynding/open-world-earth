@@ -400,6 +400,12 @@ play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 -
     --rule rescue.enabled=0 --weather clear
 said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
     'play: the sea lions on the sand make for the water'
+# On a warm afternoon a rattlesnake in the hills rattles at the player who comes
+# up to it.
+play play-snake "on foot" --play 34.057998,-118.560265,0 --frame-seconds 0.1 --frames 190 \
+    --script '110:+w 184:-w' --rule snakes.hill_share=1 --rule time.fixed_hour=14.5 \
+    --weather clear
+said play-snake 'play: a rattlesnake rattles at a player'
 # A tree by the street burns, and a fire engine comes and puts it out.
 play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 410 \
     --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
@@ -873,7 +879,7 @@ said play-grunion 'play: the grunion are running on the beaches'
 step "events: a wave caught and ridden at the beach"
 # Down the sand and out through the shallows, round to face the beach,
 # and paddling when a breaker arrives. The frame is taken on the wave.
-play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 660 \
+play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 605 \
     --script '100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
 said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
 echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
