@@ -1,0 +1,28 @@
+scenario what-if-water-main
+title What if: a burst water main
+script
+// A water main gives way under the road, a few seconds in. The server finds
+// a place for it by the kerb; this only asks for it.
+
+fn start() {
+    say("An ordinary street, with pipes older than it is.");
+}
+
+fn tick(seconds) {
+    if seconds >= 4 && seconds < 5 {
+        if burst_main() {
+            log("the burst main is asked for");
+        }
+    }
+}
+
+fn water_running() {
+    seconds() > 8.0
+}
+
+fn finished() {
+    say("Cars go round it. Somebody will turn it off in a while.");
+}
+end script
+step script water_running | Wait.
+step travel 20 | Go and have a look, but keep your feet out of the water.

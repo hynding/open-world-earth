@@ -913,6 +913,25 @@ play play-surge "swimming" --play beach --frame-seconds 0.1 --frames 400 \
 said play-surge 'play: a storm surge began: the sea rises 3.0 m over 20 s'
 echo "  $(grep -o 'a storm surge began.*' "$out/native-play-surge.log")"
 
+step "events: what if there were a tsunami"
+# The sea draws back and comes up to 3 m over its level, sooner here than it
+# would. Someone who stays on the beach is afloat at its height.
+play play-tsunami "swimming" --play beach --frame-seconds 0.1 --frames 355 \
+    --rule tsunami.warns_s=5 --rule tsunami.wave_s=40 \
+    --scenario-file scenarios/what-if-tsunami.scenario \
+    --script '100:+w 100:+shift 200:-w 200:-shift'
+said play-tsunami 'play: a tsunami advisory: in 5 s the sea begins to rise, up to 3.0 m'
+
+step "events: what if a water main burst, and a film in the street"
+play play-water-main "on foot" --play 34.015460,-118.496450,72 --frame-seconds 0.1 \
+    --frames 150 --weather clear --rule time.fixed_hour=11 \
+    --scenario-file scenarios/what-if-water-main.scenario
+said play-water-main 'play: a water main burst [0-9]* m from a player'
+play play-film "on foot" --play 34.016790,-118.49752,340 --frame-seconds 0.1 --frames 125 \
+    --weather clear --rule time.fixed_hour=11 --rule street.film_days_a_week=7 \
+    --rule street.markets=0 --script '100:+w 108:-w'
+said play-film 'play: a film crew shoots a scene before [0-9]* people'
+
 step "events: what if the power went out"
 # The scenario cuts the power five seconds in. The frame is taken in the
 # dark, at the foot of the big wheel with its lamps out.
