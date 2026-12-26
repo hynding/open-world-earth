@@ -292,6 +292,35 @@ fn inside(ring: &[Position], position: Position) -> bool {
     inside
 }
 
+/// How many places across and along an outline are looked at to see how much of it
+/// lies in another, and how much of it has to.
+const LOOKED_AT: u32 = 60;
+const LIES_IN_SHARE: f64 = 0.98;
+
+/// Whether all of an outline but a sliver lies in another.
+fn lies_in(ring: &[Position], other: &[Position]) -> bool {
+    let reach = |of: fn(&Position) -> f64| {
+        let low = ring.iter().map(of).fold(f64::INFINITY, f64::min);
+        let high = ring.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
+        (low, (high - low) / f64::from(LOOKED_AT))
+    };
+    let ((west, wide), (south, high)) = (reach(|at| at.0), reach(|at| at.1));
+    let (mut in_ring, mut in_both) = (0_u32, 0_u32);
+    for row in 0..LOOKED_AT {
+        for column in 0..LOOKED_AT {
+            let at = (
+                west + (f64::from(column) + 0.5) * wide,
+                south + (f64::from(row) + 0.5) * high,
+            );
+            if inside(ring, at) {
+                in_ring += 1;
+                in_both += u32::from(inside(other, at));
+            }
+        }
+    }
+    in_ring > 0 && f64::from(in_both) >= f64::from(in_ring) * LIES_IN_SHARE
+}
+
 /// What an infrastructure row is of, if it is a small thing that stands
 /// along a street.
 fn standing_kind(row: &Row) -> Option<FittingKind> {
@@ -814,6 +843,7 @@ impl<'a> City<'a> {
     /// roads, which stand on the decks. A pier becomes a deck on piles.
     pub fn add_infrastructure(&mut self, rows: &[Row]) {
         self.trams.add(rows);
+        let mut piers: Vec<Vec<Position>> = Vec::new();
         for row in rows {
             let of_a_railway =
                 text(row, "class") == Some("bridge") && tag(row, "railway").is_some();
@@ -839,32 +869,40 @@ impl<'a> City<'a> {
                 if ring.len() < 3 || !self.within(centre(&ring)) {
                     continue;
                 }
-                let middle = centre(&ring);
-                self.buildings.push(Sited {
-                    area_m2: area_m2(&self.metric, &ring),
-                    centre: middle,
-                    building: Building {
-                        footprint: ring.iter().map(|p| point(*p)).collect(),
-                        base_m: PIER_DECK_M - PIER_TOP_BELOW_M - PIER_THICK_M,
-                        height_m: PIER_THICK_M,
-                        roof: Roof::Deck,
-                        roof_height_m: PIER_PILES_M,
-                        wall_color: [112, 96, 80],
-                        roof_color: [150, 132, 110],
-                    },
-                });
                 if let Some(name) = primary_name(row) {
                     self.labels.push(Label {
-                        point: point(middle),
+                        point: point(centre(&ring)),
                         height_m: PIER_DECK_M,
                         text: name,
                         kind: LabelKind::Landmark,
                         rank: 2,
                     });
                 }
-                self.piers.push(ring);
-                self.summary.piers += 1;
+                piers.push(ring);
             }
+        }
+        // The map can have one pier twice, as what it is and as the part of it
+        // people walk on. The larger is the pier.
+        piers.sort_by(|a, b| area_m2(&self.metric, b).total_cmp(&area_m2(&self.metric, a)));
+        for ring in piers {
+            if self.piers.iter().any(|pier| lies_in(&ring, pier)) {
+                continue;
+            }
+            self.buildings.push(Sited {
+                area_m2: area_m2(&self.metric, &ring),
+                centre: centre(&ring),
+                building: Building {
+                    footprint: ring.iter().map(|p| point(*p)).collect(),
+                    base_m: PIER_DECK_M - PIER_TOP_BELOW_M - PIER_THICK_M,
+                    height_m: PIER_THICK_M,
+                    roof: Roof::Deck,
+                    roof_height_m: PIER_PILES_M,
+                    wall_color: [112, 96, 80],
+                    roof_color: [150, 132, 110],
+                },
+            });
+            self.piers.push(ring);
+            self.summary.piers += 1;
         }
     }
 
@@ -2959,5 +2997,15 @@ mod tests {
         ])]);
         assert!(mentions(&flags, "is_tunnel"));
         assert!(!mentions(&flags, "is_bridge"));
+    }
+
+    #[test]
+    fn a_pier_the_map_has_twice_is_one() {
+        let square = |from: f64, to: f64| vec![(from, from), (to, from), (to, to), (from, to)];
+        let pier = square(0.0, 10.0);
+        assert!(lies_in(&square(1.0, 6.0), &pier));
+        assert!(lies_in(&pier, &pier));
+        assert!(!lies_in(&pier, &square(1.0, 6.0)));
+        assert!(!lies_in(&square(8.0, 14.0), &pier));
     }
 }

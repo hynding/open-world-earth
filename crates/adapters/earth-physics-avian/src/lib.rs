@@ -932,15 +932,16 @@ mod tests {
         check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_drive_lead,
         check_equipment, check_fence, check_fence_by_hand, check_fire, check_fishing, check_garage,
         check_garden_wall, check_gear, check_handover, check_haul, check_helicopter, check_home,
-        check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_lamp,
-        check_lamp_shot, check_landmark, check_law, check_market, check_medics, check_pass,
-        check_pet, check_play, check_power_pole, check_pursuit, check_quake, check_ragdoll,
-        check_rewind, check_riders, check_round, check_sail, check_scooter, check_session,
-        check_shared, check_shove, check_slide, check_solid, check_sound, check_spikes,
-        check_spikes_in_traffic, check_street_things, check_strike, check_sub, check_surf,
-        check_surge, check_swim_lead, check_thicket, check_together, check_tow, check_town,
-        check_train, check_tram, check_tram_riders, check_voice, check_voice_across, check_volley,
-        check_walls, check_waves, check_wheel, check_window_shot, check_works,
+        check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_ladder,
+        check_lamp, check_lamp_shot, check_landmark, check_law, check_market, check_medics,
+        check_pass, check_pet, check_play, check_power_pole, check_pursuit, check_quake,
+        check_ragdoll, check_rescue, check_rewind, check_riders, check_round, check_sail,
+        check_scooter, check_session, check_shared, check_shove, check_slide, check_solid,
+        check_sound, check_spikes, check_spikes_in_traffic, check_street_things, check_strike,
+        check_sub, check_surf, check_surge, check_swim_lead, check_thicket, check_tide,
+        check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
+        check_voice, check_voice_across, check_volley, check_walls, check_waves, check_wheel,
+        check_window_shot, check_works,
     };
 
     #[test]
@@ -1123,6 +1124,18 @@ mod tests {
     fn a_bank_comes_down_after_days_of_rain() {
         let report = check_slide(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.on_the_road >= 2, "{report:?}");
+    }
+
+    #[test]
+    fn a_ladder_leads_down_a_pier_to_the_sea_and_up_again() {
+        let report = check_ladder(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.up_s > 8.0 && report.down_s > 8.0, "{report:?}");
+    }
+
+    #[test]
+    fn swimmers_in_trouble_are_brought_in() {
+        let report = check_rescue(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.lifeguard_s > 20.0, "{report:?}");
     }
 
     #[test]
@@ -1512,6 +1525,12 @@ mod tests {
     fn people_cross_with_care_on_avian() {
         let report = check_crossing(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.people.crossed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn the_tide_leaves_a_swimmer_on_the_sand_and_lowers_the_boat() {
+        let report = check_tide(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.boat_fell_m > 2.0, "{report:?}");
     }
 
     #[test]

@@ -310,7 +310,7 @@ play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
 play play-jetpack "on a jetpack" --play beach --frame-seconds 0.1 --frames 200 \
     --script '100:f 105:+space 150:-space 150:+w'
 play play-ride "riding" --play street --frame-seconds 0.1 --frames 220 \
-    --script '100:+a 108:-a 112:e 120:+w'
+    --script '100:+a 108:-a 112:e 120:+w 165:-w 165:+s 200:-s'
 # The boat is moored in the first water deep enough off the beach. The
 # player runs and swims out, trying the boat every three seconds; once it
 # is under way it will not let them out again.
@@ -362,6 +362,17 @@ play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds
 play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
     --frames 1500 --script '110:f 500:f'
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
+# From the sea beside the pier up one of its ladders.
+play play-ladder "climbing" --play 34.008852,-118.498297,136 --frame-seconds 0.1 \
+    --frames 175 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
+# A swimmer calls for help beside the player, and a lifeguard fetches them. They
+# are quicker here than they are, for a shorter film.
+play play-rescue "swimming" --play 34.0092,-118.4998,210 --frame-seconds 0.1 --frames 345 \
+    --rule rescue.calls_an_hour=3600 --rule rescue.within_m=11 \
+    --rule rescue.sets_out_after_s=1 --rule rescue.runs_m_s=15 --rule rescue.swims_m_s=5 \
+    --rule time.fixed_hour=14 --weather clear
+said play-rescue 'play: a swimmer is in trouble [0-9]* m off the beach' \
+    'play: a lifeguard comes running from [0-9]* m away'
 # Phase 4, stage 2: a real shop on the Third Street Promenade. The player
 # walks in through its door, asks to be served and buys the first thing on
 # the shelves; shops and people are out around them.
@@ -774,7 +785,7 @@ step "events: a cast from the beach and a fish landed"
 # Down the sand to the water's edge, a cast into the surf, a wait for
 # the bite, and a strike.
 play play-fish "on foot" --play beach --frame-seconds 0.1 --frames 392 \
-    --script '100:+w 100:+shift 270:-w 270:-shift 275:e 378:e'
+    --script '100:+w 100:+shift 246:-w 246:-shift 275:e 378:e'
 said play-fish 'play: a player cast a line into [0-9.]* m of water' \
     "play: a fish took a player's bait" \
     'play: a player landed a .* cm and let it go'
@@ -835,10 +846,17 @@ play play-volley "on foot" --play 34.009762,-118.498245,135 --frame-seconds 0.1 
     --frames 330 --script '100:e 120:+w 128:-w'
 said play-volley 'play: a player joined a volleyball game at Santa Monica Beach'
 
+step "events: grunion on the sand"
+# Two nights after the full moon of May 2024, an hour after high water, at the
+# edge of the sea.
+play play-grunion "on foot" --play 34.00950,-118.49890,300 --time 2024-05-26T06:35Z \
+    --weather clear --frame-seconds 0.1 --frames 125 --script '100:+down 105:-down'
+said play-grunion 'play: the grunion are running on the beaches'
+
 step "events: a wave caught and ridden at the beach"
 # Down the sand and out through the shallows, round to face the beach,
 # and paddling when a breaker arrives. The frame is taken on the wave.
-play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 720 \
+play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 660 \
     --script '100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
 said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
 echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
