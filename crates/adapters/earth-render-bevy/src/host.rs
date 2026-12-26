@@ -5,6 +5,7 @@ use crate::capture::{CaptureState, capture_frame};
 use crate::config::BevyHostConfig;
 use crate::grain::GrainPlugin;
 use crate::input::collect_input;
+use crate::lettering::LetteringPlugin;
 use crate::pictures::Album;
 use crate::platform_port::BevyPlatform;
 use crate::render_port::BevyRender;
@@ -150,6 +151,7 @@ impl HostPort for BevyHost {
             primary_window: Some(window),
             ..WindowPlugin::default()
         }))
+        .add_plugins(LetteringPlugin)
         .add_plugins(WaterPlugin)
         .add_plugins(GrainPlugin)
         .add_plugins(WindPlugin)

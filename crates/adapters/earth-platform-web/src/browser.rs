@@ -94,6 +94,11 @@ pub(crate) fn report_panics_to_console() {
     }));
 }
 
+/// The tag of the language the browser is set to.
+pub(crate) fn page_language() -> Option<String> {
+    web_sys::window()?.navigator().language()
+}
+
 /// The value of the page address's query parameter `name`, if it has one.
 pub(crate) fn query_parameter(name: &str) -> Option<String> {
     let search = web_sys::window()?.location().search().ok()?;
@@ -443,7 +448,7 @@ extern "C" {
     #[wasm_bindgen(js_name = canNarrate)]
     pub(crate) fn can_narrate() -> bool;
     /// Reads text aloud in place of what is being read, at `times` the usual speed.
-    pub(crate) fn narrate(text: &str, times: f64);
+    pub(crate) fn narrate(text: &str, times: f64, language: &str);
     /// Whether something is being read.
     #[wasm_bindgen(js_name = isNarrating)]
     pub(crate) fn is_narrating() -> bool;

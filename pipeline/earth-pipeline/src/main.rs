@@ -8,6 +8,7 @@
 
 use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
 use earth_pipeline::built::grading::{Grading, Ground};
+use earth_pipeline::built::waters::{self, Water};
 use earth_pipeline::built::{self, City, Summary};
 use earth_pipeline::fetch::{Download, fetch_all};
 use earth_pipeline::manifest;
@@ -224,16 +225,23 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     if !matches!(only, None | Some("terrain" | "built")) {
         return Err("--only needs terrain or built".to_owned());
     }
-    let grading = match &chosen.overture {
+    let (grading, waters) = match &chosen.overture {
         Some(overture) => {
             say("grading the ground for the roads");
             let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
                 .map_err(|error| error.to_string())?;
-            grade(&region, overture, &elevation)?
+            let grading = grade(&region, overture, &elevation)?;
+            say("filling pools and ponds");
+            let waters = find_waters(&region, overture, &Ground::new(&elevation, &grading))?;
+            (grading, waters)
         }
-        None => Grading::default(),
+        None => (Grading::default(), Vec::new()),
     };
-    say(&format!("{} heights graded", grading.len()));
+    say(&format!(
+        "{} heights graded, {} pools and ponds",
+        grading.len(),
+        waters.len()
+    ));
     // The city is built and let go before the ground's own sources are
     // loaded, because a large region's would not fit in memory together.
     let built_summary = match (&chosen.overture, only) {
@@ -245,10 +253,12 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             let scene = load_scenes(&chosen.scene_paths, &cache, |path| {
                 Scene::load_part(path, &region.bounds)
             })?;
+            let mut city = City::new(region.bounds, &ground, &scene);
+            city.keep_clear_of(&waters);
             Some(build_city(
                 &region,
                 overture,
-                City::new(region.bounds, &ground, &scene),
+                city,
                 &overture.record().attribution,
                 &out,
             )?)
@@ -281,6 +291,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         scene,
         sea_floor,
         grading,
+        waters,
     };
 
     say(&format!("building on {threads} threads"));
@@ -403,6 +414,30 @@ fn grade(region: &Region, overture: &Overture, elevation: &Elevation) -> Result<
     city.add_infrastructure(&rows);
     city.add_segments(&overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?);
     Ok(city.grading())
+}
+
+/// Reads the region's pools and ponds and lays them in the ground, but for those that a
+/// building stands on or over.
+fn find_waters(
+    region: &Region,
+    overture: &Overture,
+    ground: &Ground<'_>,
+) -> Result<Vec<Water>, String> {
+    let area = area_of(region);
+    let rows = overture.rows(
+        collections::WATER,
+        &area,
+        &["geometry", "subtype", "class", "names", "source_tags"],
+    )?;
+    let mut found = waters::waters(&rows, &region.bounds);
+    for part in collections::BUILDINGS {
+        overture.each_group(part, &area, &["geometry"], &mut |rows| {
+            waters::keep_open(&mut found, &rows);
+        })?;
+    }
+    Ok(waters::lay(found, &|latitude, longitude| {
+        ground.sample(latitude, longitude)
+    }))
 }
 
 /// Reads the region's buildings, roads and names and writes the built layer.

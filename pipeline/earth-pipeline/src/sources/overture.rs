@@ -36,6 +36,8 @@ pub mod collections {
     pub const INFRASTRUCTURE: &str = "theme=base/type=infrastructure";
     /// Places people go: shops, cafes, stations and the rest.
     pub const PLACES: &str = "theme=places/type=place";
+    /// Lakes, ponds, creeks and swimming pools.
+    pub const WATER: &str = "theme=base/type=water";
     /// Natural features of the land, such as peaks.
     pub const LAND: &str = "theme=base/type=land";
 }

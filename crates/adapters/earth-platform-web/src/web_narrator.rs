@@ -16,7 +16,7 @@ mod browser {
     pub(super) fn can_narrate() -> bool {
         false
     }
-    pub(super) fn narrate(_text: &str, _times: f64) {}
+    pub(super) fn narrate(_text: &str, _times: f64, _language: &str) {}
     pub(super) fn is_narrating() -> bool {
         false
     }
@@ -36,9 +36,13 @@ impl NarratorPort for WebNarrator {
         }
     }
 
-    fn say(&mut self, text: &str, percent: u32) {
+    fn say(&mut self, text: &str, percent: u32, language: &str) {
         let (slowest, fastest) = NARRATION_PERCENT;
-        browser::narrate(text, f64::from(percent.clamp(slowest, fastest)) / 100.0);
+        browser::narrate(
+            text,
+            f64::from(percent.clamp(slowest, fastest)) / 100.0,
+            language,
+        );
     }
 
     fn is_speaking(&mut self) -> bool {

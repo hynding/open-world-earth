@@ -49,13 +49,13 @@ mod start {
     use earth_composition::{
         AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
         Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, read_aloud, remote_earth,
-        single_player_earth, single_player_test_scene,
+        single_player_earth, single_player_test_scene, speak,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
         ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebMicrophone, WebNarrator,
-        WebRumble, WebSocketNet, WebTransportNet, device_token, page_fragment, probe,
-        query_parameter, report_panics_to_console, require_webgpu, show_message,
+        WebRumble, WebSocketNet, WebTransportNet, device_token, page_fragment, page_language,
+        probe, query_parameter, report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -195,7 +195,15 @@ mod start {
             }
         };
         if let Some(client) = simulation.client_mut() {
+            // The language of the browser, unless the player chose one before or
+            // the page's address names one.
+            if let Some(tag) = page_language() {
+                speak(client, &tag);
+            }
             client.keep_settings(Box::new(KeptStorage::new()));
+            if let Some(tag) = query_parameter("language") {
+                speak(client, &tag);
+            }
             if query_parameter("read-aloud").is_some() {
                 read_aloud(client);
             }

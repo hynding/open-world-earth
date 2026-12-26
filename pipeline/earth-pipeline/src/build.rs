@@ -1,6 +1,7 @@
 //! Building the tiles.
 
 use crate::built::grading::Grading;
+use crate::built::waters::Water;
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
 use crate::seafloor::SeaFloor;
@@ -36,6 +37,21 @@ pub struct Sources {
     pub sea_floor: SeaFloor,
     /// The heights the region's roads have changed.
     pub grading: Grading,
+    /// The pools and ponds of the region.
+    pub waters: Vec<Water>,
+}
+
+/// The colour of the paving round a pool, as red, green and blue from 0 to 255.
+const PAVING: [f32; 3] = [152.0, 146.0, 134.0];
+/// How much bluer than red the ground has to be to be taken wholly for a pool's stain, as
+/// a share.
+const STAINED_BY: f32 = 0.22;
+
+/// A colour of the ground with the blue of a pool taken for paving.
+fn without_blue(photo: [f32; 3]) -> [f32; 3] {
+    let [red, _, blue] = photo;
+    let stained = ((blue - red) / blue.max(1.0) / STAINED_BY).clamp(0.0, 1.0);
+    std::array::from_fn(|i| photo[i] + (PAVING[i] - photo[i]) * stained)
 }
 
 /// The zoom at which the global heights are read for a tile level: one
@@ -125,6 +141,12 @@ impl Sources {
                 heights.push(self.height_m(id.level, latitude, longitude));
             }
         }
+        // Pools seen from space leave a blue stain on the ground beside them.
+        let pools: Vec<&Water> = self
+            .waters
+            .iter()
+            .filter(|water| water.stains(&bounds))
+            .collect();
         let at = |column: i32, row: i32| {
             heights
                 .get((row + 1) as usize * side + (column + 1) as usize)
@@ -153,6 +175,11 @@ impl Sources {
                     .flatten();
                 let color = match seen {
                     Some((photo, trust)) => {
+                        let photo = if pools.iter().any(|pool| pool.is_by(latitude, longitude)) {
+                            without_blue(photo)
+                        } else {
+                            photo
+                        };
                         std::array::from_fn(|i| drawn[i] + (photo[i] - drawn[i]) * trust)
                     }
                     None => drawn,
@@ -171,7 +198,9 @@ impl Sources {
     pub fn build(&self, id: TileId) -> Result<TerrainTile, String> {
         let imagery = encode_jpeg(&self.picture(id), IMAGERY_QUALITY)
             .map_err(|error| format!("{id:?}: {error}"))?;
+        let basins = self.waters.iter().filter_map(|water| water.in_tile(id));
         TerrainTile::new(id, SAMPLES, self.heights(id), imagery)
+            .map(|tile| tile.with_basins(basins.collect()))
             .map_err(|error| format!("{id:?}: {error}"))
     }
 }

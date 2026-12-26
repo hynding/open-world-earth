@@ -18,6 +18,7 @@ use earth_audio_kira::KiraAudio;
 use earth_composition::{
     ClientAdapters, Connect, EarthOptions, Following, NetPort, ServerBoard, keep_saves, nowhere,
     read_aloud, recording_of, remote_earth, save_of, single_player_earth, single_player_test_scene,
+    speak,
 };
 use earth_geodata_pack::open_tiles;
 use earth_microphone_cpal::DeviceMicrophone;
@@ -334,8 +335,15 @@ fn main() -> ExitCode {
         };
         single_player_earth(adapters, &options.earth)
     };
+    // The language of the computer, unless the player chose one before or does now.
+    if let Some(client) = simulation.client_mut() {
+        speak(client, &system_language());
+    }
     if let (Some(folder), Some(client)) = (&settings, simulation.client_mut()) {
         client.keep_settings(Box::new(FileStorage::new(folder)));
+    }
+    if let (Some(tag), Some(client)) = (&options.language, simulation.client_mut()) {
+        speak(client, tag);
     }
     if options.read_aloud
         && let Some(client) = simulation.client_mut()
@@ -392,4 +400,13 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The tag of the language this computer is set to, as far as the environment says.
+/// Empty where it says nothing.
+fn system_language() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|tag| !tag.is_empty()))
+        .unwrap_or_default()
 }

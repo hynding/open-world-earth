@@ -66,6 +66,8 @@ pub(crate) struct Options {
     pub(crate) tone_microphone: bool,
     /// Start with lists and news read aloud.
     pub(crate) read_aloud: bool,
+    /// The tag of the language to show the game in.
+    pub(crate) language: Option<String>,
     /// Save what is heard here when the client closes, in place of playing it.
     pub(crate) sound_path: Option<String>,
     /// Where to look from, when, and how finely.
@@ -155,6 +157,10 @@ usage: earth-client [options]
                                              news read aloud from the start, by
                                              the system's voices; O and then 6
                                              changes it
+  --language en|es                           the language to show the game in;
+                                             the computer's own, or the one
+                                             chosen under O and then 1, if left
+                                             out
   --lag-ms N                                 hold every message to and from
                                              the server back N milliseconds
   --loss-percent N                           lose that share of what goes each
@@ -211,6 +217,7 @@ and, each with -- in front:";
             timings: false,
             tone_microphone: false,
             read_aloud: false,
+            language: None,
             sound_path: None,
             earth: EarthOptions::default(),
         };
@@ -294,6 +301,13 @@ and, each with -- in front:";
                     options.servers = Some(earth_composition::parse_servers(&text));
                 }
                 "--read-aloud" => options.read_aloud = true,
+                "--language" => {
+                    let tag = value()?;
+                    if ow_runtime::Language::of_tag(tag).is_none() {
+                        return Err(format!("--language takes en or es, not {tag}"));
+                    }
+                    options.language = Some(tag.clone());
+                }
                 "--microphone" => {
                     options.tone_microphone = match value()?.as_str() {
                         "device" => false,

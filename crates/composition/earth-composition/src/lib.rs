@@ -98,6 +98,18 @@ pub fn read_aloud(client: &mut Client) {
     }
 }
 
+/// Has a client show the game in the language with a tag such as "es" or "es-MX".
+/// Returns whether the game has that language; nothing changes when it has not.
+pub fn speak(client: &mut Client, tag: &str) -> bool {
+    let Some(language) = ow_runtime::Language::of_tag(tag) else {
+        return false;
+    };
+    let mut settings = client.settings().clone();
+    settings.language = language;
+    client.set_settings(settings);
+    true
+}
+
 /// The adapters a headless play session needs: one played back from a
 /// recording, or one watched for a day.
 pub struct HeadlessAdapters {

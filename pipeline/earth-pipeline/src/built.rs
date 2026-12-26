@@ -10,6 +10,7 @@ pub mod grading;
 mod helipads;
 mod platforms;
 mod trams;
+pub mod waters;
 
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
@@ -752,6 +753,8 @@ pub struct City<'a> {
     standing: Vec<Standing>,
     /// The middles of the helipads, until the buildings are in.
     helipads: Vec<Position>,
+    /// The outlines of pools and ponds, where no tree stands.
+    waters: Vec<Vec<Position>>,
     /// Barriers, poles and wires.
     lines: barriers::Barriers,
     labels: Vec<Label>,
@@ -779,11 +782,18 @@ impl<'a> City<'a> {
             trees: Vec::new(),
             standing: Vec::new(),
             helipads: Vec::new(),
+            waters: Vec::new(),
             lines: barriers::Barriers::default(),
             labels: Vec::new(),
             shopfronts: Vec::new(),
             summary: Summary::default(),
         }
+    }
+
+    /// Keeps these pools and ponds clear of trees.
+    pub fn keep_clear_of(&mut self, waters: &[waters::Water]) {
+        let rings = waters.iter().map(|water| water.ring().to_vec());
+        self.waters.extend(rings);
     }
 
     /// What has been gathered so far.
@@ -2004,14 +2014,17 @@ impl<'a> City<'a> {
             (width_m / KEEP_CLEAR_CELL_M).ceil() as i64 + 1,
             (height_m / KEEP_CLEAR_CELL_M).ceil() as i64 + 1,
         );
+        let mut rings = self.waters.clone();
         for sited in &self.buildings {
             town.insert(cell_of(sited.centre, TOWN_CELL_M));
-            let ring: Vec<Position> = sited
-                .building
-                .footprint
-                .iter()
-                .map(|p| (p.longitude_deg, p.latitude_deg))
-                .collect();
+            let footprint = sited.building.footprint.iter();
+            rings.push(
+                footprint
+                    .map(|p| (p.longitude_deg, p.latitude_deg))
+                    .collect(),
+            );
+        }
+        for ring in &rings {
             let cells: Vec<(i64, i64)> = ring
                 .iter()
                 .map(|p| cell_of(*p, KEEP_CLEAR_CELL_M))
@@ -2028,7 +2041,7 @@ impl<'a> City<'a> {
                         west + (x as f64 + 0.5) * KEEP_CLEAR_CELL_M * east_per_m,
                         south + (y as f64 + 0.5) * KEEP_CLEAR_CELL_M * north_per_m,
                     );
-                    if inside(&ring, middle) || cells.contains(&(x, y)) {
+                    if inside(ring, middle) || cells.contains(&(x, y)) {
                         taken.insert(x, y);
                     }
                 }

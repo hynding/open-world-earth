@@ -16,6 +16,8 @@ const READ_MOST: usize = 4_000;
 const WINDOWS_SCRIPT: &str = "Add-Type -AssemblyName System.Speech; \
      $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
      $s.Rate = [int]$env:OW_NARRATOR_RATE; \
+     if ($env:OW_NARRATOR_LANGUAGE) { try { $s.SelectVoiceByHints('NotSet', 'NotSet', 0, \
+     [Globalization.CultureInfo]::GetCultureInfo($env:OW_NARRATOR_LANGUAGE)) } catch { } }; \
      $r = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), [Text.Encoding]::UTF8); \
      $s.Speak($r.ReadToEnd())";
 
@@ -54,23 +56,61 @@ impl Voice {
     }
 
     /// The program told to read its input at `percent` of the usual speed.
-    /// The text itself is never part of the command.
-    fn command(self, program: &Path, percent: u32) -> Command {
+    /// The text itself is never part of the command. `language` is given for any but
+    /// English, which is read with the voice the player has set up.
+    fn command(self, program: &Path, percent: u32, language: Option<&str>) -> Command {
         let mut command = Command::new(program);
         let words = (USUAL_WORDS_A_MINUTE * percent / 100).to_string();
         match self {
-            Self::Say => command.args(["-f", "-", "-r", &words]),
+            Self::Say => {
+                if let Some(voice) = language.and_then(|language| mac_voice(program, language)) {
+                    command.args(["-v", &voice]);
+                }
+                command.args(["-f", "-", "-r", &words])
+            }
             Self::Windows => command
                 .args(["-NoProfile", "-NonInteractive", "-Command", WINDOWS_SCRIPT])
-                .env("OW_NARRATOR_RATE", steps(percent, 10).to_string()),
+                .env("OW_NARRATOR_RATE", steps(percent, 10).to_string())
+                .env("OW_NARRATOR_LANGUAGE", language.unwrap_or_default()),
             Self::Dispatcher => {
                 let rate = steps(percent, 100).to_string();
+                if let Some(language) = language {
+                    command.args(["--language", language]);
+                }
                 command.args(["--wait", "--pipe-mode", "--rate", &rate])
             }
-            Self::Espeak => command.args(["--stdin", "-s", &words]),
+            Self::Espeak => {
+                if let Some(language) = language {
+                    command.args(["-v", language]);
+                }
+                command.args(["--stdin", "-s", &words])
+            }
         };
         command
     }
+}
+
+/// A language the programs are told of: any but English, if it is written like one.
+fn foreign(language: &str) -> Option<&str> {
+    let written = language.starts_with(|c: char| c.is_ascii_alphabetic())
+        && language
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-');
+    (written && language != "en").then_some(language)
+}
+
+/// The first of a Mac's voices for a language.
+fn mac_voice(program: &Path, language: &str) -> Option<String> {
+    let listed = Command::new(program).args(["-v", "?"]).output().ok()?;
+    voice_for(&String::from_utf8_lossy(&listed.stdout), language)
+}
+
+/// The first voice for a language in a list such as `Paulina  es_MX  # Hola`.
+fn voice_for(list: &str, language: &str) -> Option<String> {
+    list.lines().find_map(|line| {
+        let (name, locale) = line.split('#').next()?.trim().rsplit_once(' ')?;
+        (locale.split(['_', '-']).next() == Some(language)).then(|| name.trim().to_owned())
+    })
 }
 
 /// A speed on a scale from `-most`, a third of the usual, to `most`, three times it.
@@ -129,12 +169,12 @@ impl SystemNarrator {
             .clone()
     }
 
-    fn start(&mut self, text: &str, percent: u32) -> std::io::Result<()> {
+    fn start(&mut self, text: &str, percent: u32, language: &str) -> std::io::Result<()> {
         let Some((voice, program)) = self.voice() else {
             return Ok(());
         };
         let mut child = voice
-            .command(&program, percent)
+            .command(&program, percent, foreign(language))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -164,7 +204,7 @@ impl NarratorPort for SystemNarrator {
         }
     }
 
-    fn say(&mut self, text: &str, percent: u32) {
+    fn say(&mut self, text: &str, percent: u32, language: &str) {
         self.hush();
         let text = plain(text);
         if text.trim().is_empty() {
@@ -172,7 +212,7 @@ impl NarratorPort for SystemNarrator {
         }
         let (slowest, fastest) = NARRATION_PERCENT;
         self.problem = self
-            .start(&text, percent.clamp(slowest, fastest))
+            .start(&text, percent.clamp(slowest, fastest), language)
             .err()
             .map(|error| error.to_string());
     }
@@ -232,8 +272,25 @@ mod tests {
         let mut narrator = SystemNarrator::new();
         narrator.voice = Some(None);
         assert!(matches!(narrator.state(), NarratorState::Failed(why) if !why.is_empty()));
-        narrator.say("Settings", 100);
+        narrator.say("Settings", 100, "en");
         assert!(!narrator.is_speaking());
+    }
+
+    #[test]
+    fn a_voice_is_asked_for_only_in_another_language() {
+        assert_eq!(foreign("es"), Some("es"));
+        for language in ["en", "", "--help", "$(exit)"] {
+            assert_eq!(foreign(language), None);
+        }
+        let args: Vec<String> = Voice::Dispatcher
+            .command(Path::new("spd-say"), 100, Some("es"))
+            .get_args()
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.windows(2).any(|pair| pair == ["--language", "es"]));
+        let list = "Alex   en_US  # Hi\nBad News   en_US # Hi\nPaulina   es_MX  # Hola\n";
+        assert_eq!(voice_for(list, "es").as_deref(), Some("Paulina"));
+        assert_eq!(voice_for(list, "fr"), None);
     }
 
     #[test]

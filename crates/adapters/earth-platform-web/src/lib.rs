@@ -71,6 +71,19 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&decoded).into_owned()
 }
 
+/// The tag of the language the browser is set to, such as "es-MX". Always `None`
+/// outside a browser.
+pub fn page_language() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::page_language()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
 /// The value of the page address's query parameter `name`, if it has one.
 /// Always `None` outside a browser.
 pub fn query_parameter(name: &str) -> Option<String> {

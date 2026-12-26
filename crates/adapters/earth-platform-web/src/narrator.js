@@ -5,14 +5,14 @@ export function canNarrate() {
 
 /**
  * Reads `text` aloud in place of whatever is being read, at `rate` times
- * the usual speed.
+ * the usual speed. `language` is a BCP 47 tag.
  */
-export function narrate(text, rate) {
+export function narrate(text, rate, language) {
   if (!canNarrate()) return;
   speechSynthesis.cancel();
   const words = new SpeechSynthesisUtterance(text);
   words.rate = rate;
-  words.lang = document.documentElement.lang || "en";
+  words.lang = language || document.documentElement.lang || "en";
   speechSynthesis.speak(words);
 }
 

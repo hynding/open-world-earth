@@ -375,6 +375,13 @@ said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
 play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1 \
     --frames 160 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
+# Onto the foot of an escalator at Expo/Bundy station, which carries them up.
+play play-escalator "on foot" --play 34.031585,-118.453489,76 --frame-seconds 0.1 \
+    --frames 190 --script '100:+w 125:-w' --rule time.fixed_hour=11 --weather clear
+# Over the rim of the college's pool and into the water.
+play play-pool "swimming" --play 34.01640,-118.47345,0 --frame-seconds 0.1 --frames 150 \
+    --script '90:+w 91:+space 93:-space 125:-w' --rule time.fixed_hour=11 \
+    --rule traffic.density=0 --weather clear
 # A swimmer calls for help beside the player, and a lifeguard fetches them. They
 # are quicker here than they are, for a shorter film.
 play play-rescue "swimming" --play 34.0092,-118.4998,210 --frame-seconds 0.1 --frames 345 \
