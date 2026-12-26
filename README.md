@@ -88,7 +88,8 @@ downloaded. A gamepad and a touch screen have a button for each.
 To play, add `--play START`, where START is `street`, `beach`, `wheel` (on
 the pier, at the foot of the big wheel), `village`, `bluff`, `shop`,
 `airport` or `LAT,LON[,HEADING]`. E uses whatever is near: a car, a boat, a
-shop's counter, the wheel. `--scenario-file scenarios/what-if-power-cut.scenario`
+shop's counter, the wheel. T searches the map: type `cafe`, or the name of a
+place, and Enter shows the way to it. `--scenario-file scenarios/what-if-power-cut.scenario`
 and the files beside it are things to try.
 
 Seven of them are challenges against the clock, with medals. Ask for one by

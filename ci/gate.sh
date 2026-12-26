@@ -969,6 +969,13 @@ play play-gas "on foot" --play 34.015460,-118.496450,72 --frame-seconds 0.1 \
     --scenario-file scenarios/what-if-gas-leak.scenario
 said play-gas 'play: a gas main leaks at' 'play: the gas out of a main has caught fire'
 
+step "events: what if gas had gathered under the road before it was lit"
+# The frame is taken a moment after it goes off, with the cloud over it.
+play play-blast "on foot" --play 34.015460,-118.496450,47 --frame-seconds 0.1 \
+    --frames 275 --weather clear --rule time.fixed_hour=11 \
+    --scenario-file scenarios/what-if-gas-explosion.scenario
+said play-blast 'play: gas went off with'
+
 step "events: what if the power went out"
 # The scenario cuts the power five seconds in. The frame is taken in the
 # dark, at the foot of the big wheel with its lamps out.

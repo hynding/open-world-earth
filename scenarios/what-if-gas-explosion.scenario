@@ -1,0 +1,37 @@
+scenario what-if-gas-explosion
+title What if: gas that has gathered goes off
+rule blast.gathers_after_s 18
+rule blast.full_after_s 20
+rule gas.reported_after_s 90
+rule gas.lights_a_minute 0
+script
+// Gas leaks under the road for a while before anyone notices, gathers in the
+// drains, and then finds a spark. The server finds a place for it by the kerb.
+
+fn start() {
+    say("An ordinary street, with old pipes under it.");
+}
+
+fn tick(seconds) {
+    if seconds >= 4 && seconds < 5 {
+        if leak_gas() {
+            log("the gas leak is asked for");
+        }
+    }
+    if seconds >= 26 && seconds < 27 {
+        if light_gas() {
+            log("the spark is asked for");
+        }
+    }
+}
+
+fn gone_off() {
+    seconds() > 28.0
+}
+
+fn finished() {
+    say("Nobody was badly hurt. Mind the crater.");
+}
+end script
+step script gone_off | You smell gas. Do not go near it.
+step travel 20 | Get away from the flame, and look back at what is left.
