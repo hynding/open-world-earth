@@ -1,6 +1,7 @@
 //! Scripted key presses, so an automated capture can walk, drive and swim.
 
 use ow_port_platform::{InputEvent, Key, PlatformCapabilities, PlatformPort, Viewport};
+use std::time::Instant;
 
 /// One scripted change of a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,17 +111,45 @@ pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
 /// reports.
 pub(crate) struct ScriptedPlatform {
     inner: Box<dyn PlatformPort>,
-    script: Vec<Stroke>,
+    /// What is still to come, the next last.
+    left: Vec<Stroke>,
     frame: u32,
+    /// Frames a second, when a script keeps the time.
+    paced_hz: Option<f64>,
+    /// When its first stroke fell, and on which frame.
+    began: Option<(Instant, u32)>,
 }
 
 impl ScriptedPlatform {
     /// Wraps a platform; the script's frames count its input polls.
-    pub(crate) fn new(inner: Box<dyn PlatformPort>, script: Vec<Stroke>) -> Self {
+    pub(crate) fn new(inner: Box<dyn PlatformPort>, mut script: Vec<Stroke>) -> Self {
+        script.reverse();
         Self {
             inner,
-            script,
+            left: script,
             frame: 0,
+            paced_hz: None,
+            began: None,
+        }
+    }
+
+    /// Has the script keep the time from its first stroke on, at so many
+    /// frames a second. A server does not wait for a client whose frame
+    /// takes long, so a key held for a number of frames would otherwise be
+    /// held for longer than the script says.
+    pub(crate) fn keeping_time(mut self, frames_per_second: f64) -> Self {
+        self.paced_hz = Some(frames_per_second);
+        self
+    }
+
+    /// The frame the script is at.
+    fn at(&self) -> u32 {
+        match (self.paced_hz, self.began) {
+            (Some(hz), Some((since, frame))) => {
+                let passed = since.elapsed().as_secs_f64() * hz;
+                self.frame.max(frame.saturating_add(passed as u32))
+            }
+            _ => self.frame,
         }
     }
 }
@@ -137,15 +166,23 @@ impl PlatformPort for ScriptedPlatform {
     fn poll_input(&mut self) -> Vec<InputEvent> {
         self.frame += 1;
         let mut input = self.inner.poll_input();
-        input.extend(
-            self.script
-                .iter()
-                .filter(|stroke| stroke.frame == self.frame)
-                .map(|stroke| InputEvent::Key {
-                    key: stroke.key,
-                    pressed: stroke.pressed,
-                }),
-        );
+        let at = self.at();
+        let mut pressed_now = Vec::new();
+        while let Some(stroke) = self.left.last().copied() {
+            // A tap is still seen as one when both its strokes are due.
+            if stroke.frame > at || (!stroke.pressed && pressed_now.contains(&stroke.key)) {
+                break;
+            }
+            self.left.pop();
+            self.began.get_or_insert_with(|| (Instant::now(), at));
+            if stroke.pressed {
+                pressed_now.push(stroke.key);
+            }
+            input.push(InputEvent::Key {
+                key: stroke.key,
+                pressed: stroke.pressed,
+            });
+        }
         input
     }
 
@@ -180,6 +217,23 @@ mod tests {
         );
         assert_eq!(platform.poll_input(), vec![]);
         assert_eq!(platform.poll_input(), vec![key(Key::W, false)]);
+    }
+
+    #[test]
+    fn a_script_that_keeps_the_time_catches_up_after_a_slow_frame() {
+        let script = parse_script("1:+w 40:-w 41:e").unwrap();
+        let mut platform =
+            ScriptedPlatform::new(Box::new(NullPlatform::new()), script).keeping_time(1_000.0);
+        let key = |key, pressed| InputEvent::Key { key, pressed };
+        assert_eq!(platform.poll_input(), vec![key(Key::W, true)]);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        // The tap's two strokes fall on two frames all the same.
+        assert_eq!(
+            platform.poll_input(),
+            vec![key(Key::W, false), key(Key::E, true)]
+        );
+        assert_eq!(platform.poll_input(), vec![key(Key::E, false)]);
+        assert_eq!(platform.poll_input(), vec![]);
     }
 
     #[test]

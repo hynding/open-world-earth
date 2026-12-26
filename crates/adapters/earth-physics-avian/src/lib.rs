@@ -933,12 +933,13 @@ mod tests {
         check_fence, check_fence_by_hand, check_fire, check_fishing, check_garage,
         check_garden_wall, check_gear, check_handover, check_haul, check_helicopter, check_home,
         check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_lamp,
-        check_lamp_shot, check_landmark, check_law, check_pass, check_pet, check_play,
-        check_power_pole, check_quake, check_ragdoll, check_rewind, check_riders, check_round,
-        check_sail, check_session, check_shared, check_shove, check_solid, check_sound,
-        check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
-        check_thicket, check_together, check_tow, check_town, check_train, check_tram, check_voice,
-        check_voice_across, check_volley, check_walls, check_waves, check_wheel, check_window_shot,
+        check_lamp_shot, check_landmark, check_law, check_market, check_pass, check_pet,
+        check_play, check_power_pole, check_quake, check_ragdoll, check_rewind, check_riders,
+        check_round, check_sail, check_session, check_shared, check_shove, check_solid,
+        check_sound, check_street_things, check_strike, check_sub, check_surf, check_surge,
+        check_swim_lead, check_thicket, check_together, check_tow, check_town, check_train,
+        check_tram, check_voice, check_voice_across, check_volley, check_walls, check_waves,
+        check_wheel, check_window_shot,
     };
 
     #[test]
@@ -1095,6 +1096,11 @@ mod tests {
     #[test]
     fn people_stop_for_music_on_the_street_on_avian() {
         check_buskers(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_street_market_is_held_and_sells() {
+        check_market(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]

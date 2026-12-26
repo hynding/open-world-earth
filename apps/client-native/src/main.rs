@@ -266,7 +266,12 @@ fn main() -> ExitCode {
     let platform: Box<dyn PlatformPort> = if options.script.is_empty() {
         platform
     } else {
-        Box::new(ScriptedPlatform::new(platform, options.script))
+        let scripted = ScriptedPlatform::new(platform, options.script);
+        Box::new(if options.headless && elsewhere {
+            scripted.keeping_time(earth_composition::TICK_RATE_HZ)
+        } else {
+            scripted
+        })
     };
     // A run that draws nothing, or one picture at its end, makes its tiles in
     // the frame.
