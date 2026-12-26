@@ -437,6 +437,21 @@ pub(crate) fn close_session(number: u32) {
     }
 }
 
+#[wasm_bindgen(module = "/src/narrator.js")]
+extern "C" {
+    /// Whether this browser can read text aloud.
+    #[wasm_bindgen(js_name = canNarrate)]
+    pub(crate) fn can_narrate() -> bool;
+    /// Reads text aloud in place of what is being read, at `times` the usual speed.
+    pub(crate) fn narrate(text: &str, times: f64);
+    /// Whether something is being read.
+    #[wasm_bindgen(js_name = isNarrating)]
+    pub(crate) fn is_narrating() -> bool;
+    /// Stops reading.
+    #[wasm_bindgen(js_name = stopNarrating)]
+    pub(crate) fn stop_narrating();
+}
+
 #[wasm_bindgen(module = "/src/microphone.js")]
 extern "C" {
     type Microphone;

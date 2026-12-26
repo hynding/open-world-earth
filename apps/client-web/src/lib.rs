@@ -48,13 +48,13 @@ mod start {
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
         AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
-        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, remote_earth,
+        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, read_aloud, remote_earth,
         single_player_earth, single_player_test_scene,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
-        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebMicrophone, WebSocketNet,
-        WebTransportNet, device_token, page_fragment, probe, query_parameter,
+        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebMicrophone, WebNarrator,
+        WebSocketNet, WebTransportNet, device_token, page_fragment, probe, query_parameter,
         report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
@@ -137,6 +137,7 @@ mod start {
                 ui: Box::new(ui),
                 audio: Box::new(KiraAudio::new()),
                 microphone: Box::new(WebMicrophone::new()),
+                narrator: Box::new(WebNarrator),
                 tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 server_tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
                 // A page has one thread, so its tiles are made a few at a
@@ -195,6 +196,9 @@ mod start {
         };
         if let Some(client) = simulation.client_mut() {
             client.keep_settings(Box::new(KeptStorage::new()));
+            if query_parameter("read-aloud").is_some() {
+                read_aloud(client);
+            }
         }
         let session: Box<dyn FrameHandler> = if following {
             // The player may walk into another server's part of the map.

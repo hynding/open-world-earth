@@ -17,13 +17,13 @@ mod tape;
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
     ClientAdapters, Connect, EarthOptions, Following, NetPort, ServerBoard, keep_saves, nowhere,
-    recording_of, remote_earth, save_of, single_player_earth, single_player_test_scene,
+    read_aloud, recording_of, remote_earth, save_of, single_player_earth, single_player_test_scene,
 };
 use earth_geodata_pack::open_tiles;
 use earth_microphone_cpal::DeviceMicrophone;
 use earth_platform_native::{
-    FileStorage, PacedHost, StderrTelemetry, TimedTelemetry, Timings, ToneMicrophone, WorkerTasks,
-    device_token, print_timings, probe,
+    FileStorage, PacedHost, StderrTelemetry, SystemNarrator, TimedTelemetry, Timings,
+    ToneMicrophone, WorkerTasks, device_token, print_timings, probe,
 };
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use earth_render_wgpu::{WgpuHostConfig, wgpu_adapters};
@@ -299,6 +299,7 @@ fn main() -> ExitCode {
             ui,
             audio,
             microphone,
+            narrator: Box::new(SystemNarrator::new()),
             tiles: tiles_at(&options.tiles),
             server_tiles: tiles_at(&options.tiles),
             task: tasks(in_frame, WorkerTasks::for_this_machine),
@@ -322,6 +323,7 @@ fn main() -> ExitCode {
             ui,
             audio,
             microphone,
+            narrator: Box::new(SystemNarrator::new()),
             tiles: tiles_at(&options.tiles),
             server_tiles: tiles_at(&options.tiles),
             task: tasks(in_frame, WorkerTasks::for_this_machine),
@@ -334,6 +336,11 @@ fn main() -> ExitCode {
     };
     if let (Some(folder), Some(client)) = (&settings, simulation.client_mut()) {
         client.keep_settings(Box::new(FileStorage::new(folder)));
+    }
+    if options.read_aloud
+        && let Some(client) = simulation.client_mut()
+    {
+        read_aloud(client);
     }
     if let Some(folder) = &options.saves {
         let store = Box::new(FileStorage::new(folder));

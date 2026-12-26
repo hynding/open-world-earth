@@ -5,7 +5,7 @@
 //! saved games in the browser, reads the page address's parameters, writes
 //! logs to the console, puts error text on the page and connects to a
 //! session's server by WebSocket or WebTransport, and listens to the
-//! player's microphone. It also runs jobs a little at a time between the
+//! player's microphone, and reads aloud to them. It also runs jobs a little at a time between the
 //! frames. On any
 //! target that is not a browser the same functions exist and report that
 //! there is no browser, so the workspace builds everywhere.
@@ -19,6 +19,7 @@ mod fetch_storage;
 mod kept_storage;
 mod tab_tasks;
 mod web_microphone;
+mod web_narrator;
 mod web_socket_net;
 mod web_transport_net;
 
@@ -27,6 +28,7 @@ pub use fetch_storage::FetchStorage;
 pub use kept_storage::KeptStorage;
 pub use tab_tasks::TabTasks;
 pub use web_microphone::WebMicrophone;
+pub use web_narrator::WebNarrator;
 pub use web_socket_net::{MAX_MESSAGE_BYTES, SERVER, WebSocketNet};
 pub use web_transport_net::WebTransportNet;
 

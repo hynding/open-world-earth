@@ -64,6 +64,8 @@ pub(crate) struct Options {
     pub(crate) timings: bool,
     /// Hear a tone where the microphone would be, to try voices with.
     pub(crate) tone_microphone: bool,
+    /// Start with lists and news read aloud.
+    pub(crate) read_aloud: bool,
     /// Save what is heard here when the client closes, in place of playing it.
     pub(crate) sound_path: Option<String>,
     /// Where to look from, when, and how finely.
@@ -149,6 +151,10 @@ usage: earth-client [options]
   --microphone device|tone                   what the others hear: this
                                              computer's microphone (device),
                                              or a tone, to try voices with
+  --read-aloud                               have lists, what is offered and
+                                             news read aloud from the start, by
+                                             the system's voices; O and then 6
+                                             changes it
   --lag-ms N                                 hold every message to and from
                                              the server back N milliseconds
   --loss-percent N                           lose that share of what goes each
@@ -204,6 +210,7 @@ and, each with -- in front:";
             loss_percent: 0.0,
             timings: false,
             tone_microphone: false,
+            read_aloud: false,
             sound_path: None,
             earth: EarthOptions::default(),
         };
@@ -286,6 +293,7 @@ and, each with -- in front:";
                         .map_err(|error| format!("--servers: {file}: {error}"))?;
                     options.servers = Some(earth_composition::parse_servers(&text));
                 }
+                "--read-aloud" => options.read_aloud = true,
                 "--microphone" => {
                     options.tone_microphone = match value()?.as_str() {
                         "device" => false,

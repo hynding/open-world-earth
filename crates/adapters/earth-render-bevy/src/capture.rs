@@ -21,6 +21,14 @@ impl CaptureState {
     pub(crate) fn new(request: Option<Capture>) -> Self {
         Self { request, frame: 0 }
     }
+
+    /// Whether the picture has been asked for. The session stands still from then on, so
+    /// that what it did last is what the picture shows, however long saving it takes.
+    pub(crate) fn is_taken(&self) -> bool {
+        self.request
+            .as_ref()
+            .is_some_and(|request| self.frame >= request.after_frames)
+    }
 }
 
 /// Saves the frame being drawn as a picture, making the folder for it.
@@ -56,5 +64,23 @@ pub(crate) fn capture_frame(
             .observe(save_to_disk(request.path));
     } else if state.frame >= request.after_frames + FRAMES_TO_WAIT_AFTER_CAPTURE {
         exit.write(AppExit::Success);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_goes_on_up_to_the_frame_of_its_picture() {
+        let mut state = CaptureState::new(Some(Capture {
+            path: "a.png".into(),
+            after_frames: 3,
+        }));
+        for (frame, is_taken) in [(0, false), (2, false), (3, true), (4, true)] {
+            state.frame = frame;
+            assert_eq!(state.is_taken(), is_taken, "after {frame} frames");
+        }
+        assert!(!CaptureState::new(None).is_taken());
     }
 }

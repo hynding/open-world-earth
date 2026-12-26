@@ -114,9 +114,13 @@ fn run_frame(
     handler: Res<Handler>,
     shared: Res<SharedResource>,
     fixed: Res<FixedFrame>,
+    capture: Res<CaptureState>,
     time: Res<Time<Real>>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    if capture.is_taken() {
+        return;
+    }
     let elapsed = fixed.0.unwrap_or_else(|| time.delta_secs_f64());
     // The shared state must not be locked here: the handler calls back into
     // the ports, which lock it themselves.

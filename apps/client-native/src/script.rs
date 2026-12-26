@@ -1,9 +1,9 @@
 //! Scripted input, so an automated capture can walk, drive and swim, with
-//! keys, a gamepad or fingers.
+//! keys, a pointer, a gamepad or fingers.
 
 use ow_port_platform::{
-    GamepadAxis, GamepadButton, InputEvent, Key, PlatformCapabilities, PlatformPort, Rumble,
-    TouchPhase, Viewport,
+    GamepadAxis, GamepadButton, InputEvent, Key, PlatformCapabilities, PlatformPort, PointerButton,
+    Rumble, TouchPhase, Viewport,
 };
 use std::time::Instant;
 
@@ -21,6 +21,7 @@ pub(crate) struct Stroke {
 enum Pressed {
     Key(Key),
     Button(GamepadButton),
+    Pointer,
 }
 
 impl Pressed {
@@ -30,6 +31,10 @@ impl Pressed {
             Self::Button(button) => InputEvent::GamepadButton {
                 gamepad: 0,
                 button,
+                pressed,
+            },
+            Self::Pointer => InputEvent::PointerButton {
+                button: PointerButton::Primary,
                 pressed,
             },
         }
@@ -81,14 +86,20 @@ fn axis_moved(text: &str) -> Option<InputEvent> {
 /// Reads `finger1@400,500`: a finger at a place in logical pixels.
 fn finger(text: &str, phase: TouchPhase) -> Option<InputEvent> {
     let (id, at) = text.strip_prefix("finger")?.split_once('@')?;
-    let (x, y) = at.split_once(',')?;
-    let place = |text: &str| text.parse::<f32>().ok().filter(|px| px.is_finite());
+    let (x, y) = place(at)?;
     Some(InputEvent::Touch {
         id: id.parse().ok()?,
         phase,
-        x: place(x)?,
-        y: place(y)?,
+        x,
+        y,
     })
+}
+
+/// Reads `400,500`: a place on the screen in logical pixels.
+fn place(text: &str) -> Option<(f32, f32)> {
+    let (x, y) = text.split_once(',')?;
+    let px = |text: &str| text.parse::<f32>().ok().filter(|px| px.is_finite());
+    Some((px(x)?, px(y)?))
 }
 
 fn key_named(name: &str) -> Option<Key> {
@@ -162,6 +173,7 @@ fn key_named(name: &str) -> Option<Key> {
 /// next frame. `pad.south` and the like are buttons of a gamepad, and
 /// `pad.ly=0.5` brings a stick or a trigger to a place. `+finger1@400,500`
 /// puts a finger on the screen, a bare one moves it and `-` takes it off.
+/// `click@400,500` brings the pointer there and presses its button.
 pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
     let mut strokes = Vec::new();
     for word in text.split_whitespace() {
@@ -183,9 +195,15 @@ pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
             strokes.push(Stroke { frame, event });
             continue;
         }
-        let pressed = match name.strip_prefix("pad.") {
-            Some(button) => button_named(button).map(Pressed::Button),
-            None => key_named(name).map(Pressed::Key),
+        let pressed = if let Some(button) = name.strip_prefix("pad.") {
+            button_named(button).map(Pressed::Button)
+        } else if let Some(at) = name.strip_prefix("click@") {
+            let (x, y) = place(at).ok_or_else(problem)?;
+            let event = InputEvent::PointerAt { x, y };
+            strokes.push(Stroke { frame, event });
+            Some(Pressed::Pointer)
+        } else {
+            key_named(name).map(Pressed::Key)
         };
         let what = pressed.ok_or_else(problem)?;
         for (later, pressed) in presses.iter().enumerate() {
@@ -301,6 +319,19 @@ impl PlatformPort for ScriptedPlatform {
 mod tests {
     use super::*;
     use ow_null::NullPlatform;
+
+    #[test]
+    fn a_click_goes_there_first() {
+        let click = |pressed| InputEvent::PointerButton {
+            button: PointerButton::Primary,
+            pressed,
+        };
+        let strokes = parse_script("7:click@40,50").unwrap();
+        let events: Vec<_> = strokes.iter().map(|s| (s.frame, s.event)).collect();
+        let at = InputEvent::PointerAt { x: 40.0, y: 50.0 };
+        assert_eq!(events, [(7, at), (7, click(true)), (8, click(false))]);
+        assert!(parse_script("7:click@40").is_err());
+    }
 
     #[test]
     fn a_script_holds_releases_and_taps_keys_on_their_frames() {

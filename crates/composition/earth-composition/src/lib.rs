@@ -37,14 +37,14 @@ use ow_port_script::ScriptPort;
 use ow_port_task::TaskPort;
 use ow_port_telemetry::{Severity, TelemetryPort};
 use ow_port_ui::UiPort;
-use ow_port_voice::MicrophonePort;
+use ow_port_voice::{MicrophonePort, NarratorPort};
 use ow_runtime::earth::EarthViewer;
 use ow_runtime::play::check::{DaySeen, attempt_scenario, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
-    AdminRequests, Bans, ClientPorts, Handovers, Members, Moderators, ServerKey, ServerName,
-    ServerPorts, Simulation,
+    AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, ServerKey,
+    ServerName, ServerPorts, Simulation,
 };
 use std::sync::Arc;
 
@@ -67,6 +67,8 @@ pub struct ClientAdapters {
     pub audio: Box<dyn AudioPort>,
     /// What the player says to others in a shared session.
     pub microphone: Box<dyn MicrophonePort>,
+    /// What reads aloud to a player who asks for it.
+    pub narrator: Box<dyn NarratorPort>,
     /// Where tiles come from: a folder, a web address or a pack.
     pub tiles: Box<dyn GeodataPort>,
     /// The same tileset again, for the server half: it reads the ground
@@ -84,6 +86,16 @@ pub struct ClientAdapters {
     /// What runs a scenario's script. An app that cannot run scripts
     /// hands over the null adapter, and scripted scenarios say so.
     pub script: Box<dyn ScriptPort>,
+}
+
+/// Has a client read aloud from the start, at the speed the player chose
+/// before or at the usual one.
+pub fn read_aloud(client: &mut Client) {
+    let mut settings = client.settings().clone();
+    if settings.narration_percent == 0 {
+        settings.narration_percent = 100;
+        client.set_settings(settings);
+    }
 }
 
 /// The adapters a headless play session needs: one played back from a
@@ -134,6 +146,7 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     client_ports.ui = adapters.ui;
     client_ports.audio = adapters.audio;
     client_ports.microphone = adapters.microphone;
+    client_ports.narrator = adapters.narrator;
     client_ports.echo = Box::new(SonoraEcho::new());
     client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
@@ -445,6 +458,7 @@ pub fn remote_earth(
     client_ports.ui = adapters.ui;
     client_ports.audio = adapters.audio;
     client_ports.microphone = adapters.microphone;
+    client_ports.narrator = adapters.narrator;
     client_ports.echo = Box::new(SonoraEcho::new());
     client_ports.voice_codec = Box::new(OpusVoice);
     client_ports.telemetry = adapters.telemetry;
@@ -663,6 +677,7 @@ mod tests {
             ui: Box::new(ow_null::NullUi::new()),
             audio: Box::new(ow_null::NullAudio::new()),
             microphone: Box::new(ow_null::NullMicrophone::new()),
+            narrator: Box::new(ow_null::NullNarrator),
             tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             server_tiles: Box::new(TileStore::new(Box::new(MemoryStorage::new()))),
             server_task: Box::new(InlineTasks::new()),
