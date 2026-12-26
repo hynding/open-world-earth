@@ -14,12 +14,14 @@ whole module.
 
 - `earth-platform-web` has `TabTasks`: a queue of jobs, the most urgent first,
   gone through when results are asked for. Jobs get about a quarter of the
-  time that goes by, at least 3 ms and at most 100 ms a turn. After a turn
+  time that goes by, at least 3 ms and at most a second a turn. After a turn
   that ran long they rest for as long again.
 - The two halves of a page, the client and the server, share one queue, so
   that both together take no more of a frame than one would.
 - open-world cuts the making of a tile into steps for such a port (its ADR
-  0120), since a job cannot be cut short from outside.
+  0120), since a job cannot be cut short from outside. A turn does as many
+  steps as fit, so that a page with slow frames does not need one for each
+  step.
 - The browser build uses the 128-bit vector instructions of WebAssembly. Every
   browser that has WebGPU has them.
 - What makes tiles, moves bodies and reads pictures is built for speed, and
