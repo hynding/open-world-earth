@@ -406,6 +406,11 @@ play play-snake "on foot" --play 34.057998,-118.560265,0 --frame-seconds 0.1 --f
     --script '110:+w 184:-w' --rule snakes.hill_share=1 --rule time.fixed_hour=14.5 \
     --weather clear
 said play-snake 'play: a rattlesnake rattles at a player'
+# On the morning of 8 April 2024 the moon covered half of the sun over the pier.
+play play-eclipse "on foot" --play 34.0106,-118.4966,150 --time 2024-04-08T18:12Z \
+    --frame-seconds 0.1 --frames 134 --weather clear \
+    --script '100:p 104:+up 118:-up 118:+r 130:-r 131:h'
+said play-eclipse 'play: an eclipse over the players: The moon is passing before the sun'
 # A tree by the street burns, and a fire engine comes and puts it out.
 play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 410 \
     --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
@@ -768,9 +773,9 @@ echo "  $(grep -o 'an officer who set out.*' "$out/native-play-push.log")"
 
 step "events: what if there were an earthquake"
 rm -f "$out/shaken.owsv"
-play play-quake "on foot" --play street --frame-seconds 0.1 --frames 320 \
+play play-quake "on foot" --play 34.015460,-118.496450,301 --frame-seconds 0.1 --frames 320 \
     --scenario-file scenarios/what-if-earthquake.scenario --save "$out/shaken.owsv" \
-    --script '230:+w 300:-w'
+    --script '230:+d 264:-d 264:+a 298:-a'
 said play-quake 'play: an earthquake of magnitude 6.7 began 10 km below the players' \
     'play: the earthquake is over: [1-9][0-9]* wall sections have come down in this session' \
     'earth_viewer: [1-9][0-9]* things in the world are not as built' \
