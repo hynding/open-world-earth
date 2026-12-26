@@ -1,0 +1,418 @@
+//! Scripted input, so an automated capture can walk, drive and swim, with
+//! keys, a gamepad or fingers.
+
+use ow_port_platform::{
+    GamepadAxis, GamepadButton, InputEvent, Key, PlatformCapabilities, PlatformPort, Rumble,
+    TouchPhase, Viewport,
+};
+use std::time::Instant;
+
+/// One scripted change of a key, a gamepad or a finger.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Stroke {
+    /// The frame it happens on, counted from the first drawn.
+    pub(crate) frame: u32,
+    /// What happens.
+    pub(crate) event: InputEvent,
+}
+
+/// What can be pressed and let go.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Pressed {
+    Key(Key),
+    Button(GamepadButton),
+}
+
+impl Pressed {
+    fn event(self, pressed: bool) -> InputEvent {
+        match self {
+            Self::Key(key) => InputEvent::Key { key, pressed },
+            Self::Button(button) => InputEvent::GamepadButton {
+                gamepad: 0,
+                button,
+                pressed,
+            },
+        }
+    }
+}
+
+fn button_named(name: &str) -> Option<GamepadButton> {
+    Some(match name {
+        "south" => GamepadButton::South,
+        "east" => GamepadButton::East,
+        "west" => GamepadButton::West,
+        "north" => GamepadButton::North,
+        "lb" => GamepadButton::LeftShoulder,
+        "rb" => GamepadButton::RightShoulder,
+        "ls" => GamepadButton::LeftStick,
+        "rs" => GamepadButton::RightStick,
+        "up" => GamepadButton::DpadUp,
+        "down" => GamepadButton::DpadDown,
+        "left" => GamepadButton::DpadLeft,
+        "right" => GamepadButton::DpadRight,
+        "start" => GamepadButton::Start,
+        "select" => GamepadButton::Select,
+        _ => return None,
+    })
+}
+
+/// Reads `pad.lx=0.5`: a stick or a trigger brought to a place.
+fn axis_moved(text: &str) -> Option<InputEvent> {
+    let (name, value) = text.strip_prefix("pad.")?.split_once('=')?;
+    let axis = match name {
+        "lx" => GamepadAxis::LeftStickX,
+        "ly" => GamepadAxis::LeftStickY,
+        "rx" => GamepadAxis::RightStickX,
+        "ry" => GamepadAxis::RightStickY,
+        "lt" => GamepadAxis::LeftTrigger,
+        "rt" => GamepadAxis::RightTrigger,
+        _ => return None,
+    };
+    let value: f32 = value.parse().ok()?;
+    (-1.0..=1.0)
+        .contains(&value)
+        .then_some(InputEvent::GamepadAxis {
+            gamepad: 0,
+            axis,
+            value,
+        })
+}
+
+/// Reads `finger1@400,500`: a finger at a place in logical pixels.
+fn finger(text: &str, phase: TouchPhase) -> Option<InputEvent> {
+    let (id, at) = text.strip_prefix("finger")?.split_once('@')?;
+    let (x, y) = at.split_once(',')?;
+    let place = |text: &str| text.parse::<f32>().ok().filter(|px| px.is_finite());
+    Some(InputEvent::Touch {
+        id: id.parse().ok()?,
+        phase,
+        x: place(x)?,
+        y: place(y)?,
+    })
+}
+
+fn key_named(name: &str) -> Option<Key> {
+    const LETTERS: [Key; 26] = [
+        Key::A,
+        Key::B,
+        Key::C,
+        Key::D,
+        Key::E,
+        Key::F,
+        Key::G,
+        Key::H,
+        Key::I,
+        Key::J,
+        Key::K,
+        Key::L,
+        Key::M,
+        Key::N,
+        Key::O,
+        Key::P,
+        Key::Q,
+        Key::R,
+        Key::S,
+        Key::T,
+        Key::U,
+        Key::V,
+        Key::W,
+        Key::X,
+        Key::Y,
+        Key::Z,
+    ];
+    const DIGITS: [Key; 10] = [
+        Key::Digit0,
+        Key::Digit1,
+        Key::Digit2,
+        Key::Digit3,
+        Key::Digit4,
+        Key::Digit5,
+        Key::Digit6,
+        Key::Digit7,
+        Key::Digit8,
+        Key::Digit9,
+    ];
+    let name = name.to_ascii_lowercase();
+    if let [only] = name.as_bytes() {
+        return match only {
+            b'a'..=b'z' => LETTERS.get(usize::from(only - b'a')).copied(),
+            b'0'..=b'9' => DIGITS.get(usize::from(only - b'0')).copied(),
+            b',' => Some(Key::Comma),
+            b'.' => Some(Key::Period),
+            _ => None,
+        };
+    }
+    Some(match name.as_str() {
+        "space" => Key::Space,
+        "shift" => Key::ShiftLeft,
+        "enter" => Key::Enter,
+        "f9" => Key::F9,
+        "escape" => Key::Escape,
+        "backspace" => Key::Backspace,
+        "left" => Key::ArrowLeft,
+        "right" => Key::ArrowRight,
+        "up" => Key::ArrowUp,
+        "down" => Key::ArrowDown,
+        _ => return None,
+    })
+}
+
+/// Reads a script such as `60:+w 300:-w 320:e`: at each frame, `+` holds a
+/// key down, `-` lets it go, and a bare key is pressed and let go on the
+/// next frame. `pad.south` and the like are buttons of a gamepad, and
+/// `pad.ly=0.5` brings a stick or a trigger to a place. `+finger1@400,500`
+/// puts a finger on the screen, a bare one moves it and `-` takes it off.
+pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
+    let mut strokes = Vec::new();
+    for word in text.split_whitespace() {
+        let problem = || format!("{word:?} is not FRAME:+KEY, FRAME:-KEY or FRAME:KEY");
+        let (frame, action) = word.split_once(':').ok_or_else(problem)?;
+        let frame: u32 = frame.parse().map_err(|_| problem())?;
+        let (name, presses): (&str, &[bool]) = match action.split_at_checked(1) {
+            Some(("+", name)) => (name, &[true]),
+            Some(("-", name)) => (name, &[false]),
+            _ => (action, &[true, false]),
+        };
+        let phase = match presses {
+            [true] => TouchPhase::Started,
+            [false] => TouchPhase::Ended,
+            _ => TouchPhase::Moved,
+        };
+        let once = finger(name, phase).or_else(|| axis_moved(action));
+        if let Some(event) = once {
+            strokes.push(Stroke { frame, event });
+            continue;
+        }
+        let pressed = match name.strip_prefix("pad.") {
+            Some(button) => button_named(button).map(Pressed::Button),
+            None => key_named(name).map(Pressed::Key),
+        };
+        let what = pressed.ok_or_else(problem)?;
+        for (later, pressed) in presses.iter().enumerate() {
+            strokes.push(Stroke {
+                frame: frame + later as u32,
+                event: what.event(*pressed),
+            });
+        }
+    }
+    strokes.sort_by_key(|stroke| stroke.frame);
+    Ok(strokes)
+}
+
+/// A platform that adds scripted key presses to whatever the real one
+/// reports.
+pub(crate) struct ScriptedPlatform {
+    inner: Box<dyn PlatformPort>,
+    /// What is still to come, the next last.
+    left: Vec<Stroke>,
+    frame: u32,
+    /// Frames a second, when a script keeps the time.
+    paced_hz: Option<f64>,
+    /// When its first stroke fell, and on which frame.
+    began: Option<(Instant, u32)>,
+}
+
+impl ScriptedPlatform {
+    /// Wraps a platform; the script's frames count its input polls.
+    pub(crate) fn new(inner: Box<dyn PlatformPort>, mut script: Vec<Stroke>) -> Self {
+        script.reverse();
+        Self {
+            inner,
+            left: script,
+            frame: 0,
+            paced_hz: None,
+            began: None,
+        }
+    }
+
+    /// Has the script keep the time from its first stroke on, at so many
+    /// frames a second. A server does not wait for a client whose frame
+    /// takes long, so a key held for a number of frames would otherwise be
+    /// held for longer than the script says.
+    pub(crate) fn keeping_time(mut self, frames_per_second: f64) -> Self {
+        self.paced_hz = Some(frames_per_second);
+        self
+    }
+
+    /// The frame the script is at.
+    fn at(&self) -> u32 {
+        match (self.paced_hz, self.began) {
+            (Some(hz), Some((since, frame))) => {
+                let passed = since.elapsed().as_secs_f64() * hz;
+                self.frame.max(frame.saturating_add(passed as u32))
+            }
+            _ => self.frame,
+        }
+    }
+}
+
+impl PlatformPort for ScriptedPlatform {
+    fn capabilities(&self) -> PlatformCapabilities {
+        self.inner.capabilities()
+    }
+
+    fn viewport(&self) -> Viewport {
+        self.inner.viewport()
+    }
+
+    fn poll_input(&mut self) -> Vec<InputEvent> {
+        self.frame += 1;
+        let mut input = self.inner.poll_input();
+        let at = self.at();
+        let mut pressed_now = Vec::new();
+        while let Some(stroke) = self.left.last().copied() {
+            // A tap is still seen as one when both its strokes are due.
+            let held = match stroke.event {
+                InputEvent::Key { key, pressed } => Some((Pressed::Key(key), pressed)),
+                InputEvent::GamepadButton {
+                    button, pressed, ..
+                } => Some((Pressed::Button(button), pressed)),
+                _ => None,
+            };
+            let ends_a_tap =
+                held.is_some_and(|(what, pressed)| !pressed && pressed_now.contains(&what));
+            if stroke.frame > at || ends_a_tap {
+                break;
+            }
+            self.left.pop();
+            self.began.get_or_insert_with(|| (Instant::now(), at));
+            if let Some((what, true)) = held {
+                pressed_now.push(what);
+            }
+            input.push(stroke.event);
+        }
+        input
+    }
+
+    fn set_pointer_captured(&mut self, captured: bool) {
+        self.inner.set_pointer_captured(captured);
+    }
+
+    fn rumble(&mut self, rumble: Rumble) {
+        self.inner.rumble(rumble);
+    }
+
+    fn request_exit(&mut self) {
+        self.inner.request_exit();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ow_null::NullPlatform;
+
+    #[test]
+    fn a_script_holds_releases_and_taps_keys_on_their_frames() {
+        let script = parse_script("3:+w 5:-w 2:e 3:+Shift").unwrap();
+        let mut platform = ScriptedPlatform::new(Box::new(NullPlatform::new()), script);
+        let key = |key, pressed| InputEvent::Key { key, pressed };
+        assert_eq!(platform.poll_input(), vec![]);
+        assert_eq!(platform.poll_input(), vec![key(Key::E, true)]);
+        assert_eq!(
+            platform.poll_input(),
+            vec![
+                key(Key::W, true),
+                key(Key::E, false),
+                key(Key::ShiftLeft, true)
+            ]
+        );
+        assert_eq!(platform.poll_input(), vec![]);
+        assert_eq!(platform.poll_input(), vec![key(Key::W, false)]);
+    }
+
+    #[test]
+    fn a_script_that_keeps_the_time_catches_up_after_a_slow_frame() {
+        let script = parse_script("1:+w 40:-w 41:e").unwrap();
+        let mut platform =
+            ScriptedPlatform::new(Box::new(NullPlatform::new()), script).keeping_time(1_000.0);
+        let key = |key, pressed| InputEvent::Key { key, pressed };
+        assert_eq!(platform.poll_input(), vec![key(Key::W, true)]);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        // The tap's two strokes fall on two frames all the same.
+        assert_eq!(
+            platform.poll_input(),
+            vec![key(Key::W, false), key(Key::E, true)]
+        );
+        assert_eq!(platform.poll_input(), vec![key(Key::E, false)]);
+        assert_eq!(platform.poll_input(), vec![]);
+    }
+
+    #[test]
+    fn a_gamepad_and_fingers_can_be_scripted() {
+        let script = parse_script("1:pad.south 1:pad.ly=-0.5 2:+finger1@40,50.5").unwrap();
+        let mut platform = ScriptedPlatform::new(Box::new(NullPlatform::new()), script);
+        let south = |pressed| Pressed::Button(GamepadButton::South).event(pressed);
+        assert_eq!(
+            platform.poll_input(),
+            vec![
+                south(true),
+                InputEvent::GamepadAxis {
+                    gamepad: 0,
+                    axis: GamepadAxis::LeftStickY,
+                    value: -0.5
+                }
+            ]
+        );
+        assert_eq!(
+            platform.poll_input(),
+            vec![
+                south(false),
+                InputEvent::Touch {
+                    id: 1,
+                    phase: TouchPhase::Started,
+                    x: 40.0,
+                    y: 50.5
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_script_that_makes_no_sense_is_refused() {
+        for bad in [
+            "w",
+            "x:+w",
+            "10:+hash",
+            "10:+?",
+            "10:",
+            "10:++w",
+            "1:pad.lx=2",
+            "1:+pad.x",
+            "1:finger@3",
+            "1:+finger1@3,",
+        ] {
+            assert!(parse_script(bad).is_err(), "{bad}");
+        }
+        assert_eq!(parse_script("").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn every_letter_and_digit_and_the_keys_that_end_a_line_can_be_scripted() {
+        let keys: Vec<Key> =
+            parse_script("1:+q 2:+7 3:+0 4:+enter 5:+Escape 6:+backspace 7:+T 8:. 9:,")
+                .unwrap()
+                .into_iter()
+                .filter_map(|stroke| match stroke.event {
+                    InputEvent::Key { key, .. } => Some(key),
+                    _ => None,
+                })
+                .collect();
+        assert_eq!(
+            keys,
+            vec![
+                Key::Q,
+                Key::Digit7,
+                Key::Digit0,
+                Key::Enter,
+                Key::Escape,
+                Key::Backspace,
+                Key::T,
+                Key::Period,
+                Key::Period,
+                Key::Comma,
+                Key::Comma
+            ]
+        );
+    }
+}

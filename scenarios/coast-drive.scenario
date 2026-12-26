@@ -1,0 +1,70 @@
+scenario coast-drive
+title Down the coast road
+start 34.04699 -118.52424 169
+limit 880
+medal gold 420
+medal silver 520
+medal bronze 680
+rule traffic.density 0.3
+place car 34.04688 -118.52421 169
+step reach 34.04692 -118.52423 5 | Go to the car.
+step enter | Get in.
+step reach 34.04638 -118.52408 10 | Out of the village.
+step reach 34.04625 -118.52411 10 | Out of the village.
+step reach 34.04601 -118.52438 10 | Out of the village.
+step reach 34.04579 -118.52469 10 | Out of the village.
+step reach 34.04564 -118.52499 10 | Out of the village.
+step reach 34.04559 -118.52513 10 | Out of the village.
+step reach 34.04506 -118.52511 10 | Out of the village.
+step reach 34.04489 -118.52507 10 | Out of the village.
+step reach 34.04469 -118.52499 10 | Out of the village.
+step reach 34.04438 -118.52483 10 | Out of the village.
+step reach 34.04405 -118.52455 10 | Out of the village.
+step reach 34.04266 -118.52292 10 | Out of the village.
+step reach 34.04186 -118.52191 10 | Out of the village.
+step reach 34.04102 -118.52094 10 | Out of the village.
+step reach 34.04081 -118.52074 10 | Along the edge of the canyon.
+step reach 34.04042 -118.52047 10 | Along the edge of the canyon.
+step reach 34.03968 -118.52014 10 | Along the edge of the canyon.
+step reach 34.03925 -118.52007 10 | Along the edge of the canyon.
+step reach 34.03879 -118.52005 10 | Along the edge of the canyon.
+step reach 34.03844 -118.52010 10 | Along the edge of the canyon.
+step reach 34.03791 -118.52026 10 | Along the edge of the canyon.
+step reach 34.03760 -118.52039 10 | Along the edge of the canyon.
+step reach 34.03702 -118.52082 10 | Along the edge of the canyon.
+step reach 34.03643 -118.52010 10 | Over the top.
+step reach 34.03609 -118.51921 10 | Over the top.
+step reach 34.03565 -118.51942 10 | Over the top.
+step reach 34.03510 -118.51961 10 | Over the top.
+step reach 34.03483 -118.51966 10 | Over the top.
+step reach 34.03459 -118.51966 10 | Over the top.
+step reach 34.03361 -118.51959 10 | Over the top.
+step reach 34.03339 -118.51953 10 | Down the hill.
+step reach 34.03299 -118.51926 10 | Down the hill.
+step reach 34.03270 -118.51914 10 | Down the hill.
+step reach 34.03255 -118.51914 10 | Down the hill.
+step reach 34.03199 -118.51924 10 | Down the hill.
+step reach 34.03178 -118.51922 10 | Down the hill.
+step reach 34.03157 -118.51912 10 | Down the hill.
+step reach 34.03144 -118.51900 10 | Down the hill.
+step reach 34.03119 -118.51861 10 | Down the hill.
+step reach 34.03094 -118.51835 10 | Down the hill.
+step reach 34.03036 -118.51803 10 | Down the hill.
+step reach 34.03021 -118.51797 10 | Down the hill.
+step reach 34.03006 -118.51798 10 | Down the hill.
+step reach 34.02993 -118.51805 10 | Down the hill.
+step reach 34.02925 -118.51891 10 | Down the hill.
+step reach 34.02850 -118.51935 10 | Left, on to the coast road.
+step reach 34.02830 -118.51944 10 | Left, on to the coast road.
+step reach 34.02812 -118.51930 10 | Left, on to the coast road.
+step reach 34.02776 -118.51877 10 | Left, on to the coast road.
+step reach 34.02758 -118.51864 10 | Left, on to the coast road.
+step reach 34.02731 -118.51817 10 | Left, on to the coast road.
+step reach 34.02609 -118.51564 10 | Along the foot of the bluffs.
+step reach 34.02472 -118.51287 10 | Along the foot of the bluffs.
+step reach 34.02436 -118.51223 10 | Along the foot of the bluffs.
+step reach 34.02358 -118.51104 10 | Along the foot of the bluffs.
+step reach 34.02314 -118.51044 10 | Along the foot of the bluffs.
+step reach 34.01774 -118.50353 10 | On to Santa Monica.
+step reach 34.01762 -118.50348 10 | On to Santa Monica.
+step reach 34.01600 -118.50142 10 | Into Santa Monica.

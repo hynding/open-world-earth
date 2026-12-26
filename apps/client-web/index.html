@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Open World Earth</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b1016; overflow: hidden; overscroll-behavior: none; }
+      #stage { position: fixed; inset: 0; }
+      #world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+      #message {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        padding: 2rem; text-align: center; color: #e8edf2;
+        font: 1.125rem/1.5 system-ui, sans-serif;
+      }
+      #message[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas id="world" tabindex="0"></canvas></div>
+    <p id="message" role="alert" hidden></p>
+    <script type="module">
+      import init from "./earth_client_web.js";
+      init().catch((problem) => {
+        const message = document.getElementById("message");
+        message.textContent = "Open World Earth could not start: " + problem;
+        message.hidden = false;
+      });
+    </script>
+  </body>
+</html>

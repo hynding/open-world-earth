@@ -1,0 +1,222 @@
+//! The browser client.
+//!
+//! The page loads this module and it starts by itself: it checks for WebGPU,
+//! finds out what the browser offers and runs the same application as the
+//! desktop client inside the page's canvas. Tiles are fetched from the
+//! `tiles` folder beside the page. The page address takes the same options
+//! as the desktop command line, for example `?view=pier&quality=high`, and
+//! `?scene=test` shows the phase 0 test scene.
+//! A game that is played is saved in the browser, and `?continue` carries
+//! on from the newest one.
+//! `?connect=ws://HOST:PORT&name=NAME` joins a session a server keeps, and
+//! `?servers=ws://A:PORT,ws://B:PORT&name=NAME` lets the player choose one.
+//! A server that encrypts is given by the https address it prints; the part
+//! after its `#` may be left at the end of the page's address. On other
+//! targets the crate is empty apart from the constants, so the workspace
+//! builds everywhere.
+
+/// The CSS selector of the canvas the page provides.
+pub const CANVAS_SELECTOR: &str = "#world";
+/// The id of the page element that shows a message when the world cannot start.
+pub const MESSAGE_ELEMENT_ID: &str = "message";
+/// Where tiles are fetched from, relative to the page, unless the page
+/// address says otherwise with `?tiles=`.
+pub const DEFAULT_TILES_URL: &str = "tiles";
+/// The options the page address may carry.
+pub const OPTION_NAMES: [&str; 16] = [
+    "view",
+    "time",
+    "time-rate",
+    "quality",
+    "fixed-detail",
+    "tour",
+    "state",
+    "map",
+    "no-city",
+    "no-names",
+    "play",
+    "scenario",
+    "arcade",
+    "aloft",
+    "carry",
+    "voice",
+];
+
+#[cfg(target_arch = "wasm32")]
+mod start {
+    use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
+    use earth_audio_kira::KiraAudio;
+    use earth_composition::{
+        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
+        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, remote_earth,
+        single_player_earth, single_player_test_scene,
+    };
+    use earth_geodata_pack::open_tiles;
+    use earth_platform_web::{
+        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebMicrophone, WebSocketNet,
+        WebTransportNet, device_token, page_fragment, probe, query_parameter,
+        report_panics_to_console, require_webgpu, show_message,
+    };
+    use earth_render_bevy::{BevyHostConfig, bevy_adapters};
+    use ow_port_net::ServerAddress;
+    use ow_port_platform::{FrameHandler, HostPort};
+    use ow_port_telemetry::Severity;
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    /// Connects to a server: over WebTransport where the address asks for
+    /// it, and over WebSocket otherwise.
+    fn connect(address: &str) -> Result<Box<dyn NetPort>, String> {
+        let server = ServerAddress::parse(address)?;
+        if server.scheme != "https" {
+            return Ok(Box::new(WebSocketNet::connect(address)));
+        }
+        let first = Box::new(WebTransportNet::connect(&server));
+        if server.certificate.is_some() {
+            // A browser's WebSocket cannot be told which certificate to
+            // expect, so there is no other way to such a server.
+            return Ok(first);
+        }
+        let second = server.over("wss").to_string();
+        Ok(Box::new(FallbackNet::new(
+            first,
+            Box::new(move || Ok(Box::new(WebSocketNet::connect(&second)))),
+        )))
+    }
+
+    /// The server the page's address asks for. A page's address ends at its
+    /// first `#`, so an address with the hash of a certificate pasted into it
+    /// is in two parts.
+    fn asked_for() -> Option<String> {
+        let mut address = query_parameter("connect")?;
+        if let Some(fragment) = page_fragment().filter(|text| text.starts_with("sha256="))
+            && !address.contains('#')
+        {
+            address.push('#');
+            address.push_str(&fragment);
+        }
+        Some(address)
+    }
+
+    /// Called by the browser when the module has loaded.
+    #[wasm_bindgen(start)]
+    pub fn start() {
+        report_panics_to_console();
+        if let Err(problem) = require_webgpu() {
+            show_message(
+                MESSAGE_ELEMENT_ID,
+                &format!(
+                    "Open World Earth needs WebGPU. {problem}. Try a current version of Chrome, Edge, Firefox or Safari."
+                ),
+            );
+            return;
+        }
+        let mut config = BevyHostConfig::new("Open World Earth", probe());
+        config.canvas_selector = Some(CANVAS_SELECTOR.to_owned());
+        let (host, render, platform, ui) = bevy_adapters(config);
+        let mut following = false;
+        // The servers the player is to choose from, if they are to.
+        let mut servers = None;
+        let mut simulation = if query_parameter("scene").as_deref() == Some("test") {
+            single_player_test_scene(Box::new(render), Box::new(platform))
+        } else {
+            let mut options = EarthOptions::default();
+            for name in OPTION_NAMES {
+                let Some(value) = query_parameter(name) else {
+                    continue;
+                };
+                if let Err(problem) = options.set(name, &value) {
+                    show_message(MESSAGE_ELEMENT_ID, &problem);
+                    return;
+                }
+            }
+            let tiles = query_parameter("tiles").unwrap_or_else(|| DEFAULT_TILES_URL.to_owned());
+            let tasks = TabTasks::new();
+            let mut adapters = ClientAdapters {
+                render: Box::new(render),
+                platform: Box::new(platform),
+                ui: Box::new(ui),
+                audio: Box::new(KiraAudio::new()),
+                microphone: Box::new(WebMicrophone::new()),
+                tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
+                server_tiles: open_tiles(&tiles, |base| Box::new(FetchStorage::new(base))),
+                // A page has one thread, so its tiles are made a few at a
+                // time between the frames. The two halves share the turns.
+                server_task: Box::new(tasks.beside()),
+                task: Box::new(tasks),
+                telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
+                server_telemetry: Box::new(ConsoleTelemetry::new(Severity::Info)),
+                script: Box::new(earth_composition::Scripts::new()),
+            };
+            servers =
+                query_parameter("servers").map(|list| parse_servers(&list.replace(',', "\n")));
+            let address = asked_for();
+            if address.is_some() || servers.is_some() {
+                if options.starts_at().is_none()
+                    && let Err(problem) = options.set("play", "street")
+                {
+                    show_message(MESSAGE_ELEMENT_ID, &problem);
+                    return;
+                }
+                let name = query_parameter("name").unwrap_or_else(|| "Player".to_owned());
+                let net: Box<dyn NetPort> = match &address {
+                    Some(address) => match connect(address) {
+                        Ok(net) => net,
+                        Err(problem) => {
+                            show_message(MESSAGE_ELEMENT_ID, &problem);
+                            return;
+                        }
+                    },
+                    // The player has yet to choose.
+                    None => nowhere(),
+                };
+                following = true;
+                remote_earth(adapters, net, &options, &name, device_token())
+            } else {
+                if query_parameter("continue").is_some() {
+                    match options.set_newest_save(&mut KeptStorage::new()) {
+                        Ok(words) => adapters.telemetry.log(
+                            Severity::Info,
+                            "saves",
+                            &format!("play: {words}"),
+                        ),
+                        Err(problem) => {
+                            show_message(MESSAGE_ELEMENT_ID, &problem);
+                            return;
+                        }
+                    }
+                }
+                let mut simulation = single_player_earth(adapters, &options);
+                if options.starts_at().is_some() {
+                    let store = Box::new(KeptStorage::new());
+                    keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
+                }
+                simulation
+            }
+        };
+        if let Some(client) = simulation.client_mut() {
+            client.keep_settings(Box::new(KeptStorage::new()));
+        }
+        let session: Box<dyn FrameHandler> = if following {
+            // The player may walk into another server's part of the map.
+            let going_on: Connect = Box::new(connect);
+            Box::new(
+                match servers.filter(|_| query_parameter("connect").is_none()) {
+                    Some(servers) => {
+                        // A browser never waits for a connection.
+                        let reach: Reach = Box::new(|address| match connect(address) {
+                            Ok(net) => Reached::Here(net),
+                            Err(problem) => Reached::Down(problem),
+                        });
+                        Following::choosing(simulation, ServerBoard::new(servers, reach), going_on)
+                    }
+                    None => Following::new(simulation, going_on),
+                },
+            )
+        } else {
+            Box::new(simulation)
+        };
+        if let Err(problem) = Box::new(host).run(session) {
+            show_message(MESSAGE_ELEMENT_ID, &problem.to_string());
+        }
+    }
+}

@@ -1,0 +1,1483 @@
+//! The physics port implemented with Rapier.
+//!
+//! [`RapierPhysics`] keeps a Rapier world in 32-bit numbers measured from a
+//! movable origin, so it stays accurate millions of metres from the world's
+//! zero, where the Earth's surface is. No Rapier type appears in this crate's
+//! interface.
+
+use ow_math::{DVec3, Quat, Transform, Vec3};
+use ow_port_physics::{
+    BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
+    JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
+    ReadyShape, Shape, ShapeHit, ShapeMaker,
+};
+use rapier3d::parry::query::ShapeCastOptions;
+use rapier3d::prelude::{
+    ActiveEvents, ColliderBuilder, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
+    EventHandler, GenericJoint, GenericJointBuilder, ImpulseJointHandle, JointAxesMask, JointAxis,
+    PhysicsWorld, Pose, QueryFilter, Ray, Real, RigidBodyBuilder, RigidBodyHandle, RigidBodySet,
+    Rotation, SharedShape, SoftBodySet, SoftBodyTearEvent, TriMeshFlags, Vector,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
+
+/// The longest step taken at once, in seconds. A longer one is cut to this,
+/// so a stalled frame cannot throw bodies through the ground.
+const MAX_STEP_SECONDS: f32 = 0.1;
+
+fn vector(v: Vec3) -> Vector {
+    Vector::new(v.x, v.y, v.z)
+}
+
+fn vec3(v: Vector) -> Vec3 {
+    Vec3::new(v.x, v.y, v.z)
+}
+
+fn rotation(q: Quat) -> Rotation {
+    let [x, y, z, w] = q.normalize().to_array();
+    Rotation::from_xyzw(x, y, z, w)
+}
+
+fn quat(r: Rotation) -> Quat {
+    Quat::from_xyzw(r.x, r.y, r.z, r.w)
+}
+
+fn is_finite(v: Vec3) -> bool {
+    v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
+}
+
+/// The least angle of a cone that is only limited outward: below any angle
+/// the cone measures, so that the limit never holds the joint at rest.
+const NO_LEAST_RAD: f32 = -1.0;
+
+/// Rapier's own form of a joint: its first angular axis is the port's axis.
+fn joint_data(desc: &JointDesc) -> GenericJoint {
+    let points = JointAxesMask::LIN_AXES;
+    let (axis, locked) = match desc.kind {
+        JointKind::Ball { axis, .. } => (axis, points),
+        JointKind::Hinge { axis, .. } => {
+            (axis, points | JointAxesMask::ANG_Y | JointAxesMask::ANG_Z)
+        }
+    };
+    let turn = GenericJoint::complete_ang_frame(vector(axis.normalize_or(Vec3::X)));
+    let joint = GenericJointBuilder::new(locked)
+        .local_frame1(Pose::from_parts(vector(desc.first_anchor_m), turn))
+        .local_frame2(Pose::from_parts(vector(desc.second_anchor_m), turn))
+        .contacts_enabled(false);
+    match desc.kind {
+        // The two other axes together make a cone about the first.
+        JointKind::Ball {
+            swing_rad,
+            twist_rad,
+            ..
+        } => joint
+            .coupled_axes(JointAxesMask::ANG_Y | JointAxesMask::ANG_Z)
+            .limits(JointAxis::AngX, [-twist_rad, twist_rad])
+            .limits(JointAxis::AngY, [NO_LEAST_RAD, swing_rad]),
+        JointKind::Hinge {
+            least_rad,
+            most_rad,
+            ..
+        } => joint.limits(JointAxis::AngX, [least_rad, most_rad]),
+    }
+    .build()
+}
+
+/// Collects the pairs of colliders that began touching during a step.
+#[derive(Default)]
+struct Started(Mutex<Vec<(ColliderHandle, ColliderHandle)>>);
+
+impl EventHandler for Started {
+    fn handle_collision_event(
+        &self,
+        _bodies: &RigidBodySet,
+        _colliders: &ColliderSet,
+        event: CollisionEvent,
+        _contact_pair: Option<&ContactPair>,
+    ) {
+        if let CollisionEvent::Started(first, second, _) = event
+            && let Ok(mut pairs) = self.0.lock()
+        {
+            pairs.push((first, second));
+        }
+    }
+
+    fn handle_contact_force_event(
+        &self,
+        _dt: Real,
+        _bodies: &RigidBodySet,
+        _colliders: &ColliderSet,
+        _contact_pair: &ContactPair,
+        _total_force_magnitude: Real,
+    ) {
+    }
+
+    fn handle_soft_body_tear_event(&self, _soft_bodies: &SoftBodySet, _event: &SoftBodyTearEvent) {}
+}
+
+/// A physics world simulated by Rapier.
+pub struct RapierPhysics {
+    world: PhysicsWorld,
+    /// World metres of the point Rapier's own zero stands for.
+    origin: DVec3,
+    bodies: BTreeMap<u64, RigidBodyHandle>,
+    colliders: BTreeMap<u64, ColliderHandle>,
+    joints: BTreeMap<u64, ImpulseJointHandle>,
+    next_id: u64,
+    /// Bodies given a force or a turning force since the last step.
+    pushed: BTreeSet<u64>,
+    started: Started,
+    contacts: Vec<ContactEvent>,
+}
+
+impl Default for RapierPhysics {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RapierPhysics {
+    /// An empty world with gravity of 9.81 metres per second squared along
+    /// -Y and its origin at the world's zero.
+    pub fn new() -> Self {
+        Self {
+            world: PhysicsWorld::new(),
+            origin: DVec3::ZERO,
+            bodies: BTreeMap::new(),
+            colliders: BTreeMap::new(),
+            joints: BTreeMap::new(),
+            next_id: 1,
+            pushed: BTreeSet::new(),
+            started: Started::default(),
+            contacts: Vec::new(),
+        }
+    }
+
+    fn handle(&self, body: BodyId) -> Result<RigidBodyHandle, PhysicsError> {
+        self.bodies
+            .get(&body.0)
+            .copied()
+            .ok_or(PhysicsError::UnknownBody(body))
+    }
+
+    fn body_mut(
+        &mut self,
+        body: BodyId,
+    ) -> Result<&mut rapier3d::prelude::RigidBody, PhysicsError> {
+        let handle = self.handle(body)?;
+        self.world
+            .bodies
+            .get_mut(handle)
+            .ok_or(PhysicsError::UnknownBody(body))
+    }
+
+    /// World metres as Rapier's own, measured from the origin.
+    fn local(&self, world: DVec3) -> Vector {
+        vector((world - self.origin).as_vec3())
+    }
+
+    fn world_m(&self, local: Vector) -> DVec3 {
+        self.origin + vec3(local).as_dvec3()
+    }
+
+    fn pose(&self, transform: &Transform) -> Pose {
+        Pose::from_parts(
+            self.local(transform.translation),
+            rotation(transform.rotation),
+        )
+    }
+
+    /// The body a collider belongs to, by the identifier the port gave it.
+    fn owner(&self, collider: ColliderHandle) -> Option<BodyId> {
+        let parent = self.world.colliders.get(collider)?.parent()?;
+        let body = self.world.bodies.get(parent)?;
+        u64::try_from(body.user_data).ok().map(BodyId)
+    }
+
+    fn filter(&self, ignore: Option<BodyId>) -> QueryFilter<'_> {
+        let filter = QueryFilter::default().exclude_sensors();
+        match ignore.and_then(|body| self.bodies.get(&body.0)) {
+            Some(handle) => filter.exclude_rigid_body(*handle),
+            None => filter,
+        }
+    }
+
+    fn shape(shape: &Shape) -> Result<SharedShape, PhysicsError> {
+        let positive = |value: f32, what: &str| {
+            if value.is_finite() && value > 0.0 {
+                Ok(value)
+            } else {
+                Err(PhysicsError::InvalidData(format!(
+                    "{what} must be positive, got {value}"
+                )))
+            }
+        };
+        match shape {
+            Shape::Sphere { radius_m } => Ok(SharedShape::ball(positive(*radius_m, "a radius")?)),
+            Shape::Cuboid { half_extents_m } => Ok(SharedShape::cuboid(
+                positive(half_extents_m.x, "a half extent")?,
+                positive(half_extents_m.y, "a half extent")?,
+                positive(half_extents_m.z, "a half extent")?,
+            )),
+            Shape::Capsule {
+                half_height_m,
+                radius_m,
+            } => Ok(SharedShape::capsule_y(
+                positive(*half_height_m, "a half height")?,
+                positive(*radius_m, "a radius")?,
+            )),
+            Shape::TriangleMesh { vertices, indices } => {
+                if indices.len() % 3 != 0 || indices.is_empty() {
+                    return Err(PhysicsError::InvalidData(format!(
+                        "a triangle mesh needs three indices a triangle, got {}",
+                        indices.len()
+                    )));
+                }
+                if indices
+                    .iter()
+                    .any(|index| *index as usize >= vertices.len())
+                {
+                    return Err(PhysicsError::InvalidData(
+                        "a triangle mesh index points past the last vertex".to_owned(),
+                    ));
+                }
+                if vertices.iter().flatten().any(|value| !value.is_finite()) {
+                    return Err(PhysicsError::InvalidData(
+                        "a triangle mesh vertex is not a finite number".to_owned(),
+                    ));
+                }
+                let points = vertices
+                    .iter()
+                    .map(|[x, y, z]| Vector::new(*x, *y, *z))
+                    .collect();
+                let triangles = indices.as_chunks::<3>().0.to_vec();
+                // Without this a wheel or a ball rolling over the seam
+                // between two flat triangles can catch on it.
+                SharedShape::trimesh_with_flags(points, triangles, TriMeshFlags::FIX_INTERNAL_EDGES)
+                    .map_err(|error| PhysicsError::InvalidData(error.to_string()))
+            }
+            Shape::Ready(ready) => ready.get::<SharedShape>().cloned().ok_or_else(|| {
+                PhysicsError::InvalidData("another adapter worked this shape out".to_owned())
+            }),
+            Shape::HeightField { .. } => Err(PhysicsError::Unsupported("height fields".to_owned())),
+        }
+    }
+}
+
+impl PhysicsPort for RapierPhysics {
+    fn capabilities(&self) -> PhysicsCapabilities {
+        PhysicsCapabilities {
+            adapter_name: "rapier".to_owned(),
+            collisions: true,
+            continuous_collision: true,
+            // That needs Rapier's enhanced-determinism build, which gives
+            // up the fast paths; phase 6 decides whether to pay for it.
+            cross_platform_deterministic: false,
+            triangle_meshes: true,
+            height_fields: false,
+            shape_casts: true,
+            joints: true,
+        }
+    }
+
+    fn set_gravity(&mut self, gravity: Vec3) {
+        if is_finite(gravity) {
+            self.world.gravity = vector(gravity);
+        }
+    }
+
+    fn create_body(&mut self, desc: BodyDesc) -> Result<BodyId, PhysicsError> {
+        let t = &desc.transform;
+        let numbers_ok = t.translation.x.is_finite()
+            && t.translation.y.is_finite()
+            && t.translation.z.is_finite()
+            && is_finite(desc.linear_velocity)
+            && is_finite(desc.angular_velocity)
+            && desc.linear_damping.is_finite()
+            && desc.angular_damping.is_finite()
+            && desc.gravity_scale.is_finite();
+        if !numbers_ok {
+            return Err(PhysicsError::InvalidData(
+                "a body description holds a number that is not finite".to_owned(),
+            ));
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        let builder = match desc.kind {
+            BodyKind::Static => RigidBodyBuilder::fixed(),
+            BodyKind::Dynamic => RigidBodyBuilder::dynamic(),
+            BodyKind::Kinematic => RigidBodyBuilder::kinematic_velocity_based(),
+        };
+        let mut builder = builder
+            .pose(self.pose(&desc.transform))
+            .linvel(vector(desc.linear_velocity))
+            .angvel(vector(desc.angular_velocity))
+            .linear_damping(desc.linear_damping.max(0.0))
+            .angular_damping(desc.angular_damping.max(0.0))
+            .gravity_scale(desc.gravity_scale)
+            .ccd_enabled(desc.continuous_collision)
+            .user_data(u128::from(id));
+        if desc.lock_rotation {
+            builder = builder.lock_rotations();
+        }
+        let handle = self.world.insert_body(builder);
+        self.bodies.insert(id, handle);
+        Ok(BodyId(id))
+    }
+
+    fn remove_body(&mut self, body: BodyId) -> Result<(), PhysicsError> {
+        let handle = self.handle(body)?;
+        self.bodies.remove(&body.0);
+        self.pushed.remove(&body.0);
+        let world = &self.world;
+        self.colliders.retain(|_, collider| {
+            world.colliders.get(*collider).and_then(|c| c.parent()) != Some(handle)
+        });
+        self.world.remove_body(handle);
+        // Its joints went with it.
+        let world = &self.world;
+        self.joints
+            .retain(|_, joint| world.impulse_joints.get(*joint).is_some());
+        Ok(())
+    }
+
+    fn shape_maker(&self) -> ShapeMaker {
+        Arc::new(|shape| match Self::shape(&shape) {
+            Ok(ready) => Shape::Ready(ReadyShape::new(ready)),
+            Err(_) => shape,
+        })
+    }
+
+    fn add_collider(
+        &mut self,
+        body: BodyId,
+        collider: ColliderDesc,
+    ) -> Result<ColliderId, PhysicsError> {
+        let handle = self.handle(body)?;
+        let numbers_ok = is_finite(collider.offset_m)
+            && collider.density_kg_m3.is_finite()
+            && collider.friction.is_finite()
+            && collider.restitution.is_finite();
+        if !numbers_ok {
+            return Err(PhysicsError::InvalidData(
+                "a collider description holds a number that is not finite".to_owned(),
+            ));
+        }
+        let shape = Self::shape(&collider.shape)?;
+        let built = ColliderBuilder::new(shape)
+            .position(Pose::from_parts(
+                vector(collider.offset_m),
+                rotation(collider.rotation),
+            ))
+            .density(collider.density_kg_m3.max(0.0))
+            .friction(collider.friction.max(0.0))
+            .restitution(collider.restitution.clamp(0.0, 1.0))
+            .sensor(collider.sensor)
+            .active_events(ActiveEvents::COLLISION_EVENTS);
+        let added = self.world.insert_collider(built, Some(handle));
+        // Rapier works the mass out at the next step; the port promises it
+        // as soon as the collider is on.
+        let PhysicsWorld {
+            bodies, colliders, ..
+        } = &mut self.world;
+        if let Some(owner) = bodies.get_mut(handle) {
+            owner.recompute_mass_properties_from_colliders(colliders);
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        self.colliders.insert(id, added);
+        Ok(ColliderId(id))
+    }
+
+    fn remove_collider(&mut self, collider: ColliderId) -> Result<(), PhysicsError> {
+        let handle = self
+            .colliders
+            .remove(&collider.0)
+            .ok_or(PhysicsError::UnknownCollider(collider))?;
+        let parent = self.world.colliders.get(handle).and_then(|c| c.parent());
+        self.world.remove_collider(handle);
+        let PhysicsWorld {
+            bodies, colliders, ..
+        } = &mut self.world;
+        if let Some(owner) = parent.and_then(|parent| bodies.get_mut(parent)) {
+            owner.recompute_mass_properties_from_colliders(colliders);
+        }
+        Ok(())
+    }
+
+    fn create_joint(&mut self, desc: JointDesc) -> Result<JointId, PhysicsError> {
+        if let Some(problem) = desc.problem() {
+            return Err(PhysicsError::InvalidData(problem.to_owned()));
+        }
+        let (first, second) = (self.handle(desc.first)?, self.handle(desc.second)?);
+        let handle = self
+            .world
+            .insert_impulse_joint(first, second, joint_data(&desc));
+        let id = self.next_id;
+        self.next_id += 1;
+        self.joints.insert(id, handle);
+        Ok(JointId(id))
+    }
+
+    fn remove_joint(&mut self, joint: JointId) -> Result<(), PhysicsError> {
+        let handle = self
+            .joints
+            .remove(&joint.0)
+            .ok_or(PhysicsError::UnknownJoint(joint))?;
+        self.world.remove_impulse_joint(handle);
+        Ok(())
+    }
+
+    fn body_state(&self, body: BodyId) -> Result<BodyState, PhysicsError> {
+        let handle = self.handle(body)?;
+        let held = self
+            .world
+            .bodies
+            .get(handle)
+            .ok_or(PhysicsError::UnknownBody(body))?;
+        Ok(BodyState {
+            transform: Transform::from_translation(self.world_m(held.translation()))
+                .with_rotation(quat(*held.rotation())),
+            linear_velocity: vec3(held.linvel()),
+            angular_velocity: vec3(held.angvel()),
+            sleeping: held.is_sleeping(),
+        })
+    }
+
+    fn set_body_transform(
+        &mut self,
+        body: BodyId,
+        transform: Transform,
+    ) -> Result<(), PhysicsError> {
+        let pose = self.pose(&transform);
+        if !pose.is_finite() {
+            return Err(PhysicsError::InvalidData(
+                "a transform holds a number that is not finite".to_owned(),
+            ));
+        }
+        self.body_mut(body)?.set_position(pose, true);
+        Ok(())
+    }
+
+    fn set_body_velocity(
+        &mut self,
+        body: BodyId,
+        linear: Vec3,
+        angular: Vec3,
+    ) -> Result<(), PhysicsError> {
+        let held = self.body_mut(body)?;
+        if !is_finite(linear) || !is_finite(angular) {
+            return Err(PhysicsError::InvalidData(
+                "a velocity is not a finite number".to_owned(),
+            ));
+        }
+        held.set_linvel(vector(linear), true);
+        held.set_angvel(vector(angular), true);
+        Ok(())
+    }
+
+    fn apply_force(&mut self, body: BodyId, force: Vec3) -> Result<(), PhysicsError> {
+        let held = self.body_mut(body)?;
+        if is_finite(force) {
+            held.add_force(vector(force), true);
+            self.pushed.insert(body.0);
+        }
+        Ok(())
+    }
+
+    fn apply_force_at_point(
+        &mut self,
+        body: BodyId,
+        force: Vec3,
+        point: DVec3,
+    ) -> Result<(), PhysicsError> {
+        let at = self.local(point);
+        let held = self.body_mut(body)?;
+        if is_finite(force) && at.is_finite() {
+            held.add_force_at_point(vector(force), at, true);
+            self.pushed.insert(body.0);
+        }
+        Ok(())
+    }
+
+    fn apply_impulse(&mut self, body: BodyId, impulse: Vec3) -> Result<(), PhysicsError> {
+        let held = self.body_mut(body)?;
+        if is_finite(impulse) {
+            held.apply_impulse(vector(impulse), true);
+        }
+        Ok(())
+    }
+
+    fn apply_torque(&mut self, body: BodyId, torque: Vec3) -> Result<(), PhysicsError> {
+        let held = self.body_mut(body)?;
+        if is_finite(torque) {
+            held.add_torque(vector(torque), true);
+            self.pushed.insert(body.0);
+        }
+        Ok(())
+    }
+
+    fn body_mass(&self, body: BodyId) -> Result<MassProperties, PhysicsError> {
+        let handle = self.handle(body)?;
+        let held = self
+            .world
+            .bodies
+            .get(handle)
+            .ok_or(PhysicsError::UnknownBody(body))?;
+        let local = &held.mass_properties().local_mprops;
+        Ok(MassProperties {
+            mass_kg: local.mass(),
+            center_of_mass: self.world_m(local.world_com(held.position())),
+            // About the body's principal axes, which for the symmetric
+            // bodies the core builds are its own axes.
+            inertia_kg_m2: vec3(local.principal_inertia()),
+        })
+    }
+
+    fn step(&mut self, dt_seconds: f32) {
+        if !dt_seconds.is_finite() || dt_seconds <= 0.0 {
+            return;
+        }
+        self.world.integration_parameters.dt = dt_seconds.min(MAX_STEP_SECONDS);
+        self.world.step_with_events(&(), &self.started);
+        // A force lasts one step.
+        for id in std::mem::take(&mut self.pushed) {
+            if let Some(held) = self
+                .bodies
+                .get(&id)
+                .and_then(|handle| self.world.bodies.get_mut(*handle))
+            {
+                held.reset_forces(false);
+                held.reset_torques(false);
+            }
+        }
+        let pairs = match self.started.0.lock() {
+            Ok(mut pairs) => std::mem::take(&mut *pairs),
+            Err(poisoned) => std::mem::take(&mut *poisoned.into_inner()),
+        };
+        for (first, second) in pairs {
+            let (Some(first_body), Some(second_body)) = (self.owner(first), self.owner(second))
+            else {
+                continue;
+            };
+            let impulse_ns = self
+                .world
+                .narrow_phase
+                .contact_pair(first, second)
+                .map_or(0.0, |pair| pair.total_impulse().length());
+            self.contacts.push(ContactEvent {
+                first: first_body,
+                second: second_body,
+                impulse_ns,
+            });
+        }
+    }
+
+    fn drain_contacts(&mut self) -> Vec<ContactEvent> {
+        std::mem::take(&mut self.contacts)
+    }
+
+    fn raycast(
+        &self,
+        origin: DVec3,
+        direction: Vec3,
+        max_distance_m: f64,
+        ignore: Option<BodyId>,
+    ) -> Option<RayHit> {
+        let length = direction.length();
+        if !length.is_finite() || length <= f32::EPSILON || !max_distance_m.is_finite() {
+            return None;
+        }
+        let unit = direction / length;
+        let ray = Ray::new(self.local(origin), vector(unit));
+        if !ray.origin.is_finite() {
+            return None;
+        }
+        let (collider, hit) = self.world.cast_ray_and_get_normal(
+            &ray,
+            max_distance_m.max(0.0) as f32,
+            true,
+            self.filter(ignore),
+        )?;
+        let distance_m = f64::from(hit.time_of_impact);
+        Some(RayHit {
+            body: self.owner(collider)?,
+            distance_m,
+            point: origin + unit.as_dvec3() * distance_m,
+            normal: vec3(hit.normal),
+        })
+    }
+
+    fn cast_shape(
+        &self,
+        shape: &Shape,
+        from: Transform,
+        direction: Vec3,
+        max_distance_m: f64,
+        ignore: Option<BodyId>,
+    ) -> Option<ShapeHit> {
+        let length = direction.length();
+        if !length.is_finite() || length <= f32::EPSILON || !max_distance_m.is_finite() {
+            return None;
+        }
+        let swept = match shape {
+            // Only solid shapes with a middle can be swept.
+            Shape::TriangleMesh { .. } | Shape::HeightField { .. } | Shape::Ready(_) => {
+                return None;
+            }
+            _ => Self::shape(shape).ok()?,
+        };
+        let pose = self.pose(&from);
+        if !pose.is_finite() {
+            return None;
+        }
+        let options = ShapeCastOptions {
+            max_time_of_impact: max_distance_m.max(0.0) as f32,
+            target_distance: 0.0,
+            // A shape already touching something may still move away from it.
+            stop_at_penetration: false,
+            compute_impact_geometry_on_penetration: true,
+        };
+        let (collider, hit) = self.world.cast_shape(
+            &pose,
+            vector(direction / length),
+            swept.as_ref(),
+            options,
+            self.filter(ignore),
+        )?;
+        Some(ShapeHit {
+            body: self.owner(collider)?,
+            distance_m: f64::from(hit.time_of_impact),
+            normal: vec3(hit.normal1),
+        })
+    }
+
+    fn set_origin(&mut self, origin: DVec3) {
+        if !(origin.x.is_finite() && origin.y.is_finite() && origin.z.is_finite()) {
+            return;
+        }
+        let shift = vector((self.origin - origin).as_vec3());
+        self.origin = origin;
+        if shift == Vector::ZERO || self.bodies.is_empty() {
+            return;
+        }
+        for handle in self.bodies.values() {
+            if let Some(held) = self.world.bodies.get_mut(*handle) {
+                let sleeping = held.is_sleeping();
+                held.set_translation(held.translation() + shift, !sleeping);
+            }
+        }
+        // Rays and sweeps asked before the next step must see the move.
+        self.world.detect_collisions(&(), &());
+    }
+
+    fn body_count(&self) -> usize {
+        self.bodies.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ow_conformance::check_physics;
+    use ow_runtime::play::check::{
+        CROWD, check_along, check_animals, check_bench, check_blackout, check_body_lead,
+        check_breach, check_bridge, check_brigade, check_bus, check_buskers, check_carousel,
+        check_climb, check_collide, check_company, check_concert, check_craft_lead, check_crash,
+        check_crossing, check_crowd_timed, check_cycle, check_damage, check_day, check_deck,
+        check_drive_lead, check_equipment, check_fence, check_fence_by_hand, check_fire,
+        check_fishing, check_garage, check_garden_wall, check_gear, check_handover, check_haul,
+        check_haulout, check_helicopter, check_home, check_hydrant, check_jet_ski, check_jump,
+        check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
+        check_landmark, check_law, check_market, check_medics, check_pass, check_pet, check_phone,
+        check_play, check_power_pole, check_pursuit, check_quake, check_ragdoll, check_rescue,
+        check_rewind, check_riders, check_round, check_sail, check_scooter, check_session,
+        check_shared, check_shove, check_slide, check_snakes, check_solid, check_sound,
+        check_spikes, check_spikes_in_traffic, check_street_things, check_strike, check_sub,
+        check_surf, check_surge, check_swim_lead, check_thicket, check_tide, check_together,
+        check_tow, check_town, check_train, check_tram, check_tram_riders, check_voice,
+        check_voice_across, check_volley, check_walls, check_waves, check_wheel, check_window_shot,
+        check_works,
+    };
+
+    #[test]
+    fn rapier_passes_the_physics_conformance_checks() {
+        let mut physics = RapierPhysics::new();
+        check_physics(&mut physics).into_result().unwrap();
+    }
+
+    #[test]
+    fn a_player_walks_drives_swims_and_is_stopped_by_a_wall_on_rapier() {
+        let report = check_play(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.drove_m > 30.0 && report.swam_m > 3.0, "{report:?}");
+        // The walker is stopped by the wall of the house, about the width
+        // of their own body short of it.
+        assert!(
+            report
+                .wall_gap_m
+                .is_some_and(|gap_m| (0.0..1.0).contains(&gap_m)),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_pilot_jumps_glides_parachutes_into_the_sea_and_dives_on_rapier() {
+        let report = check_jump(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.jumped_from_m > 600.0, "{report:?}");
+        assert!(report.health > 0.99, "{report:?}");
+    }
+
+    #[test]
+    fn the_jetpack_motorcycle_grappling_line_and_boat_work_on_rapier() {
+        let report = check_gear(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.fuel_used > 0.0, "{report:?}");
+        // Rapier gives the house a wall for the line to hook.
+        assert!(
+            report.grapple_lift_m.is_some_and(|lift_m| lift_m > 0.5),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_player_asks_the_way_walks_into_a_shop_and_buys_water_on_rapier() {
+        let report = check_town(|| Box::new(RapierPhysics::new())).unwrap();
+        // Through the doorway and over the shop's floor, not through a wall.
+        assert!(report.inside_m > 1.0, "{report:?}");
+        assert_eq!(
+            report.money_left_cents,
+            25_000 + report.earned_cents - report.paid_cents
+        );
+        assert!(report.stamina.1 > report.stamina.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_felled_tree_stays_down_through_a_dropped_tile_and_a_save_on_rapier() {
+        let report = check_damage(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.felled >= 1 && report.pieces >= 2, "{report:?}");
+        // The trunk is solid here, and still the car goes on through it.
+        assert!(
+            report.kept_m_s > 1.0 && report.kept_m_s < report.struck_at_m_s,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_grove_burns_on_a_dry_wind_and_a_storm_puts_a_fire_out_on_rapier() {
+        let report = check_fire(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.most_burning >= 5 && report.burnt_out >= 1,
+            "{report:?}"
+        );
+        assert!(report.health_lost > 0.05, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_crashed_through_trees_is_damaged_and_mended_on_rapier() {
+        let report = check_crash(Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.car_left < 0.97 && report.driver_lost > 0.0,
+            "{report:?}"
+        );
+        assert!(report.mending_cents > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_knocks_a_hole_in_a_timber_wall_and_is_stopped_by_it_on_rapier() {
+        let report = check_breach(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.holes, 1, "{report:?}");
+        assert!(report.pieces >= 2, "{report:?}");
+        // The wall is still solid: the car does not carry on through it.
+        assert!(report.after_m_s < 3.0, "{report:?}");
+    }
+
+    #[test]
+    fn someone_struck_by_a_car_goes_down_and_gets_up_on_rapier() {
+        let report = check_knock(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.knocked >= 1 && report.most_fleeing >= 1,
+            "{report:?}"
+        );
+        assert_eq!(report.knocked_with_conflict_off, 0, "{report:?}");
+        assert_eq!(
+            report.people_before_and_after.0, report.people_before_and_after.1,
+            "{report:?}"
+        );
+        assert!(report.thrown_m > 1.0, "{report:?}");
+        assert!(
+            report.fall_health_left > 0.0 && report.fall_health_left < 1.0,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn someone_knocked_down_falls_limb_by_limb_on_rapier() {
+        let report = check_ragdoll(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.limp, "{report:?}");
+        assert!(report.neck_most_m > 0.1, "{report:?}");
+        assert!(report.thrown_m > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn tools_shots_nets_and_holds_do_what_they_should_on_rapier() {
+        let report = check_equipment(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.hits >= 1 && report.painted >= 1, "{report:?}");
+        assert!(report.shots < 40, "{report:?}");
+        assert!(report.bought_back < 0.7, "{report:?}");
+    }
+
+    #[test]
+    fn loose_things_are_lifted_thrown_and_towed_on_rapier() {
+        let report = check_haul(Box::new(RapierPhysics::new())).unwrap().unwrap();
+        assert!(report.threw_m > 4.0 && report.towed_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_fence_is_cut_and_mended_by_hand_on_rapier() {
+        check_fence_by_hand(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_car_tows_another_on_rapier() {
+        check_tow(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn company_rides_sails_and_crosses_over_on_rapier() {
+        check_along(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn someone_comes_along_and_people_remember_on_rapier() {
+        check_company(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn people_stop_for_music_on_the_street_on_rapier() {
+        check_buskers(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn traffic_goes_on_slowly_over_spikes() {
+        check_spikes_in_traffic(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn townspeople_take_the_tram() {
+        check_tram_riders(Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_street_market_is_held_and_sells() {
+        check_market(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_band_plays_on_a_solid_stage() {
+        check_concert(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_bank_comes_down_after_days_of_rain() {
+        let report = check_slide(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.on_the_road >= 2, "{report:?}");
+    }
+
+    #[test]
+    fn a_ladder_leads_down_a_pier_to_the_sea_and_up_again() {
+        let report = check_ladder(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.up_s > 8.0 && report.down_s > 8.0, "{report:?}");
+    }
+
+    #[test]
+    fn swimmers_in_trouble_are_brought_in() {
+        let report = check_rescue(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.lifeguard_s > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn sea_lions_leave_the_beach_to_whoever_walks_up() {
+        let report = check_haulout(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.came_within_m > 8.0, "{report:?}");
+    }
+
+    #[test]
+    fn water_shoots_out_of_a_hydrant_a_car_knocks_off() {
+        let report = check_hydrant(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.thrown >= 1 && report.ran_s > 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_rattlesnake_warns_before_it_bites() {
+        let report = check_snakes(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.warned_at_m > 2.0, "{report:?}");
+        assert!(report.health_left > 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn a_phone_tells_the_weather_and_calls_a_cab() {
+        let report = check_phone(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.fare_cents > 310, "{report:?}");
+    }
+
+    #[test]
+    fn a_fire_engine_puts_out_burning_trees() {
+        let report = check_brigade(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.put_out, 3, "{report:?}");
+    }
+
+    #[test]
+    fn ledges_are_climbed_and_fences_vaulted() {
+        let report = check_climb(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!((report.stood_m - 2.1).abs() < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn a_lane_is_closed_for_works_and_cars_go_by() {
+        let report = check_works(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.beside_s >= 5, "{report:?}");
+    }
+
+    #[test]
+    fn an_ambulance_comes_to_someone_taken_ill() {
+        let report = check_medics(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.at_the_side >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn a_police_car_comes_after_a_player_who_drives() {
+        let report = check_pursuit(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.took_s > 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_scooter_is_hired_by_the_minute() {
+        check_scooter(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn someone_sits_down_to_rest_on_rapier() {
+        check_bench(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_car_runs_dry_and_goes_better_with_better_parts_on_rapier() {
+        check_garage(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_shot_puts_a_street_lamp_out_on_rapier() {
+        check_lamp_shot(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_shot_breaks_a_shop_window_on_rapier() {
+        check_window_shot(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn spikes_let_a_cars_tyres_down_on_rapier() {
+        let report = check_spikes(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.mended_m_s > report.flat_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_house_is_bought_used_and_sold_on_rapier() {
+        check_home(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn blows_are_answered_blocked_and_mended_on_rapier() {
+        let report = check_strike(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.landed >= 3 && report.blocked >= 1, "{report:?}");
+        assert!(report.health_left > 0.0, "{report:?}");
+        assert_eq!(report.landed_when_off, 0, "{report:?}");
+    }
+
+    #[test]
+    fn wild_trees_stop_people_and_scrub_slows_them_on_rapier() {
+        let report = check_thicket(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.trees_and_scrub.0 >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn animals_are_solid_flee_and_get_up_after_a_car_has_hit_them_on_rapier() {
+        let report = check_animals(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.solid >= 1, "{report:?}");
+        assert!(report.dog_rounded >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn pushing_people_brings_a_warning_an_officer_and_a_penalty_on_rapier() {
+        let report = check_law(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.pushes_until_sought >= 2, "{report:?}");
+        assert!(report.officer_set_out_m > 40.0, "{report:?}");
+        assert!(report.officer_arrival_s > 5.0, "{report:?}");
+        assert_eq!(report.penalty_cents, 25_000, "{report:?}");
+        assert_eq!(report.searches_with_law_off, 0, "{report:?}");
+        assert_eq!(report.lost, 1, "{report:?}");
+    }
+
+    #[test]
+    fn the_submersible_dives_rests_on_the_floor_and_comes_up_on_rapier() {
+        let report = check_sub(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.deepest_m > 4.0, "{report:?}");
+        assert!(report.least_clearance_m > 0.1, "{report:?}");
+        assert!(report.speed_m_s > 1.2, "{report:?}");
+    }
+
+    #[test]
+    fn an_earthquake_throws_people_down_and_brings_walls_down_on_rapier() {
+        let report = check_quake(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.great_peak_m_s > 2.0, "{report:?}");
+        assert_eq!(
+            report.buildings_shaken_and_damaged.0, report.buildings_shaken_and_damaged.1,
+            "{report:?}"
+        );
+        assert!(report.sections_saved >= 2, "{report:?}");
+        assert!(
+            report.people_fell >= 1 && report.moderate_ran >= 1,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn the_dog_follows_sits_stays_waits_rides_and_cowers_on_rapier() {
+        let report = check_pet(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.followed_m > 30.0, "{report:?}");
+        assert!(report.moved_while_staying_m < 0.01, "{report:?}");
+        assert!(report.deepest_water_m < 0.36, "{report:?}");
+        assert!(report.rode_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn an_angler_casts_lands_loses_and_reels_in_on_rapier() {
+        let report = check_fishing(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!((report.casts, report.missed), (3, 1), "{report:?}");
+        assert!(
+            report.depth_m >= 0.5 && report.length_cm >= 15.0,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_motorcycle_shoves_a_crate_aside_and_rides_on_on_rapier() {
+        let report = check_shove(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.shoved >= 1, "{report:?}");
+        assert!(report.health > 0.99, "{report:?}");
+    }
+
+    #[test]
+    fn a_rider_pedals_sprints_tires_and_coasts_on_rapier() {
+        let report = check_cycle(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.sprint_m_s > report.ease_m_s * 1.4, "{report:?}");
+        assert!(report.spent_m_s < report.sprint_m_s, "{report:?}");
+        assert!(report.coast_m_s > report.ease_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_run_into_in_traffic_stops_or_is_a_wreck_on_rapier() {
+        let report = check_collide(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.closing_m_s >= 1.5, "{report:?}");
+        assert!(report.moved_while_stopped_m < 0.05, "{report:?}");
+    }
+
+    #[test]
+    fn drivers_pass_someone_slow_when_nobody_comes() {
+        let report = check_pass(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.passed >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn riders_in_traffic_fall_off_and_ride_on_on_rapier() {
+        let report = check_riders(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.most.0 >= 1 && report.most.1 >= 2, "{report:?}");
+        assert!(report.off_s > 4.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_driver_goes_round_someone_standing_in_the_road_on_rapier() {
+        let report = check_round(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.rounded >= 1, "{report:?}");
+        assert!(report.nearest_m >= 1.5, "{report:?}");
+        assert!(report.moved_m <= 0.3, "{report:?}");
+        assert!(report.parked_rounded >= 3, "{report:?}");
+        assert!(report.parked_waited < report.parked_rounded, "{report:?}");
+    }
+
+    #[test]
+    fn a_walker_comes_up_against_people_on_rapier() {
+        let report = check_solid(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.nearest_m > 0.5, "{report:?}");
+        assert!(report.nearest_through_m < 0.3, "{report:?}");
+    }
+
+    #[test]
+    fn a_surfer_catches_a_wave_and_rides_it_in_on_rapier() {
+        let report = check_surf(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.ride_m > report.came_off_after_m, "{report:?}");
+        assert!(report.tallest_face_m > 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn eight_players_share_a_session_over_a_poor_link_on_rapier() {
+        let report = check_together(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.players, 8, "{report:?}");
+        assert!(report.bytes_per_second < 64_000.0, "{report:?}");
+        assert!(report.largest_step_m < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn voices_carry_over_the_edge_between_servers_on_rapier() {
+        let report = check_voice_across(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.heard_after_s < 0.8, "{report:?}");
+    }
+
+    #[test]
+    fn players_hear_who_speaks_nearby_on_rapier() {
+        let report = check_voice(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.heard_after_s < 0.6, "{report:?}");
+    }
+
+    #[test]
+    fn a_push_lands_on_whom_the_pusher_saw_on_rapier() {
+        let report = check_rewind(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.landed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_start_and_a_save_stand_on_the_deck_on_rapier() {
+        let report = check_deck(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.on_m > report.under_m + 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_rides_the_big_wheel_on_rapier() {
+        let report = check_wheel(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.highest_m > 22.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_landmark_stands_in_place_of_the_block_and_is_solid_on_rapier() {
+        let report = check_landmark(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.held_off_m.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn a_player_rides_a_roller_coaster_on_rapier() {
+        let report = check_train(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.highest_m > 11.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_rides_a_carousel_on_rapier() {
+        let report = check_carousel(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.carried_m > 1.0, "{report:?}");
+        assert!(report.rose_m > 0.3, "{report:?}");
+    }
+
+    #[test]
+    fn a_power_cut_stops_the_wheel_and_the_lights_on_rapier() {
+        let report = check_blackout(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.took_turns > 0, "{report:?}");
+    }
+
+    #[test]
+    fn whatever_a_player_moves_in_answers_at_once_on_rapier() {
+        let report = check_craft_lead(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.legs.len(), 7, "{report:?}");
+    }
+
+    #[test]
+    fn a_driver_sees_their_own_steering_at_once_on_rapier() {
+        let report = check_drive_lead(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.answered_after_s < report.went_after_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_swimmer_sees_their_own_stroke_at_once_on_rapier() {
+        let report = check_swim_lead(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.swum_m > 0.0, "{report:?}");
+    }
+
+    #[test]
+    fn traffic_minds_the_junctions_on_rapier() {
+        let report = check_junctions(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.crossed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_diver_a_surfer_and_a_swinger_see_their_own_moves_at_once() {
+        let report = check_body_lead(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.swing.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn a_player_joins_a_game_of_volleyball_and_plays_the_ball() {
+        let report = check_volley(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.by_player >= 3, "{report:?}");
+    }
+
+    #[test]
+    fn a_helicopter_flies_lands_and_breaks_its_rotor_on_a_wall() {
+        let report = check_helicopter(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.pilot_hurt.is_some_and(|hurt| hurt > 0.0),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_dinghy_sails_by_the_wind_on_rapier() {
+        let report = check_sail(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.across_m_s > report.in_irons_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_jet_ski_turns_by_its_jet_on_rapier() {
+        let report = check_jet_ski(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.speed_m_s > 15.0, "{report:?}");
+    }
+
+    #[test]
+    fn walls_stop_a_jetpack_and_wreck_an_aeroplane() {
+        let report = check_walls(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.pilot_hurt > 0.0 && report.slid_m > 3.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_parked_car_is_shoved_by_one_and_another_is_driven_off() {
+        let report = check_kerb(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.hit_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_brings_a_street_light_down_on_rapier() {
+        let report = check_lamp(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.went_on_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_and_traffic_go_over_a_bridge_and_under_it() {
+        let report = check_bridge(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.driven_at_m.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn a_car_on_the_pavement_knocks_things_down() {
+        let down = check_street_things(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(down >= 2, "{down}");
+    }
+
+    #[test]
+    fn a_player_rides_a_bus_on_rapier() {
+        let report = check_bus(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.rode_m > 80.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_tram_takes_a_player_to_the_next_stop_on_rapier() {
+        let report = check_tram(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.rode_m > 200.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_brings_down_a_power_pole_on_rapier() {
+        check_power_pole(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn things_are_held_thrown_and_fired_on_rapier() {
+        check_equipment(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_car_goes_through_a_fence_on_rapier() {
+        let report = check_fence(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.went_on_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_wall_breaks_and_a_guard_rail_holds_on_rapier() {
+        let report = check_garden_wall(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.down >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_hears_what_happens_on_rapier() {
+        let report = check_sound(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.told >= 3, "{report:?}");
+    }
+
+    #[test]
+    fn people_cross_with_care_on_rapier() {
+        let report = check_crossing(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.people.crossed > 0, "{report:?}");
+    }
+
+    #[test]
+    fn the_tide_leaves_a_swimmer_on_the_sand_and_lowers_the_boat() {
+        let report = check_tide(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.boat_fell_m > 2.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_boat_and_a_swimmer_ride_the_waves_on_rapier() {
+        let report = check_waves(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.boat_rose_m > 0.0, "{report:?}");
+    }
+
+    #[test]
+    fn two_servers_share_one_street_on_rapier() {
+        let report = check_shared(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.crossings >= 1, "{report:?}");
+        assert!(report.car_apart_m < 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_walks_and_drives_between_two_servers_on_rapier() {
+        let report = check_handover(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.handovers, 4, "{report:?}");
+        assert_eq!(report.driven_handovers, 2, "{report:?}");
+        assert!(report.speed_kept > 0.8, "{report:?}");
+        assert!(report.clocks_apart_s < 2.0, "{report:?}");
+        assert_eq!(report.ridden_handovers, 1, "{report:?}");
+        assert!(report.ridden_speed_kept > 0.8, "{report:?}");
+        assert_eq!(report.flown_handovers, 1, "{report:?}");
+        assert!(report.flown_speed_kept > 0.8, "{report:?}");
+        assert!(report.flown_above_m > 40.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_hundred_players_share_a_place_on_rapier() {
+        // The server's ticks are timed by this test's clock while the
+        // crowd walks; the check itself reads none.
+        let began = std::time::Instant::now();
+        let report = check_crowd_timed(
+            || Box::new(RapierPhysics::new()),
+            Box::new(move || began.elapsed().as_secs_f64()),
+        )
+        .unwrap();
+        assert_eq!(report.players, CROWD, "{report:?}");
+        assert_eq!(report.fewest_shown, CROWD - 1, "{report:?}");
+        assert!(report.bytes_per_second.1 < 72_000.0, "{report:?}");
+        assert!(report.nearest_apart_m < 2.5, "{report:?}");
+        // An optimised build must keep up: a tick of a hundred players
+        // inside the sixtieth of a second it stands for. An unoptimised
+        // one is not held to it.
+        if !cfg!(debug_assertions) {
+            assert!(
+                report
+                    .server_tick_s
+                    .is_some_and(|(mean_s, _)| mean_s < 1.0 / 60.0),
+                "{report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn players_join_talk_leave_and_come_back_on_rapier() {
+        let report = check_session(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.second_name, "Ada 2", "{report:?}");
+        assert!(report.back_within_m < 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_storm_surge_floats_someone_off_the_beach_on_rapier() {
+        let report = check_surge(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.afloat_for_s > 6.0 && report.people_ran >= 1,
+            "{report:?}"
+        );
+        assert!(report.moved_m < 2.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_day_passes_with_weather_people_and_traffic_on_rapier() {
+        let report = check_day(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.hours.len(), 24);
+        assert!(report.weather.len() >= 3, "{report:?}");
+        assert!(
+            report.people_in_storm_and_clear.0 < report.people_in_storm_and_clear.1,
+            "{report:?}"
+        );
+        assert!(
+            report.cars_most_and_night.0 > report.cars_most_and_night.1,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn moving_the_origin_leaves_bodies_where_they_are_in_the_world() {
+        let mut physics = RapierPhysics::new();
+        let at = DVec3::new(-2_503_000.0, -4_660_000.0, 3_551_000.0);
+        physics.set_origin(at);
+        let body = physics
+            .create_body(BodyDesc::new(
+                BodyKind::Static,
+                Transform::from_translation(at + DVec3::new(5.0, 0.0, 0.0)),
+            ))
+            .unwrap();
+        physics
+            .add_collider(
+                body,
+                ColliderDesc::new(Shape::Cuboid {
+                    half_extents_m: Vec3::splat(1.0),
+                }),
+            )
+            .unwrap();
+        physics.step(1.0 / 60.0);
+        physics.set_origin(at + DVec3::new(2_000.0, 0.0, 0.0));
+        let state = physics.body_state(body).unwrap();
+        assert!(
+            state
+                .transform
+                .translation
+                .approx_eq(at + DVec3::new(5.0, 0.0, 0.0), 1e-3)
+        );
+        // A ray asked straight after the move, before any step, still finds it.
+        let hit = physics
+            .raycast(
+                at + DVec3::new(5.0, 10.0, 0.0),
+                Vec3::new(0.0, -1.0, 0.0),
+                50.0,
+                None,
+            )
+            .unwrap();
+        assert!((hit.distance_m - 9.0).abs() < 0.01, "{hit:?}");
+    }
+
+    #[test]
+    fn bad_shapes_are_refused() {
+        let mut physics = RapierPhysics::new();
+        let body = physics
+            .create_body(BodyDesc::new(BodyKind::Static, Transform::default()))
+            .unwrap();
+        let bad = [
+            Shape::Sphere { radius_m: 0.0 },
+            Shape::Cuboid {
+                half_extents_m: Vec3::new(1.0, f32::NAN, 1.0),
+            },
+            Shape::TriangleMesh {
+                vertices: vec![[0.0; 3]; 3],
+                indices: vec![0, 1, 7],
+            },
+            Shape::TriangleMesh {
+                vertices: vec![[0.0; 3]; 3],
+                indices: vec![0, 1],
+            },
+            Shape::HeightField {
+                heights_m: vec![0.0; 4],
+                rows: 2,
+                columns: 2,
+                size_m: [1.0, 1.0],
+            },
+        ];
+        for shape in bad {
+            assert!(
+                physics
+                    .add_collider(body, ColliderDesc::new(shape))
+                    .is_err()
+            );
+        }
+    }
+}

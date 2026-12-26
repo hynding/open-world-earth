@@ -1,0 +1,622 @@
+//! The client's command line.
+
+use crate::script::{Stroke, parse_script};
+use earth_composition::EarthOptions;
+use earth_net_udp::Weather;
+
+/// Where the settings of whoever plays are kept unless they say otherwise.
+const SETTINGS_FOLDER: &str = "settings";
+
+/// What the command line asked for.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Options {
+    /// Save a frame here and close.
+    pub(crate) capture_path: Option<String>,
+    /// The frame to save, counted from the first drawn.
+    pub(crate) frames: u32,
+    /// Window width in logical pixels.
+    pub(crate) width_px: u32,
+    /// Window height in logical pixels.
+    pub(crate) height_px: u32,
+    /// The length of every frame of a capture, in seconds.
+    pub(crate) frame_seconds: f64,
+    /// Key presses to make by themselves, by frame.
+    pub(crate) script: Vec<Stroke>,
+    /// The folder the tileset is read from.
+    pub(crate) tiles: String,
+    /// Show the phase 0 test scene instead of the Earth.
+    pub(crate) test_scene: bool,
+    /// Draw with the thin renderer in place of Bevy: off screen, the
+    /// world viewer only, to one picture.
+    pub(crate) thin_renderer: bool,
+    /// Draw nothing and make no sound: run `frames` frames as fast as
+    /// they will go and close.
+    pub(crate) headless: bool,
+    /// Save a recording of the play session here when the client closes.
+    pub(crate) record_path: Option<String>,
+    /// Save the game here when the client closes.
+    pub(crate) save_path: Option<String>,
+    /// The folder the game is saved to while it is played.
+    pub(crate) saves: Option<String>,
+    /// The folder for the pictures taken in photo mode.
+    pub(crate) pictures: String,
+    /// The folder the player's settings are kept in, if one was named.
+    pub(crate) settings: Option<String>,
+    /// Carry on from the newest game in that folder.
+    pub(crate) carry_on: bool,
+    /// How often the game saves itself there, in seconds; 0 for never.
+    pub(crate) autosave_s: f64,
+    /// The address of a server to join, when playing with others.
+    pub(crate) connect: Option<String>,
+    /// The addresses of the servers to choose from, when the player is to
+    /// choose one.
+    pub(crate) servers: Option<Vec<String>>,
+    /// The name to go by on a server.
+    pub(crate) name: String,
+    /// The private number to give a server, in place of this device's own.
+    pub(crate) token: Option<u64>,
+    /// How long every message to and from a server is held back, in
+    /// milliseconds.
+    pub(crate) lag_ms: f64,
+    /// The share of datagrams to lose each way over UDP, in per cent.
+    pub(crate) loss_percent: f64,
+    /// Say how long the parts of the frames took when the client closes.
+    pub(crate) timings: bool,
+    /// Hear a tone where the microphone would be, to try voices with.
+    pub(crate) tone_microphone: bool,
+    /// Save what is heard here when the client closes, in place of playing it.
+    pub(crate) sound_path: Option<String>,
+    /// Where to look from, when, and how finely.
+    pub(crate) earth: EarthOptions,
+}
+
+impl Options {
+    /// The folder to keep the player's settings in. A run that nobody plays
+    /// neither reads nor changes them, unless it was told where they are.
+    pub(crate) fn settings_folder(&self) -> Option<String> {
+        let played = self.script.is_empty() && self.capture_path.is_none() && !self.headless;
+        self.settings
+            .clone()
+            .or_else(|| played.then(|| SETTINGS_FOLDER.to_owned()))
+    }
+
+    /// How to call the program.
+    pub(crate) const USAGE: &'static str = "\
+usage: earth-client [options]
+  --tiles FOLDER|FILE.owpk                   the tileset to draw (data/tiles)
+  --capture FILE.png                         save a frame and close
+  --frames N                                 the frame to save (300)
+  --frame-seconds S                          how long each frame of a capture
+                                             stands for (1/60)
+  --script 'F:+KEY F:-KEY F:KEY ...'         press (+), let go (-) or tap keys
+                                             on frame F: w a s d e v m space
+                                             shift left right up down; also
+                                             pad.south, pad.ly=0.5 and
+                                             finger1@X,Y for a gamepad's
+                                             buttons and sticks and fingers
+  --size WIDTHxHEIGHT                        the window size (1280x720)
+  --test-scene                               show the phase 0 test scene
+  --renderer bevy|wgpu                       what draws (bevy). wgpu is the
+                                             thin renderer: it draws the
+                                             world viewer off screen, with no
+                                             window, text or play, and needs
+                                             --capture
+  --headless                                 draw nothing and make no sound:
+                                             run --frames frames as fast as
+                                             they will go, then close
+  --sound-file FILE.wav                      save what is heard to a file when
+                                             the client closes, in place of
+                                             playing it; also with --headless
+  --timings                                  say how long the parts of the
+                                             frames took when the client
+                                             closes
+  --scenario-file FILE                       play the scenario in a file; its
+                                             script is written in Rhai
+  --rules FILE                               rules of the simulation, one
+                                             `name value` to a line
+  --record FILE                              save a recording of the play
+                                             session when the client closes,
+                                             for earth-server --replay
+  --save FILE                                save the game when the client
+                                             closes
+  --saves FOLDER                             save the game here while it is
+                                             played: when F9 is pressed, every
+                                             two minutes and at the end
+  --pictures FOLDER                          keep the pictures taken in photo
+                                             mode here (pictures)
+  --settings FOLDER                          keep the player's settings here
+                                             (settings; a run with a script or
+                                             a capture keeps none unless told)
+  --continue                                 carry on from the newest game in
+                                             the --saves folder
+  --autosave-seconds N                       how often the game saves itself
+                                             there (120; 0 for never)
+  --load FILE                                carry on from a saved game: the
+                                             place, the hour, what the player
+                                             had and what was broken
+  --connect ADDRESS                          play with others on a server,
+                                             such as ws://example.org:7777, or
+                                             udp://example.org:7777 to be held
+                                             up less by a poor line, or the
+                                             https:// address of a server that
+                                             encrypts, whole.
+                                             Enter opens a line to say, and B
+                                             is held to speak
+  --servers FILE                             choose a server to join from the
+                                             list in a file, an address to a
+                                             line, by pressing its number
+  --name NAME                                the name to go by there (Player)
+  --microphone device|tone                   what the others hear: this
+                                             computer's microphone (device),
+                                             or a tone, to try voices with
+  --lag-ms N                                 hold every message to and from
+                                             the server back N milliseconds
+  --loss-percent N                           lose that share of what goes each
+                                             way over udp://, to try a poor line
+and, each with -- in front:";
+    /// The folder tiles are read from unless `--tiles` says otherwise: where
+    /// the pipeline writes them.
+    const DEFAULT_TILES: &'static str = "data/tiles";
+    /// Frames drawn before a capture unless `--frames` says otherwise; long
+    /// enough for shaders to compile and the terrain in view to load.
+    const DEFAULT_CAPTURE_FRAMES: u32 = 300;
+    /// The default window size in logical pixels.
+    const DEFAULT_SIZE_PX: (u32, u32) = (1280, 720);
+
+    /// What the link to a server is to be like on top of what it is.
+    pub(crate) fn weather(&self) -> Weather {
+        Weather {
+            delay_seconds: self.lag_ms / 1_000.0,
+            loss: self.loss_percent / 100.0,
+        }
+    }
+
+    /// Whether a server keeps the session, and not this program.
+    pub(crate) fn plays_elsewhere(&self) -> bool {
+        self.connect.is_some() || self.servers.is_some()
+    }
+
+    /// Reads the options from the arguments after the program name.
+    pub(crate) fn parse(arguments: &[String]) -> Result<Self, String> {
+        let mut options = Self {
+            capture_path: None,
+            frames: Self::DEFAULT_CAPTURE_FRAMES,
+            width_px: Self::DEFAULT_SIZE_PX.0,
+            height_px: Self::DEFAULT_SIZE_PX.1,
+            frame_seconds: 1.0 / earth_composition::TICK_RATE_HZ,
+            script: Vec::new(),
+            tiles: Self::DEFAULT_TILES.to_owned(),
+            test_scene: false,
+            thin_renderer: false,
+            headless: false,
+            record_path: None,
+            save_path: None,
+            saves: None,
+            pictures: "pictures".to_owned(),
+            settings: None,
+            carry_on: false,
+            autosave_s: earth_composition::AUTOSAVE_EVERY_S,
+            connect: None,
+            servers: None,
+            name: "Player".to_owned(),
+            token: None,
+            lag_ms: 0.0,
+            loss_percent: 0.0,
+            timings: false,
+            tone_microphone: false,
+            sound_path: None,
+            earth: EarthOptions::default(),
+        };
+        let mut rest = arguments.iter();
+        while let Some(argument) = rest.next() {
+            let mut value = || {
+                rest.next()
+                    .ok_or_else(|| format!("{argument} needs a value"))
+            };
+            match argument.as_str() {
+                "--capture" => options.capture_path = Some(value()?.clone()),
+                "--frames" => {
+                    let text = value()?;
+                    options.frames = text
+                        .parse()
+                        .map_err(|_| format!("--frames: {text} is not a whole number"))?;
+                }
+                "--frame-seconds" => {
+                    let text = value()?;
+                    options.frame_seconds = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|seconds| (0.001..=1.0).contains(seconds))
+                        .ok_or_else(|| {
+                            format!("--frame-seconds: {text} is not between 0.001 and 1")
+                        })?;
+                }
+                "--script" => {
+                    options.script =
+                        parse_script(value()?).map_err(|problem| format!("--script: {problem}"))?;
+                }
+                "--size" => {
+                    let text = value()?;
+                    let (width, height) = text
+                        .split_once('x')
+                        .and_then(|(width, height)| {
+                            Some((width.parse().ok()?, height.parse().ok()?))
+                        })
+                        .filter(|(width, height)| *width > 0 && *height > 0)
+                        .ok_or_else(|| format!("--size: {text} is not WIDTHxHEIGHT"))?;
+                    options.width_px = width;
+                    options.height_px = height;
+                }
+                "--tiles" => options.tiles = value()?.clone(),
+                "--test-scene" => options.test_scene = true,
+                "--renderer" => {
+                    options.thin_renderer = match value()?.as_str() {
+                        "bevy" => false,
+                        "wgpu" => true,
+                        other => {
+                            return Err(format!("--renderer: {other} is not bevy or wgpu"));
+                        }
+                    };
+                }
+                "--headless" => options.headless = true,
+                "--timings" => options.timings = true,
+                "--record" => {
+                    options.record_path = Some(value()?.clone());
+                    options.earth.record = true;
+                }
+                "--save" => options.save_path = Some(value()?.clone()),
+                "--saves" => options.saves = Some(value()?.clone()),
+                "--pictures" => options.pictures = value()?.clone(),
+                "--settings" => options.settings = Some(value()?.clone()),
+                "--continue" => options.carry_on = true,
+                "--autosave-seconds" => {
+                    let text = value()?;
+                    options.autosave_s = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|every| every.is_finite() && *every >= 0.0)
+                        .ok_or_else(|| {
+                            format!("--autosave-seconds: {text} is not a number from 0 up")
+                        })?;
+                }
+                "--connect" => options.connect = Some(value()?.clone()),
+                "--servers" => {
+                    let file = value()?;
+                    let text = std::fs::read_to_string(file)
+                        .map_err(|error| format!("--servers: {file}: {error}"))?;
+                    options.servers = Some(earth_composition::parse_servers(&text));
+                }
+                "--microphone" => {
+                    options.tone_microphone = match value()?.as_str() {
+                        "device" => false,
+                        "tone" => true,
+                        other => {
+                            return Err(format!("--microphone: {other} is not device or tone"));
+                        }
+                    };
+                }
+                "--sound-file" => options.sound_path = Some(value()?.clone()),
+                "--name" => options.name = value()?.clone(),
+                "--token" => {
+                    let text = value()?;
+                    options.token = Some(
+                        text.parse::<u64>()
+                            .ok()
+                            .filter(|token| *token != 0)
+                            .ok_or_else(|| {
+                                format!("--token: {text} is not a whole number above 0")
+                            })?,
+                    );
+                }
+                "--lag-ms" => {
+                    let text = value()?;
+                    options.lag_ms = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|lag| (0.0..=2_000.0).contains(lag))
+                        .ok_or_else(|| format!("--lag-ms: {text} is not between 0 and 2000"))?;
+                }
+                "--loss-percent" => {
+                    let text = value()?;
+                    options.loss_percent = text
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|loss| (0.0..=90.0).contains(loss))
+                        .ok_or_else(|| format!("--loss-percent: {text} is not between 0 and 90"))?;
+                }
+                "--load" => {
+                    let file = value()?;
+                    let bytes =
+                        std::fs::read(file).map_err(|error| format!("--load: {file}: {error}"))?;
+                    options
+                        .earth
+                        .set_save_bytes(&bytes)
+                        .map_err(|problem| format!("--load: {file}: {problem}"))?;
+                }
+                "--scenario-file" => {
+                    let file = value()?;
+                    let text = std::fs::read_to_string(file)
+                        .map_err(|error| format!("--scenario-file: {file}: {error}"))?;
+                    options
+                        .earth
+                        .set_scenario_text(&text)
+                        .map_err(|problem| format!("--scenario-file: {file}: {problem}"))?;
+                }
+                "--rules" => {
+                    let file = value()?;
+                    let text = std::fs::read_to_string(file)
+                        .map_err(|error| format!("--rules: {file}: {error}"))?;
+                    options
+                        .earth
+                        .add_rules_text(&text)
+                        .map_err(|problem| format!("--rules: {file}: {problem}"))?;
+                }
+                other => {
+                    let name = other
+                        .strip_prefix("--")
+                        .ok_or_else(|| format!("unknown option {other}"))?;
+                    let text = if EarthOptions::is_switch(name) {
+                        String::new()
+                    } else {
+                        value()?.clone()
+                    };
+                    options
+                        .earth
+                        .set(name, &text)
+                        .map_err(|problem| format!("--{name}: {problem}"))?;
+                }
+            }
+        }
+        if options.carry_on && options.saves.is_none() {
+            return Err("--continue needs --saves, the folder the games are in".to_owned());
+        }
+        if options.carry_on && options.earth.load.is_some() {
+            return Err("--continue and --load each name a game to carry on from".to_owned());
+        }
+        if options.connect.is_some() && options.servers.is_some() {
+            return Err("--connect and --servers each say what to join".to_owned());
+        }
+        if options.plays_elsewhere() {
+            if options.record_path.is_some()
+                || options.save_path.is_some()
+                || options.saves.is_some()
+            {
+                return Err(
+                    "--record, --save and --saves belong to the server when playing with others"
+                        .to_owned(),
+                );
+            }
+            // The camera waits where the server's players usually start
+            // until the server says where this one is.
+            if options.earth.starts_at().is_none() {
+                options
+                    .earth
+                    .set("play", "street")
+                    .map_err(|problem| format!("--connect: {problem}"))?;
+            }
+        }
+        if options.thin_renderer {
+            if options.capture_path.is_none() {
+                return Err("--renderer wgpu draws to a picture, so it needs --capture".to_owned());
+            }
+            if options.earth.starts_at().is_some()
+                || options.headless
+                || options.sound_path.is_some()
+            {
+                return Err(
+                    "--renderer wgpu draws the world viewer only: not --play, --connect, \
+                     --headless or --sound-file"
+                        .to_owned(),
+                );
+            }
+        }
+        if options.headless && options.capture_path.is_some() {
+            return Err("--headless draws nothing, so there is no frame to --capture".to_owned());
+        }
+        Ok(options)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(list: &[&str]) -> Result<Options, String> {
+        Options::parse(
+            &list
+                .iter()
+                .map(|text| (*text).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn a_folder_of_saves_is_read() {
+        let options = parse(&["--saves", "games", "--continue"]).unwrap();
+        assert_eq!(options.saves.as_deref(), Some("games"));
+        assert!(options.carry_on && options.autosave_s > 0.0);
+        let never = parse(&["--saves", "games", "--autosave-seconds", "0"]).unwrap();
+        assert_eq!(never.autosave_s, 0.0);
+        assert!(parse(&["--continue"]).is_err());
+        assert!(parse(&["--saves", "games", "--connect", "a"]).is_err());
+        assert!(parse(&["--autosave-seconds", "-1"]).is_err());
+    }
+
+    #[test]
+    fn what_is_heard_can_go_to_a_file() {
+        let options = parse(&["--headless", "--sound-file", "a.wav"]).unwrap();
+        assert_eq!(options.sound_path.as_deref(), Some("a.wav"));
+        let drawn = ["--renderer", "wgpu", "--capture", "a.png"];
+        assert!(parse(&drawn).is_ok());
+        assert!(parse(&[&drawn[..], &["--sound-file", "a.wav"]].concat()).is_err());
+    }
+
+    #[test]
+    fn joining_a_server_is_read_and_plays() {
+        let options = parse(&[
+            "--connect",
+            "ws://127.0.0.1:7777",
+            "--name",
+            "Ada",
+            "--lag-ms",
+            "150",
+            "--token",
+            "42",
+        ])
+        .unwrap();
+        assert_eq!(options.connect.as_deref(), Some("ws://127.0.0.1:7777"));
+        assert_eq!((options.name.as_str(), options.lag_ms), ("Ada", 150.0));
+        assert_eq!(options.token, Some(42));
+        assert!(options.earth.play.is_some());
+        assert!(parse(&["--connect", "a", "--save", "b"]).is_err());
+        assert!(parse(&["--servers", "/no/such/file"]).is_err());
+        assert!(parse(&["--token", "0"]).is_err());
+        assert!(parse(&["--lag-ms", "many"]).is_err());
+        assert!(parse(&["--loss-percent", "100"]).is_err());
+        let poor = parse(&["--connect", "udp://a:1", "--loss-percent", "5"]).unwrap();
+        assert!((poor.weather().loss - 0.05).abs() < 1e-9);
+        assert!(parse(&[]).unwrap().connect.is_none());
+    }
+
+    #[test]
+    fn defaults_open_a_window_without_capturing() {
+        let options = parse(&[]).unwrap();
+        assert_eq!(options.capture_path, None);
+        assert_eq!((options.width_px, options.height_px), (1280, 720));
+        assert_eq!(options.tiles, "data/tiles");
+        assert!(!options.test_scene && !options.timings);
+        assert!(parse(&["--timings"]).unwrap().timings);
+        assert_eq!(options.earth, EarthOptions::default());
+    }
+
+    #[test]
+    fn earth_options_pass_through_by_name() {
+        let options = parse(&[
+            "--tiles",
+            "/srv/tiles",
+            "--view",
+            "pier",
+            "--quality",
+            "high",
+            "--tour",
+            "--fixed-detail",
+            "--time",
+            "2024-09-04T23:00Z",
+        ])
+        .unwrap();
+        assert_eq!(options.tiles, "/srv/tiles");
+        assert!(options.earth.tour && !options.earth.adaptive_detail);
+        assert!((options.earth.view.position.height_m - 350.0).abs() < 1e-9);
+        assert!(parse(&["--view", "nowhere"]).is_err());
+        assert!(parse(&["--quality"]).is_err());
+        assert!(parse(&["stray"]).is_err());
+    }
+
+    #[test]
+    fn capture_frames_and_size_are_read() {
+        let options =
+            parse(&["--capture", "a.png", "--frames", "30", "--size", "640x360"]).unwrap();
+        assert_eq!(options.capture_path.as_deref(), Some("a.png"));
+        assert_eq!(options.frames, 30);
+        assert_eq!((options.width_px, options.height_px), (640, 360));
+    }
+
+    #[test]
+    fn a_scripted_capture_of_play_is_read() {
+        let options = parse(&[
+            "--play",
+            "beach",
+            "--scenario",
+            "tutorial-swimming",
+            "--arcade",
+            "--frame-seconds",
+            "0.1",
+            "--script",
+            "200:+w 200:+shift",
+        ])
+        .unwrap();
+        assert!(options.earth.play.is_some() && options.earth.arcade);
+        assert_eq!(options.frame_seconds, 0.1);
+        assert_eq!(options.script.len(), 2);
+    }
+
+    #[test]
+    fn a_recording_a_scenario_file_and_a_rule_file_are_read() {
+        let folder =
+            std::env::temp_dir().join(format!("earth-client-options-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let scenario = folder.join("walk.scenario");
+        std::fs::write(
+            &scenario,
+            "scenario walk\ntitle A walk\nscript\nfn start() { say(\"Off you go.\"); }\nend script\nstep travel 10 | Walk.\n",
+        )
+        .unwrap();
+        let rules = folder.join("busy.rules");
+        std::fs::write(&rules, "traffic.density 3\n").unwrap();
+        let options = parse(&[
+            "--play",
+            "street",
+            "--scenario-file",
+            scenario.to_str().unwrap(),
+            "--rules",
+            rules.to_str().unwrap(),
+            "--record",
+            "run.owrp",
+            "--weather",
+            "rain",
+        ])
+        .unwrap();
+        assert_eq!(options.record_path.as_deref(), Some("run.owrp"));
+        let play = options.earth.play_config().unwrap();
+        assert!(play.record);
+        assert_eq!(play.scenario.id, "walk");
+        assert!(play.scenario.script.contains("Off you go"));
+        assert_eq!(play.rules.get("traffic.density"), Some(3.0));
+        assert!(parse(&["--scenario-file", "/no/such/file"]).is_err());
+        assert!(parse(&["--rules", scenario.to_str().unwrap()]).is_err());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_thin_renderer_is_asked_for_by_name_and_only_for_the_viewer() {
+        let options = parse(&["--renderer", "wgpu", "--capture", "out.png"]).unwrap();
+        assert!(options.thin_renderer);
+        assert!(!parse(&["--renderer", "bevy"]).unwrap().thin_renderer);
+        assert!(parse(&["--renderer", "wgpu"]).is_err());
+        assert!(parse(&["--renderer", "other", "--capture", "out.png"]).is_err());
+        assert!(
+            parse(&[
+                "--renderer",
+                "wgpu",
+                "--capture",
+                "out.png",
+                "--play",
+                "street"
+            ])
+            .is_err()
+        );
+        assert!(
+            parse(&[
+                "--renderer",
+                "wgpu",
+                "--capture",
+                "out.png",
+                "--connect",
+                "ws://localhost:7777"
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn bad_input_is_refused() {
+        assert!(parse(&["--size", "640"]).is_err());
+        assert!(parse(&["--frame-seconds", "0"]).is_err());
+        assert!(parse(&["--script", "soon:+w"]).is_err());
+        assert!(parse(&["--size", "0x10"]).is_err());
+        assert!(parse(&["--frames"]).is_err());
+        assert!(parse(&["--what"]).is_err());
+        assert!(parse(&["--headless", "--capture", "a.png"]).is_err());
+        assert!(parse(&["--headless", "--frames", "90"]).unwrap().headless);
+    }
+}

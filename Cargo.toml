@@ -1,0 +1,166 @@
+[workspace]
+resolver = "3"
+members = ["crates/adapters/*", "crates/composition/*", "crates/content/*", "apps/*", "pipeline/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/hynding/open-world-earth"
+
+[workspace.dependencies]
+# The framework, pinned to one commit of open-world. ci/use-local-core.sh
+# points these at a sibling checkout while both repositories change together.
+ow-math = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-render = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-conformance = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-net = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-tile-store = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-geodata = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-wire = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-geo = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-terrain = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-built = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-economy = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-ui = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-world = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-sky = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-null = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-assembly = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-runtime = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-physics = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-audio = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-scenario = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-script = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-weather = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-rules = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-session = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-sound = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-voice = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+ow-port-task = { git = "https://github.com/hynding/open-world", rev = "aedab7d7ea2b1c050a41ab98316a93496256280b" }
+
+# Adapters in this workspace.
+earth-render-bevy = { path = "crates/adapters/earth-render-bevy" }
+earth-platform-native = { path = "crates/adapters/earth-platform-native" }
+earth-platform-web = { path = "crates/adapters/earth-platform-web" }
+earth-raster-tiff = { path = "crates/adapters/earth-raster-tiff" }
+earth-codec-image = { path = "crates/adapters/earth-codec-image" }
+earth-table-parquet = { path = "crates/adapters/earth-table-parquet" }
+earth-physics-rapier = { path = "crates/adapters/earth-physics-rapier" }
+earth-physics-avian = { path = "crates/adapters/earth-physics-avian" }
+earth-audio-kira = { path = "crates/adapters/earth-audio-kira" }
+earth-net-tungstenite = { path = "crates/adapters/earth-net-tungstenite" }
+earth-net-webtransport = { path = "crates/adapters/earth-net-webtransport" }
+earth-echo-sonora = { path = "crates/adapters/earth-echo-sonora" }
+earth-voice-opus = { path = "crates/adapters/earth-voice-opus" }
+earth-microphone-cpal = { path = "crates/adapters/earth-microphone-cpal" }
+earth-net-udp = { path = "crates/adapters/earth-net-udp" }
+earth-geodata-pack = { path = "crates/adapters/earth-geodata-pack" }
+earth-script-rhai = { path = "crates/adapters/earth-script-rhai" }
+earth-script-wasm = { path = "crates/adapters/earth-script-wasm" }
+earth-render-wgpu = { path = "crates/adapters/earth-render-wgpu" }
+earth-landmarks = { path = "crates/content/earth-landmarks" }
+earth-composition = { path = "crates/composition/earth-composition" }
+
+# Third-party libraries. Each is named by exactly one adapter crate.
+bevy = { version = "=0.20.1", default-features = false }
+tiff = "0.11"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
+bytes = "1"
+rapier3d = "0.36"
+avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-f32", "xpbd_joints"] }
+# Scripts: no modules, files or clock. `internals` gives the hook that sends
+# unknown function calls to the host; its shape may change between releases,
+# so the version is held to one minor release.
+rhai = { version = "~1.27", default-features = false, features = ["std", "sync", "internals", "no_module", "no_time", "no_custom_syntax"] }
+# Lends the host to Rhai's callbacks for the length of one call.
+scoped-tls-hkt = "0.1.5"
+# The text format is read by the interpreter itself; "deterministic" keeps
+# number results the same on every machine, which replays need.
+wasmi = { version = "2.0.6", features = ["deterministic"] }
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12"] }
+rustls = { version = "0.23.49", default-features = false, features = ["std", "aws_lc_rs", "prefer-post-quantum"] }
+rustls-native-certs = "0.8.5"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+# WebTransport over QUIC. `aws-lc-rs` does the cryptography, as it does for the
+# WebSocket adapter; "self-signed" makes a server's own short-lived
+# certificate; "quinn" gives the settings that bound what a stranger can cost.
+wtransport = { version = "0.7.2", default-features = false, features = ["aws-lc-rs", "self-signed", "quinn"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time"] }
+# The Opus codec in Rust, for speech between players.
+ropus = "0.14"
+sonora = "0.3"
+# The same release of cpal that Kira plays through.
+cpal = "0.18"
+kira = { version = "0.12", default-features = false, features = ["cpal", "wav", "pcm"] }
+wasm-bindgen = "0.2"
+web-sys = "0.3"
+js-sys = "0.3"
+
+[workspace.lints.rust]
+missing_docs = "deny"
+unused_must_use = "deny"
+# Adapters may need unsafe where the wrapped library requires it; each use
+# carries a comment explaining why it is sound.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+# Unoptimised engine code is too slow to judge anything by, so dependencies are
+# always optimised and our own code lightly so.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+
+# The browser build: smallest download that still runs fast.
+[profile.web-release]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = false
+debug = false
+panic = "abort"
+
+# What makes tiles, moves bodies and reads pictures runs in the frame of a page,
+# so it is built for speed. Everything else stays small.
+[profile.web-release.package.ow-built]
+opt-level = 3
+
+[profile.web-release.package.ow-terrain]
+opt-level = 3
+
+[profile.web-release.package.ow-traffic]
+opt-level = 3
+
+[profile.web-release.package.ow-world]
+opt-level = 3
+
+[profile.web-release.package.parry3d]
+opt-level = 3
+
+[profile.web-release.package.rapier3d]
+opt-level = 3
+
+[profile.web-release.package.zune-jpeg]
+opt-level = 3

@@ -1,0 +1,91 @@
+// Lit ground with a fine pattern near the camera. Bevy's own shader for a lit
+// surface, with the base colour changed before lighting.
+
+import bevy_pbr::render::{
+    forward_io::{VertexOutput, FragmentOutput},
+    mesh_view_bindings::view,
+    pbr_fragment::pbr_input_from_standard_material,
+    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+};
+
+struct Grain {
+    // How many metres one unit of u and of v are, and where the pattern starts
+    // to fade and is gone, in metres from the camera.
+    metres: vec4<f32>,
+    // The most it darkens or lightens, as a share.
+    depth: vec4<f32>,
+};
+
+@group(3) @binding(100) var<uniform> grain: Grain;
+
+// How much greener than red the ground is, as a share, where grass starts and
+// where all of it is grass.
+const GRASS_FROM: f32 = -0.06;
+const GRASS_BY: f32 = 0.16;
+// The share of a patch one pixel may cover before the patch starts to be lost,
+// and by which it is gone.
+const LOST_FROM: f32 = 0.3;
+const LOST_BY: f32 = 0.9;
+
+// A number from 0 to 1 for each whole place, the same every time.
+fn chance(place: vec2<f32>) -> f32 {
+    let bits = vec2<u32>(vec2<i32>(place) + vec2<i32>(65536));
+    var n = bits.x * 374761393u + bits.y * 668265263u;
+    n = (n ^ (n >> 13u)) * 1274126177u;
+    n = n ^ (n >> 16u);
+    return f32(n & 0xffffu) / 65535.0;
+}
+
+// Smooth noise from -1 to 1 with patches `size` metres across, less where one
+// pixel, `pixel` metres wide on the ground, covers much of a patch.
+fn patches(at: vec2<f32>, size: vec2<f32>, pixel: f32) -> f32 {
+    let seen = 1.0 - smoothstep(LOST_FROM, LOST_BY, pixel / min(size.x, size.y));
+    if seen <= 0.0 {
+        return 0.0;
+    }
+    let place = at / size;
+    let cell = floor(place);
+    let within = place - cell;
+    let share = within * within * (3.0 - 2.0 * within);
+    let foot = mix(chance(cell), chance(cell + vec2<f32>(1.0, 0.0)), share.x);
+    let top = mix(chance(cell + vec2<f32>(0.0, 1.0)), chance(cell + vec2<f32>(1.0, 1.0)), share.x);
+    return (mix(foot, top, share.y) * 2.0 - 1.0) * seen;
+}
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var pbr_input = pbr_input_from_standard_material(in, is_front);
+    pbr_input.material.base_color.a = 1.0;
+    // A mesh without texture coordinates is all one place, and stays plain.
+    var at = vec2<f32>(0.0);
+    @if(VERTEX_UVS_A)
+    at = in.uv * grain.metres.xy;
+    let wide = max(length(dpdx(at)), length(dpdy(at)));
+    let away = distance(in.world_position.xyz, view.world_position);
+    let near = 1.0 - smoothstep(grain.metres.z, grain.metres.w, away);
+    if near > 0.0 {
+        let own = pbr_input.material.base_color.rgb;
+        let broad = patches(at, vec2<f32>(5.3, 4.7), wide);
+        let some = patches(at + 17.0, vec2<f32>(1.1, 0.9), wide);
+        // Grass grows in patches where the picture is not sure of it.
+        let greener = (own.g - own.r) / max(max(own.r, own.g), 0.001);
+        let grass = smoothstep(GRASS_FROM, GRASS_BY, greener + 0.06 * broad + 0.05 * some);
+        // Blades stand close together and are longer than they are wide. Soil
+        // has clods and grains.
+        let tufts = patches(at, vec2<f32>(0.16, 0.13), wide);
+        let blades = patches(at + 3.0 * tufts * 0.02, vec2<f32>(0.018, 0.05), wide);
+        let clods = patches(at + 5.0, vec2<f32>(0.34, 0.3), wide);
+        let grains = patches(at + 9.0, vec2<f32>(0.03, 0.03), wide);
+        let lawn = 0.25 * broad + 0.2 * some + 0.5 * tufts + 0.65 * blades;
+        let soil = 0.3 * broad + 0.3 * some + 0.25 * clods + 0.35 * grains;
+        let change = clamp(mix(soil, lawn, grass), -1.0, 1.0) * grain.depth.x * near;
+        // The light side of grass is yellower, the dark side bluer.
+        let tint = mix(vec3<f32>(1.0), vec3<f32>(1.15, 1.0, 0.7), grass);
+        pbr_input.material.base_color =
+            vec4<f32>(max(own * (1.0 + change * tint), vec3<f32>(0.0)), 1.0);
+    }
+    var out: FragmentOutput;
+    out.color = apply_pbr_lighting(pbr_input);
+    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    return out;
+}

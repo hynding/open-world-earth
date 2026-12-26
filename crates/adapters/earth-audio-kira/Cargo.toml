@@ -1,0 +1,19 @@
+[package]
+name = "earth-audio-kira"
+description = "The audio port implemented with Kira."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-port-audio.workspace = true
+kira.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,44 @@
+scenario gift-run
+title A present for a friend
+start 34.01546 -118.49645 316
+limit 150
+medal gold 70
+medal silver 85
+medal bronze 115
+script
+// A friend whose birthday it is waits in the park on the bluff. Anything
+// from the store will do. The script knows of it by the money it cost.
+
+fn start() {
+    set_hour(12.5);
+    say("It is a friend's birthday. Buy them something and take it to the park.");
+}
+
+fn bought() {
+    let had = kept("purse");
+    if type_of(had) == "()" {
+        keep("purse", money());
+        return false;
+    }
+    money() < had
+}
+
+fn step_done(number) {
+    if number == 3 { say("Now down the street to the park on the bluff."); }
+}
+
+fn finished() {
+    give_money(2500);
+    say("Just what they wanted. Their thanks, and $25 for your trouble.");
+}
+end script
+place bicycle 34.01538 -118.49668 225
+step reach 34.015470 -118.496461 2 | Go in at the door.
+step reach 34.015496 -118.496491 1.5 | Walk up to the counter.
+step script bought | Press E at the counter and buy something.
+step reach 34.015460 -118.496450 1.5 | Out again.
+step reach 34.01507 -118.49705 8 | Down the Promenade. There is a bicycle by the door.
+step reach 34.01477 -118.49708 8 | On to the corner.
+step reach 34.01393 -118.49808 8 | Down the street.
+step reach 34.01375 -118.49788 8 | Left, into the park.
+step stand 34.01333 -118.49755 6 | Hand it over.

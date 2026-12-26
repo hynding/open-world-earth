@@ -1,0 +1,1118 @@
+//! The dedicated server.
+//!
+//! `earth-server [--frames N]` runs the test scene at its tick rate with no
+//! window and writes one status line a second. With `--frames` it stops
+//! after that many frames, for automated checks.
+//!
+//! `earth-server --replay FILE` plays a recorded session back as fast as it
+//! will go and says whether the world came out the same.
+//!
+//! `earth-server --day START` lets a day pass around one player standing
+//! at a start and writes what each hour held.
+
+mod doors;
+mod kept;
+
+use doors::{Encryption, between_servers, is_encrypted};
+use earth_composition::{
+    AdminRequest, BanList, DayOnTheStreets, EarthOptions, HeadlessAdapters, ModeratorList,
+    PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets,
+    dedicated_earth, dedicated_test_scene, handovers_from, moderators_of, players_in,
+    replay_session, said_across_from, set_bans, set_moderators, shown_across_from,
+};
+use earth_geodata_pack::open_tiles;
+use earth_net_tungstenite::WsClient;
+use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, WorkerTasks, probe};
+use kept::{Kept, PlayerList};
+use ow_port_net::{Delivery, NetEvent, NetPort};
+use ow_port_platform::{FrameControl, FrameHandler, HostPort};
+use ow_port_telemetry::Severity;
+use ow_runtime::Simulation;
+use std::io::Write;
+use std::process::ExitCode;
+
+/// The time between status lines, in seconds.
+const REPORT_INTERVAL_SECONDS: f64 = 1.0;
+/// The folder tiles are read from unless `--tiles` says otherwise.
+const DEFAULT_TILES: &str = "data/tiles";
+/// World seconds that pass in each second simulated while a day is
+/// watched, unless `--speed` says otherwise: a day in six minutes.
+const DEFAULT_DAY_SPEED: f64 = 240.0;
+/// How long a handover waits for a neighbouring server to be reached
+/// before it is given up, in seconds.
+const CARRY_SECONDS: f64 = 10.0;
+/// How long a neighbour that could not be reached is left before it is
+/// tried again, in seconds.
+const RETRY_SECONDS: f64 = 5.0;
+/// How to call the program.
+const USAGE: &str = "\
+usage: earth-server [--frames N]
+       earth-server --listen ADDRESS --play START [--name NAME] [--frames N]
+                    [--encrypt | --certificate FILE --key FILE]
+                    [--bans FILE] [--moderators FILE]
+                    [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
+                    [--area S,W,N,E --server-key N
+                     --neighbour NAME=ADDRESS=S,W,N,E]...
+       earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian]
+       earth-server --attempt SCENARIO [--record FILE] [--tiles FOLDER]
+                    [--play START] [--physics rapier|avian]
+       earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
+                    [--time T] [--weather NAME] [--weather-seed N]
+                    [--physics rapier|avian]
+                    [--rule NAME=VALUE]...
+  --frames N       stop after N frames
+  --listen ADDRESS serve a shared session to desktop and browser clients
+                   on this address, such as 0.0.0.0:7777: WebSocket on
+                   TCP, and UDP on the same number. While it runs,
+                   type `kick NAME`, `ban NAME`, `unban NAME`, `say WORDS`,
+                   `moderator NAME` or `dismiss NAME` and Enter. A moderator
+                   can say /kick, /ban, /unban and /say in the chat
+  --play START     where players of a shared session start (street, beach,
+                   village, bluff, airport, shop) or LAT,LON
+  --name NAME      what the server calls itself to those who join
+  --encrypt        encrypt everything, with a certificate made for this run.
+                   Players need the whole https:// address that is printed,
+                   which tells them which certificate to expect. It is good
+                   for 13 days: start the server again before then. Browsers
+                   and desktop players come in over WebTransport on UDP, and
+                   desktop players it does not reach over TLS on TCP
+  --certificate FILE --key FILE
+                   encrypt everything with this certificate and its private
+                   key, two PEM files such as a web server uses. Players use
+                   https:// and a name the certificate is for
+  --bans FILE      keep the list of banned players in this file, and keep out
+                   whoever is on it; without it bans last until the server
+                   stops. The file holds the players' private numbers
+  --moderators FILE
+                   keep the list of moderators in this file, in the same way
+  --lag-ms N       hold every message back N milliseconds each way
+  --area S,W,N,E   the part of the map this server looks after, in degrees,
+                   when several servers share the map
+  --neighbour NAME=ADDRESS=S,W,N,E
+                   another server of the map, where its clients reach it
+                   and its part; a player who walks into its part is
+                   handed to it. May be given more than once
+  --server-key N   a whole number above 0 that all servers of the map are
+                   given; none takes a player from a server without it
+  --replay FILE    play a recording made with the client's --record back and
+                   say whether the world came out the same, or else whether
+                   the players were kept on the recorded course. It is played
+                   on the engine it was recorded with unless --physics is given
+  --attempt SCENARIO
+                   have an automatic player attempt a scenario, a file or the
+                   name of one that ships, and say how long each step took
+  --record FILE    keep a recording of the attempt
+  --day START      let 24 hours pass around a player standing at a start
+                   (street, beach, village, bluff, airport, shop) or LAT,LON
+  --speed N        world seconds per second simulated while the day passes
+                   (240)
+  --tiles FOLDER   the tileset to stand on, a folder or a .owpk pack (data/tiles)
+  --rules FILE     rules of the simulation, one `name value` to a line";
+
+/// What the command line asked for.
+#[derive(Debug, Clone, PartialEq)]
+enum Mode {
+    /// Run the test scene, for this many frames or until stopped.
+    Scene {
+        /// The number of frames to run, or `None` to run until stopped.
+        frames: Option<u64>,
+    },
+    /// Play a recording back.
+    Replay {
+        /// The recording file.
+        file: String,
+        /// The folder the tileset is read from.
+        tiles: String,
+        /// The engine to play it on, if not the one it was recorded with.
+        physics: Option<PhysicsChoice>,
+    },
+    /// Have the automatic player attempt a scenario.
+    Attempt {
+        /// The scenario, and where and under which rules it is played.
+        earth: Box<EarthOptions>,
+        /// The folder the tileset is read from.
+        tiles: String,
+        /// The file the recording is written to, if it is kept.
+        record: Option<String>,
+    },
+    /// Watch a day pass.
+    Day {
+        /// Where, when and under which rules.
+        earth: Box<EarthOptions>,
+        /// The folder the tileset is read from.
+        tiles: String,
+        /// World seconds per second simulated.
+        speed: f64,
+    },
+    /// Serve a shared session.
+    Host {
+        /// Where players start, when and under which rules.
+        earth: Box<EarthOptions>,
+        /// The folder the tileset is read from.
+        tiles: String,
+        /// The address to listen on.
+        listen: String,
+        /// What the server calls itself.
+        name: String,
+        /// The number of frames to run, or `None` to run until stopped.
+        frames: Option<u64>,
+        /// How long every message is held back each way, in milliseconds.
+        lag_ms: f64,
+        /// Whether and how everything is encrypted.
+        encryption: Encryption,
+        /// The file the bans are kept in, if they are kept.
+        bans: Option<String>,
+        /// The file the moderators are kept in, if they are kept.
+        moderators: Option<String>,
+    },
+}
+
+/// The simulation plus a status line now and then.
+struct ServerLoop {
+    simulation: Simulation,
+    since_report_seconds: f64,
+    /// What whoever runs a shared session types, a line at a time.
+    console: Option<std::sync::mpsc::Receiver<String>>,
+    /// The standing connections to neighbouring servers.
+    carrying: Vec<Carried>,
+    /// The file the bans are kept in, if they are kept.
+    bans: Option<Kept<BanList>>,
+    /// The file the moderators are kept in, if they are kept.
+    moderators: Option<Kept<ModeratorList>>,
+}
+
+/// The standing connection to one neighbouring server.
+struct Carried {
+    /// What the neighbour calls itself.
+    to: String,
+    /// Where it is reached.
+    address: String,
+    /// The connection, once made.
+    link: Option<WsClient>,
+    /// The connection being made on another thread.
+    connecting: Option<std::sync::mpsc::Receiver<Result<WsClient, String>>>,
+    /// How long until the neighbour is tried again, in seconds.
+    retry_in_seconds: f64,
+    /// Players handed over and not yet sent, each with how long it has
+    /// waited, in seconds.
+    handovers: Vec<(Vec<u8>, f64)>,
+    /// The newest of what this server shows the neighbour, not yet
+    /// sent.
+    shown: Option<Vec<u8>>,
+    /// What players near the edge have just said aloud.
+    said: Vec<Vec<u8>>,
+    /// Whether it has been said that the neighbour cannot be reached,
+    /// so that it is said once.
+    said_down: bool,
+}
+
+impl Carried {
+    fn carry(&mut self, elapsed_seconds: f64) {
+        self.retry_in_seconds = (self.retry_in_seconds - elapsed_seconds).max(0.0);
+        if let Some(waiting) = &self.connecting {
+            match waiting.try_recv() {
+                Ok(Ok(link)) => {
+                    if self.said_down {
+                        let _ =
+                            writeln!(std::io::stderr(), "the server {} is reached again", self.to);
+                    }
+                    self.said_down = false;
+                    self.link = Some(link);
+                    self.connecting = None;
+                }
+                Ok(Err(problem)) => {
+                    self.down(&problem);
+                    self.connecting = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.connecting = None,
+            }
+        } else if self.link.is_none() && self.retry_in_seconds <= 0.0 {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let address = between_servers(&self.address);
+            std::thread::spawn(move || {
+                // Nobody waiting any more is no fault.
+                let _ = sender.send(WsClient::connect(&address, 0.0));
+            });
+            self.connecting = Some(receiver);
+        }
+        let mut ended = None;
+        if let Some(link) = &mut self.link {
+            for event in link.poll() {
+                if let NetEvent::Disconnected(_, why) = event {
+                    ended = Some(why);
+                }
+            }
+            if ended.is_none() && !link.is_connecting() && !link.peers().is_empty() {
+                for (bytes, _) in self.handovers.drain(..) {
+                    if let Err(error) = link.broadcast(Delivery::ReliableOrdered, bytes) {
+                        ended = Some(error.to_string());
+                    }
+                }
+                if let Some(bytes) = self.shown.take() {
+                    // What is shown is renewed in a moment; one lost is
+                    // no loss.
+                    let _ = link.broadcast(Delivery::Unreliable, bytes);
+                }
+                for bytes in self.said.drain(..) {
+                    let _ = link.broadcast(Delivery::Unreliable, bytes);
+                }
+            }
+        }
+        if let Some(why) = ended {
+            self.link = None;
+            self.down(&why);
+        }
+        // What could not be sent at once is past.
+        self.said.clear();
+        // A player cannot wait between two servers for ever.
+        let to = &self.to;
+        self.handovers.retain_mut(|(_, waited_seconds)| {
+            *waited_seconds += elapsed_seconds;
+            if *waited_seconds >= CARRY_SECONDS {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "a player handed to {to} was lost: the server there was not reached within \
+                     {CARRY_SECONDS} s"
+                );
+            }
+            *waited_seconds < CARRY_SECONDS
+        });
+    }
+
+    /// Notes that the neighbour cannot be reached, and waits before it
+    /// is tried again.
+    fn down(&mut self, why: &str) {
+        if !self.said_down {
+            let _ = writeln!(
+                std::io::stderr(),
+                "the server {} at {} cannot be reached: {why}",
+                self.to,
+                self.address
+            );
+        }
+        self.said_down = true;
+        self.retry_in_seconds = RETRY_SECONDS;
+    }
+}
+
+/// What a line typed at the server asks for, if anything.
+fn console_request(line: &str) -> Option<AdminRequest> {
+    let line = line.trim();
+    let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let rest = rest.trim();
+    if rest.is_empty() {
+        return None;
+    }
+    match word {
+        "kick" => Some(AdminRequest::Kick(rest.to_owned())),
+        "ban" => Some(AdminRequest::Ban(rest.to_owned())),
+        "unban" => Some(AdminRequest::Unban(rest.to_owned())),
+        "say" => Some(AdminRequest::Say(rest.to_owned())),
+        "moderator" => Some(AdminRequest::Appoint(rest.to_owned())),
+        "dismiss" => Some(AdminRequest::Dismiss(rest.to_owned())),
+        _ => None,
+    }
+}
+
+impl ServerLoop {
+    /// Carries what this server has for its neighbours: players handed
+    /// over, and what it shows them of its side of the edge. Each
+    /// neighbour has one standing connection, to its own address, made
+    /// on a thread of its own so that a neighbour that is down does not
+    /// hold up the world.
+    fn carry(&mut self, elapsed_seconds: f64) {
+        for handover in handovers_from(&mut self.simulation) {
+            self.link_to(&handover.to, &handover.address)
+                .handovers
+                .push((handover.bytes, 0.0));
+        }
+        for shown in shown_across_from(&mut self.simulation) {
+            self.link_to(&shown.to, &shown.address).shown = Some(shown.bytes);
+        }
+        for said in said_across_from(&mut self.simulation) {
+            self.link_to(&said.to, &said.address).said.push(said.bytes);
+        }
+        for link in &mut self.carrying {
+            link.carry(elapsed_seconds);
+        }
+    }
+
+    /// The standing connection to a neighbour, made if there is none.
+    fn link_to(&mut self, to: &str, address: &str) -> &mut Carried {
+        let index = match self
+            .carrying
+            .iter()
+            .position(|link| link.address == address)
+        {
+            Some(index) => index,
+            None => {
+                self.carrying.push(Carried {
+                    to: to.to_owned(),
+                    address: address.to_owned(),
+                    link: None,
+                    connecting: None,
+                    retry_in_seconds: 0.0,
+                    handovers: Vec::new(),
+                    shown: None,
+                    said: Vec::new(),
+                    said_down: false,
+                });
+                self.carrying.len() - 1
+            }
+        };
+        &mut self.carrying[index]
+    }
+
+    fn report(&self) {
+        if let Some(server) = self.simulation.server() {
+            let mut line = format!(
+                "tick {} entities {} time {:.2} s",
+                server.clock().tick().0,
+                server.world().entity_count(),
+                server.clock().simulated_seconds(),
+            );
+            if self.console.is_some() {
+                line.push_str(&format!(" players {}", players_in(&self.simulation)));
+            }
+            // A closed output is no reason to stop the world.
+            let _ = writeln!(std::io::stdout(), "{line}");
+        }
+    }
+}
+
+impl FrameHandler for ServerLoop {
+    fn frame(&mut self, elapsed_seconds: f64) -> FrameControl {
+        let typed: Vec<String> = self
+            .console
+            .as_ref()
+            .map(|console| console.try_iter().collect())
+            .unwrap_or_default();
+        for line in typed {
+            match console_request(&line) {
+                Some(request) => ask_server(&mut self.simulation, request),
+                None => {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "not understood: {line:?}. Type kick NAME, ban NAME, unban NAME, \
+                         say WORDS, moderator NAME or dismiss NAME."
+                    );
+                }
+            }
+        }
+        let control = self.simulation.advance(elapsed_seconds);
+        keep(&mut self.bans, &bans_of(&self.simulation));
+        keep(&mut self.moderators, &moderators_of(&self.simulation));
+        self.carry(elapsed_seconds);
+        self.since_report_seconds += elapsed_seconds;
+        if self.since_report_seconds >= REPORT_INTERVAL_SECONDS {
+            self.since_report_seconds = 0.0;
+            self.report();
+        }
+        control
+    }
+}
+
+impl Drop for ServerLoop {
+    fn drop(&mut self) {
+        self.report();
+    }
+}
+
+/// Reads the command line.
+fn mode(arguments: &[String]) -> Result<Mode, String> {
+    let mut frames = None;
+    let mut replay = None;
+    let mut attempt = false;
+    let mut record = None;
+    let mut physics = None;
+    let mut day = false;
+    let mut tiles = DEFAULT_TILES.to_owned();
+    let mut speed = DEFAULT_DAY_SPEED;
+    let mut earth = EarthOptions::default();
+    let mut listen = None;
+    let mut name = "Open World Earth".to_owned();
+    let mut lag_ms = 0.0;
+    let mut encrypt = false;
+    let mut certificate = None;
+    let mut key = None;
+    let mut bans = None;
+    let mut moderators = None;
+    let mut rest = arguments.iter();
+    while let Some(argument) = rest.next() {
+        let mut value = || {
+            rest.next()
+                .ok_or_else(|| format!("{argument} needs a value"))
+        };
+        match argument.as_str() {
+            "--frames" => {
+                let text = value()?;
+                frames = Some(
+                    text.parse()
+                        .map_err(|_| format!("--frames: {text} is not a whole number"))?,
+                );
+            }
+            "--replay" => replay = Some(value()?.clone()),
+            "--attempt" => {
+                let named = value()?;
+                read_scenario(named, &mut earth).map_err(|why| format!("--attempt: {why}"))?;
+                attempt = true;
+            }
+            "--record" => record = Some(value()?.clone()),
+            "--listen" => listen = Some(value()?.clone()),
+            "--name" => name = value()?.clone(),
+            "--encrypt" => encrypt = true,
+            "--certificate" => certificate = Some(value()?.clone()),
+            "--key" => key = Some(value()?.clone()),
+            "--bans" => bans = Some(value()?.clone()),
+            "--moderators" => moderators = Some(value()?.clone()),
+            "--play" => earth
+                .set("play", value()?)
+                .map_err(|problem| format!("--play: {problem}"))?,
+            "--lag-ms" => {
+                let text = value()?;
+                lag_ms = text
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|lag| (0.0..=2_000.0).contains(lag))
+                    .ok_or_else(|| format!("--lag-ms: {text} is not between 0 and 2000"))?;
+            }
+            "--tiles" => tiles = value()?.clone(),
+            "--day" => {
+                earth
+                    .set("play", value()?)
+                    .map_err(|problem| format!("--day: {problem}"))?;
+                day = true;
+            }
+            "--speed" => {
+                let text = value()?;
+                speed = text
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|speed| (1.0..=3_600.0).contains(speed))
+                    .ok_or_else(|| format!("--speed: {text} is not between 1 and 3600"))?;
+            }
+            "--rules" => {
+                let file = value()?;
+                let text = std::fs::read_to_string(file)
+                    .map_err(|error| format!("--rules: {file}: {error}"))?;
+                earth
+                    .add_rules_text(&text)
+                    .map_err(|problem| format!("--rules: {file}: {problem}"))?;
+            }
+            name @ ("--time" | "--weather" | "--weather-seed" | "--rule" | "--physics"
+            | "--area" | "--neighbour" | "--server-key") => {
+                earth
+                    .set(name.trim_start_matches('-'), value()?)
+                    .map_err(|problem| format!("{name}: {problem}"))?;
+                if name == "--physics" {
+                    physics = Some(earth.physics);
+                }
+            }
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    let encryption = match (encrypt, certificate, key) {
+        (false, None, None) => Encryption::Plain,
+        (true, None, None) => Encryption::Made,
+        (false, Some(certificate), Some(key)) => Encryption::Files { certificate, key },
+        (true, _, _) => {
+            return Err(
+                "--encrypt makes a certificate; --certificate and --key name one".to_owned(),
+            );
+        }
+        _ => return Err("--certificate and --key are given together".to_owned()),
+    };
+    if record.is_some() && !attempt {
+        return Err("--record is for an attempt: give --attempt too".to_owned());
+    }
+    if attempt {
+        if listen.is_some() || replay.is_some() || day {
+            return Err("--attempt cannot be given with --listen, --replay or --day".to_owned());
+        }
+        if earth.starts_at().is_none() {
+            return Err("that scenario has no start of its own: give --play START too".to_owned());
+        }
+        return Ok(Mode::Attempt {
+            earth: Box::new(earth),
+            tiles,
+            record,
+        });
+    }
+    if let Some(listen) = listen {
+        if replay.is_some() || day {
+            return Err("--listen cannot be given with --replay or --day".to_owned());
+        }
+        if earth.starts_at().is_none() {
+            return Err("--listen needs --play START: where the players start".to_owned());
+        }
+        if !earth.neighbours.is_empty() && (earth.area.is_none() || earth.server_key == 0) {
+            return Err(
+                "--neighbour needs --area, this server's own part of the map, and \
+                 --server-key, the number its neighbours are given too"
+                    .to_owned(),
+            );
+        }
+        if encryption != Encryption::Plain
+            && let Some(plain) = earth
+                .neighbours
+                .iter()
+                .find(|neighbour| !is_encrypted(&neighbour.address))
+        {
+            // Whoever joined an encrypted session is not sent on to one that
+            // is not.
+            return Err(format!(
+                "--neighbour {}: {} is not encrypted and this server is; give its https:// address",
+                plain.name, plain.address
+            ));
+        }
+        return Ok(Mode::Host {
+            earth: Box::new(earth),
+            tiles,
+            listen,
+            name,
+            frames,
+            lag_ms,
+            encryption,
+            bans,
+            moderators,
+        });
+    }
+    if encryption != Encryption::Plain {
+        return Err(
+            "--encrypt and --certificate are for a shared session: give --listen too".to_owned(),
+        );
+    }
+    if bans.is_some() {
+        return Err("--bans is for a shared session: give --listen too".to_owned());
+    }
+    if moderators.is_some() {
+        return Err("--moderators is for a shared session: give --listen too".to_owned());
+    }
+    match (replay, day) {
+        (Some(_), true) => Err("--replay and --day cannot both be given".to_owned()),
+        (Some(file), false) => Ok(Mode::Replay {
+            file,
+            tiles,
+            physics,
+        }),
+        (None, true) => Ok(Mode::Day {
+            earth: Box::new(earth),
+            tiles,
+            speed,
+        }),
+        (None, false) => Ok(Mode::Scene { frames }),
+    }
+}
+
+/// The adapters of a headless session on the tiles in a folder or a pack.
+fn headless(tiles: &str) -> HeadlessAdapters {
+    HeadlessAdapters {
+        tiles: open_tiles(tiles, |folder| Box::new(FileStorage::read_only(folder))),
+        telemetry: Box::new(StderrTelemetry::new(Severity::Info)),
+        script: Box::new(earth_composition::Scripts::new()),
+        task: Box::new(WorkerTasks::for_this_machine()),
+    }
+}
+
+/// Plays a recording back and says how it went.
+fn replay(file: &str, tiles: &str, physics: Option<PhysicsChoice>) -> Result<(), String> {
+    let bytes = std::fs::read(file).map_err(|error| format!("{file}: {error}"))?;
+    let outcome = replay_session(&bytes, headless(tiles), physics)?;
+    let line = format!(
+        "replay of {file}: {} ticks played, {} digests compared",
+        outcome.ticks, outcome.compared
+    );
+    let _ = writeln!(std::io::stdout(), "{line}");
+    let verdict = replay_verdict(&outcome)?;
+    let _ = writeln!(std::io::stdout(), "{verdict}");
+    Ok(())
+}
+
+/// What a replay showed. It is an error when it differs from a recording
+/// made by this same build, or when the players could not be kept on the
+/// recorded course.
+fn replay_verdict(outcome: &SessionReplay) -> Result<String, String> {
+    if outcome.matched() {
+        return Ok("the replay matched the recording".to_owned());
+    }
+    let differs = match outcome.first_difference {
+        Some((tick, recorded, played)) => format!(
+            "the replay differs from the recording by tick {tick}: \
+             the recording's digest is {recorded:016x} and this run's {played:016x}"
+        ),
+        None => return Err("the replay did not reach the end of the recording".to_owned()),
+    };
+    if outcome.should_match() {
+        return Err(format!("{differs}, on the build it was made with"));
+    }
+    let with = format!(
+        "recorded with \"{}\" on {}, played with \"{}\" on {}",
+        outcome.recorded_with.build,
+        outcome.recorded_with.physics,
+        outcome.played_with.build,
+        outcome.played_with.physics
+    );
+    if outcome.kept_course() {
+        Ok(format!(
+            "{differs}\n{with}\nthe replay kept to the recorded course: {} marks, \
+             put back {} times, never more than {:.2} m off",
+            outcome.marks, outcome.put_back, outcome.strayed_m
+        ))
+    } else {
+        Err(format!(
+            "{differs}\n{with}\nthe replay left the recorded course: \
+             {} of {} marks found someone doing something else",
+            outcome.astray, outcome.marks
+        ))
+    }
+}
+
+/// The most play an attempt at a scenario may take, in seconds.
+const ATTEMPT_AT_MOST_S: f64 = 1_200.0;
+
+/// Chooses the scenario that ships under a name, or the one in a file.
+fn read_scenario(named: &str, earth: &mut EarthOptions) -> Result<(), String> {
+    if earth.set("scenario", named).is_ok() {
+        return Ok(());
+    }
+    let text = std::fs::read_to_string(named).map_err(|error| {
+        format!("{named} is neither a scenario that ships nor a file that reads: {error}")
+    })?;
+    earth
+        .set_scenario_text(&text)
+        .map_err(|problem| format!("{named}: {problem}"))
+}
+
+/// Has the automatic player attempt a scenario and says how it went.
+fn attempt(earth: &EarthOptions, tiles: &str, record: Option<String>) -> Result<(), String> {
+    let (seen, recording) = earth_composition::attempt(earth, headless(tiles), ATTEMPT_AT_MOST_S)?;
+    let mut out = std::io::stdout();
+    for failure in &seen.failures {
+        let _ = writeln!(out, "an attempt failed: {failure}");
+    }
+    for (seconds, text) in &seen.steps {
+        let _ = writeln!(out, "{seconds:>7.1} s  {text}");
+    }
+    if let Some(file) = record {
+        std::fs::write(&file, &recording).map_err(|error| format!("{file}: {error}"))?;
+        let _ = writeln!(out, "recorded in {file}: {} bytes", recording.len());
+    }
+    match (&seen.finished, seen.seconds) {
+        (Some(words), Some(seconds)) => {
+            let _ = writeln!(out, "finished after {seconds:.1} s: {words}");
+            Ok(())
+        }
+        _ => {
+            let (latitude, longitude, activity) = seen.last_seen;
+            Err(format!(
+                "the scenario was not finished; the player was last seen {} at \
+                 {latitude:.5},{longitude:.5}",
+                activity.words()
+            ))
+        }
+    }
+}
+
+/// The lines that tell what a day held.
+fn day_lines(seen: &DayOnTheStreets) -> Vec<String> {
+    let mut lines =
+        vec!["hour  weather                  rain mm/h  people  cars  birds  dolphins".to_owned()];
+    for hour in &seen.hours {
+        lines.push(format!(
+            "{:>4}  {:<23}  {:>9.1}  {:>6}  {:>4}  {:>5}  {:>8}",
+            hour.hour,
+            hour.weather.words(),
+            hour.rain_mm_h,
+            hour.people,
+            hour.cars,
+            hour.birds,
+            hour.dolphins
+        ));
+    }
+    let kinds: Vec<&str> = seen.weather.iter().map(|kind| kind.words()).collect();
+    lines.push(format!("the weather went: {}", kinds.join(", ")));
+    lines.push(format!(
+        "traffic: at most {} cars at once, {:.0} m driven, never nearer than {:.1} m to each other",
+        seen.most_cars, seen.traffic_drove_m, seen.nearest_cars_m
+    ));
+    lines.push(format!(
+        "a day passed in {} frames; the player ended {:?}",
+        seen.frames, seen.ended
+    ));
+    lines
+}
+
+/// Watches a day pass and writes what it held.
+fn day(earth: &EarthOptions, tiles: &str, speed: f64) -> Result<(), String> {
+    let seen = day_on_the_streets(earth, headless(tiles), speed)?;
+    for line in day_lines(&seen) {
+        let _ = writeln!(std::io::stdout(), "{line}");
+    }
+    Ok(())
+}
+
+/// Runs the test scene.
+fn scene(frames: Option<u64>) -> Result<(), String> {
+    let device = probe();
+    let _ = writeln!(
+        std::io::stdout(),
+        "earth-server on {} with {} threads, {} ticks a second",
+        device.adapter_name,
+        device.worker_threads,
+        TICK_RATE_HZ
+    );
+    let mut host = PacedHost::new(TICK_RATE_HZ);
+    if let Some(frames) = frames {
+        host = host.with_max_frames(frames);
+    }
+    let handler = ServerLoop {
+        simulation: dedicated_test_scene(),
+        since_report_seconds: 0.0,
+        console: None,
+        carrying: Vec::new(),
+        bans: None,
+        moderators: None,
+    };
+    Box::new(host)
+        .run(Box::new(handler))
+        .map_err(|problem| problem.to_string())
+}
+
+/// Writes a list that is kept in a file, if it has changed.
+fn keep<L: PlayerList>(kept: &mut Option<Kept<L>>, now: &L) {
+    if let Some(kept) = kept
+        && let Err(problem) = kept.keep(now)
+    {
+        let _ = writeln!(std::io::stderr(), "{problem}");
+    }
+}
+
+/// Opens the file an option named, if it did.
+fn open_kept<L: PlayerList>(option: &str, file: Option<String>) -> Result<Option<Kept<L>>, String> {
+    file.map(|file| {
+        Kept::open(std::path::Path::new(&file)).map_err(|problem| format!("{option}: {problem}"))
+    })
+    .transpose()
+}
+
+/// Serves a shared session to whoever comes in by `net` until stopped.
+fn host(
+    earth: &EarthOptions,
+    tiles: &str,
+    net: Box<dyn NetPort>,
+    name: &str,
+    frames: Option<u64>,
+    (bans, moderators): (Option<Kept<BanList>>, Option<Kept<ModeratorList>>),
+) -> Result<(), String> {
+    let mut simulation = dedicated_earth(headless(tiles), net, earth, name)?;
+    if let Some(kept) = &bans {
+        set_bans(&mut simulation, kept.list().clone());
+    }
+    if let Some(kept) = &moderators {
+        set_moderators(&mut simulation, kept.list().clone());
+    }
+    // Lines typed at the server, read on a thread of their own so that
+    // waiting for one never holds the world up.
+    let (typed, console) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines() {
+            let Ok(line) = line else {
+                break;
+            };
+            if typed.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut host = PacedHost::new(TICK_RATE_HZ);
+    if let Some(frames) = frames {
+        host = host.with_max_frames(frames);
+    }
+    let handler = ServerLoop {
+        simulation,
+        since_report_seconds: 0.0,
+        console: Some(console),
+        carrying: Vec::new(),
+        bans,
+        moderators,
+    };
+    Box::new(host)
+        .run(Box::new(handler))
+        .map_err(|problem| problem.to_string())
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let done = match mode(&arguments) {
+        Ok(Mode::Scene { frames }) => scene(frames),
+        Ok(Mode::Replay {
+            file,
+            tiles,
+            physics,
+        }) => replay(&file, &tiles, physics),
+        Ok(Mode::Attempt {
+            earth,
+            tiles,
+            record,
+        }) => attempt(&earth, &tiles, record),
+        Ok(Mode::Day {
+            earth,
+            tiles,
+            speed,
+        }) => day(&earth, &tiles, speed),
+        Ok(Mode::Host {
+            earth,
+            tiles,
+            listen,
+            name,
+            frames,
+            lag_ms,
+            encryption,
+            bans,
+            moderators,
+        }) => open_kept("--bans", bans)
+            .and_then(|bans| Ok((bans, open_kept("--moderators", moderators)?)))
+            .and_then(|lists| {
+                let (net, words) = doors::open(&listen, lag_ms / 1000.0, &encryption)?;
+                let _ = writeln!(
+                    std::io::stdout(),
+                    "earth-server \"{name}\" listening on {words}; {TICK_RATE_HZ} ticks a second"
+                );
+                host(&earth, &tiles, net, &name, frames, lists)
+            }),
+        Err(problem) => Err(format!("{problem}\n{USAGE}")),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            let _ = writeln!(std::io::stderr(), "{problem}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(list: &[&str]) -> Result<Mode, String> {
+        mode(
+            &list
+                .iter()
+                .map(|text| (*text).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn the_frame_limit_is_read_from_the_command_line() {
+        assert_eq!(read(&[]), Ok(Mode::Scene { frames: None }));
+        assert_eq!(
+            read(&["--frames", "120"]),
+            Ok(Mode::Scene { frames: Some(120) })
+        );
+        assert!(read(&["--frames"]).is_err());
+        assert!(read(&["--frames", "many"]).is_err());
+        assert!(read(&["--other"]).is_err());
+    }
+
+    #[test]
+    fn an_attempt_is_read() {
+        let Ok(Mode::Attempt { earth, record, .. }) =
+            read(&["--attempt", "pier-slalom", "--record", "a.owrp"])
+        else {
+            panic!("not an attempt");
+        };
+        assert_eq!(earth.scenario.id, "pier-slalom");
+        assert_eq!(record.as_deref(), Some("a.owrp"));
+        assert!(read(&["--attempt", "no-such-scenario"]).is_err());
+        assert!(read(&["--attempt", "storm-run"]).is_err());
+        assert!(read(&["--attempt", "storm-run", "--play", "street"]).is_ok());
+        assert!(read(&["--attempt", "pier-slalom", "--replay", "a.owrp"]).is_err());
+        assert!(read(&["--record", "a.owrp"]).is_err());
+    }
+
+    #[test]
+    fn a_replay_that_differs_is_a_fault_only_on_the_same_build() {
+        let mut outcome = SessionReplay {
+            finished: true,
+            compared: 10,
+            marks: 100,
+            ..SessionReplay::default()
+        };
+        assert!(replay_verdict(&outcome).unwrap().contains("matched"));
+        outcome.first_difference = Some((60, 1, 2));
+        assert!(replay_verdict(&outcome).is_err());
+        outcome.recorded_with.build = "another".to_owned();
+        assert!(replay_verdict(&outcome).unwrap().contains("kept to"));
+        outcome.astray = 50;
+        assert!(replay_verdict(&outcome).is_err());
+    }
+
+    #[test]
+    fn a_replay_and_a_day_are_read() {
+        assert_eq!(
+            read(&["--replay", "run.owrp", "--tiles", "/srv/tiles"]),
+            Ok(Mode::Replay {
+                file: "run.owrp".to_owned(),
+                tiles: "/srv/tiles".to_owned(),
+                physics: None,
+            })
+        );
+        let Ok(Mode::Day {
+            earth,
+            tiles,
+            speed,
+        }) = read(&[
+            "--day",
+            "street",
+            "--speed",
+            "480",
+            "--weather-seed",
+            "2024",
+            "--rule",
+            "traffic.density=2",
+        ])
+        else {
+            panic!("a day was not read");
+        };
+        assert_eq!((tiles.as_str(), speed), (DEFAULT_TILES, 480.0));
+        assert!(earth.play.is_some());
+        assert_eq!(earth.weather_seed, 2024);
+        assert_eq!(earth.rules.get("traffic.density"), Some(2.0));
+        assert!(read(&["--day", "nowhere"]).is_err());
+        assert!(read(&["--day", "street", "--speed", "0"]).is_err());
+        assert!(read(&["--day", "street", "--replay", "a"]).is_err());
+        assert!(read(&["--rules", "/no/such/file"]).is_err());
+    }
+
+    #[test]
+    fn a_shared_session_is_read_and_needs_a_start() {
+        let Ok(Mode::Host {
+            earth,
+            listen,
+            name,
+            frames,
+            lag_ms,
+            bans,
+            moderators,
+            ..
+        }) = read(&[
+            "--listen",
+            "0.0.0.0:7777",
+            "--play",
+            "beach",
+            "--name",
+            "The bay",
+            "--frames",
+            "600",
+            "--lag-ms",
+            "150",
+            "--bans",
+            "bans.txt",
+            "--moderators",
+            "moderators.txt",
+            "--rule",
+            "session.max_players=8",
+        ])
+        else {
+            panic!("a shared session was not read");
+        };
+        assert_eq!(
+            (listen.as_str(), name.as_str()),
+            ("0.0.0.0:7777", "The bay")
+        );
+        assert_eq!((frames, lag_ms), (Some(600), 150.0));
+        assert_eq!(bans.as_deref(), Some("bans.txt"));
+        assert!(read(&["--bans", "bans.txt"]).is_err());
+        let hosting = |more: &[&str]| {
+            let given = ["--listen", "0.0.0.0:7777", "--play", "beach"];
+            read(&[&given, more].concat()).map(|mode| match mode {
+                Mode::Host { encryption, .. } => encryption,
+                other => panic!("read as {other:?}"),
+            })
+        };
+        assert_eq!(hosting(&[]), Ok(Encryption::Plain));
+        assert_eq!(hosting(&["--encrypt"]), Ok(Encryption::Made));
+        assert_eq!(
+            hosting(&["--certificate", "a.pem", "--key", "a.key"]),
+            Ok(Encryption::Files {
+                certificate: "a.pem".to_owned(),
+                key: "a.key".to_owned()
+            })
+        );
+        assert!(hosting(&["--certificate", "a.pem"]).is_err());
+        assert!(hosting(&["--encrypt", "--key", "a.key"]).is_err());
+        assert!(read(&["--encrypt"]).is_err());
+        // Nobody is sent on from an encrypted server to one that is not.
+        let beside = |address: &str| {
+            hosting(&[
+                "--encrypt",
+                "--area",
+                "34.0,-118.6,34.1,-118.5",
+                "--server-key",
+                "42",
+                "--neighbour",
+                &format!("East={address}=34.0,-118.5,34.1,-118.4"),
+            ])
+        };
+        assert!(beside("ws://east.example:7778").is_err());
+        let hash = "ab".repeat(32);
+        assert!(beside(&format!("https://east.example:7778/#sha256={hash}")).is_ok());
+        assert_eq!(moderators.as_deref(), Some("moderators.txt"));
+        assert!(read(&["--moderators", "moderators.txt"]).is_err());
+        assert!(earth.play.is_some());
+        assert_eq!(earth.rules.get("session.max_players"), Some(8.0));
+        assert!(read(&["--listen", "0.0.0.0:7777"]).is_err());
+        assert!(read(&["--listen", "a", "--play", "beach", "--day", "street"]).is_err());
+        assert!(read(&["--listen", "a", "--play", "beach", "--lag-ms", "-1"]).is_err());
+    }
+
+    #[test]
+    fn lines_typed_at_the_server_are_understood() {
+        assert_eq!(
+            console_request("kick Ada 2\n"),
+            Some(AdminRequest::Kick("Ada 2".to_owned()))
+        );
+        assert_eq!(
+            console_request("ban Bo"),
+            Some(AdminRequest::Ban("Bo".to_owned()))
+        );
+        assert_eq!(
+            console_request("unban Bo"),
+            Some(AdminRequest::Unban("Bo".to_owned()))
+        );
+        assert_eq!(
+            console_request("say Closing soon."),
+            Some(AdminRequest::Say("Closing soon.".to_owned()))
+        );
+        assert_eq!(
+            console_request("moderator Bo"),
+            Some(AdminRequest::Appoint("Bo".to_owned()))
+        );
+        assert_eq!(
+            console_request("dismiss Bo"),
+            Some(AdminRequest::Dismiss("Bo".to_owned()))
+        );
+        assert_eq!(console_request("kick"), None);
+        assert_eq!(console_request("dance now"), None);
+    }
+
+    #[test]
+    fn a_days_lines_name_every_hour() {
+        let seen = DayOnTheStreets {
+            started: EarthOptions::default().time,
+            hours: Vec::new(),
+            weather: Vec::new(),
+            most_cars: 3,
+            traffic_drove_m: 1234.0,
+            nearest_cars_m: 6.5,
+            ended: Default::default(),
+            frames: 21_600,
+        };
+        let lines = day_lines(&seen);
+        assert_eq!(lines.len(), 4);
+        assert!(lines[2].contains("at most 3 cars"));
+    }
+}

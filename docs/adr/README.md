@@ -1,0 +1,45 @@
+# Decision records
+
+Decisions specific to this repository. Decisions about the core, the ports
+and the runtime are in open-world's `docs/adr/`.
+
+| Number | Decision |
+| --- | --- |
+| [0001](0001-bevy-adapter-shape.md) | One Bevy crate implements the render, platform and host ports; calls are queued and applied at the end of the frame |
+| [0002](0002-adapter-boundaries.md) | Where third-party libraries may be named, and the two exceptions |
+| [0003](0003-toolchain.md) | Both repositories pin the same stable Rust release |
+| [0004](0004-terrain-pipeline-and-sources.md) | The terrain pipeline, its sources, and what the first tileset is not yet |
+| [0005](0005-tiles-through-storage.md) | Tiles reach the client through a storage adapter; shared client options |
+| [0006](0006-built-layer-sources-and-adapters.md) | The built layer comes from Overture Maps through a Parquet adapter; the Bevy adapter draws text and depth bias |
+| [0007](0007-physics-audio-and-the-sea.md) | Rapier, Kira, play in the clients and a modelled sea floor |
+| [0008](0008-places-doors-and-the-servers-log.md) | Places with doors from Overture Maps, invented shop names, and a log for the server half |
+| [0009](0009-rhai-scripts-rules-and-replays.md) | Rhai runs scenario scripts on a thread of its own; rules, weather and recording from the command line; replays and a watched day on the server |
+| [0010](0010-websocket-transport.md) | Sessions travel over WebSocket first, on the desktop and in the browser; UDP, WebTransport and TLS are owed |
+| [0011](0011-a-pack-of-tiles-and-a-second-region.md) | A tileset packed into one file is a second geodata adapter; a second region is built from a region file alone |
+| [0012](0012-a-second-physics-engine.md) | A second physics engine, Avian, chosen by an option; Bevy is named by its adapter too (an exception Steve approved) |
+| [0013](0013-servers-that-share-a-map.md) | Servers that share a map are told their parts and neighbours at start; handovers go to the neighbour's own WebSocket door; clients follow |
+| [0014](0014-a-region-the-size-of-a-city.md) | Greater Los Angeles is a third region from a region file; what it took and what it measures |
+| [0015](0015-a-second-scripting-adapter-webassembly.md) | WebAssembly scripts on wasmi beside Rhai; each script runs on the adapter for its language; scripts in the browser |
+| [0016](0016-a-second-renderer-thin-wgpu.md) | A thin second renderer on wgpu draws the world viewer off screen to a picture; the port needed no change |
+| [0017](0017-datagrams-for-desktop-players.md) | Desktop players can come in over UDP, at the same port, with our own small adapter; WebTransport and TLS stay owed |
+| [0018](0018-bridges-and-one-way-roads-from-the-map.md) | Bridges and one-way roads from the map |
+| [0019](0019-street-things-from-the-map.md) | Bus stops, benches and the like from the map |
+| [0020](0020-walls-fences-and-power-lines.md) | Walls, fences and power lines from the map |
+| [0021](0021-packed-meshes-and-a-grain-shader.md) | Meshes are packed, and ground has a grain shader |
+| [0022](0022-ground-is-graded-for-roads.md) | The ground is graded for its roads |
+| [0023](0023-railways-cross-on-the-bridges-drawn-along-them.md) | Railways cross on the bridges drawn along them |
+| [0024](0024-tracks-that-trams-run-on.md) | The map says which tracks trams run on, and which way |
+| [0025](0025-helipads-lie-on-the-roof-under-them.md) | A landing place lies on the tallest building under it, or on the ground |
+| [0030](0030-encrypted-sessions-over-webtransport-and-tls.md) | Sessions can be encrypted: WebTransport for browsers and desktops, TLS under WebSocket for the rest, and an address that holds the certificate it should have |
+| [0031](0031-speech-is-packed-with-opus-in-rust.md) | Speech between players is packed with Opus in Rust on every client; microphones on desktop and in the browser |
+| [0032](0032-echo-is-taken-out-with-sonora.md) | The echo of a desktop's loudspeakers is taken out of what the microphone hears, with a port to Rust of what browsers use |
+| [0040](0040-joints-in-both-physics-engines.md) | Joints in Rapier and Avian for bodies that fall limb by limb; what each engine needs to keep to the limits |
+| [0050](0050-landmarks-of-the-first-region.md) | The landmarks of Santa Monica and Pacific Palisades are written in code, in a content crate |
+| [0051](0051-piers-stand-on-piles.md) | Piers stand on piles and are open underneath |
+| [0052](0052-landmarks-people-walk-into.md) | The carousel building, City Hall's lobby and the lifeguard cabins can be walked into |
+| [0060](0060-kira-gives-each-voice-a-track.md) | Every voice has its own Kira track, with our filter, an echo and a limiter; a session can be recorded to a WAV file |
+| [0070](0070-rhai-runs-in-a-browser-tab.md) | Scripts in Rhai run in a browser tab too, on the thread that calls them |
+| [0071](0071-challenges-of-the-first-region.md) | Seven timed challenges, each shown to be possible by an automatic player on the real map |
+| [0080](0080-jobs-run-on-a-few-threads.md) | Jobs run on a few threads of the standard library, and `--timings` says how long the parts of a frame take |
+| [0100](0100-leaves-sway-in-the-vertex-shader.md) | Leaves sway in the vertex shader of the Bevy adapter; the thin renderer draws them still |
+| [0081](0081-a-page-makes-tiles-between-its-frames.md) | A page makes its tiles between its frames, a step at a time |

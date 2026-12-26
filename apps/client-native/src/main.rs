@@ -1,0 +1,388 @@
+//! The desktop client.
+//!
+//! `earth-client` opens a window on the Earth, drawn from the tileset in
+//! `data/tiles` (or `--tiles FOLDER`). For automated checks,
+//! `earth-client --capture out.png [--frames N] [--size WxH]` draws N frames
+//! of fixed length, saves the last as a PNG and closes.
+//! `earth-client --headless --frames N` runs the same session with nothing
+//! drawn and no sound, as fast as it will go, to try a scripted run quickly.
+//! `--sound-file FILE.wav` saves what is heard, headless too.
+
+mod options;
+mod script;
+mod servers;
+mod still;
+mod tape;
+
+use earth_audio_kira::KiraAudio;
+use earth_composition::{
+    ClientAdapters, Connect, EarthOptions, Following, NetPort, ServerBoard, keep_saves, nowhere,
+    recording_of, remote_earth, save_of, single_player_earth, single_player_test_scene,
+};
+use earth_geodata_pack::open_tiles;
+use earth_microphone_cpal::DeviceMicrophone;
+use earth_platform_native::{
+    FileStorage, PacedHost, StderrTelemetry, TimedTelemetry, Timings, ToneMicrophone, WorkerTasks,
+    device_token, print_timings, probe,
+};
+use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
+use earth_render_wgpu::{WgpuHostConfig, wgpu_adapters};
+use options::Options;
+use ow_null::{HeadlessHost, InlineTasks, NullAudio, NullPlatform, NullRender, NullUi};
+use ow_port_audio::AudioPort;
+use ow_port_geodata::GeodataPort;
+use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformPort};
+use ow_port_render::RenderPort;
+use ow_port_task::TaskPort;
+use ow_port_telemetry::{Severity, TelemetryPort};
+use ow_port_ui::UiPort;
+use ow_port_voice::MicrophonePort;
+use ow_runtime::Simulation;
+use script::ScriptedPlatform;
+use std::io::Write;
+use std::process::ExitCode;
+use still::{StillPlatform, save_png};
+use tape::Taped;
+
+/// The tiles at a location: a folder of them, or a pack file.
+fn tiles_at(location: &str) -> Box<dyn GeodataPort> {
+    open_tiles(location, |folder| Box::new(FileStorage::read_only(folder)))
+}
+
+/// Where one half of the session's log lines go, and with `timed` what
+/// measures it, kept with its `name` in `measured` for the end.
+fn telemetry(
+    timed: bool,
+    name: &'static str,
+    measured: &mut Vec<(&'static str, Timings)>,
+) -> Box<dyn TelemetryPort> {
+    let log = Box::new(StderrTelemetry::new(Severity::Info));
+    if !timed {
+        return log;
+    }
+    let telemetry = TimedTelemetry::new(log);
+    measured.push((name, telemetry.timings()));
+    Box::new(telemetry)
+}
+
+/// What makes the tiles: threads beside the frame, or the frame itself in
+/// a run that draws nothing, or one picture at its end: its frames would be
+/// over before the threads were done.
+fn tasks(in_frame: bool, workers: fn() -> WorkerTasks) -> Box<dyn TaskPort> {
+    if in_frame {
+        Box::new(InlineTasks::new())
+    } else {
+        Box::new(workers())
+    }
+}
+
+/// How many threads make the ground that players stand on. It is little work
+/// next to what is drawn, but must not wait for that.
+const GROUND_THREADS: usize = 2;
+
+fn ground_tasks() -> WorkerTasks {
+    WorkerTasks::with_threads(GROUND_THREADS)
+}
+
+/// A session that saves its recording, its game or both to files when
+/// it ends.
+struct Recorded {
+    /// The session.
+    simulation: Simulation,
+    /// Where the recording goes.
+    path: Option<String>,
+    /// Where the saved game goes.
+    save_path: Option<String>,
+}
+
+impl FrameHandler for Recorded {
+    fn frame(&mut self, elapsed_seconds: f64) -> FrameControl {
+        self.simulation.frame(elapsed_seconds)
+    }
+}
+
+impl Drop for Recorded {
+    fn drop(&mut self) {
+        let mut lines = Vec::new();
+        if let Some(path) = &self.path {
+            lines.push(match recording_of(&self.simulation) {
+                Some(bytes) => match std::fs::write(path, &bytes) {
+                    Ok(()) => format!(
+                        "play: recorded the session to {path} ({} bytes)",
+                        bytes.len()
+                    ),
+                    Err(error) => format!("the recording was not saved to {path}: {error}"),
+                },
+                None => {
+                    format!("there is no recording to save to {path}: nothing was played")
+                }
+            });
+        }
+        if let Some(path) = &self.save_path {
+            lines.push(match save_of(&self.simulation) {
+                Some(bytes) => match std::fs::write(path, &bytes) {
+                    Ok(()) => format!("play: saved the game to {path} ({} bytes)", bytes.len()),
+                    Err(error) => format!("the game was not saved to {path}: {error}"),
+                },
+                None => format!("there is no game to save to {path}: nothing was played"),
+            });
+        }
+        // A closed output is no reason to fail on the way out.
+        for line in lines {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
+    }
+}
+
+/// What draws, listens to the keys and makes sound: Bevy and Kira in a
+/// window, or nothing at all.
+struct Front {
+    /// Runs the frames.
+    host: Box<dyn HostPort>,
+    /// Drawing.
+    render: Box<dyn RenderPort>,
+    /// The window and the keys.
+    platform: Box<dyn PlatformPort>,
+    /// Text over the scene.
+    ui: Box<dyn UiPort>,
+    /// Sound.
+    audio: Box<dyn AudioPort>,
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let mut options = match Options::parse(&arguments) {
+        Ok(options) => options,
+        Err(problem) => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "{problem}\n{}\n{}",
+                Options::USAGE,
+                EarthOptions::HELP
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    if let (true, Some(folder)) = (options.carry_on, &options.saves) {
+        let words = options
+            .earth
+            .set_newest_save(&mut FileStorage::read_only(folder));
+        match words {
+            Ok(words) => {
+                let _ = writeln!(std::io::stderr(), "play: {words}");
+            }
+            Err(problem) => {
+                let _ = writeln!(std::io::stderr(), "--continue: {problem}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let weather = options.weather();
+    let elsewhere = options.plays_elsewhere();
+    let settings = options.settings_folder();
+    let Front {
+        host,
+        render,
+        platform,
+        ui,
+        audio,
+    } = if options.headless {
+        // By itself a headless client runs as fast as it will go. With
+        // a server it keeps the server's time.
+        let host: Box<dyn HostPort> = if elsewhere {
+            Box::new(
+                PacedHost::new(earth_composition::TICK_RATE_HZ)
+                    .with_max_frames(u64::from(options.frames)),
+            )
+        } else {
+            Box::new(HeadlessHost::new(
+                u64::from(options.frames),
+                options.frame_seconds,
+            ))
+        };
+        Front {
+            host,
+            render: Box::new(NullRender::new()),
+            platform: Box::new(NullPlatform::new()),
+            ui: Box::new(NullUi::new()),
+            audio: Box::new(NullAudio::new()),
+        }
+    } else if options.thin_renderer {
+        // The second renderer: off screen, with no window, text or
+        // sound, ending in one picture.
+        let mut config = WgpuHostConfig::new(options.frames);
+        config.width_px = options.width_px;
+        config.height_px = options.height_px;
+        config.frame_seconds = options.frame_seconds;
+        if let Some(path) = options.capture_path {
+            config.picture = Some(Box::new(move |picture| save_png(&picture, &path)));
+        }
+        let (host, render) = wgpu_adapters(config);
+        Front {
+            host: Box::new(host),
+            render: Box::new(render),
+            platform: Box::new(StillPlatform::new(
+                probe(),
+                options.width_px,
+                options.height_px,
+            )),
+            ui: Box::new(NullUi::new()),
+            audio: Box::new(NullAudio::new()),
+        }
+    } else {
+        let mut config = BevyHostConfig::new("Open World Earth", probe());
+        config.width_px = options.width_px;
+        config.height_px = options.height_px;
+        config.pictures = Some(options.pictures.into());
+        if let Some(path) = options.capture_path {
+            // With a server, frames last as long as they really take.
+            if !elsewhere {
+                config.fixed_frame_seconds = Some(options.frame_seconds);
+            }
+            config.capture = Some(Capture {
+                after_frames: options.frames,
+                path,
+            });
+        }
+        let (host, render, platform, ui) = bevy_adapters(config);
+        Front {
+            host: Box::new(host),
+            render: Box::new(render),
+            platform: Box::new(platform),
+            ui: Box::new(ui),
+            audio: Box::new(KiraAudio::new()),
+        }
+    };
+    let (audio, tape): (Box<dyn AudioPort>, _) = match options.sound_path {
+        Some(path) => {
+            let (audio, recorder) = earth_audio_kira::recorded(tape::RATE_HZ);
+            (Box::new(audio), Some((recorder, path)))
+        }
+        None => (audio, None),
+    };
+    let microphone: Box<dyn MicrophonePort> = if options.tone_microphone {
+        Box::new(ToneMicrophone::new())
+    } else {
+        Box::new(DeviceMicrophone::new())
+    };
+    let platform: Box<dyn PlatformPort> = if options.script.is_empty() {
+        platform
+    } else {
+        let scripted = ScriptedPlatform::new(platform, options.script);
+        Box::new(if options.headless && elsewhere {
+            scripted.keeping_time(earth_composition::TICK_RATE_HZ)
+        } else {
+            scripted
+        })
+    };
+    // A run that draws nothing, or one picture at its end, makes its tiles in
+    // the frame.
+    let in_frame = options.headless || options.thin_renderer;
+    let mut measured = Vec::new();
+    let mut simulation = if options.test_scene {
+        single_player_test_scene(render, platform)
+    } else if elsewhere {
+        let net: Box<dyn NetPort> = match &options.connect {
+            // The player has yet to choose.
+            None => nowhere(),
+            Some(address) => match servers::connect(address, weather) {
+                Ok(net) => net,
+                Err(problem) => {
+                    let _ = writeln!(std::io::stderr(), "{problem}");
+                    return ExitCode::FAILURE;
+                }
+            },
+        };
+        let adapters = ClientAdapters {
+            render,
+            platform,
+            ui,
+            audio,
+            microphone,
+            tiles: tiles_at(&options.tiles),
+            server_tiles: tiles_at(&options.tiles),
+            task: tasks(in_frame, WorkerTasks::for_this_machine),
+            server_task: Box::new(InlineTasks::new()),
+            telemetry: telemetry(options.timings, "the client's half", &mut measured),
+            // The server is somewhere else.
+            server_telemetry: telemetry(false, "", &mut measured),
+            script: Box::new(ow_null::NullScript::new()),
+        };
+        remote_earth(
+            adapters,
+            net,
+            &options.earth,
+            &options.name,
+            options.token.unwrap_or_else(device_token),
+        )
+    } else {
+        let adapters = ClientAdapters {
+            render,
+            platform,
+            ui,
+            audio,
+            microphone,
+            tiles: tiles_at(&options.tiles),
+            server_tiles: tiles_at(&options.tiles),
+            task: tasks(in_frame, WorkerTasks::for_this_machine),
+            server_task: tasks(in_frame, ground_tasks),
+            telemetry: telemetry(options.timings, "the client's half", &mut measured),
+            server_telemetry: telemetry(options.timings, "the server's half", &mut measured),
+            script: Box::new(earth_composition::Scripts::new()),
+        };
+        single_player_earth(adapters, &options.earth)
+    };
+    if let (Some(folder), Some(client)) = (&settings, simulation.client_mut()) {
+        client.keep_settings(Box::new(FileStorage::new(folder)));
+    }
+    if let Some(folder) = &options.saves {
+        let store = Box::new(FileStorage::new(folder));
+        keep_saves(&mut simulation, store, options.autosave_s);
+    }
+    let session: Box<dyn FrameHandler> =
+        if options.record_path.is_some() || options.save_path.is_some() {
+            Box::new(Recorded {
+                simulation,
+                path: options.record_path,
+                save_path: options.save_path,
+            })
+        } else if elsewhere {
+            // The player may walk into another server's part of the map.
+            let mut over_udp = options
+                .connect
+                .as_deref()
+                .is_some_and(|address| address.starts_with(earth_net_udp::SCHEME));
+            let connect: Connect = Box::new(move |address| {
+                over_udp |= address.starts_with(earth_net_udp::SCHEME);
+                let address = servers::onward(address, over_udp);
+                let _ = writeln!(std::io::stderr(), "moving to the server at {address}");
+                servers::connect(&address, weather).inspect_err(|problem| {
+                    let _ = writeln!(std::io::stderr(), "{problem}");
+                })
+            });
+            Box::new(match options.servers {
+                Some(servers) => {
+                    let board = ServerBoard::new(servers, servers::reach(weather));
+                    Following::choosing(simulation, board, connect)
+                }
+                None => Following::new(simulation, connect),
+            })
+        } else {
+            Box::new(simulation)
+        };
+    let session = match tape {
+        Some((recorder, path)) => Box::new(Taped::new(session, recorder, path)),
+        None => session,
+    };
+    let outcome = host.run(session);
+    for (name, timings) in &measured {
+        print_timings(timings, name);
+    }
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            let _ = writeln!(std::io::stderr(), "{problem}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,57 @@
+[package]
+name = "earth-render-bevy"
+description = "The Bevy adapter: rendering, the window, input and the frame loop behind the open-world ports."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-port-render.workspace = true
+ow-port-platform.workspace = true
+ow-port-ui.workspace = true
+bevy = { workspace = true, features = [
+    "std",
+    "async_executor",
+    "multi_threaded",
+    "bevy_asset",
+    "bevy_log",
+    "bevy_window",
+    "bevy_winit",
+    "x11",
+    "wayland",
+    "web",
+    "webgpu",
+    "bevy_color",
+    "bevy_image",
+    "bevy_mesh",
+    "bevy_camera",
+    "bevy_light",
+    "bevy_shader",
+    "bevy_material",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_ui_render",
+    "default_font",
+    "tonemapping_luts",
+    "ktx2",
+    "zstd_rust",
+    "png",
+    "keyboard",
+    "mouse",
+    "touch",
+    "bevy_gilrs",
+    "gestures",
+] }
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-null.workspace = true
+
+[lints]
+workspace = true

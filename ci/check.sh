@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# The whole of continuous integration for this repository, run locally or on
+# any cloud machine. There are deliberately no hosted workflow files: a change
+# is ready when this script exits 0.
+#
+#   ci/check.sh          run every check
+#   ci/check.sh quick    skip the documentation build and the browser build
+#
+# ci/gate.sh runs the applications themselves and is the phase gate.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+mode="${1:-full}"
+step() { printf '\n== %s\n' "$1"; }
+
+step "format"
+cargo fmt --all -- --check
+
+step "adapter boundaries"
+ci/boundaries.sh
+
+step "lints (warnings are errors)"
+cargo clippy --workspace --all-targets --quiet -- -D warnings
+
+step "tests"
+cargo test --workspace --quiet
+
+if [ "$mode" != "quick" ]; then
+    step "documentation (warnings are errors)"
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --quiet
+
+    step "browser build"
+    ci/build-web.sh check
+fi
+
+printf '\nAll checks passed.\n'

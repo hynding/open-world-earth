@@ -1,0 +1,376 @@
+//! Named views of the first region, and the tour through them.
+
+use ow_assembly::WheelShape;
+use ow_geo::Geodetic;
+use ow_runtime::PlacedWheel;
+use ow_runtime::earth::{CameraPose, Tour, TourStop};
+use ow_runtime::play::sound::FixedSound;
+use ow_runtime::play::{CabStop, PlacedCourt};
+use ow_sound::Recipe;
+use std::f64::consts::FRAC_PI_2;
+
+/// A named place to look from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    /// The name used on the command line and in the page address.
+    pub name: &'static str,
+    /// What the view shows.
+    pub description: &'static str,
+    /// Latitude in degrees north.
+    pub latitude_deg: f64,
+    /// Longitude in degrees east.
+    pub longitude_deg: f64,
+    /// Height above the ellipsoid in metres.
+    pub height_m: f64,
+    /// Compass heading in degrees clockwise from north.
+    pub heading_deg: f64,
+    /// Pitch in degrees above the horizon; negative looks down.
+    pub pitch_deg: f64,
+    /// How long the tour takes to arrive here from the stop before, in seconds.
+    pub travel_seconds: f64,
+}
+
+impl Place {
+    /// The camera pose for this place.
+    pub fn pose(&self) -> CameraPose {
+        CameraPose::from_degrees(
+            self.latitude_deg,
+            self.longitude_deg,
+            self.height_m,
+            self.heading_deg,
+            self.pitch_deg,
+        )
+    }
+}
+
+/// A named place to start playing from, on the ground.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Start {
+    /// The name used on the command line and in the page address.
+    pub name: &'static str,
+    /// What is there.
+    pub description: &'static str,
+    /// Latitude in degrees north.
+    pub latitude_deg: f64,
+    /// Longitude in degrees east.
+    pub longitude_deg: f64,
+    /// The compass direction faced, in degrees clockwise from north.
+    pub heading_deg: f64,
+    /// About how high the deck stood on is, in metres above the
+    /// ellipsoid, where the start is not on the ground.
+    pub deck_m: Option<f64>,
+}
+
+/// The named starts.
+pub const STARTS: [Start; 9] = [
+    Start {
+        name: "street",
+        description: "Wilshire Boulevard in Santa Monica, facing inland along it",
+        latitude_deg: 34.01835,
+        longitude_deg: -118.49927,
+        heading_deg: 45.0,
+        deck_m: None,
+    },
+    Start {
+        name: "beach",
+        description: "the sand north of Santa Monica Pier, facing the sea",
+        latitude_deg: 34.01000,
+        longitude_deg: -118.49830,
+        heading_deg: 225.0,
+        deck_m: None,
+    },
+    Start {
+        name: "wheel",
+        description: "on Santa Monica Pier, at the foot of the Pacific Wheel",
+        latitude_deg: 34.00822,
+        longitude_deg: -118.49803,
+        heading_deg: 90.0,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "coaster",
+        description: "on Santa Monica Pier, at the foot of the steps to the roller coaster",
+        latitude_deg: 34.008_298,
+        longitude_deg: -118.497_518,
+        heading_deg: 47.0,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "carousel",
+        description: "on Santa Monica Pier, outside a door of the carousel building, facing in",
+        latitude_deg: 34.010_204,
+        longitude_deg: -118.496_289,
+        heading_deg: 135.0,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "village",
+        description: "Pacific Palisades village, on the street, facing west along it",
+        latitude_deg: 34.04553,
+        longitude_deg: -118.52571,
+        heading_deg: 270.0,
+        deck_m: None,
+    },
+    Start {
+        name: "bluff",
+        description: "The coast highway under the Palisades Park bluff, facing the pier",
+        latitude_deg: 34.01640,
+        longitude_deg: -118.50160,
+        heading_deg: 150.0,
+        deck_m: None,
+    },
+    Start {
+        name: "shop",
+        description: "a few steps outside the door of a general store on the Third Street \
+                      Promenade in Santa Monica, facing in",
+        latitude_deg: 34.015460,
+        longitude_deg: -118.496450,
+        heading_deg: 316.0,
+        deck_m: None,
+    },
+    Start {
+        name: "airport",
+        description: "the north-east end of the Santa Monica Airport runway, facing down it \
+                      toward the sea, beside the aeroplane",
+        latitude_deg: 34.01901,
+        longitude_deg: -118.44697,
+        heading_deg: 225.0,
+        deck_m: None,
+    },
+];
+
+/// The Pacific Wheel's name, as it is on the map.
+const PACIFIC_WHEEL: &str = "Pacific Wheel";
+/// Where the middle of the Pacific Wheel's axle is over, in degrees north
+/// and east: the middle of its outline on the map.
+const PACIFIC_WHEEL_AT_DEG: (f64, f64) = (34.008_227_5, -118.497_834);
+/// The height of the pier's deck under it, in metres, as in the tiles.
+const PIER_DECK_M: f64 = 7.2;
+
+/// The big wheels of the world: the Pacific Wheel on Santa Monica Pier,
+/// which the map has only as a block. Its outline there runs north and
+/// south, so its axle points east.
+pub fn big_wheels() -> Vec<PlacedWheel> {
+    vec![PlacedWheel {
+        name: PACIFIC_WHEEL.to_owned(),
+        foot: Geodetic::from_degrees(PACIFIC_WHEEL_AT_DEG.0, PACIFIC_WHEEL_AT_DEG.1, PIER_DECK_M),
+        facing_rad: FRAC_PI_2,
+        shape: WheelShape::default(),
+    }]
+}
+
+/// Where the volleyball courts on the sand north of the pier are, in
+/// degrees north and east. The map has none there to go by, so these are
+/// placed by us, in the open beside the "beach" start.
+const COURTS_AT_DEG: [(f64, f64); 2] = [(34.009_713, -118.498_185), (34.009_803, -118.498_078)];
+/// The compass direction the shore runs in there, in degrees.
+const SHORE_RUNS_DEG: f64 = 315.0;
+
+/// The volleyball courts of the world: two on the beach at Santa Monica,
+/// side by side and laid along the shore.
+pub fn volleyball_courts() -> Vec<PlacedCourt> {
+    COURTS_AT_DEG
+        .iter()
+        .map(|(latitude_deg, longitude_deg)| PlacedCourt {
+            name: "Santa Monica Beach".to_owned(),
+            middle: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
+            facing_rad: SHORE_RUNS_DEG.to_radians(),
+        })
+        .collect()
+}
+
+/// Where the carousel's organ stands, in degrees north and east: in the
+/// eastern corner of the Looff Hippodrome at the foot of the pier.
+const ORGAN_AT_DEG: (f64, f64) = (34.010_083, -118.495_992);
+/// How high the organ is above the deck, in metres.
+const ORGAN_ABOVE_M: f64 = 2.0;
+/// The hours the carousel turns between.
+const CAROUSEL_HOURS: (f64, f64) = (10.0, 22.0);
+
+/// What stands somewhere and plays by itself: the band organ of the
+/// carousel at Santa Monica Pier.
+pub fn fixed_sounds() -> Vec<FixedSound> {
+    vec![FixedSound {
+        recipe: Recipe::Organ,
+        at: Geodetic::from_degrees(ORGAN_AT_DEG.0, ORGAN_AT_DEG.1, PIER_DECK_M + ORGAN_ABOVE_M),
+        hours: CAROUSEL_HOURS,
+    }]
+}
+
+/// Where cabs go: what each place is called, its latitude and longitude in
+/// degrees, and the compass direction someone who gets out faces, in degrees.
+const CABS_GO_TO: [(&str, f64, f64, f64); 7] = [
+    ("Santa Monica Pier", 34.011_60, -118.495_20, 225.0),
+    ("Third Street Promenade", 34.015_460, -118.496_450, 316.0),
+    ("Santa Monica Beach", 34.010_00, -118.498_30, 225.0),
+    ("Palisades Village", 34.045_53, -118.525_71, 270.0),
+    ("Will Rogers State Park", 34.054_70, -118.512_70, 0.0),
+    ("Getty Villa", 34.044_00, -118.565_00, 0.0),
+    ("Santa Monica Airport", 34.019_01, -118.446_97, 225.0),
+];
+
+/// The places a cab called with the phone goes to.
+pub fn cab_stops() -> Vec<CabStop> {
+    CABS_GO_TO
+        .iter()
+        .map(|(name, latitude_deg, longitude_deg, heading_deg)| CabStop {
+            name: (*name).to_owned(),
+            place: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
+            heading_rad: heading_deg.to_radians(),
+        })
+        .collect()
+}
+
+/// The start with the given name.
+pub fn start(name: &str) -> Option<&'static Start> {
+    STARTS.iter().find(|start| start.name == name)
+}
+
+/// The named views, in the order the tour visits them.
+pub const PLACES: [Place; 8] = [
+    Place {
+        name: "globe",
+        description: "the whole Earth from space, over the eastern Pacific",
+        latitude_deg: 25.0,
+        longitude_deg: -115.0,
+        height_m: 14_000_000.0,
+        heading_deg: 0.0,
+        pitch_deg: -90.0,
+        travel_seconds: 0.0,
+    },
+    Place {
+        name: "california",
+        description: "southern California from low orbit",
+        latitude_deg: 33.6,
+        longitude_deg: -118.6,
+        height_m: 450_000.0,
+        heading_deg: 0.0,
+        pitch_deg: -90.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "bay",
+        description: "Santa Monica Bay from the south, the mountains behind",
+        latitude_deg: 33.90,
+        longitude_deg: -118.52,
+        height_m: 6_000.0,
+        heading_deg: 0.0,
+        pitch_deg: -22.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "street",
+        description: "Wilshire Boulevard in Santa Monica, from the pavement",
+        latitude_deg: 34.01835,
+        longitude_deg: -118.49927,
+        height_m: 1.0,
+        heading_deg: 45.0,
+        pitch_deg: 2.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "village",
+        description: "Pacific Palisades village and the streets around it, from low above",
+        latitude_deg: 34.0400,
+        longitude_deg: -118.5290,
+        height_m: 420.0,
+        heading_deg: 20.0,
+        pitch_deg: -24.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "pier",
+        description: "Santa Monica Pier and the beach from just offshore",
+        latitude_deg: 34.0030,
+        longitude_deg: -118.5060,
+        height_m: 350.0,
+        heading_deg: 48.0,
+        pitch_deg: -18.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "palisades",
+        description: "Pacific Palisades and the canyons above it, from over the shore",
+        latitude_deg: 34.0250,
+        longitude_deg: -118.5330,
+        height_m: 900.0,
+        heading_deg: 335.0,
+        pitch_deg: -20.0,
+        travel_seconds: 8.0,
+    },
+    Place {
+        name: "ridge",
+        description: "the view back to the ocean from above the Santa Monica Mountains",
+        latitude_deg: 34.1000,
+        longitude_deg: -118.5600,
+        height_m: 1_100.0,
+        heading_deg: 165.0,
+        pitch_deg: -12.0,
+        travel_seconds: 10.0,
+    },
+];
+
+/// The place the client opens on when none is asked for.
+pub const DEFAULT_PLACE: &str = "bay";
+
+/// The place with the given name.
+pub fn place(name: &str) -> Option<&'static Place> {
+    PLACES.iter().find(|place| place.name == name)
+}
+
+/// A tour from space down to the Palisades, visiting every named place.
+pub fn tour() -> Tour {
+    let mut at_seconds = 0.0;
+    Tour::new(
+        PLACES
+            .iter()
+            .map(|place| {
+                at_seconds += place.travel_seconds;
+                TourStop {
+                    at_seconds,
+                    pose: place.pose(),
+                }
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_place_has_a_unique_name_and_sits_where_it_should() {
+        for (index, place) in PLACES.iter().enumerate() {
+            assert!(
+                PLACES
+                    .iter()
+                    .skip(index + 1)
+                    .all(|other| other.name != place.name)
+            );
+            assert!((-90.0..=90.0).contains(&place.latitude_deg));
+            assert!(place.height_m > 0.0);
+        }
+        // Everything below orbit is inside the built region's surroundings.
+        for near in PLACES.iter().filter(|place| place.height_m < 100_000.0) {
+            assert!((33.8..34.3).contains(&near.latitude_deg), "{}", near.name);
+            assert!(
+                (-118.8..-118.3).contains(&near.longitude_deg),
+                "{}",
+                near.name
+            );
+        }
+        assert!(place(DEFAULT_PLACE).is_some());
+        assert!(place("atlantis").is_none());
+    }
+
+    #[test]
+    fn the_tour_starts_in_space_and_ends_at_the_last_place() {
+        let tour = tour();
+        assert_eq!(tour.duration_seconds(), 58.0);
+        let start = tour.pose_at(0.0).unwrap();
+        assert!(start.position.height_m > 10_000_000.0);
+        let end = tour.pose_at(1_000.0).unwrap();
+        assert!((end.position.height_m - 1_100.0).abs() < 1e-6);
+    }
+}

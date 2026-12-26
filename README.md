@@ -1,1 +1,145 @@
 # open-world-earth
+
+An open-world simulator of the real Earth, written in Rust for desktop and
+the browser, starting with Santa Monica and Pacific Palisades.
+
+This repository holds everything that touches a third-party library: the
+adapters, the apps and the data pipeline. The engine-free core, the port
+interfaces and the runtime live in
+[open-world](https://github.com/hynding/open-world), which uses only the Rust
+standard library.
+
+## Layout
+
+| Folder | What is in it |
+| --- | --- |
+| `crates/adapters/` | One crate per wrapped library or platform. `earth-render-bevy` (Bevy: rendering, window, input, frame loop), `earth-platform-native` (files, logs), `earth-platform-web` (fetches, console), `earth-codec-image` (JPEG and PNG), `earth-raster-tiff` (GeoTIFF), `earth-table-parquet` (Parquet tables). |
+| `crates/composition/` | Assembles the application from adapters, shared by every app. |
+| `crates/content/` | Things of a place, made from the core's types alone. `earth-landmarks` holds the landmarks of Santa Monica and Pacific Palisades. |
+| `apps/client-native/` | The desktop client, `earth-client`. |
+| `apps/client-web/` | The browser client, drawn with WebGPU. |
+| `apps/server/` | The dedicated server, `earth-server`. |
+| `pipeline/earth-pipeline/` | Builds the tileset for a region from open data. |
+| `regions/` | One file per region: its bounds, snapshot date and sources. |
+| `ci/` | The checks. There are no hosted workflows. |
+| `docs/plans/` | The approved plans. Start with `architecture-and-roadmap.md`. |
+| `docs/adr/` | Decisions specific to this repository. |
+
+## Building the world
+
+The world is streamed from a tileset that the pipeline builds from open
+data. It is not committed; build it once (about 1.4 GB of downloads, then
+six minutes on four cores):
+
+```sh
+cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
+```
+
+This writes two layers to `data/tiles`:
+
+- `terrain`: 5,206 tiles (94 MB), the whole globe coarsely, and Santa
+  Monica and Pacific Palisades down to 2.4 m per picture pixel, as they
+  were in September 2024.
+- `built`: 3,069 tiles (13 MB) holding the region's 80,009 buildings,
+  20,067 roads, railways and paths, 2,634 place and street names, five
+  piers and 118,598 trees, from the Overture Maps release of 18 December
+  2024, the last before the fire. Buildings and roads are as mapped; the
+  trees are placed from the ground picture and are not surveyed.
+
+`--only built` or `--only terrain` rebuilds one layer.
+
+## Running
+
+```sh
+cargo run -p earth-client                        # a window on Santa Monica Bay
+cargo run -p earth-client -- --view globe        # start in space
+cargo run -p earth-client -- --view street       # stand on Wilshire Boulevard
+cargo run -p earth-client -- --map               # the map view, north up
+cargo run -p earth-client -- --tour              # fly from space to the Palisades
+cargo run -p earth-server                        # the world with no window
+```
+
+Fly with W, A, S and D; rise and sink with E and Q; hold a mouse button and
+move it, or use the arrow keys, to look around; the wheel changes height;
+Shift flies faster; M opens and closes the map view; L shows and hides
+place names; Tab starts and stops the tour; Escape closes. Speed
+grows with height, so the same keys cross a street or an ocean.
+
+Options, as `--name value` on the desktop or `?name=value` in the browser:
+`view` (a place name: `globe`, `california`, `bay`, `street`, `village`,
+`pier`, `palisades`, `ridge`; or `LAT,LON,HEIGHT[,HEADING,PITCH]`), `time`
+(`2024-09-04T20:30Z`), `time-rate`, `quality` (`low` to `ultra`),
+`fixed-detail`, `tour`, `map`, `no-city`, `no-names` and `state` (a named
+version of the world; a state holds only the layers that differ from
+`base`).
+
+A game is saved while it is played. In the browser that needs nothing, and
+`?continue` carries on from the newest save; on the desktop add
+`--saves FOLDER`, and `--continue` to carry on. F9 saves at once.
+
+O opens the settings: the size of text and a dark ground behind it, how much
+is seen, volumes, captions, how fast the view turns, and every key. They are
+kept between sessions, in the browser or in the folder `settings`
+(`--settings FOLDER`). P stops the world and takes pictures of it with a camera
+of its own; they go to the folder `pictures` (`--pictures FOLDER`) or are
+downloaded. A gamepad and a touch screen have a button for each.
+
+To play, add `--play START`, where START is `street`, `beach`, `wheel` (on
+the pier, at the foot of the big wheel), `village`, `bluff`, `shop`,
+`airport` or `LAT,LON[,HEADING]`. E uses whatever is near: a car, a boat, a
+shop's counter, the wheel. `--scenario-file scenarios/what-if-power-cut.scenario`
+and the files beside it are things to try.
+
+Seven of them are challenges against the clock, with medals. Ask for one by
+name with `--scenario NAME`, or `?scenario=NAME` in the browser; each has its
+own start. An orange marker stands at the next place to go to.
+
+| Name | What it is |
+| --- | --- |
+| `pier-triathlon` | Swim, ride and run along the beach by the pier |
+| `pier-slalom` | A boat round eight marks and home |
+| `sand-landing` | Out of the sky over the bay, and down on the sand |
+| `coast-drive` | From Pacific Palisades village down to the coast road |
+| `gift-run` | Buy a present and take it to the park on the bluff |
+| `higher-ground` | Out of the way of a storm surge at dusk |
+| `hospital-flight` | By helicopter from the beach to the roof of a hospital in Westwood |
+
+`earth-server --attempt NAME` has an automatic player attempt one.
+
+For the browser, build the client and serve it with the tiles beside it:
+
+```sh
+ci/build-web.sh
+ln -s "$PWD/data/tiles" apps/client-web/dist/tiles
+python3 -m http.server -d apps/client-web/dist 8080
+```
+
+The browser client needs a browser with WebGPU. On Linux the desktop client
+needs the X11 or Wayland, ALSA and udev development packages and a Vulkan
+driver.
+
+## Checks
+
+```sh
+ci/check.sh        # format, adapter boundaries, lints, tests, docs, browser build
+ci/gate.sh         # runs the client, the browser client and the server for real
+```
+
+`ci/gate.sh` needs the tileset. It saves a screenshot of every named view
+and the map from the desktop client and of four views from a browser tab
+into `ci/out/`, and fails if any is blank, was taken before the world
+finished loading, shows no buildings where the city should be, or holds
+more tiles than the quality tier allows.
+
+## Working on both repositories
+
+The framework is pinned to one commit of open-world in `Cargo.toml`. To change
+both together, check open-world out beside this folder and run
+`ci/use-local-core.sh`; undo it with `ci/use-local-core.sh off` before
+committing `Cargo.lock`.
+
+## Licence
+
+Code is MIT. Baked map data derived from OpenStreetMap is under the ODbL and
+is kept apart from the code. A built tileset carries its own
+`ATTRIBUTION.txt` and a manifest of every source and its licence.

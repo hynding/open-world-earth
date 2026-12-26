@@ -1,0 +1,549 @@
+//! The parts that talk to the browser.
+
+use crate::fetch_storage::Shared;
+use crate::web_microphone::{self, Hearing};
+use crate::web_socket_net::Happened;
+use ow_port_net::{Delivery, ServerAddress};
+use ow_port_platform::{PlatformCapabilities, PlatformError};
+use ow_port_storage::{StorageError, StorageRequestId, StorageResponse};
+use ow_port_telemetry::Severity;
+use std::sync::{Arc, Mutex, PoisonError};
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{XmlHttpRequest, XmlHttpRequestResponseType};
+
+/// The number of bytes in a gibibyte, the unit browsers report memory in.
+const BYTES_PER_GIBIBYTE: f64 = 1_073_741_824.0;
+
+/// Reads a property of a JavaScript object, or `None` when it is absent.
+fn property(object: &JsValue, name: &str) -> Option<JsValue> {
+    let value = js_sys::Reflect::get(object, &JsValue::from_str(name)).ok()?;
+    if value.is_undefined() || value.is_null() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+pub(crate) fn probe() -> PlatformCapabilities {
+    let navigator = web_sys::window().map(|window| window.navigator());
+    let navigator_value = navigator.as_ref().map(JsValue::from);
+    let worker_threads = navigator
+        .as_ref()
+        .map(|navigator| navigator.hardware_concurrency())
+        .filter(|threads| threads.is_finite() && *threads >= 1.0)
+        .map_or(1, |threads| threads as u32);
+    // Browsers round this down and cap it, so it is a floor, not a measure.
+    let memory_bytes = navigator_value
+        .as_ref()
+        .and_then(|navigator| property(navigator, "deviceMemory"))
+        .and_then(|value| value.as_f64())
+        .filter(|gibibytes| gibibytes.is_finite() && *gibibytes > 0.0)
+        .map(|gibibytes| (gibibytes * BYTES_PER_GIBIBYTE) as u64);
+    let touch = navigator
+        .as_ref()
+        .is_some_and(|navigator| navigator.max_touch_points() > 0);
+    PlatformCapabilities {
+        adapter_name: "web browser".to_owned(),
+        worker_threads,
+        memory_bytes,
+        local_files: false,
+        touch,
+        browser: true,
+    }
+}
+
+/// Milliseconds since the page began. A window without the clock gives 0
+/// always, with which jobs take one turn after another.
+pub(crate) fn clock_ms() -> f64 {
+    web_sys::window()
+        .and_then(|window| window.performance())
+        .map_or(0.0, |clock| clock.now())
+}
+
+pub(crate) fn require_webgpu() -> Result<(), PlatformError> {
+    let has_gpu = web_sys::window()
+        .map(|window| JsValue::from(window.navigator()))
+        .and_then(|navigator| property(&navigator, "gpu"))
+        .is_some();
+    if has_gpu {
+        Ok(())
+    } else {
+        Err(PlatformError::Unsupported(
+            "WebGPU, which this browser does not offer".to_owned(),
+        ))
+    }
+}
+
+pub(crate) fn show_message(element_id: &str, text: &str) {
+    web_sys::console::error_1(&JsValue::from_str(text));
+    let element = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id(element_id));
+    if let Some(element) = element {
+        element.set_text_content(Some(text));
+        // The page hides the element until there is something to say.
+        let _ = element.remove_attribute("hidden");
+    }
+}
+
+pub(crate) fn report_panics_to_console() {
+    std::panic::set_hook(Box::new(|info| {
+        web_sys::console::error_1(&JsValue::from_str(&info.to_string()));
+    }));
+}
+
+/// The value of the page address's query parameter `name`, if it has one.
+pub(crate) fn query_parameter(name: &str) -> Option<String> {
+    let search = web_sys::window()?.location().search().ok()?;
+    crate::parse_query(&search, name)
+}
+
+pub(crate) fn console_log(severity: Severity, line: &str) {
+    let line = JsValue::from_str(line);
+    match severity {
+        Severity::Error => web_sys::console::error_1(&line),
+        Severity::Warning => web_sys::console::warn_1(&line),
+        Severity::Debug | Severity::Info => web_sys::console::log_1(&line),
+    }
+}
+
+/// HTTP status for a whole body.
+const STATUS_OK: u16 = 200;
+/// HTTP status for the part of a body that was asked for.
+const STATUS_PARTIAL: u16 = 206;
+/// HTTP status for a path with nothing at it.
+const STATUS_NOT_FOUND: u16 = 404;
+
+fn finish(
+    shared: &Arc<Mutex<Shared>>,
+    id: StorageRequestId,
+    path: &str,
+    result: Result<Vec<u8>, StorageError>,
+) {
+    let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    let result = if shared.cancelled.remove(&id) {
+        Err(StorageError::Cancelled)
+    } else {
+        result
+    };
+    shared.finished.push(StorageResponse {
+        id,
+        path: path.to_owned(),
+        result,
+    });
+}
+
+/// Starts fetching `url`. The answer is pushed to `shared` when the browser
+/// has it. `range` is an offset and a length in bytes.
+pub(crate) fn fetch(
+    shared: &Arc<Mutex<Shared>>,
+    id: StorageRequestId,
+    path: &str,
+    url: &str,
+    range: Option<(u64, u64)>,
+) {
+    let fail = |why: String| finish(shared, id, path, Err(StorageError::Io(why)));
+    let describe = |error: JsValue| format!("{path}: {error:?}");
+    let request = match XmlHttpRequest::new() {
+        Ok(request) => request,
+        Err(error) => return fail(describe(error)),
+    };
+    if let Err(error) = request.open_with_async("GET", url, true) {
+        return fail(describe(error));
+    }
+    request.set_response_type(XmlHttpRequestResponseType::Arraybuffer);
+    if let Some((offset, length)) = range.filter(|(_, length)| *length > 0) {
+        let last = offset.saturating_add(length - 1);
+        if let Err(error) = request.set_request_header("Range", &format!("bytes={offset}-{last}")) {
+            return fail(describe(error));
+        }
+    }
+
+    let (loaded_request, loaded_shared, loaded_path) =
+        (request.clone(), Arc::clone(shared), path.to_owned());
+    let on_load = Closure::once_into_js(move || {
+        let status = loaded_request.status().unwrap_or(0);
+        let result = match status {
+            STATUS_OK | STATUS_PARTIAL => match loaded_request.response() {
+                Ok(body) if !body.is_null() && !body.is_undefined() => {
+                    let bytes = js_sys::Uint8Array::new(&body).to_vec();
+                    // A server that ignores the range sends the whole body.
+                    Ok(match range {
+                        Some((offset, length)) if status == STATUS_OK => {
+                            let start = usize::try_from(offset)
+                                .unwrap_or(usize::MAX)
+                                .min(bytes.len());
+                            let end = start
+                                .saturating_add(usize::try_from(length).unwrap_or(usize::MAX))
+                                .min(bytes.len());
+                            bytes
+                                .get(start..end)
+                                .map(<[u8]>::to_vec)
+                                .unwrap_or_default()
+                        }
+                        _ => bytes,
+                    })
+                }
+                _ => Err(StorageError::Io(format!("{loaded_path}: empty response"))),
+            },
+            STATUS_NOT_FOUND => Err(StorageError::NotFound(loaded_path.clone())),
+            other => Err(StorageError::Io(format!(
+                "{loaded_path}: HTTP status {other}"
+            ))),
+        };
+        finish(&loaded_shared, id, &loaded_path, result);
+    });
+    request.set_onload(Some(on_load.unchecked_ref()));
+
+    let (failed_shared, failed_path) = (Arc::clone(shared), path.to_owned());
+    let on_error = Closure::once_into_js(move || {
+        let why = format!("{failed_path}: the request did not complete");
+        finish(&failed_shared, id, &failed_path, Err(StorageError::Io(why)));
+    });
+    request.set_onerror(Some(on_error.unchecked_ref()));
+
+    if let Err(error) = request.send() {
+        fail(describe(error));
+    }
+}
+
+thread_local! {
+    /// The page's open sockets with the callbacks that keep them reporting.
+    /// A browser's objects stay on the thread that made them, so the
+    /// network adapter holds only a number into this list.
+    static SOCKETS: std::cell::RefCell<Vec<Option<OpenSocket>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A browser socket and the callbacks attached to it.
+struct OpenSocket {
+    socket: web_sys::WebSocket,
+    _on_open: Closure<dyn FnMut()>,
+    _on_message: Closure<dyn FnMut(web_sys::MessageEvent)>,
+    _on_error: Closure<dyn FnMut()>,
+    _on_close: Closure<dyn FnMut(web_sys::CloseEvent)>,
+}
+
+fn report(shared: &Arc<Mutex<crate::web_socket_net::Shared>>, happened: Happened) {
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .report(happened);
+}
+
+/// Starts a WebSocket to `address`; what happens to it is reported to
+/// `shared`. Gives the socket's number, or `None` when the browser
+/// refused to start one (which is reported too).
+pub(crate) fn open_socket(
+    shared: &Arc<Mutex<crate::web_socket_net::Shared>>,
+    address: &str,
+) -> Option<u32> {
+    let socket = match web_sys::WebSocket::new(address) {
+        Ok(socket) => socket,
+        Err(error) => {
+            report(shared, Happened::Closed(format!("{address}: {error:?}")));
+            return None;
+        }
+    };
+    socket.set_binary_type(web_sys::BinaryType::Arraybuffer);
+    let on_open = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut()>::new(move || report(&shared, Happened::Opened))
+    };
+    let on_message = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
+            if let Ok(buffer) = event.data().dyn_into::<js_sys::ArrayBuffer>() {
+                let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+                report(&shared, Happened::Arrived(bytes));
+            }
+        })
+    };
+    let on_error = {
+        let shared = Arc::clone(shared);
+        let address = address.to_owned();
+        Closure::<dyn FnMut()>::new(move || {
+            let why = format!("{address}: the connection failed");
+            report(&shared, Happened::Closed(why));
+        })
+    };
+    let on_close = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut(web_sys::CloseEvent)>::new(move |event: web_sys::CloseEvent| {
+            let reason = event.reason();
+            let why = if reason.is_empty() {
+                format!("the connection closed (code {})", event.code())
+            } else {
+                reason
+            };
+            report(&shared, Happened::Closed(why));
+        })
+    };
+    socket.set_onopen(Some(on_open.as_ref().unchecked_ref()));
+    socket.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
+    socket.set_onerror(Some(on_error.as_ref().unchecked_ref()));
+    socket.set_onclose(Some(on_close.as_ref().unchecked_ref()));
+    let open = OpenSocket {
+        socket,
+        _on_open: on_open,
+        _on_message: on_message,
+        _on_error: on_error,
+        _on_close: on_close,
+    };
+    SOCKETS.with_borrow_mut(|sockets| {
+        sockets.push(Some(open));
+        u32::try_from(sockets.len() - 1).ok()
+    })
+}
+
+/// Sends one binary message on a socket.
+pub(crate) fn send_on_socket(number: u32, bytes: &[u8]) -> Result<(), String> {
+    SOCKETS.with_borrow(|sockets| {
+        let open = sockets
+            .get(number as usize)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| "the connection is closed".to_owned())?;
+        open.socket
+            .send_with_u8_array(bytes)
+            .map_err(|error| format!("{error:?}"))
+    })
+}
+
+/// Closes a socket and lets go of its callbacks.
+pub(crate) fn close_socket(number: u32) {
+    let open =
+        SOCKETS.with_borrow_mut(|sockets| sockets.get_mut(number as usize).and_then(Option::take));
+    if let Some(open) = open {
+        open.socket.set_onopen(None);
+        open.socket.set_onmessage(None);
+        open.socket.set_onerror(None);
+        open.socket.set_onclose(None);
+        let _ = open.socket.close();
+    }
+}
+
+#[wasm_bindgen(module = "/src/web_transport.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = webTransportIsHere)]
+    fn web_transport_is_here() -> bool;
+
+    type TransportSession;
+    #[wasm_bindgen(constructor, catch)]
+    fn new(
+        url: &str,
+        hash: Option<Vec<u8>>,
+        opened: &Closure<dyn FnMut()>,
+        arrived: &Closure<dyn FnMut(Vec<u8>, bool)>,
+        closed: &Closure<dyn FnMut(String)>,
+    ) -> Result<TransportSession, JsValue>;
+    #[wasm_bindgen(method)]
+    fn send(this: &TransportSession, bytes: &[u8], reliable: bool);
+    #[wasm_bindgen(method)]
+    fn close(this: &TransportSession);
+}
+
+thread_local! {
+    /// The page's open WebTransport sessions, kept as [`SOCKETS`] are.
+    static SESSIONS: std::cell::RefCell<Vec<Option<OpenSession>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A browser session and the callbacks attached to it.
+struct OpenSession {
+    session: TransportSession,
+    _on_open: Closure<dyn FnMut()>,
+    _on_message: Closure<dyn FnMut(Vec<u8>, bool)>,
+    _on_close: Closure<dyn FnMut(String)>,
+}
+
+/// Starts a WebTransport session with a server; what happens to it is
+/// reported to `shared`. Gives the session's number, or `None` when the
+/// browser would not start one (which is reported too).
+pub(crate) fn open_session(
+    shared: &Arc<Mutex<crate::web_socket_net::Shared>>,
+    address: &ServerAddress,
+) -> Option<u32> {
+    if !web_transport_is_here() {
+        let why = "this browser has no WebTransport".to_owned();
+        report(shared, Happened::Closed(why));
+        return None;
+    }
+    let on_open = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut()>::new(move || report(&shared, Happened::Opened))
+    };
+    let on_message = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut(Vec<u8>, bool)>::new(move |bytes: Vec<u8>, reliable: bool| {
+            let delivery = if reliable {
+                Delivery::ReliableOrdered
+            } else {
+                Delivery::Unreliable
+            };
+            report(&shared, Happened::Message(delivery, bytes));
+        })
+    };
+    let on_close = {
+        let shared = Arc::clone(shared);
+        Closure::<dyn FnMut(String)>::new(move |why: String| {
+            report(&shared, Happened::Closed(why));
+        })
+    };
+    let session = TransportSession::new(
+        &format!("https://{}/", address.machine()),
+        address.certificate.map(|hash| hash.0.to_vec()),
+        &on_open,
+        &on_message,
+        &on_close,
+    );
+    let session = match session {
+        Ok(session) => session,
+        Err(error) => {
+            report(shared, Happened::Closed(format!("{address}: {error:?}")));
+            return None;
+        }
+    };
+    let open = OpenSession {
+        session,
+        _on_open: on_open,
+        _on_message: on_message,
+        _on_close: on_close,
+    };
+    SESSIONS.with_borrow_mut(|sessions| {
+        sessions.push(Some(open));
+        u32::try_from(sessions.len() - 1).ok()
+    })
+}
+
+/// Sends one message on a session. A session that has ended loses it, and
+/// has reported that it ended.
+pub(crate) fn send_on_session(number: u32, bytes: &[u8], reliable: bool) {
+    SESSIONS.with_borrow(|sessions| {
+        if let Some(open) = sessions.get(number as usize).and_then(Option::as_ref) {
+            open.session.send(bytes, reliable);
+        }
+    });
+}
+
+/// Closes a session, which reports nothing more, and lets go of its
+/// callbacks.
+pub(crate) fn close_session(number: u32) {
+    let open = SESSIONS
+        .with_borrow_mut(|sessions| sessions.get_mut(number as usize).and_then(Option::take));
+    if let Some(open) = open {
+        open.session.close();
+    }
+}
+
+#[wasm_bindgen(module = "/src/microphone.js")]
+extern "C" {
+    type Microphone;
+    #[wasm_bindgen(constructor)]
+    fn new(
+        opened: &Closure<dyn FnMut(f64)>,
+        heard: &Closure<dyn FnMut(Vec<f32>)>,
+        failed: &Closure<dyn FnMut(String)>,
+    ) -> Microphone;
+    #[wasm_bindgen(method)]
+    fn close(this: &Microphone);
+}
+
+/// The microphone while it is open, and the callbacks attached to it.
+struct OpenMicrophone {
+    microphone: Microphone,
+    _opened: Closure<dyn FnMut(f64)>,
+    _heard: Closure<dyn FnMut(Vec<f32>)>,
+    _failed: Closure<dyn FnMut(String)>,
+}
+
+thread_local! {
+    /// The page's one microphone, while it is open.
+    static MICROPHONE: std::cell::RefCell<Option<OpenMicrophone>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Asks the browser for the microphone; what comes of it and what is heard
+/// is put in `hearing`.
+pub(crate) fn open_microphone(hearing: &Arc<Mutex<Hearing>>) {
+    close_microphone();
+    let opened = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(f64)>::new(move |rate_hz: f64| {
+            web_microphone::lock(&hearing).opened(rate_hz);
+        })
+    };
+    let heard = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(Vec<f32>)>::new(move |samples: Vec<f32>| {
+            web_microphone::lock(&hearing).heard(&samples);
+        })
+    };
+    let failed = {
+        let hearing = Arc::clone(hearing);
+        Closure::<dyn FnMut(String)>::new(move |why: String| {
+            web_microphone::lock(&hearing).failed(why);
+        })
+    };
+    let open = OpenMicrophone {
+        microphone: Microphone::new(&opened, &heard, &failed),
+        _opened: opened,
+        _heard: heard,
+        _failed: failed,
+    };
+    MICROPHONE.with_borrow_mut(|held| *held = Some(open));
+}
+
+/// Gives the microphone back to the browser.
+pub(crate) fn close_microphone() {
+    if let Some(open) = MICROPHONE.with_borrow_mut(Option::take) {
+        open.microphone.close();
+    }
+}
+
+/// What follows the `#` in the page's address.
+pub(crate) fn page_fragment() -> Option<String> {
+    let hash = web_sys::window()?.location().hash().ok()?;
+    let fragment = hash.trim_start_matches('#');
+    (!fragment.is_empty()).then(|| fragment.to_owned())
+}
+
+/// The text this browser keeps for this site under `name`.
+pub(crate) fn kept_text(name: &str) -> Option<String> {
+    let storage = web_sys::window()?.local_storage().ok().flatten()?;
+    storage.get_item(name).ok().flatten()
+}
+
+/// Has this browser keep `text` for this site under `name`.
+pub(crate) fn keep_text(name: &str, text: &str) -> Result<(), String> {
+    let storage = web_sys::window()
+        .and_then(|window| window.local_storage().ok().flatten())
+        .ok_or("this browser keeps nothing for the page")?;
+    storage
+        .set_item(name, text)
+        .map_err(|_| "this browser has no more room for the page".to_owned())
+}
+
+/// The number this browser keeps for this site so that a server knows the
+/// device again, made on first use. Private browsing may refuse to keep
+/// it; then every visit gets a new one.
+pub(crate) fn device_token() -> u64 {
+    const KEY: &str = "open-world-earth.device-token";
+    let storage = web_sys::window().and_then(|window| window.local_storage().ok().flatten());
+    let kept = storage
+        .as_ref()
+        .and_then(|storage| storage.get_item(KEY).ok().flatten())
+        .and_then(|text| text.parse::<u64>().ok())
+        .filter(|token| *token != 0);
+    if let Some(token) = kept {
+        return token;
+    }
+    // Two draws of 2^26 each: 52 bits, which a JavaScript number holds.
+    let draw = || (js_sys::Math::random() * 67_108_864.0) as u64;
+    let token = ((draw() << 26) | draw()).max(1);
+    if let Some(storage) = storage {
+        let _ = storage.set_item(KEY, &token.to_string());
+    }
+    token
+}

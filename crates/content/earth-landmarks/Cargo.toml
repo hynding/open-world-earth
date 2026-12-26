@@ -1,0 +1,17 @@
+[package]
+name = "earth-landmarks"
+description = "The landmarks of Santa Monica and Pacific Palisades, built by hand from open-world's pieces."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-geo.workspace = true
+ow-assembly.workspace = true
+ow-runtime.workspace = true
+
+[lints]
+workspace = true

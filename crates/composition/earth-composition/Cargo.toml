@@ -1,0 +1,50 @@
+[package]
+name = "earth-composition"
+description = "Assembles the simulation from adapters, shared by the client and server apps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-runtime.workspace = true
+ow-assembly.workspace = true
+ow-port-render.workspace = true
+ow-port-platform.workspace = true
+ow-port-ui.workspace = true
+ow-port-voice.workspace = true
+ow-port-geodata.workspace = true
+ow-port-telemetry.workspace = true
+ow-world.workspace = true
+ow-sky.workspace = true
+ow-geo.workspace = true
+ow-port-audio.workspace = true
+ow-scenario.workspace = true
+ow-rules.workspace = true
+ow-session.workspace = true
+ow-sound.workspace = true
+ow-weather.workspace = true
+ow-port-script.workspace = true
+ow-port-task.workspace = true
+ow-port-physics.workspace = true
+ow-null.workspace = true
+ow-port-net.workspace = true
+ow-port-storage.workspace = true
+earth-physics-rapier.workspace = true
+earth-codec-image.workspace = true
+earth-landmarks.workspace = true
+earth-echo-sonora.workspace = true
+earth-voice-opus.workspace = true
+earth-script-rhai.workspace = true
+earth-script-wasm.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+earth-physics-avian.workspace = true
+
+[dev-dependencies]
+ow-tile-store.workspace = true
+ow-conformance.workspace = true
+
+[lints]
+workspace = true

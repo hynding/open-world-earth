@@ -1,0 +1,1690 @@
+#!/usr/bin/env bash
+# The phase gate: runs the real applications and checks what they produce.
+#
+#   1. The desktop client draws the Earth from the built tileset at every
+#      named view, from space down to the pavement, and saves a frame of
+#      each. Views of the city must show buildings and stay within the
+#      tier's tile memory.
+#   2. The desktop client draws the map view.
+#   3. The desktop client plays: a person is put on the beach, in the
+#      village and under the bluff, a scripted
+#      player runs into the sea and swims, and another gets into the car
+#      and drives down the street. A player on a jetpack lifts off, one
+#      rides the motorcycle, one swims out and takes the boat, one takes
+#      off in the aeroplane from the airport, one takes a helicopter up
+#      from beside the beach, and one starts high over the beach, falls,
+#      opens the wingsuit and then the parachute, and comes down in the
+#      sea. One walks in through the door of a shop and
+#      buys something, with shops and people out around them, and one
+#      types the name of a kind of place and is shown the way to it. The
+#      client's log must say each happened and that nobody on the ground
+#      is under it or over it.
+#   4. The browser client draws four views in a WebGPU tab, within the
+#      browser's tile memory, and puts a player on the beach.
+#   5. Both still draw the phase 0 test scene.
+#   6. The dedicated server ticks at its rate with no window, and keeps a
+#      banned player out after it has been stopped and started again.
+#   7. The living world: the desktop client stands a player on a street
+#      on a rainy evening and on the same evening held clear, and the
+#      rain must be told, traffic must be out and the wet frame must be
+#      the darker. A scripted scenario written in Rhai is played and
+#      recorded in the desktop client, and the dedicated server must play
+#      the recording back to the same world. The dedicated server lets a
+#      whole day pass on the real streets, and the day must have rain for
+#      part of it, more cars at the rush than at night and people out by
+#      day. And the whole run of the phase 4 gate: from the aeroplane at
+#      the airport to freefall, wingsuit, parachute and the sea.
+#   8. Damage: a player drives a car into a young tree in Ocean Park and
+#      brings it down, and the game is saved on the way out. A second run
+#      carries on from the save and must find the tree still down without
+#      anyone striking it. A third drives at speed into the wall of a
+#      timber shop and must knock a hole in it, and a fourth drives into
+#      a masonry wall in town, which must hold and leave the car the
+#      worse for it.
+#   9. Events: a car knocks someone down on a real street, who is thrown,
+#      lies and is fined for. A player pushes a passer-by over with the
+#      law set to answer at once, and an officer must come on foot and
+#      hand out the penalty. The earthquake scenario shakes the street,
+#      walls must come down, and a second run carried on from its save
+#      must find them down. A player makes friends with the dog, which
+#      must follow. The submersible is taken to the floor of the bay. A
+#      fish is landed from the beach, the bicycle is ridden, and the
+#      player's car runs into a car in traffic, which must stop. A wave
+#      is caught and ridden, and the storm surge scenario floats the
+#      player off the beach.
+#  10. Together: the dedicated server listens on a WebSocket with 150 ms
+#      of delay added each way, and eight players join it at once: six
+#      desktop clients with nothing drawn, one drawn desktop client and
+#      one browser tab. The server must count eight, each drawn client
+#      must be told of eight and show the street, and what the server
+#      says must reach a player.
+#  11. Secure: everything in a session is encrypted. The browser's side of
+#      the connection and of the microphone are tried by themselves. Then
+#      a server is started with an address made for it, and two desktop
+#      clients and a browser tab join it by that address. One player and
+#      the tab speak, and each must be heard by the other two.
+#
+#   ci/gate.sh             every part
+#   ci/gate.sh desktop     only the desktop client
+#   ci/gate.sh browser     only the browser client
+#   ci/gate.sh server      only the dedicated server
+#   ci/gate.sh play        only the play steps of both clients
+#   ci/gate.sh living      only the living world: weather, traffic, the
+#                          recorded scenario and the day
+#   ci/gate.sh damage      only damage: a felled tree, a save, a hole in a
+#                          wall and a crash
+#   ci/gate.sh events      only events: a knock-down, the law, the
+#                          earthquake, the dog and the submersible
+#   ci/gate.sh greater     only greater Los Angeles: the third region, built
+#                          from its region file if it is not there (most
+#                          of an hour), places in it, and a browser tab
+#                          on it packed into one file
+#   ci/gate.sh servers     only two servers sharing the street, with players
+#                          walking from one to the other
+#   ci/gate.sh crossings   only three servers in a row, with an aeroplane
+#                          flown and a boat and a submersible taken from
+#                          one to the next;
+#                          a few minutes, with no browser client to build
+#   ci/gate.sh together    only the shared session: a server and eight
+#                          players on desktop and in a browser
+#   ci/gate.sh secure      only an encrypted session with voices, on desktop
+#                          and in a browser
+#
+# Needs a tileset in data/tiles (or the folder named by TILES); build one
+# with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
+#
+# Evidence is left in ci/out/. Without a display, the desktop client runs
+# under xvfb-run; a software Vulkan driver is enough. Needs ImageMagick,
+# Node with Playwright, and what ci/build-web.sh needs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=ci/out
+part="${1:-all}"
+case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure]" >&2; exit 2 ;; esac
+wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
+tiles="${TILES:-data/tiles}"
+mkdir -p "$out"
+# How long one run of the desktop client may take, in seconds. Software
+# rendering on a busy machine needs most of an hour for the longest step.
+patience="${GATE_PATIENCE_SECONDS:-3600}"
+step() { printf '\n== %s\n' "$1"; }
+
+if [ ! -f "$tiles/terrain/base/index.txt" ]; then
+    echo "no tileset in $tiles; see the top of this script for how to build one" >&2
+    exit 1
+fi
+
+# Fails unless the image has real variety in it: a blank or single-colour
+# frame has a standard deviation of zero.
+minimum_deviation=0.03
+not_blank() {
+    local deviation
+    deviation="$(convert "$1" -colorspace Gray -format '%[fx:standard_deviation]' info:)"
+    if ! awk -v d="$deviation" -v m="$minimum_deviation" 'BEGIN { exit !(d > m) }'; then
+        echo "$1 looks blank (standard deviation $deviation)" >&2
+        return 1
+    fi
+    echo "$1 drawn (standard deviation $deviation)"
+}
+
+# Runs the desktop client with the given arguments, under a virtual display
+# when there is no real one. The log goes to the file named first.
+desktop() {
+    local log="$1" status=0; shift
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        timeout "$patience" target/debug/earth-client "$@" > "$log" 2>&1 || status=$?
+    else
+        timeout "$patience" xvfb-run -a -s "-screen 0 1280x720x24" target/debug/earth-client "$@" > "$log" 2>&1 || status=$?
+    fi
+    if [ "$status" = 124 ]; then
+        echo "the desktop client was stopped after $patience seconds without finishing; its log is $log" >&2
+    elif [ "$status" != 0 ]; then
+        echo "the desktop client ended with status $status; its log is $log" >&2
+    fi
+    return "$status"
+}
+
+# The frame each desktop capture is taken on. The terrain must have settled
+# before it, which the client's log shows.
+capture_frame=200
+# How far apart two renderers' pictures of one view may be once both are
+# shrunk to 32 by 18: the root mean square difference, as a fraction of
+# full brightness.
+renderers_apart_most=0.08
+views="globe california bay street village pier palisades ridge"
+# The views close enough to the region that its buildings must be drawn.
+city_views="street village pier palisades ridge"
+web_views="globe bay pier palisades"
+
+# For a view of the city: buildings must be drawn, and the tiles held must
+# fit the tier's allowance.
+check_city() {
+    local view="$1" log="$2" shown used allowed
+    case " $city_views " in *" $view "*) ;; *) return 0 ;; esac
+    if [ ! -f "$tiles/built/base/index.txt" ]; then
+        echo "$view: the tileset has no built layer" >&2
+        return 1
+    fi
+    shown="$(sed -n 's/.*built: \([0-9]*\) tiles shown.*/\1/p' "$log")"
+    used="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1/p' "$log")"
+    allowed="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\2/p' "$log")"
+    if [ -z "$shown" ] || [ "$shown" -lt 1 ]; then
+        echo "$view: no built tiles are drawn" >&2
+        return 1
+    fi
+    if [ -z "$used" ] || [ "$used" -gt "$allowed" ]; then
+        echo "$view: tiles use ${used:-?} MB of ${allowed:-?} MB allowed" >&2
+        return 1
+    fi
+    echo "  $shown built tiles drawn; tiles use $used MB of $allowed MB allowed"
+}
+
+cargo build --quiet -p earth-client -p earth-server
+
+# Nobody on foot, in a car or on a motorcycle is ever under the ground or
+# in the air. The client says how high the player is each time what they
+# are doing changes, once the ground there is drawn; $1 names the capture
+# and $2 is its log. A log that never says so fails too, unless $3 is
+# "if-said", for a run that need not touch the ground at all.
+on_the_ground() {
+    local above value
+    above="$(sed -n 's/.*play: now \(on foot\|driving\|riding\) at .*, \(-\?[0-9.]*\) m above the ground/\2/p' "$2")"
+    if [ -z "$above" ]; then
+        [ "${3:-}" = "if-said" ] && return 0
+        echo "$1: the log never says how high the player stands" >&2
+        exit 1
+    fi
+    for value in $above; do
+        if ! awk -v v="$value" 'BEGIN { exit !(v > -0.5 && v < 3.0) }'; then
+            echo "$1: the player was $value m above the ground" >&2
+            exit 1
+        fi
+    done
+}
+
+# Fails unless the browser capture named $1 kept its tiles within the
+# browser's allowance, as its log reports them.
+fits_browser_memory() {
+    local used allowed
+    used="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1/p' "$out/web-$1.log" | head -n 1)"
+    allowed="$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\2/p' "$out/web-$1.log" | head -n 1)"
+    if [ -z "$used" ] || [ "$used" -gt "$allowed" ]; then
+        echo "$1: tiles use ${used:-?} MB of ${allowed:-?} MB allowed in the browser" >&2
+        exit 1
+    fi
+    echo "  tiles use $used MB of $allowed MB allowed"
+}
+
+if wanted desktop; then
+step "desktop client: the Earth at each view"
+for view in $views; do
+    rm -f "$out/native-$view.png"
+    desktop "$out/native-$view.log" --tiles "$tiles" --view "$view" --fixed-detail \
+        --capture "$out/native-$view.png" --frames "$capture_frame"
+    settled="$(sed -n 's/.*terrain settled after \([0-9]*\) frames: \(.*\)/\1 \2/p' "$out/native-$view.log")"
+    if [ -z "$settled" ]; then
+        echo "$view: the terrain never settled; see $out/native-$view.log" >&2
+        exit 1
+    fi
+    if [ "${settled%% *}" -ge "$capture_frame" ]; then
+        echo "$view: the terrain settled after the capture (frame ${settled%% *})" >&2
+        exit 1
+    fi
+    if grep -q '^\[\(warning\|error\)\]' "$out/native-$view.log"; then
+        echo "$view: the client reported problems:" >&2
+        grep '^\[\(warning\|error\)\]' "$out/native-$view.log" >&2
+        exit 1
+    fi
+    not_blank "$out/native-$view.png"
+    echo "  settled at frame ${settled%% *}: ${settled#* }"
+    check_city "$view" "$out/native-$view.log"
+done
+
+step "desktop client: the map view"
+rm -f "$out/native-map.png"
+desktop "$out/native-map.log" --tiles "$tiles" --view 34.0115,-118.4950,1,0,0 --map --fixed-detail \
+    --capture "$out/native-map.png" --frames "$capture_frame"
+grep -q 'terrain settled' "$out/native-map.log" || { echo "map: never settled" >&2; exit 1; }
+not_blank "$out/native-map.png"
+check_city pier "$out/native-map.log"
+fi
+
+if wanted desktop || [ "$part" = play ] || [ "$part" = living ] || [ "$part" = damage ] || [ "$part" = events ] || [ "$part" = scale ] || [ "$part" = greater ]; then
+# Runs a scripted player and checks the log. $1 names the capture, $2 is
+# what the player must end up doing; the rest are client arguments.
+play() {
+    local name="$1" doing="$2" log="$out/native-$1.log" last above; shift 2
+    rm -f "$out/native-$name.png"
+    desktop "$log" --tiles "$tiles" --fixed-detail --capture "$out/native-$name.png" "$@"
+    if grep -q '^\[\(warning\|error\)\]' "$log"; then
+        echo "$name: the client reported problems:" >&2
+        grep '^\[\(warning\|error\)\]' "$log" >&2
+        exit 1
+    fi
+    last="$(grep 'play: now ' "$log" | tail -n 1)"
+    case "$last" in
+        *"play: now $doing at"*) ;;
+        *) echo "$name: the player should end up $doing; the log's last word is: ${last:-nothing}" >&2; exit 1 ;;
+    esac
+    case "$doing" in
+        "on foot"|driving|riding) on_the_ground "$name" "$log" ;;
+        *) on_the_ground "$name" "$log" if-said ;;
+    esac
+    not_blank "$out/native-$name.png"
+    echo "  ${last#*earth_viewer: }"
+}
+# Fails unless the log of the capture named $1 says the player was, at some
+# time, doing each of the things named after it.
+went_through() {
+    local name="$1" doing; shift
+    for doing in "$@"; do
+        if ! grep -q "play: now $doing at" "$out/native-$name.log"; then
+            echo "$name: the player was never $doing" >&2
+            exit 1
+        fi
+    done
+}
+# Fails unless the log of the capture named $1 has a line matching each
+# of the patterns named after it.
+said() {
+    local name="$1" pattern; shift
+    for pattern in "$@"; do
+        if ! grep -q "$pattern" "$out/native-$name.log"; then
+            echo "$name: the log never says: $pattern" >&2
+            exit 1
+        fi
+    done
+}
+fi
+
+if wanted desktop || [ "$part" = play ]; then
+step "desktop client: play"
+play play-beach "on foot" --play beach --frames 260
+play play-village "on foot" --play village --frames 260
+play play-bluff "on foot" --play bluff --frames 260
+play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
+    --script '100:+w 100:+shift'
+play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+# Phase 4, stage 1: the gear, the vehicles and the way down from the sky.
+play play-jetpack "on a jetpack" --play beach --frame-seconds 0.1 --frames 200 \
+    --script '100:f 105:+space 150:-space 150:+w'
+play play-ride "riding" --play street --frame-seconds 0.1 --frames 220 \
+    --script '100:+a 108:-a 112:e 120:+w 165:-w 165:+s 200:-s'
+# The boat is moored in the first water deep enough off the beach. The
+# player runs and swims out, trying the boat every three seconds; once it
+# is under way it will not let them out again.
+play play-boat "boating" --play beach --frame-seconds 0.1 --frames 520 \
+    --script '100:+w 100:+shift 200:e 230:e 260:e 290:e 320:e 350:e 380:e 410:e 440:e'
+went_through play-boat "on foot" swimming
+# The dinghy is moored beside the boat: the player starts in the water, swims
+# to it, hauls in the sail and turns it off the beach.
+play play-sail "sailing" --play 34.00962,-118.50085,35 --time 2024-12-20T23:00Z \
+    --rule weather.fixed=1 --frame-seconds 0.1 --frames 250 \
+    --script '3:+w 145:e 160:+a 215:-a'
+went_through play-sail swimming
+# The jet ski is moored on the boat's other side.
+play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-20T23:00Z \
+    --rule weather.fixed=1 --frame-seconds 0.1 --frames 200 \
+    --script '3:+w 145:e 185:+a'
+went_through play-jet-ski swimming
+play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
+    --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
+went_through play-fly "on foot"
+# The helicopter stands on the open ground behind the start: into it, up
+# with Space, and away over the car park and the beach.
+play play-helicopter "flying a helicopter" --play 34.0105,-118.4985,315 \
+    --frame-seconds 0.1 --frames 250 \
+    --script '3:+right 15:-right 16:+w 86:e 90:-w 92:+space 180:+w 210:-space'
+went_through play-helicopter "on foot"
+# The big wheel on the pier: the player starts on the deck, not in the
+# water under it, walks to the foot of the wheel and is carried round.
+play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
+    --time 2024-09-05T01:20Z --script '45:+w 73:-w 75:e'
+went_through play-wheel "on foot"
+# The roller coaster beside it: once the pier is drawn, the player climbs the
+# steps to the platform, waits for the train, which is in from 57 to 92
+# seconds of play, and is carried up the lift.
+play play-coaster "riding the roller coaster" --play coaster --frame-seconds 0.133 --frames 790 \
+    --time 2024-09-04T22:30Z --script '250:+w 283:-w 480:e'
+went_through play-coaster "on foot"
+# The hall of the carousel on the same pier: in through the front door, up on
+# to the deck, wait for it to stand, and on to a horse.
+play play-carousel "riding the carousel" --play carousel --frame-seconds 0.133 --frames 640 \
+    --time 2024-09-04T22:30Z --script '510:+w 538:-w 560:e'
+went_through play-carousel "on foot"
+play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
+play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
+    --script '110:f'
+play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds 0.1 \
+    --frames 250 --script '100:f 110:f'
+# One unbroken fall from 1,500 m: freefall, wingsuit, parachute, sea.
+play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
+    --frames 1500 --script '110:f 500:f'
+went_through play-fall-to-sea "in freefall" gliding "under a parachute"
+# From the sand beside the pier up one of its ladders.
+play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1 \
+    --frames 160 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
+# A swimmer calls for help beside the player, and a lifeguard fetches them. They
+# are quicker here than they are, for a shorter film.
+play play-rescue "swimming" --play 34.0092,-118.4998,210 --frame-seconds 0.1 --frames 345 \
+    --rule rescue.calls_an_hour=3600 --rule rescue.within_m=11 \
+    --rule rescue.sets_out_after_s=1 --rule rescue.runs_m_s=15 --rule rescue.swims_m_s=5 \
+    --rule time.fixed_hour=14 --weather clear
+said play-rescue 'play: a swimmer is in trouble [0-9]* m off the beach' \
+    'play: a lifeguard comes running from [0-9]* m away'
+# Phase 4, stage 2: a real shop on the Third Street Promenade. The player
+# walks in through its door, asks to be served and buys the first thing on
+# the shelves; shops and people are out around them.
+play play-shop "on foot" --play shop --frame-seconds 0.1 --frames 170 \
+    --script '110:+w 127:-w 135:e 150:1'
+said play-shop 'play: around the players [1-9][0-9]* shops have their doors open and [1-9][0-9]* people' \
+    'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left' \
+    'play: money is now \$'
+echo "  $(grep -o 'a player bought .*' "$out/native-play-shop.log" | tail -n 1)"
+# The player turns round, types the name of a kind of place and is shown
+# the way to the nearest one.
+play play-find "on foot" --play shop --frame-seconds 0.1 --frames 165 \
+    --script '110:+left 127:-left 130:t 132:c 134:a 136:f 138:e 140:enter'
+said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
+echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
+# The player takes out the phone, looks at the weather and calls a cab to the
+# beach.
+play play-phone "on foot" --play shop --frame-seconds 0.1 --frames 300 \
+    --script '110:n 114:1 118:9 122:3 126:2' --rule economy.starting_money=60
+said play-phone 'play: a cab took a player to Santa Monica Beach for \$[0-9.]*'
+# Early in the morning sea lions lie on the sand near the pier, and make for the
+# water when the player walks up to them.
+play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
+    --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 \
+    --rule rescue.enabled=0 --weather clear
+said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
+    'play: the sea lions on the sand make for the water'
+# On a warm afternoon a rattlesnake in the hills rattles at the player who comes
+# up to it.
+play play-snake "on foot" --play 34.057998,-118.560265,0 --frame-seconds 0.1 --frames 190 \
+    --script '110:+w 184:-w' --rule snakes.hill_share=1 --rule time.fixed_hour=14.5 \
+    --weather clear
+said play-snake 'play: a rattlesnake rattles at a player'
+# On the morning of 8 April 2024 the moon covered half of the sun over the pier.
+play play-eclipse "on foot" --play 34.0106,-118.4966,150 --time 2024-04-08T18:12Z \
+    --frame-seconds 0.1 --frames 134 --weather clear \
+    --script '100:p 104:+up 118:-up 118:+r 130:-r 131:h'
+said play-eclipse 'play: an eclipse over the players: The moon is passing before the sun'
+# A tree by the street burns, and a fire engine comes and puts it out.
+play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 410 \
+    --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
+    --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
+said play-tree-fire 'play: a fire engine came after [0-9]* s' 'play: a fire crew put out a tree'
+# The player lifts a crate off the road, sets it down behind the parked car,
+# ties the two together with a rope from the bag and drives off with it.
+play play-tow "driving" --play street --carry rope --frame-seconds 0.1 --frames 420 \
+    --weather clear --rule economy.starter_gear=0 --rule traffic.density=0 \
+    --script '60:+w 74:-w 85:+a 97:-a 110:+c 114:e 125:-c 130:+s 145:-s 150:+d 172:-d 180:e
+              200:i 205:1 210:i 215:+d 221:-d 230:+w 246:-w 262:i 267:1 272:i 280:e 285:+w'
+said play-tow 'play: a player lifted something of' 'play: a player tied a rope between two things'
+fi
+
+if wanted desktop; then
+step "desktop client: the test scene"
+rm -f "$out/native-test-scene.png"
+desktop "$out/native-test-scene.log" --test-scene --capture "$out/native-test-scene.png" --frames 120
+not_blank "$out/native-test-scene.png"
+fi
+
+if wanted browser || [ "$part" = play ] || [ "$part" = together ] || [ "$part" = scale ] || [ "$part" = servers ] || [ "$part" = greater ] || [ "$part" = secure ]; then
+step "browser client: build"
+ci/build-web.sh > "$out/web-build.log" 2>&1
+echo "built; see $out/web-build.log"
+fi
+
+if wanted browser; then
+step "browser client: the Earth"
+for view in $web_views; do
+    rm -f "$out/web-$view.png"
+    node ci/web-capture.mjs apps/client-web/dist "$out/web-$view.png" --tiles "$tiles" \
+        --query "view=$view&fixed-detail" --wait-for "terrain settled" --seconds 1800 \
+        | tee "$out/web-$view.log"
+    not_blank "$out/web-$view.png"
+    fits_browser_memory "$view"
+done
+fi
+
+if wanted browser || [ "$part" = play ]; then
+step "browser client: play"
+rm -f "$out/web-play-beach.png"
+node ci/web-capture.mjs apps/client-web/dist "$out/web-play-beach.png" --tiles "$tiles" \
+    --query "play=beach&fixed-detail" --wait-for "terrain settled" --seconds 1800 \
+    | tee "$out/web-play-beach.log"
+not_blank "$out/web-play-beach.png"
+if ! grep -q 'play: now on foot at' "$out/web-play-beach.log"; then
+    echo "play in the browser: the player never stood on the beach" >&2
+    exit 1
+fi
+on_the_ground "play in the browser" "$out/web-play-beach.log"
+fits_browser_memory play-beach
+fi
+
+if wanted browser; then
+step "browser client: the test scene"
+rm -f "$out/web-test-scene.png"
+node ci/web-capture.mjs apps/client-web/dist "$out/web-test-scene.png" --query "scene=test" --seconds 25
+not_blank "$out/web-test-scene.png"
+fi
+
+if wanted server; then
+step "dedicated server"
+# Five seconds of frames; the last status line must show the world advancing
+# at the tick rate, give or take a tenth.
+target/debug/earth-server --frames 300 | tee "$out/server.log"
+tail -n 1 "$out/server.log" | awk '
+    { tick = $2; entities = $4 }
+    END {
+        if (tick < 270 || tick > 300) { print "server reached tick " tick ", expected about 300" > "/dev/stderr"; exit 1 }
+        if (entities < 1) { print "server world is empty" > "/dev/stderr"; exit 1 }
+    }'
+
+step "dedicated server: a ban outlasts the server"
+# Bo is banned, and the server is stopped and started again on the same
+# list. The same device under another name must be told it is banned, and
+# must be let in once the ban is lifted.
+bans="$out/bans.txt"
+moderators="$out/moderators.txt"
+servers="$out/servers.txt"
+console="$out/bans-console"
+rm -f "$bans" "$moderators" "$servers" "$console" "$out"/bans-*.log
+serving=""
+stop_serving() {
+    # In a group: a redirection on a bare exec would stay on the gate itself.
+    { exec 9>&-; } 2>/dev/null || true
+    [ -z "$serving" ] || { kill "$serving" 2>/dev/null || true; wait "$serving" 2>/dev/null || true; }
+    serving=""
+    rm -f "$console"
+}
+trap stop_serving EXIT
+# Starts the server, writing its log to $1, and sets $address.
+serve_bans() {
+    mkfifo "$console"
+    target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
+        --name "The door" --bans "$bans" --moderators "$moderators" < "$console" > "$1" 2>&1 &
+    serving=$!
+    exec 9> "$console"
+    bans_say "$1" 'listening on ws://'
+    address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$1" | head -n 1)"
+}
+# Waits a minute at most for the log $1 to say $2.
+bans_say() {
+    local waited=0
+    until grep -q "$2" "$1" 2>/dev/null; do
+        [ "$waited" -lt 60 ] || { echo "bans: $1 never said \"$2\"" >&2; exit 1; }
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+# Has the device numbered 9020 try to join as $1, writing its log to $2.
+bans_join() {
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 600 \
+        --connect "$address" --name "$1" --token 9020 > "$2" 2>&1 || true
+}
+serve_bans "$out/bans-first.log"
+bans_join Bo "$out/bans-Bo.log" &
+joining=$!
+bans_say "$out/bans-first.log" 'lobby: Bo joined'
+echo "ban Bo" >&9
+wait "$joining"
+grep -q 'session: refused: You have been banned from this server' "$out/bans-Bo.log" \
+    || { echo "bans: Bo was never told of the ban" >&2; exit 1; }
+stop_serving
+serve_bans "$out/bans-second.log"
+bans_join Robert "$out/bans-Robert.log"
+grep -q 'session: refused: You are banned from this server' "$out/bans-Robert.log" \
+    || { echo "bans: the banned device was let in after the server started again" >&2; exit 1; }
+echo "unban Bo" >&9
+bans_say "$out/bans-second.log" 'lobby: Bo may come back'
+bans_join Bo "$out/bans-back.log"
+grep -q 'session: welcomed to "The door" as Bo' "$out/bans-back.log" \
+    || { echo "bans: Bo was kept out after the ban was lifted" >&2; exit 1; }
+
+# Another device chooses this server from a list, by the number it has
+# there: the first on the list is not there to be chosen. While it is in,
+# whoever runs the server makes it a moderator, which is kept.
+printf '# Servers\nws://127.0.0.1:1 nobody\n%s ours\n' "$address" > "$servers"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 900 \
+    --servers "$servers" --name Chooser --token 9021 --script '200:1 300:2' \
+    > "$out/bans-chooser.log" 2>&1 &
+joining=$!
+bans_say "$out/bans-second.log" 'lobby: Chooser joined'
+echo "moderator Chooser" >&9
+bans_say "$out/bans-second.log" 'lobby: Chooser is a moderator'
+wait "$joining"
+grep -q 'session: welcomed to "The door" as Chooser' "$out/bans-chooser.log" \
+    || { echo "servers: the server chosen from the list was not joined" >&2; exit 1; }
+stop_serving
+grep -q '^000000000000233d Chooser$' "$moderators" \
+    || { echo "moderators: the moderator was not kept" >&2; exit 1; }
+trap - EXIT
+if [ "$(grep -vc '^#' "$bans")" -ne 0 ]; then
+    echo "bans: the lifted ban is still in the file" >&2
+    exit 1
+fi
+rm -f "$bans" "$moderators" "$servers"
+echo "  Bo: $(sed -n 's/.*session: \(refused: .*\)/\1/p' "$out/bans-Bo.log" "$out/bans-Robert.log" | tr '\n' ' ')then welcomed, and chose the server from a list"
+
+step "dedicated server: a desktop player over UDP on a poor line"
+# Two in a hundred datagrams are lost each way and every one is 40 ms late.
+# What the player presses must still reach the server, whose log says that
+# they joined a game, and another player must come in over WebSocket at the
+# same door.
+rm -f "$out"/udp-*.log
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play 34.009762,-118.498245,135 \
+    --name "The sand" < /dev/null > "$out/udp-server.log" 2>&1 &
+serving=$!
+trap stop_serving EXIT
+bans_say "$out/udp-server.log" 'listening on ws://'
+address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$out/udp-server.log" | head -n 1)"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 1200 \
+    --connect "udp${address#ws}" --loss-percent 2 --lag-ms 40 --name Uma --token 9031 \
+    --script '700:e' > "$out/udp-Uma.log" 2>&1 &
+joining=$!
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 1200 \
+    --connect "$address" --name Wes --token 9032 > "$out/udp-Wes.log" 2>&1
+wait "$joining"
+stop_serving
+trap - EXIT
+if grep '^\[\(warning\|error\)\]' "$out"/udp-*.log >&2; then
+    echo "udp: problems were reported" >&2
+    exit 1
+fi
+for name in Uma Wes; do
+    grep -q "session: welcomed to \"The sand\" as $name" "$out/udp-$name.log" \
+        || { echo "udp: $name was never welcomed" >&2; exit 1; }
+    grep -q 'session: 2 here' "$out/udp-$name.log" \
+        || { echo "udp: $name was never told of the other" >&2; exit 1; }
+    on_the_ground "udp: $name" "$out/udp-$name.log"
+done
+grep -q 'play: a player joined a volleyball game' "$out/udp-server.log" \
+    || { echo "udp: what Uma pressed never reached the server" >&2; exit 1; }
+echo "  $(grep -o 'lobby: Uma joined.*' "$out/udp-server.log")"
+fi
+
+if wanted living; then
+step "living world: a street in the rain and in the dry"
+# The evening of 5 February 2024 in the weather of seed 2024, which rains
+# from the afternoon on. The same moment with the weather held clear must
+# be the brighter frame.
+evening="--play street --time 2024-02-06T01:20Z --weather-seed 2024 --rule traffic.density=3 --frames 300"
+# shellcheck disable=SC2086
+play play-rain "on foot" $evening
+said play-rain 'play: it is 17:[0-9][0-9] on 5 February 2024: rain' \
+    'play: [1-9][0-9]* cars are on the roads around the players'
+# shellcheck disable=SC2086
+play play-clear "on foot" $evening --weather clear
+said play-clear 'play: it is 17:[0-9][0-9] on 5 February 2024: clear'
+brightness() { convert "$1" -colorspace Gray -format '%[fx:mean]' info:; }
+wet="$(brightness "$out/native-play-rain.png")"
+dry="$(brightness "$out/native-play-clear.png")"
+if ! awk -v w="$wet" -v d="$dry" 'BEGIN { exit !(w < d * 0.95) }'; then
+    echo "the street in the rain (brightness $wet) is not darker than in the dry ($dry)" >&2
+    exit 1
+fi
+echo "  brightness $wet in the rain, $dry in the dry"
+echo "  $(grep -o 'it is 17:.*' "$out/native-play-rain.log" | head -n 1)"
+echo "  $(grep -o '[0-9]* cars are on the roads.*' "$out/native-play-rain.log" | tail -n 1)"
+
+step "living world: a scripted scenario, recorded and played back"
+# The scenario's script sets the hour, speaks to the player, pays for each
+# step and brings on a storm. The player walks, runs and waits for it.
+rm -f "$out/storm-run.owrp"
+play play-storm "on foot" --play street --scenario-file scenarios/storm-run.scenario \
+    --record "$out/storm-run.owrp" --frame-seconds 0.1 --frames 420 \
+    --script '110:+w 150:+shift 200:-w 200:-shift'
+said play-storm 'play: script: the storm breaks' 'play: the weather turns at .*: a storm' \
+    'play: money is now \$280.00' 'play: recorded the session to '
+echo "  $(grep -o 'recorded the session.*' "$out/native-play-storm.log")"
+target/debug/earth-server --replay "$out/storm-run.owrp" --tiles "$tiles" \
+    > "$out/server-replay.log" 2> "$out/server-replay.err" || {
+    cat "$out/server-replay.log" "$out/server-replay.err" >&2
+    echo "the server did not play the recording back to the same world" >&2
+    exit 1
+}
+if grep -q '^\[\(warning\|error\)\]' "$out/server-replay.err"; then
+    echo "the replay reported problems:" >&2
+    grep '^\[\(warning\|error\)\]' "$out/server-replay.err" >&2
+    exit 1
+fi
+grep -q 'the replay matched the recording' "$out/server-replay.log"
+sed 's/^/  /' "$out/server-replay.log"
+
+step "living world: every timed scenario can be finished"
+ci/scenarios.sh "$out/scenarios"
+
+step "living world: from the aeroplane to the sea in one run"
+# The first clause of the phase 4 gate, whole: the player runs to the
+# aeroplane at Santa Monica Airport, takes off toward the sea, climbs for
+# four minutes, jumps out over the water, opens the wingsuit, then the
+# parachute, and comes down in the sea.
+play play-plane-to-sea "swimming" --play airport --frame-seconds 0.1 --frames 4300 \
+    --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space 2600:-w 2600:-space 2600:e 2630:f 3050:f'
+went_through play-plane-to-sea "on foot" flying "in freefall" gliding "under a parachute"
+grep 'play: now ' "$out/native-play-plane-to-sea.log" | sed 's/.*play: now /  /'
+
+step "living world: a day on the real streets"
+target/debug/earth-server --day street --time 2024-02-05T07:54Z --weather-seed 2024 \
+    --tiles "$tiles" > "$out/server-day.log" 2> "$out/server-day.err"
+if grep -q '^\[\(warning\|error\)\]' "$out/server-day.err"; then
+    echo "the day reported problems:" >&2
+    grep '^\[\(warning\|error\)\]' "$out/server-day.err" >&2
+    exit 1
+fi
+cat "$out/server-day.log"
+awk '
+    $1 ~ /^[0-9]+$/ {
+        hours += 1
+        # The last five columns are numbers; the weather before them may
+        # be several words.
+        rain = $(NF - 4); people = $(NF - 3); cars = $(NF - 2)
+        if (rain > 0.5) wet += 1; else dry += 1
+        if ($1 >= 1 && $1 <= 4 && cars > night_cars) night_cars = cars
+        if (($1 == 8 || $1 == 17 || $1 == 18) && cars > rush_cars) rush_cars = cars
+        if ($1 >= 1 && $1 <= 4) night_people += people
+        if ($1 >= 11 && $1 <= 14) day_people += people
+    }
+    /the player ended OnFoot/ { ended = 1 }
+    END {
+        if (hours != 24) { print "the day has " hours " hours" > "/dev/stderr"; exit 1 }
+        if (wet < 3 || dry < 3) { print "the day is not part wet and part dry: " wet " wet hours, " dry " dry" > "/dev/stderr"; exit 1 }
+        if (rush_cars < 10 || rush_cars <= 2 * night_cars) { print "traffic: " rush_cars " cars at the rush, " night_cars " at night" > "/dev/stderr"; exit 1 }
+        if (day_people <= night_people) { print "people: " day_people " out around midday, " night_people " before dawn" > "/dev/stderr"; exit 1 }
+        if (!ended) { print "the player did not end the day on foot" > "/dev/stderr"; exit 1 }
+    }' "$out/server-day.log"
+fi
+
+if wanted damage; then
+step "damage: a car brings a tree down in Ocean Park, and the game is saved"
+# A young tree stands 137 m ahead of the start, and the way to it is clear of
+# the litter bin on the pavement in front of it.
+# The player gets into the car, drives at it, brakes, backs up to where
+# it fell and gets out.
+rm -f "$out/felled.owsv"
+play play-fell "on foot" --play 33.998238,-118.484421,32.5 --frame-seconds 0.1 --frames 360 \
+    --save "$out/felled.owsv" \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 215:-w 215:+s 262:-s 262:+space 300:-space 310:e'
+said play-fell 'play: a car at [0-9]* m/s brought down a [0-9]* m tree; 1 down in this session' \
+    'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again' \
+    'play: saved the game to '
+echo "  $(grep -o 'a car at .* brought down.*' "$out/native-play-fell.log")"
+echo "  $(grep -o 'saved the game.*' "$out/native-play-fell.log")"
+
+step "damage: carrying on from the save, the tree is still down"
+play play-fell-again "on foot" --load "$out/felled.owsv" --frames 200
+said play-fell-again 'play: carrying on from a save: 1 things in the world are not as built'
+if grep -q 'brought down' "$out/native-play-fell-again.log"; then
+    echo "play-fell-again: a tree was struck; it should have been down from the start" >&2
+    exit 1
+fi
+echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-fell-again.log")"
+
+step "damage: a car at speed knocks a hole in the wall of a timber shop"
+# A low pitched-roof shop by the beach with a clear run of 125 m to its
+# wall. The car reaches it at about 27 m/s, more than a timber wall takes.
+play play-breach "driving" --play 34.014626,-118.502467,43.4 --frame-seconds 0.1 --frames 300 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 250:-w'
+said play-breach 'play: a car at [0-9]* m/s broke through the timber wall of a building; 1 holes' \
+    'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again'
+echo "  $(grep -o 'a car at .* broke through.*' "$out/native-play-breach.log")"
+
+step "damage: a car knocks a hydrant off, and water shoots up out of the pipe"
+# A hydrant on the kerb of California Avenue. The car goes over it, stops and backs up
+# until the water is before it.
+play play-hydrant "driving" --play 34.021742,-118.498353,46 --frame-seconds 0.1 --frames 222 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 175:-w 175:+s 210:-s 210:+space'
+said play-hydrant 'play: a car at [0-9]* m/s brought down a [0-9]* m hydrant' \
+    'play: water shoots out of a broken hydrant'
+echo "  $(grep -o 'a car at .* brought down.*hydrant.*' "$out/native-play-hydrant.log")"
+
+step "damage: a car driven into a wall is the worse for it"
+play play-crash "driving" --play street --frame-seconds 0.1 --frames 500 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 200:+a 215:-a 400:-w'
+said play-crash 'play: a car at [0-9]* m/s struck the wall of a building, which held'
+said play-crash 'play: a car going [0-9]* m/s lost [0-9]* m/s in a crash and has [0-9]*% of its strength left'
+grep -o 'a car going .*' "$out/native-play-crash.log" | sed 's/^/  /'
+fi
+
+if wanted events; then
+step "events: a car knocks someone down on Wilshire Boulevard"
+# The same way into the car as the other drives, then at someone on the
+# street. The frame is taken with them on the ground in front of the car.
+play play-knock "driving" --play street --rule traffic.density=0 --frame-seconds 0.1 --frames 232 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 150:+a 156:-a 166:+d 172:-d 195:-w 195:+s'
+said play-knock 'play: a car at [0-9]* m/s knocked someone down; [0-9]* people ran; the driver was fined \$75.00' \
+    'play: someone knocked down came to rest [0-9]* m on' \
+    'play: someone called the police about a player, who was warned'
+echo "  $(grep -o 'a car at .* knocked someone down.*' "$out/native-play-knock.log")"
+echo "  $(grep -o 'someone knocked down came to rest.*' "$out/native-play-knock.log")"
+
+step "events: a push, an officer and a penalty"
+# With the rules as shipped the first push earns a warning and it takes
+# several to send an officer, which the headless check shows. Here the
+# law is set to send one at the first push, so one passer-by is enough.
+# The player walks up the pavement pressing the push control until
+# someone is in front of them, then stands and waits. The run is recorded
+# because a recorded one waits for its tiles, so the same people are on the
+# pavement every time, however busy the machine is.
+pushes=""
+for frame in $(seq 125 4 300); do pushes="$pushes $frame:q"; done
+play play-push "on foot" --play street --rule traffic.density=0 --rule law.sought_at=1 \
+    --record "$out/push.owrp" --frame-seconds 0.1 --frames 575 \
+    --script "100:+d 103:-d 103:+w$pushes 300:-w"
+said play-push 'play: a player pushed someone over' \
+    'play: an officer set out on foot [0-9]* m from a player' \
+    'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$250.00'
+echo "  $(grep -o 'an officer who set out.*' "$out/native-play-push.log")"
+
+step "events: what if there were an earthquake"
+rm -f "$out/shaken.owsv"
+play play-quake "on foot" --play 34.015460,-118.496450,301 --frame-seconds 0.1 --frames 320 \
+    --scenario-file scenarios/what-if-earthquake.scenario --save "$out/shaken.owsv" \
+    --script '230:+d 264:-d 264:+a 298:-a'
+said play-quake 'play: an earthquake of magnitude 6.7 began 10 km below the players' \
+    'play: the earthquake is over: [1-9][0-9]* wall sections have come down in this session' \
+    'earth_viewer: [1-9][0-9]* things in the world are not as built' \
+    'play: saved the game to '
+echo "  $(grep -o 'an earthquake of magnitude .*' "$out/native-play-quake.log")"
+echo "  $(grep -o 'the earthquake is over.*' "$out/native-play-quake.log")"
+
+step "events: carrying on from the save, the walls are still down"
+play play-quake-again "on foot" --load "$out/shaken.owsv" --frames 200
+said play-quake-again 'play: carrying on from a save: [1-9][0-9]* things in the world are not as built'
+if grep -q 'an earthquake' "$out/native-play-quake-again.log"; then
+    echo "play-quake-again: the ground shook again; the walls should have been down from the start" >&2
+    exit 1
+fi
+echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-quake-again.log")"
+
+step "events: making friends with the dog"
+# The stray sits behind the start and to its left. The player backs up
+# to it, makes friends and walks up the street.
+play play-dog "on foot" --play street --frame-seconds 0.1 --frames 212 \
+    --script '100:+s 111:-s 111:+a 117:-a 120:e 130:+w 200:-w'
+said play-dog 'play: a player made friends with a dog' 'play: the dog is now following'
+
+step "events: the submersible goes to the floor of the bay"
+# A start out in the bay, where the submersible is moored 20 m away.
+# The player comes up, swims to it, gets in, takes it down to the sea
+# floor, lifts off and drives on.
+play play-sub "in a submersible" --play 34.0060,-118.5035,45 --frame-seconds 0.1 --frames 520 \
+    --script '100:+space 100:+w 100:+shift 140:-space 175:-w 175:-shift 180:e 190:+c 400:-c 400:+space 412:-space 412:+w'
+said play-sub 'play: the submersible is moored at ' \
+    'play: the submersible settled on the sea floor, [1-9][0-9]* m down'
+echo "  $(grep -o 'the submersible settled.*' "$out/native-play-sub.log")"
+
+step "events: a cast from the beach and a fish landed"
+# Down the sand to the water's edge, a cast into the surf, a wait for
+# the bite, and a strike.
+play play-fish "on foot" --play beach --frame-seconds 0.1 --frames 392 \
+    --script '100:+w 100:+shift 246:-w 246:-shift 275:e 378:e'
+said play-fish 'play: a player cast a line into [0-9.]* m of water' \
+    "play: a fish took a player's bait" \
+    'play: a player landed a .* cm and let it go'
+echo "  $(grep -o 'a player landed.*' "$out/native-play-fish.log")"
+
+step "events: a ride on the bicycle"
+# The bicycle is parked behind the start and to its left. The player
+# walks to it, gets on, pedals up the street and sprints.
+play play-cycle "riding" --play street --frame-seconds 0.1 --frames 300 \
+    --script '100:+s 106:-s 106:+a 127:-a 130:e 140:+w 200:+shift'
+said play-cycle 'play: a player got on a bicycle'
+
+step "events: a crash with a car in traffic"
+# Into the car, up to speed along Wilshire Boulevard, and off the
+# throttle: the car runs into the traffic ahead.
+play play-collide "driving" --play street --frame-seconds 0.1 --frames 405 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 190:-w'
+said play-collide 'play: a car ran into a car in traffic at [0-9]* m/s, which ' \
+    'play: someone called the police about a player, who was warned'
+echo "  $(grep -o 'a car ran into.*' "$out/native-play-collide.log")"
+
+step "events: a parked car taken from a residential street"
+# Across to the pavement, past the player's own car and up to the one that
+# is parked beyond it, in, and away along the road. The car is somebody's,
+# so the police hear of it.
+play play-kerb "driving" --play 34.0227,-118.4933,315 --frame-seconds 0.1 \
+    --frames 300 --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w'
+said play-kerb "play: a player drove off in someone's parked car" \
+    'play: someone called the police about a player, who was warned'
+
+step "events: an ambulance comes for someone taken ill"
+# The rules have somebody near the shop go down at once and the ambulance
+# start nearer than it would, so that the frame shows its crew at work.
+play play-ambulance "on foot" --play 34.01546,-118.49645,28 --weather clear \
+    --frame-seconds 0.1 --frames 370 --rule emergency.calls_an_hour=3600 \
+    --rule emergency.within_m=22 --rule emergency.sets_out_after_s=1 \
+    --rule emergency.comes_from_m=110 --rule emergency.out_of_sight_m=60 \
+    --rule emergency.treats_s=60 --rule time.fixed_hour=15
+said play-ambulance 'play: someone was taken ill in the street' \
+    'play: an ambulance set out [0-9]* m from someone taken ill' \
+    'play: an ambulance came to someone taken ill after [0-9]* s'
+echo "  $(grep -o 'an ambulance came to.*' "$out/native-play-ambulance.log")"
+
+step "events: a police car stops a player who drives off in a car"
+# The rules make taking the car enough for an officer to come. The player
+# drives on, pulls up, and looks back at the car behind them.
+play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
+    --frame-seconds 0.1 --frames 462 --rule law.take_car_heat=3 \
+    --rule time.fixed_hour=15 \
+    --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w 192:-w 192:+space 428:+left 443:-left'
+said play-police 'play: a police car set out [0-9]* m from a player' \
+    'play: an officer who set out [0-9]* m away reached a player after [0-9]* s'
+
+step "events: a game of volleyball on the sand"
+# On to the nearer court, into the game, and up to the net to wait for a
+# ball: the locals play on around the player.
+play play-volley "on foot" --play 34.009762,-118.498245,135 --frame-seconds 0.1 \
+    --frames 330 --script '100:e 120:+w 128:-w'
+said play-volley 'play: a player joined a volleyball game at Santa Monica Beach'
+
+step "events: grunion on the sand"
+# Two nights after the full moon of May 2024, an hour after high water, at the
+# edge of the sea.
+play play-grunion "on foot" --play 34.00950,-118.49890,300 --time 2024-05-26T06:35Z \
+    --weather clear --frame-seconds 0.1 --frames 125 --script '100:+down 105:-down'
+said play-grunion 'play: the grunion are running on the beaches'
+
+step "events: a wave caught and ridden at the beach"
+# Down the sand and out through the shallows, round to face the beach,
+# and paddling when a breaker arrives. The frame is taken on the wave.
+play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 605 \
+    --script '100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
+said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
+echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
+
+step "events: what if there were a storm surge"
+# The scenario asks for a sea 3 m over its level. The player walks down
+# the beach and is floated off the sand where they stood.
+play play-surge "swimming" --play beach --frame-seconds 0.1 --frames 400 \
+    --rule surge.rise_seconds=20 --rule surge.hold_seconds=60 \
+    --scenario-file scenarios/what-if-storm-surge.scenario \
+    --script '100:+w 100:+shift 240:-w 240:-shift'
+said play-surge 'play: a storm surge began: the sea rises 3.0 m over 20 s'
+echo "  $(grep -o 'a storm surge began.*' "$out/native-play-surge.log")"
+
+step "events: what if the power went out"
+# The scenario cuts the power five seconds in. The frame is taken in the
+# dark, at the foot of the big wheel with its lamps out.
+play play-power-cut "on foot" --play wheel --frame-seconds 0.2 --frames 130 \
+    --time 2024-09-05T03:20Z --scenario-file scenarios/what-if-power-cut.scenario
+said play-power-cut 'play: The power has gone out'
+
+step "events: a street at night, lit and in a power cut"
+# The same moment on the same street. With the power on, the lamps, the
+# road under them and the walls beside them are lit, so that frame must be
+# clearly the brighter.
+night="--play street --frame-seconds 0.2 --frames 130 --time 2024-02-06T04:30Z --weather clear"
+# shellcheck disable=SC2086
+play play-street-lit "on foot" $night
+# shellcheck disable=SC2086
+play play-street-dark "on foot" $night --scenario-file scenarios/what-if-power-cut.scenario
+said play-street-dark 'play: The power has gone out'
+# The road ahead and the walls beside it, clear of the words on the screen.
+street_brightness() {
+    convert "$1" -crop 420x90+440+205 +repage -colorspace Gray -format '%[fx:mean]' info:
+}
+lit="$(street_brightness "$out/native-play-street-lit.png")"
+dark="$(street_brightness "$out/native-play-street-dark.png")"
+if ! awk -v l="$lit" -v d="$dark" 'BEGIN { exit !(l > d * 1.3) }'; then
+    echo "the lit street (brightness $lit) is not brighter than the dark one ($dark)" >&2
+    exit 1
+fi
+echo "  brightness $lit with the lights on, $dark in the power cut"
+fi
+
+if wanted together; then
+step "together: a server and eight players, 150 ms away"
+# Everything this part starts, to be stopped however it ends.
+started=""
+console="$out/together-console"
+stop_started() {
+    local pid
+    exec 9>&- 2>/dev/null || true
+    for pid in $started; do kill "$pid" 2>/dev/null || true; done
+    rm -f "$console"
+}
+trap stop_started EXIT
+# Waits until the file $1 has a line matching $2, for at most $3 seconds.
+await_line() {
+    local waited=0
+    until grep -q "$2" "$1" 2>/dev/null; do
+        if [ "$waited" -ge "$3" ]; then
+            echo "together: $1 never said \"$2\" in $3 seconds" >&2
+            exit 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+# The server takes what its operator types from a pipe held open here.
+rm -f "$console" "$out"/together-*.log "$out/native-together.png" "$out/web-together.png"
+mkfifo "$console"
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
+    --name "The gate" --lag-ms 150 < "$console" > "$out/together-server.log" 2>&1 &
+started="$started $!"
+exec 9> "$console"
+await_line "$out/together-server.log" 'listening on ws://' 300
+address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$out/together-server.log" | head -n 1)"
+echo "  the server listens on $address"
+
+# The browser tab first: it is the slowest to arrive. It waits to be told
+# of eight, and for its street to be drawn, before its picture is taken.
+node ci/web-capture.mjs apps/client-web/dist "$out/web-together.png" --tiles "$tiles" \
+    --query "connect=$address&name=Hal&fixed-detail" --wait-for "session: 8 here" --and-for "terrain settled" --seconds 1800 \
+    > "$out/together-web.log" 2>&1 &
+web=$!
+started="$started $web"
+
+# Six with nothing drawn, each walking its own way and back for as long
+# as the part runs.
+turn=0
+for name in Ada Ben Cy Dee Eli Fay; do
+    case $((turn % 3)) in 0) side=a ;; 1) side=d ;; *) side=w ;; esac
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+        --connect "$address" --name "$name" \
+        --script "$((120 + turn * 40)):+w $((120 + turn * 40)):+$side $((300 + turn * 40)):-$side $((600 + turn * 60)):-w" \
+        > "$out/together-$name.log" 2>&1 &
+    started="$started $!"
+    turn=$((turn + 1))
+done
+await_line "$out/together-server.log" 'lobby: Hal joined' 1800
+await_line "$out/together-server.log" '; 7 in the session' 600
+
+# The eighth is drawn on the desktop, and its last frame is kept.
+desktop "$out/native-together.log" --tiles "$tiles" --fixed-detail --connect "$address" --name Gil \
+    --capture "$out/native-together.png" --frames 300 &
+native=$!
+await_line "$out/together-server.log" 'lobby: Gil joined; 8 in the session' 1800
+echo "say Welcome, all eight" >&9
+await_line "$out/together-Ada.log" 'session: the server said: Welcome, all eight' 120
+await_line "$out/together-server.log" ' players 8$' 120
+if ! wait "$web"; then
+    echo "together: the browser tab failed; see $out/together-web.log" >&2
+    exit 1
+fi
+if ! wait "$native"; then
+    echo "together: the drawn desktop client failed; see $out/native-together.log" >&2
+    exit 1
+fi
+stop_started
+trap - EXIT
+
+for log in "$out/together-server.log" "$out/native-together.log" "$out"/together-[A-Z]*.log; do
+    if grep -q '^\[\(warning\|error\)\]' "$log"; then
+        echo "together: $log reports problems:" >&2
+        grep '^\[\(warning\|error\)\]' "$log" >&2
+        exit 1
+    fi
+done
+grep -q 'session: welcomed to "The gate" as Gil' "$out/native-together.log" \
+    || { echo "together: the drawn desktop client was never welcomed" >&2; exit 1; }
+grep -q 'session: 8 here' "$out/native-together.log" \
+    || { echo "together: the drawn desktop client was never told of eight" >&2; exit 1; }
+grep -q 'session: 8 here' "$out/together-web.log" \
+    || { echo "together: the browser tab was never told of eight" >&2; exit 1; }
+on_the_ground "together on the desktop" "$out/native-together.log"
+not_blank "$out/native-together.png"
+not_blank "$out/web-together.png"
+echo "  $(grep -o 'lobby: Gil joined.*' "$out/together-server.log")"
+echo "  $(grep -o 'session: 8 here.*' "$out/native-together.log" | head -n 1)"
+echo "  the browser: $(grep -o 'session: welcomed.*' "$out/together-web.log" | head -n 1)"
+echo "  $(grep ' players 8$' "$out/together-server.log" | tail -n 1)"
+fi
+
+# Phase 7: the same application on a second region, on tiles packed into
+# one file, and on a second physics engine, each chosen by an argument.
+if wanted scale; then
+second="${SECOND_TILES:-data/tiles-downtown-los-angeles}"
+cargo build --quiet -p earth-pipeline
+step "scale: a second region, built from its region file alone"
+if [ ! -f "$second/terrain/base/index.txt" ]; then
+    cargo run --release -p earth-pipeline -- build \
+        --region regions/downtown-los-angeles.region --out "$second"
+fi
+target/debug/earth-pipeline validate --out "$second" | tail -n 2
+first="$tiles"
+tiles="$second"
+play scale-downtown "on foot" --play 34.0494,-118.2530,45 --frame-seconds 0.1 --frames 220 \
+    --script '100:+w 100:+shift 200:-w 200:-shift'
+tiles="$first"
+
+step "scale: the first region from one packed file"
+rm -f "$out/region.owpk"
+target/debug/earth-pipeline pack --out "$first" --pack "$out/region.owpk" | tail -n 1
+tiles="$out/region.owpk"
+play scale-pack "driving" --play street --frame-seconds 0.1 --frames 250 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+tiles="$first"
+rm -f "$out/region.owpk"
+
+step "scale: the same drive on the second physics engine"
+play scale-avian "driving" --play street --physics avian --frame-seconds 0.1 --frames 250 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+said scale-avian 'bodies are simulated by avian'
+said scale-pack 'bodies are simulated by rapier'
+
+step "scale: the scripted scenario on the second scripting engine, recorded and played back"
+# The storm run with its script in WebAssembly text. The script sets the
+# hour, speaks, pays for each step and brings on the storm, as the Rhai
+# one does in the living part of the gate.
+rm -f "$out/storm-run-wasm.owrp"
+play scale-storm-wasm "on foot" --play street --scenario-file scenarios/storm-run-wasm.scenario \
+    --record "$out/storm-run-wasm.owrp" --frame-seconds 0.1 --frames 420 \
+    --script '110:+w 150:+shift 200:-w 200:-shift'
+said scale-storm-wasm 'play: script: the storm breaks' 'play: the weather turns at .*: a storm' \
+    'play: money is now \$280.00' 'play: recorded the session to '
+target/debug/earth-server --replay "$out/storm-run-wasm.owrp" --tiles "$tiles" \
+    > "$out/server-replay-wasm.log" 2> "$out/server-replay-wasm.err" || {
+    cat "$out/server-replay-wasm.log" "$out/server-replay-wasm.err" >&2
+    echo "the server did not play the WebAssembly-scripted recording back to the same world" >&2
+    exit 1
+}
+echo "  $(grep -o 'the replay.*' "$out/server-replay-wasm.log" | tail -n 1)"
+
+step "scale: the same script in a browser tab"
+# The page runs the WebAssembly script. It runs Rhai too, as earth ADR 0070
+# tells.
+rm -f "$out/web-storm.png"
+node ci/web-capture.mjs apps/client-web/dist "$out/web-storm.png" --tiles "$tiles" \
+    --query "play=street&fixed-detail&scenario=storm-run" \
+    --wait-for "script: the storm breaks" --seconds 1800 \
+    | tee "$out/web-storm.log" | grep 'script: \|weather turns\|saved' || true
+not_blank "$out/web-storm.png"
+if ! grep -q 'script: the storm breaks' "$out/web-storm.log"; then
+    echo "the script did not bring on the storm in the browser" >&2
+    exit 1
+fi
+
+step "scale: the world viewer on the second renderer, beside the first"
+# The thin wgpu renderer draws the viewer off screen, with no window.
+# Each view is drawn by both renderers and the two pictures, shrunk until
+# names and fine edges no longer count, must be close to each other.
+for view in globe pier palisades; do
+    rm -f "$out/thin-$view.png" "$out/native-thin-$view.png"
+    timeout "$patience" target/debug/earth-client --tiles "$tiles" --view "$view" --fixed-detail \
+        --renderer wgpu --frames "$capture_frame" \
+        --capture "$out/thin-$view.png" > "$out/thin-$view.log" 2>&1 \
+        || { echo "$view: the thin renderer failed; see $out/thin-$view.log" >&2; exit 1; }
+    desktop "$out/native-thin-$view.log" --tiles "$tiles" --view "$view" --fixed-detail \
+        --capture "$out/native-thin-$view.png" --frames "$capture_frame"
+    for log in "$out/thin-$view.log" "$out/native-thin-$view.log"; do
+        settled="$(sed -n 's/.*terrain settled after \([0-9]*\) frames.*/\1/p' "$log")"
+        if [ -z "$settled" ] || [ "$settled" -ge "$capture_frame" ]; then
+            echo "$view: the terrain had not settled before the picture; see $log" >&2
+            exit 1
+        fi
+        if grep -q '^\[\(warning\|error\)\]' "$log"; then
+            echo "$view: $log reports problems:" >&2
+            grep '^\[\(warning\|error\)\]' "$log" >&2
+            exit 1
+        fi
+    done
+    grep -q 'quality tier .* on wgpu on ' "$out/thin-$view.log" \
+        || { echo "$view: the thin renderer did not name itself; see $out/thin-$view.log" >&2; exit 1; }
+    not_blank "$out/thin-$view.png"
+    # The root mean square difference as a fraction of full brightness.
+    # compare ends with a failure whenever two pictures differ at all.
+    apart="$({ compare -metric RMSE \( "$out/native-thin-$view.png" -resize '32x18!' \) \
+        \( "$out/thin-$view.png" -resize '32x18!' \) null: 2>&1 || true; } \
+        | sed -n 's/.*(\(.*\)).*/\1/p')"
+    if [ -z "$apart" ] || ! awk -v apart="$apart" -v most="$renderers_apart_most" \
+        'BEGIN { exit !(apart <= most) }'; then
+        echo "$view: the two renderers' pictures are ${apart:-not comparable} apart; at most $renderers_apart_most is allowed" >&2
+        exit 1
+    fi
+    echo "  $view: the two renderers are $apart apart, of $renderers_apart_most allowed"
+done
+
+step "scale: a hundred players, with the server's ticks timed in an optimised build"
+cargo test --release --quiet -p earth-physics-rapier -p earth-physics-avian a_hundred_players \
+    | grep 'test result'
+fi
+
+# Phase 7: a region the size of a city. Its tiles are built here if they
+# are not there yet, which takes most of an hour.
+if wanted greater; then
+third="${GREATER_TILES:-data/tiles-greater-los-angeles}"
+# The most of the packed region a browser tab may read to show one street,
+# in megabytes.
+GREATER_TAB_MOST_MB=60
+cargo build --quiet --release -p earth-pipeline
+step "greater: greater Los Angeles, built from its region file alone"
+if [ ! -f "$third/terrain/base/index.txt" ] || [ ! -f "$third/built/base/index.txt" ]; then
+    target/release/earth-pipeline build --region regions/greater-los-angeles.region --out "$third"
+fi
+target/release/earth-pipeline validate --out "$third" | tail -n 2
+first="$tiles"
+tiles="$third"
+# Neither place is in the first two regions.
+play greater-hollywood "on foot" --play 34.1016,-118.3387,90 --frame-seconds 0.1 --frames 220 \
+    --script '100:+w 100:+shift 200:-w 200:-shift'
+# A drive east along Hollywood Boulevard from the same start: into the
+# car, and at least 200 m up the road in it (0.0022 degrees of longitude
+# there), among that street's own traffic and people. The log says where the
+# car is every 50 m or so.
+play greater-hollywood-drive "driving" --play 34.1016,-118.3387,90 --frame-seconds 0.1 --frames 300 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 230:-w 230:+space 280:-space'
+drove_to="$(grep 'play: \(now\|still\) driving at' "$out/native-greater-hollywood-drive.log" | tail -n 1 | sed 's/.*driving at [0-9.]*, \(-[0-9.]*\),.*/\1/')"
+if ! awk -v at="$drove_to" 'BEGIN { exit !(at != "" && at > -118.3365 && at < -118.3300) }'; then
+    echo "greater-hollywood-drive: the car ended at longitude ${drove_to:-unknown}, not 200 m to 800 m east of the start" >&2
+    exit 1
+fi
+echo "  drove east to longitude $drove_to"
+play greater-long-beach "on foot" --play 33.7692,-118.1920,90 --frame-seconds 0.1 --frames 200 \
+    --script '100:+w 128:-w'
+# Each of these is coloured from a different scene than the two above.
+play greater-pomona "on foot" --play 34.0553,-117.7500,90 --frame-seconds 0.1 --frames 200 \
+    --script '100:+w 128:-w'
+play greater-santa-clarita "on foot" --play 34.4164,-118.5560,90 --frame-seconds 0.1 --frames 200 \
+    --script '100:+w 128:-w'
+
+# The whole region as one file, read by a browser tab a part at a time.
+step "greater: a browser tab on the region packed into one file"
+rm -f "$out/greater.owpk" "$out/web-greater.png"
+target/release/earth-pipeline pack --out "$third" --pack "$out/greater.owpk" | tail -n 1
+node ci/web-capture.mjs apps/client-web/dist "$out/web-greater.png" --tiles "$out/greater.owpk" \
+    --query "tiles=tiles.owpk&play=34.1016,-118.3387,90&fixed-detail" \
+    --wait-for "terrain settled" --seconds 1800 | tee "$out/web-greater.log"
+rm -f "$out/greater.owpk"
+not_blank "$out/web-greater.png"
+if ! grep -q 'play: now on foot at' "$out/web-greater.log"; then
+    echo "greater: the player in the browser tab never stood on Hollywood Boulevard" >&2
+    exit 1
+fi
+on_the_ground "greater in the browser" "$out/web-greater.log"
+# A tab that fetched the file whole would have asked for over a gigabyte.
+read_mb="$(sed -n 's/^pack: [0-9]* parts read, \([0-9]*\)\.[0-9]* MB$/\1/p' "$out/web-greater.log")"
+if [ -z "$read_mb" ] || [ "$read_mb" -gt "$GREATER_TAB_MOST_MB" ]; then
+    echo "greater: the browser tab read ${read_mb:-no} MB of the pack, more than $GREATER_TAB_MOST_MB" >&2
+    exit 1
+fi
+tiles="$first"
+fi
+
+# Phase 7: servers that share a map.
+if wanted servers || wanted crossings; then
+started=""
+west_port="${SERVERS_PORT:-47801}"
+west_console="$out/servers-west-console"
+east_console="$out/servers-east-console"
+stop_started() {
+    local pid
+    # In a group: a redirection on a bare exec would stay on the gate itself
+    # and hide everything it says afterwards.
+    { exec 4>&- 5>&- 6>&- 7>&- 8>&-; } 2>/dev/null || true
+    for pid in $started; do kill "$pid" 2>/dev/null || true; done
+    rm -f "$west_console" "$east_console" "$out"/servers-air-console-*
+}
+await_line() {
+    local waited=0
+    until grep -q "$2" "$1" 2>/dev/null; do
+        if [ "$waited" -ge "$3" ]; then
+            echo "gate: $1 never said \"$2\" in $3 seconds" >&2
+            exit 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+fi
+
+# Phase 7: two servers with half of the street each. One player is drawn
+# on the first and sees a player of the second over the edge. One walks
+# over the edge and back with nothing drawn; another is drawn on the
+# desktop and crosses once.
+if wanted servers; then
+step "servers: two servers share the street, and players walk between them"
+started=""
+trap stop_started EXIT
+# The edge runs north to south, 15 m east of the street start. The
+# second server's own start is 40 m along the street from the first's,
+# straight ahead of someone standing on the first's.
+edge=-118.4991074
+west_area="33.9,-118.7,34.2,$edge"
+east_area="33.9,$edge,34.2,-118.3"
+# The first server starts at its usual moment, 20:30 UTC on that day.
+east_time="2024-09-04T21:06Z"
+east_port=$((west_port + 1))
+rm -f "$out"/servers-*.log "$out"/native-servers*.png "$west_console" "$east_console"
+# The first server's bodies are simulated by Avian and the second's by
+# Rapier: whoever crosses is handed from one library to the other.
+# Each server reads its operator's lines from a pipe held open here.
+mkfifo "$west_console" "$east_console"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$west_port" \
+    --play street --name West --area "$west_area" --server-key 7 --physics avian \
+    --neighbour "East=ws://127.0.0.1:$east_port=$east_area" \
+    < "$west_console" > "$out/servers-west.log" 2>&1 &
+started="$started $!"
+exec 7> "$west_console"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$east_port" \
+    --play 34.0186015,-118.4989665,45 --name East --area "$east_area" --server-key 7 \
+    --time "$east_time" \
+    --neighbour "West=ws://127.0.0.1:$west_port=$west_area" \
+    < "$east_console" > "$out/servers-east.log" 2>&1 &
+started="$started $!"
+exec 8> "$east_console"
+await_line "$out/servers-west.log" 'listening on ws://' 300
+grep -q 'bodies are simulated by avian' "$out/servers-west.log" \
+    || { echo "servers: the first server does not say its bodies are simulated by Avian" >&2; exit 1; }
+await_line "$out/servers-east.log" 'listening on ws://' 300
+grep -q 'bodies are simulated by rapier' "$out/servers-east.log" \
+    || { echo "servers: the second server does not say its bodies are simulated by rapier" >&2; exit 1; }
+# The second server's clock starts 36 minutes ahead of the first's, which
+# must put its own forward and not the other way about.
+await_line "$out/servers-west.log" 'the clock is put forward [0-9]* s to keep time with East' 60
+
+# Each player has a private number of their own: on one machine they
+# would otherwise share the device's, and be taken for one another.
+# Ben stays on the second server for the others to find there.
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "ws://127.0.0.1:$east_port" --name Ben --token 9001 > "$out/servers-Ben.log" 2>&1 &
+started="$started $!"
+await_line "$out/servers-east.log" 'lobby: Ben joined; 1 in the session' 600
+
+# The first server is shown Ben, 40 m off on the other side of the edge,
+# and Hal, drawn on the first server, looks up the street at him.
+await_line "$out/servers-west.log" 'the neighbouring servers show 1 of their players' 120
+desktop "$out/native-servers-across.log" --tiles "$tiles" --fixed-detail \
+    --connect "ws://127.0.0.1:$west_port" --name Hal --token 9004 \
+    --capture "$out/native-servers-across.png" --frames 150
+await_line "$out/servers-east.log" 'the neighbouring servers show 1 of their players' 10
+await_line "$out/servers-east.log" 'the neighbouring servers show 0 of their players' 60
+
+# Ada walks north-east over the edge, then backwards over it again.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 5400 --connect "ws://127.0.0.1:$west_port" --name Ada --token 9002 \
+    --script '200:+w 1500:-w 1500:+s 3600:-s' > "$out/servers-Ada.log" 2>&1 \
+    || { echo "servers: the walking client failed; see $out/servers-Ada.log" >&2; exit 1; }
+await_line "$out/servers-west.log" 'lobby: Ada left' 60
+
+# Kay steps left to the first server's motorcycle, gets on and rides up
+# the street and over the edge. The motorcycle goes with her. She goes
+# before Ivy, whose car is left standing in this lane just past the edge.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 1500 --connect "ws://127.0.0.1:$west_port" --name Kay --token 9006 \
+    --script '200:+a 280:-a 300:e 330:+w 1200:-w 1200:+space' \
+    > "$out/servers-Kay.log" 2>&1 \
+    || { echo "servers: the riding client failed; see $out/servers-Kay.log" >&2; exit 1; }
+await_line "$out/servers-east.log" 'lobby: Kay left' 60
+if ! grep -q 'Kay is handed over to East riding' "$out/servers-west.log" \
+    || ! grep -q 'a player handed over riding has what they rode' "$out/servers-east.log"; then
+    echo "servers: Kay and her motorcycle were not handed from West to East" >&2
+    exit 1
+fi
+rode="$(grep -o 'welcomed to "[A-Za-z]*" as Kay\|play: now riding' "$out/servers-Kay.log" | tr '\n' '|')"
+if [ "$rode" != 'welcomed to "West" as Kay|play: now riding|welcomed to "East" as Kay|play: now riding|' ]; then
+    echo "servers: Kay's ride went: $rode" >&2
+    exit 1
+fi
+
+# Ivy walks to the first server's car, gets in and drives up the street
+# and over the edge. The car goes with her.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 1500 --connect "ws://127.0.0.1:$west_port" --name Ivy --token 9005 \
+    --script '200:+w 200:+d 350:-w 350:-d 370:e 420:+w 600:-w 600:+space 900:-space' \
+    > "$out/servers-Ivy.log" 2>&1 \
+    || { echo "servers: the driving client failed; see $out/servers-Ivy.log" >&2; exit 1; }
+await_line "$out/servers-east.log" 'lobby: Ivy left' 60
+if ! grep -q 'Ivy is handed over to East at the wheel' "$out/servers-west.log" \
+    || ! grep -q 'a player handed over at the wheel has their car' "$out/servers-east.log"; then
+    echo "servers: Ivy and her car were not handed from West to East" >&2
+    exit 1
+fi
+drove="$(grep -o 'welcomed to "[A-Za-z]*" as Ivy\|play: now driving' "$out/servers-Ivy.log" | tr '\n' '|')"
+if [ "$drove" != 'welcomed to "West" as Ivy|play: now driving|welcomed to "East" as Ivy|play: now driving|' ]; then
+    echo "servers: Ivy's drive went: $drove" >&2
+    exit 1
+fi
+
+# Gil is drawn, crosses once, and his last frame is kept.
+desktop "$out/native-servers.log" --tiles "$tiles" --fixed-detail \
+    --connect "ws://127.0.0.1:$west_port" --name Gil --token 9003 --script '60:+w 200:-w' \
+    --capture "$out/native-servers.png" --frames 300
+
+# Joy is a browser tab. Once she stands on the first server's street the
+# W key is held down in the tab until the second server has welcomed
+# her, and the picture is taken there.
+node ci/web-capture.mjs apps/client-web/dist "$out/web-servers.png" --tiles "$tiles" \
+    --query "connect=ws://127.0.0.1:$west_port&name=Joy&fixed-detail" \
+    --wait-for 'welcomed to "West" as Joy' --and-for "terrain settled" \
+    --hold-key w --until 'welcomed to "East" as Joy' --seconds 900 \
+    > "$out/servers-web.log" 2>&1 \
+    || { echo "servers: the browser tab did not cross; see $out/servers-web.log" >&2; tail -n 5 "$out/servers-web.log" >&2; exit 1; }
+await_line "$out/servers-east.log" 'lobby: Joy left' 60
+stop_started
+trap - EXIT
+
+for log in "$out"/servers-*.log "$out"/native-servers*.log; do
+    if grep -q '^\[\(warning\|error\)\]' "$log" || grep -q 'was lost\|cannot be reached' "$log"; then
+        echo "servers: $log reports problems:" >&2
+        grep '^\[\(warning\|error\)\]\|was lost\|cannot be reached' "$log" >&2
+        exit 1
+    fi
+done
+# In the order they must come, in Ada's own log.
+order="$(grep -o 'welcomed to "[A-Za-z]*" as Ada[a-z ,]*' "$out/servers-Ada.log" | tr '\n' '|')"
+expected='welcomed to "West" as Ada|welcomed to "East" as Ada|welcomed to "West" as Ada, back where they were|'
+if [ "$order" != "$expected" ]; then
+    echo "servers: Ada was welcomed in this order: $order" >&2
+    exit 1
+fi
+grep -q 'session: 2 here: Ben, Ada' "$out/servers-Ada.log" \
+    || { echo "servers: Ada was never told of Ben on the second server" >&2; exit 1; }
+[ "$(grep -c 'play: Ada is handed over to East' "$out/servers-west.log")" = 1 ] \
+    && [ "$(grep -c 'play: Ada is handed over to West' "$out/servers-east.log")" = 1 ] \
+    || { echo "servers: Ada was not handed over once each way" >&2; exit 1; }
+# 36 minutes is 2160 s; the servers did not start at the same instant,
+# and a server that stands still a moment is put forward a little again.
+forward="$(sed -n 's/.*the clock is put forward \([0-9]*\) s to keep time with East.*/\1/p' "$out/servers-west.log" | head -n 1)"
+if [ -z "$forward" ] || [ "$forward" -lt 2100 ] || [ "$forward" -gt 2200 ]; then
+    echo "servers: the first server put its clock forward ${forward:-not at all}, not about 2160 s" >&2
+    exit 1
+fi
+# Each server is shown the other's townspeople, traffic and parked
+# vehicles, so that whoever looks over the edge sees one street.
+for name in west east; do
+    grep -q 'the neighbouring servers show [1-9][0-9]* of their townspeople' "$out/servers-$name.log" \
+        || { echo "servers: the $name server was never shown the other's townspeople and traffic" >&2; exit 1; }
+done
+# Ada, Ivy, Kay, Gil and Joy each arrive on the second server once.
+[ "$(grep -c 'a player was handed over from another server' "$out/servers-east.log")" = 5 ] \
+    || { echo "servers: the second server did not place five handed players" >&2; exit 1; }
+# The tab is handed over once, the first server sees it go, and it is
+# told who is on the second.
+[ "$(grep -c 'play: Joy is handed over to East' "$out/servers-west.log")" = 1 ] \
+    && grep -q 'lobby: Joy left' "$out/servers-west.log" \
+    || { echo "servers: the browser tab was not handed over once and seen to leave the first server" >&2; exit 1; }
+grep -q 'session: 2 here: Ben, Joy' "$out/servers-web.log" \
+    || { echo "servers: the browser tab was never told of Ben on the second server" >&2; exit 1; }
+not_blank "$out/web-servers.png"
+grep -q 'welcomed to "East" as Gil' "$out/native-servers.log" \
+    || { echo "servers: the drawn client never reached the second server" >&2; exit 1; }
+grep -q 'session: 2 here: Ben, Gil' "$out/native-servers.log" \
+    || { echo "servers: the drawn client was never told of Ben" >&2; exit 1; }
+# Those over the edge are named to whoever can see them.
+grep -q 'session: in sight on another server: .*Ada on West' "$out/servers-Ben.log" \
+    || { echo "servers: Ben was never told that Ada was in sight on the first server" >&2; exit 1; }
+grep -q 'session: in sight on another server: Ben on East' "$out/native-servers-across.log" \
+    || { echo "servers: the player looking over the edge was not told who was there" >&2; exit 1; }
+on_the_ground "servers on the desktop" "$out/native-servers.log"
+on_the_ground "servers, looking over the edge" "$out/native-servers-across.log"
+grep -q 'session: 1 here: Hal' "$out/native-servers-across.log" \
+    || { echo "servers: the player looking over the edge was not alone on the first server" >&2; exit 1; }
+not_blank "$out/native-servers.png"
+not_blank "$out/native-servers-across.png"
+
+echo "  West: $(grep -o 'the neighbouring servers show 1 of.*' "$out/servers-west.log" | head -n 1)"
+echo "  $(grep -o 'play: Ada is handed over to East' "$out/servers-west.log")"
+echo "  $(grep -o 'play: Ada is handed over to West' "$out/servers-east.log")"
+echo "  West: $(grep -o 'the clock is put forward.*' "$out/servers-west.log" | head -n 1)"
+echo "  West: $(grep -o 'the neighbouring servers show [1-9][0-9]* of their townspeople.*' "$out/servers-west.log" | head -n 1)"
+echo "  Hal: $(grep -o 'session: in sight on another server.*' "$out/native-servers-across.log" | head -n 1)"
+echo "  Ada: $order"
+echo "  Ivy: $drove"
+echo "  Kay: $rode"
+echo "  Gil: $(grep -o 'session: 2 here: Ben, Gil' "$out/native-servers.log" | head -n 1)"
+echo "  Joy, in a browser tab: $(grep -o 'welcomed to "East" as Joy' "$out/servers-web.log" | head -n 1)"
+fi
+
+if wanted crossings; then
+step "crossings: an aeroplane, a boat and a submersible go from server to server"
+# Three servers in a row share the map from the airport to the sea:
+# Field has the airport, Shore the town and the beach, Sea the water
+# from 80 m off the sand. Shore, in the middle, has a neighbour on each
+# side, and its bodies are simulated by Avian.
+field_edge=-118.45455
+sea_edge=-118.5002
+field_area="33.9,$field_edge,34.2,-118.3"
+shore_area="33.9,$sea_edge,34.2,$field_edge"
+sea_area="33.9,-118.7,34.2,$sea_edge"
+field_port=$((west_port + 4))
+shore_port=$((west_port + 5))
+sea_port=$((west_port + 6))
+started=""
+trap stop_started EXIT
+rm -f "$out"/servers-air-console-* "$out"/servers-{field,shore,sea,Amy,Bo,Cy}.log
+mkfifo "$out/servers-air-console-field" "$out/servers-air-console-shore" "$out/servers-air-console-sea"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$field_port" \
+    --play airport --name Field --area "$field_area" --server-key 9 \
+    --neighbour "Shore=ws://127.0.0.1:$shore_port=$shore_area" \
+    < "$out/servers-air-console-field" > "$out/servers-field.log" 2>&1 &
+started="$started $!"
+exec 4> "$out/servers-air-console-field"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$shore_port" \
+    --play beach --name Shore --area "$shore_area" --server-key 9 --physics avian \
+    --neighbour "Field=ws://127.0.0.1:$field_port=$field_area" \
+    --neighbour "Sea=ws://127.0.0.1:$sea_port=$sea_area" \
+    < "$out/servers-air-console-shore" > "$out/servers-shore.log" 2>&1 &
+started="$started $!"
+exec 5> "$out/servers-air-console-shore"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$sea_port" \
+    --play 34.0075,-118.5015,225 --name Sea --area "$sea_area" --server-key 9 \
+    --neighbour "Shore=ws://127.0.0.1:$shore_port=$shore_area" \
+    < "$out/servers-air-console-sea" > "$out/servers-sea.log" 2>&1 &
+started="$started $!"
+exec 6> "$out/servers-air-console-sea"
+for name in field shore sea; do
+    await_line "$out/servers-$name.log" 'listening on ws://' 300
+done
+
+# Amy steps to the aeroplane at the airport on Field, takes off down the
+# runway toward the sea and flies over the edge, 700 m to the west, in
+# the air. The aeroplane goes with her and flies on over Shore.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 3600 --connect "ws://127.0.0.1:$field_port" --name Amy --token 9007 \
+    --script '600:+d 600:+shift 840:-d 840:-shift 870:e 900:+w 900:+space' \
+    > "$out/servers-Amy.log" 2>&1 &
+amy=$!
+
+# Bo runs down the beach on Shore, swims out to the boat and sails it
+# over the edge to Sea. The boat goes with him.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 4200 --connect "ws://127.0.0.1:$shore_port" --name Bo --token 9008 --play beach \
+    --script '600:+w 600:+shift 1200:e 1380:e 1560:e 1740:e 1920:e 2100:e 2280:e 2460:e 2640:e' \
+    > "$out/servers-Bo.log" 2>&1 &
+bo=$!
+
+# Cy swims on past where the boat lay to the submersible, gets in, dives
+# and drives under water over the edge to Sea.
+timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --frames 6700 --connect "ws://127.0.0.1:$shore_port" --name Cy --token 9010 --play beach \
+    --script '600:+w 600:+shift 5100:e 5130:+c 5340:-c' \
+    > "$out/servers-Cy.log" 2>&1 &
+cy=$!
+started="$started $amy $bo $cy"
+wait "$amy" || { echo "crossings: the flying client failed; see $out/servers-Amy.log" >&2; exit 1; }
+wait "$bo" || { echo "crossings: the sailing client failed; see $out/servers-Bo.log" >&2; exit 1; }
+wait "$cy" || { echo "crossings: the diving client failed; see $out/servers-Cy.log" >&2; exit 1; }
+
+if ! grep -q 'Amy is handed over to Shore flying' "$out/servers-field.log" \
+    || ! grep -q 'a player handed over riding has what they rode' "$out/servers-shore.log"; then
+    echo "crossings: Amy and her aeroplane were not handed from Field to Shore" >&2
+    exit 1
+fi
+# For the moment before the aeroplane is under her again she may be told
+# to wait; she must not be told that she stands or falls.
+flew="$(grep -o 'welcomed to "[A-Za-z]*" as Amy\|play: now [a-z ]*' "$out/servers-Amy.log" | grep -v 'play: now waiting at' | tr '\n' '|')"
+if [ "$flew" != 'welcomed to "Field" as Amy|play: now on foot at |play: now on foot at |play: now flying at |welcomed to "Shore" as Amy|play: now flying at |' ]; then
+    echo "crossings: Amy's flight went: $flew" >&2
+    exit 1
+fi
+# She arrives in the air, not on the ground under where she was.
+flew_up="$(sed -n 's/.*play: now flying at .*, \([0-9]*\)\.[0-9]* m above the ground.*/\1/p' "$out/servers-Amy.log" | tail -n 1)"
+if [ -z "$flew_up" ] || [ "$flew_up" -lt 50 ]; then
+    echo "crossings: Amy arrived over Shore ${flew_up:-no} m above the ground, not in the air" >&2
+    exit 1
+fi
+
+if ! grep -q 'Bo is handed over to Sea at the helm' "$out/servers-shore.log" \
+    || ! grep -q 'a player handed over riding has what they rode' "$out/servers-sea.log"; then
+    echo "crossings: Bo and his boat were not handed from Shore to Sea" >&2
+    exit 1
+fi
+sailed="$(grep -o 'welcomed to "[A-Za-z]*" as Bo\|play: now [a-z ]*' "$out/servers-Bo.log" | tr '\n' '|')"
+case "$sailed" in
+    *'welcomed to "Shore" as Bo|'*'play: now boating at |welcomed to "Sea" as Bo|play: now boating at |') ;;
+    *'welcomed to "Shore" as Bo|'*'play: now boating at |welcomed to "Sea" as Bo|play: now waiting at |play: now boating at |') ;;
+    *) echo "crossings: Bo's trip went: $sailed" >&2; exit 1 ;;
+esac
+
+if ! grep -q 'Cy is handed over to Sea in a submersible' "$out/servers-shore.log" \
+    || [ "$(grep -c 'a player handed over riding has what they rode' "$out/servers-sea.log")" -ne 2 ]; then
+    echo "crossings: Cy and the submersible were not handed from Shore to Sea" >&2
+    exit 1
+fi
+dived="$(grep -o 'welcomed to "[A-Za-z]*" as Cy\|play: now [a-z ]*' "$out/servers-Cy.log" | grep -v 'play: now waiting at' | tr '\n' '|')"
+case "$dived" in
+    *'play: now in a submersible at |welcomed to "Sea" as Cy|play: now in a submersible at |') ;;
+    *) echo "crossings: Cy's dive went: $dived" >&2; exit 1 ;;
+esac
+# Afloat there the submersible rides more than 4 m above the sea floor;
+# arriving under water it is nearer the floor than that.
+under="$(sed -n 's/.*play: now in a submersible at .*, \([0-9]*\)\.[0-9]* m above the ground.*/\1/p' "$out/servers-Cy.log" | tail -n 1)"
+if [ -z "$under" ] || [ "$under" -ge 4 ]; then
+    echo "crossings: Cy arrived on Sea ${under:-no} m above the sea floor, not under water" >&2
+    exit 1
+fi
+for name in field shore sea; do
+    if grep -q '^\[\(warning\|error\)\]' "$out/servers-$name.log"; then
+        echo "crossings: the $name server warned; see $out/servers-$name.log" >&2
+        exit 1
+    fi
+done
+stop_started
+trap - EXIT
+echo "  Amy: $flew$flew_up m up"
+echo "  Bo: $sailed"
+echo "  Cy: $dived"
+fi
+
+if wanted secure; then
+step "secure: the browser's connection and microphone by themselves"
+cargo build --quiet -p earth-net-webtransport --example echo
+node ci/web-transport.mjs target/debug/examples/echo
+node ci/web-microphone.mjs
+
+step "secure: an encrypted session in which players speak"
+started=""
+console="$out/secure-console"
+stop_started() {
+    local pid
+    # In a group: a redirection on a bare exec would stay on the gate itself.
+    { exec 9>&-; } 2>/dev/null || true
+    for pid in $started; do kill "$pid" 2>/dev/null || true; done
+    rm -f "$console"
+}
+trap stop_started EXIT
+# Waits until the file $1 has a line matching $2, for at most $3 seconds.
+await_line() {
+    local waited=0
+    until grep -q "$2" "$1" 2>/dev/null; do
+        if [ "$waited" -ge "$3" ]; then
+            echo "secure: $1 never said \"$2\" in $3 seconds" >&2
+            exit 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+rm -f "$console" "$out"/secure-*.log "$out/web-secure.png"
+mkfifo "$console"
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
+    --name "The vault" --encrypt < "$console" > "$out/secure-server.log" 2>&1 &
+started="$started $!"
+exec 9> "$console"
+await_line "$out/secure-server.log" 'listening on https://' 300
+address="$(sed -n 's/.*listening on \(https:[^,]*\),.*/\1/p' "$out/secure-server.log" | head -n 1)"
+
+# Ada holds B down and Ben only listens. Both stay until they are stopped.
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "$address" --name Ada --token 9041 --microphone tone --script '60:+b' \
+    > "$out/secure-Ada.log" 2>&1 &
+started="$started $!"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "$address" --name Ben --token 9042 > "$out/secure-Ben.log" 2>&1 &
+started="$started $!"
+await_line "$out/secure-Ben.log" 'session: speaking nearby: Ada' 300
+
+# Hal is a browser tab whose microphone is open. The certificate's hash
+# follows a # in the address, so the address goes last in the page's own.
+# The tab is small, because what is tried here is what it hears.
+node ci/web-capture.mjs apps/client-web/dist "$out/web-secure.png" --tiles "$tiles" \
+    --query "name=Hal&fixed-detail&voice=open&connect=$address" --microphone beeps --size 480x270 \
+    --wait-for 'session: speaking nearby: Ada' --and-for "terrain settled" --seconds 1800 \
+    > "$out/secure-web.log" 2>&1 \
+    || { echo "secure: the browser tab failed; see $out/secure-web.log" >&2; tail -n 5 "$out/secure-web.log" >&2; exit 1; }
+for name in Ada Ben; do
+    await_line "$out/secure-$name.log" 'session: speaking nearby: .*Hal' 10
+done
+stop_started
+trap - EXIT
+
+for log in "$out"/secure-*.log; do
+    if grep '^\[\(warning\|error\)\]' "$log" >&2; then
+        echo "secure: $log reports problems" >&2
+        exit 1
+    fi
+done
+# Whoever fell back to the slower encrypted connection says so.
+if grep 'no answer over WebTransport' "$out"/secure-*.log >&2; then
+    echo "secure: a player did not get through over WebTransport" >&2
+    exit 1
+fi
+if grep -q 'speaking nearby: .*Ada' "$out/secure-Ada.log"; then
+    echo "secure: Ada was played her own voice" >&2
+    exit 1
+fi
+not_blank "$out/web-secure.png"
+echo "  Ben: $(grep -o 'session: speaking nearby.*' "$out/secure-Ben.log" | head -n 1)"
+echo "  Hal, in a browser tab: $(grep -o 'session: speaking nearby.*' "$out/secure-web.log" | head -n 1)"
+echo "  Ada: $(grep -o 'session: speaking nearby.*' "$out/secure-Ada.log" | head -n 1)"
+
+step "secure: voices over the edge between two servers"
+# The two halves of the street the servers part of the gate has. Ada
+# speaks on the first server and Ben, on the second, hears her.
+started=""
+trap stop_started EXIT
+rm -f "$out"/secure-edge-*.log
+edge=-118.4991074
+west_port="${SERVERS_PORT:-47801}"
+east_port=$((west_port + 1))
+west_area="33.9,-118.7,34.2,$edge"
+east_area="33.9,$edge,34.2,-118.3"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$west_port" --play street \
+    --name West --area "$west_area" --server-key 7 --rule voice.range_m=60 \
+    --neighbour "East=ws://127.0.0.1:$east_port=$east_area" \
+    < /dev/null > "$out/secure-edge-west.log" 2>&1 &
+started="$started $!"
+target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$east_port" \
+    --play 34.0186015,-118.4989665,45 --name East --area "$east_area" --server-key 7 \
+    --rule voice.range_m=60 --neighbour "West=ws://127.0.0.1:$west_port=$west_area" \
+    < /dev/null > "$out/secure-edge-east.log" 2>&1 &
+started="$started $!"
+await_line "$out/secure-edge-west.log" 'listening on ws://' 300
+await_line "$out/secure-edge-east.log" 'listening on ws://' 300
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "ws://127.0.0.1:$east_port" --name Ben --token 9044 --play 34.0186015,-118.4989665,45 \
+    > "$out/secure-edge-Ben.log" 2>&1 &
+started="$started $!"
+await_line "$out/secure-edge-east.log" 'lobby: Ben joined' 300
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 400000 \
+    --connect "ws://127.0.0.1:$west_port" --name Ada --token 9043 --microphone tone \
+    --script '60:+b' > "$out/secure-edge-Ada.log" 2>&1 &
+started="$started $!"
+await_line "$out/secure-edge-Ben.log" 'session: speaking nearby: Ada' 120
+stop_started
+trap - EXIT
+if grep '^\[\(warning\|error\)\]' "$out"/secure-edge-*.log >&2; then
+    echo "secure: problems were reported at the edge" >&2
+    exit 1
+fi
+echo "  Ben on East: $(grep -o 'session: speaking nearby.*' "$out/secure-edge-Ben.log" | head -n 1)"
+fi
+
+printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

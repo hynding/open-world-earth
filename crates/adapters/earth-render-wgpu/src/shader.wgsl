@@ -1,0 +1,96 @@
+// The one shader of the thin renderer. Positions arrive already measured
+// from the camera, so 32 bits are enough.
+
+struct Light {
+    // The direction towards the light in view space; w is 1 for a light
+    // that is on.
+    toward: vec4<f32>,
+    // The light's colour times its strength and the camera's exposure.
+    color: vec4<f32>,
+};
+
+struct Frame {
+    proj: mat4x4<f32>,
+    lights: array<Light, 4>,
+    // Ambient colour times its strength and the exposure.
+    ambient: vec4<f32>,
+    // Fog colour, and in w the fog's density per metre.
+    fog: vec4<f32>,
+};
+
+struct Instance {
+    model_view: mat4x4<f32>,
+    base_color: vec4<f32>,
+    // Emitted light, and in w the fraction by which to draw nearer.
+    emissive_bias: vec4<f32>,
+    // One over the scale squared, and in w 1 for an unlit surface
+    // and -1 for one whose vertex colours are not to be drawn.
+    normal_scale_unlit: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> frame: Frame;
+@group(1) @binding(0) var<uniform> instance: Instance;
+@group(2) @binding(0) var color_texture: texture_2d<f32>;
+@group(2) @binding(1) var color_sampler: sampler;
+@group(3) @binding(0) var light_texture: texture_2d<f32>;
+@group(3) @binding(1) var light_sampler: sampler;
+
+struct VertexIn {
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+};
+
+struct VertexOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) view_position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+};
+
+@vertex
+fn vertex(in: VertexIn) -> VertexOut {
+    var out: VertexOut;
+    let view_position = instance.model_view * vec4<f32>(in.position, 1.0);
+    // Drawing a point nearer along its own line of sight leaves it at the
+    // same place on the screen.
+    let nearer = view_position.xyz * (1.0 - instance.emissive_bias.w);
+    out.clip = frame.proj * vec4<f32>(nearer, 1.0);
+    out.view_position = view_position.xyz;
+    let scaled = in.normal * instance.normal_scale_unlit.xyz;
+    out.normal = (instance.model_view * vec4<f32>(scaled, 0.0)).xyz;
+    out.uv = in.uv;
+    out.color = select(in.color, vec4<f32>(1.0), instance.normal_scale_unlit.w < -0.5);
+    return out;
+}
+
+@fragment
+fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let surface = instance.base_color * in.color
+        * textureSample(color_texture, color_sampler, in.uv);
+    let given = instance.emissive_bias.rgb
+        * textureSample(light_texture, light_sampler, in.uv).rgb;
+    var shown = surface.rgb;
+    if instance.normal_scale_unlit.w < 0.5 {
+        var normal = normalize(in.normal);
+        if !front {
+            normal = -normal;
+        }
+        var light = frame.ambient.rgb;
+        for (var index = 0; index < 4; index++) {
+            let one = frame.lights[index];
+            light += one.color.rgb * max(dot(normal, one.toward.xyz), 0.0) * one.toward.w;
+        }
+        // A matt surface sends back its colour over pi of the light on it.
+        let lit = surface.rgb * light / 3.14159265 + given;
+        // Bright values are folded into what a screen can show.
+        shown = vec3<f32>(1.0) - exp(-lit);
+    }
+    let how = instance.normal_scale_unlit.w;
+    let beyond_fog = how > 1.5 || (how > 0.1 && how < 0.5);
+    let passed = select(exp(-frame.fog.w * length(in.view_position)), 1.0, beyond_fog);
+    shown = mix(frame.fog.rgb, shown, passed);
+    return vec4<f32>(shown, surface.a);
+}

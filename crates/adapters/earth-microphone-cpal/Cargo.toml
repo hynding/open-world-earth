@@ -1,0 +1,18 @@
+[package]
+name = "earth-microphone-cpal"
+description = "The microphone port implemented with the computer's sound devices."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-voice.workspace = true
+cpal.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+
+[lints]
+workspace = true
