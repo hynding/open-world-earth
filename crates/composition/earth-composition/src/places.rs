@@ -4,8 +4,8 @@ use ow_assembly::WheelShape;
 use ow_geo::Geodetic;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
-use ow_runtime::play::PlacedCourt;
 use ow_runtime::play::sound::FixedSound;
+use ow_runtime::play::{CabStop, PlacedCourt};
 use ow_sound::Recipe;
 use std::f64::consts::FRAC_PI_2;
 
@@ -195,6 +195,30 @@ pub fn fixed_sounds() -> Vec<FixedSound> {
         at: Geodetic::from_degrees(ORGAN_AT_DEG.0, ORGAN_AT_DEG.1, PIER_DECK_M + ORGAN_ABOVE_M),
         hours: CAROUSEL_HOURS,
     }]
+}
+
+/// Where cabs go: what each place is called, its latitude and longitude in
+/// degrees, and the compass direction someone who gets out faces, in degrees.
+const CABS_GO_TO: [(&str, f64, f64, f64); 7] = [
+    ("Santa Monica Pier", 34.011_60, -118.495_20, 225.0),
+    ("Third Street Promenade", 34.015_460, -118.496_450, 316.0),
+    ("Santa Monica Beach", 34.010_00, -118.498_30, 225.0),
+    ("Palisades Village", 34.045_53, -118.525_71, 270.0),
+    ("Will Rogers State Park", 34.054_70, -118.512_70, 0.0),
+    ("Getty Villa", 34.044_00, -118.565_00, 0.0),
+    ("Santa Monica Airport", 34.019_01, -118.446_97, 225.0),
+];
+
+/// The places a cab called with the phone goes to.
+pub fn cab_stops() -> Vec<CabStop> {
+    CABS_GO_TO
+        .iter()
+        .map(|(name, latitude_deg, longitude_deg, heading_deg)| CabStop {
+            name: (*name).to_owned(),
+            place: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
+            heading_rad: heading_deg.to_radians(),
+        })
+        .collect()
 }
 
 /// The start with the given name.

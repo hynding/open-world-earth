@@ -362,8 +362,8 @@ play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds
 play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
     --frames 1500 --script '110:f 500:f'
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
-# From the sea beside the pier up one of its ladders.
-play play-ladder "climbing" --play 34.008852,-118.498297,136 --frame-seconds 0.1 \
+# From the sand beside the pier up one of its ladders.
+play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1 \
     --frames 175 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
 # A swimmer calls for help beside the player, and a lifeguard fetches them. They
 # are quicker here than they are, for a shorter film.
@@ -388,6 +388,23 @@ play play-find "on foot" --play shop --frame-seconds 0.1 --frames 165 \
     --script '110:+left 127:-left 130:t 132:c 134:a 136:f 138:e 140:enter'
 said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
+# The player takes out the phone, looks at the weather and calls a cab to the
+# beach.
+play play-phone "on foot" --play shop --frame-seconds 0.1 --frames 300 \
+    --script '110:n 114:1 118:9 122:3 126:2' --rule economy.starting_money=60
+said play-phone 'play: a cab took a player to Santa Monica Beach for \$[0-9.]*'
+# Early in the morning sea lions lie on the sand near the pier, and make for the
+# water when the player walks up to them.
+play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
+    --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 \
+    --rule rescue.enabled=0 --weather clear
+said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
+    'play: the sea lions on the sand make for the water'
+# A tree by the street burns, and a fire engine comes and puts it out.
+play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 410 \
+    --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
+    --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
+said play-tree-fire 'play: a fire engine came after [0-9]* s' 'play: a fire crew put out a tree'
 # The player lifts a crate off the road, sets it down behind the parked car,
 # ties the two together with a rope from the bag and drives off with it.
 play play-tow "driving" --play street --carry rope --frame-seconds 0.1 --frames 420 \

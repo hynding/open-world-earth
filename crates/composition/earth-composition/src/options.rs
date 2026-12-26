@@ -655,6 +655,7 @@ impl EarthOptions {
         config.wheels = self.wheels();
         config.landmarks = self.landmarks();
         config.courts = crate::places::volleyball_courts();
+        config.cab_stops = crate::places::cab_stops();
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();
         if (self.time_rate - 1.0).abs() > f64::EPSILON {

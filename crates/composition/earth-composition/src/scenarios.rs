@@ -5,7 +5,7 @@ use ow_scenario::Scenario;
 
 /// The name of each scenario that ships, with its text: the files of the
 /// `scenarios` folder.
-pub const SHIPPED: [(&str, &str); 11] = [
+pub const SHIPPED: [(&str, &str); 12] = [
     (
         "pier-triathlon",
         include_str!("../../../../scenarios/pier-triathlon.scenario"),
@@ -51,6 +51,10 @@ pub const SHIPPED: [(&str, &str); 11] = [
     (
         "what-if-storm-surge",
         include_str!("../../../../scenarios/what-if-storm-surge.scenario"),
+    ),
+    (
+        "what-if-tree-fire",
+        include_str!("../../../../scenarios/what-if-tree-fire.scenario"),
     ),
 ];
 

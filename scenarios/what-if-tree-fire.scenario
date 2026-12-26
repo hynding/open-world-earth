@@ -1,0 +1,32 @@
+scenario what-if-tree-fire
+title What if: a tree alight in the street
+script
+// The street tree nearest to the player catches fire. The server decides who
+// comes for it and how it ends; this only lights it and watches.
+
+fn start() {
+    say("An ordinary day in town. Watch the trees along the street.");
+}
+
+fn tick(seconds) {
+    if seconds >= 3 && seconds < 4 && fires() == 0 {
+        if light_fire(80.0) {
+            log("a tree along the street is alight");
+        }
+    }
+}
+
+fn is_alight() {
+    fires() > 0
+}
+
+fn is_out() {
+    fires() == 0
+}
+
+fn finished() {
+    say("The fire is out.");
+}
+end script
+step script is_alight | Wait.
+step script is_out | A tree is alight: stand clear, a fire engine is on its way.

@@ -927,21 +927,21 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_along, check_animals, check_bench, check_blackout, check_body_lead,
-        check_breach, check_bridge, check_bus, check_buskers, check_carousel, check_climb,
-        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
-        check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_drive_lead,
-        check_equipment, check_fence, check_fence_by_hand, check_fire, check_fishing, check_garage,
-        check_garden_wall, check_gear, check_handover, check_haul, check_helicopter, check_home,
-        check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_ladder,
-        check_lamp, check_lamp_shot, check_landmark, check_law, check_market, check_medics,
-        check_pass, check_pet, check_play, check_power_pole, check_pursuit, check_quake,
-        check_ragdoll, check_rescue, check_rewind, check_riders, check_round, check_sail,
-        check_scooter, check_session, check_shared, check_shove, check_slide, check_solid,
-        check_sound, check_spikes, check_spikes_in_traffic, check_street_things, check_strike,
-        check_sub, check_surf, check_surge, check_swim_lead, check_thicket, check_tide,
-        check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
-        check_voice, check_voice_across, check_volley, check_walls, check_waves, check_wheel,
-        check_window_shot, check_works,
+        check_breach, check_bridge, check_brigade, check_bus, check_buskers, check_carousel,
+        check_climb, check_collide, check_company, check_concert, check_craft_lead, check_crash,
+        check_crossing, check_crowd_timed, check_cycle, check_damage, check_day, check_deck,
+        check_drive_lead, check_equipment, check_fence, check_fence_by_hand, check_fire,
+        check_fishing, check_garage, check_garden_wall, check_gear, check_handover, check_haul,
+        check_haulout, check_helicopter, check_home, check_jet_ski, check_jump, check_junctions,
+        check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark,
+        check_law, check_market, check_medics, check_pass, check_pet, check_phone, check_play,
+        check_power_pole, check_pursuit, check_quake, check_ragdoll, check_rescue, check_rewind,
+        check_riders, check_round, check_sail, check_scooter, check_session, check_shared,
+        check_shove, check_slide, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
+        check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
+        check_tram_riders, check_voice, check_voice_across, check_volley, check_walls, check_waves,
+        check_wheel, check_window_shot, check_works,
     };
 
     #[test]
@@ -1136,6 +1136,24 @@ mod tests {
     fn swimmers_in_trouble_are_brought_in() {
         let report = check_rescue(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.lifeguard_s > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn sea_lions_leave_the_beach_to_whoever_walks_up() {
+        let report = check_haulout(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.came_within_m > 8.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_phone_tells_the_weather_and_calls_a_cab() {
+        let report = check_phone(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.fare_cents > 310, "{report:?}");
+    }
+
+    #[test]
+    fn a_fire_engine_puts_out_burning_trees() {
+        let report = check_brigade(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.put_out, 3, "{report:?}");
     }
 
     #[test]
