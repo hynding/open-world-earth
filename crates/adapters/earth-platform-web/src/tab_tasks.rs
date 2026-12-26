@@ -1,6 +1,6 @@
 //! Jobs run a little at a time between the frames of a page.
 
-use ow_port_task::{Job, TaskCapabilities, TaskId, TaskOutput, TaskPort};
+use ow_port_task::{Job, SteppedJob, TaskCapabilities, TaskId, TaskOutput, TaskPort};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,8 +11,9 @@ const SHARE: f64 = 0.25;
 /// turn begins no job once its time is up, but it always runs one.
 const LEAST_TURN_MS: f64 = 3.0;
 /// The most time jobs are given in one turn, in milliseconds, however long
-/// the frame before it was.
-const MOST_TURN_MS: f64 = 100.0;
+/// the frame before it was. It is only reached where a frame takes seconds,
+/// and there a shorter turn would keep the world from ever being loaded.
+const MOST_TURN_MS: f64 = 1_000.0;
 /// The least time from the end of one turn to the next, in milliseconds. The
 /// queue is asked several times in one frame, and only one of those is to be
 /// a turn.
@@ -24,7 +25,7 @@ struct Waiting {
     id: TaskId,
     /// Which of the ports that share the queue asked for it.
     asker: usize,
-    job: Job,
+    job: SteppedJob,
 }
 
 impl Ord for Waiting {
@@ -81,9 +82,9 @@ impl Queue {
 /// The task port of a page, which has one thread for everything.
 ///
 /// Jobs wait in a queue and are run when their results are asked for, the
-/// most urgent first, for about a quarter of the time that goes by. One that
-/// takes longer than its turn is not cut short, but the next waits for as
-/// long again. Ports made with [`TabTasks::beside`] share one queue, so that
+/// most urgent first, for about a quarter of the time that goes by. Work in
+/// steps goes on in the next turn where it was left. A step that takes longer
+/// than its turn is not cut short, but the next waits for as long again. Ports made with [`TabTasks::beside`] share one queue, so that
 /// together they take no more of a frame than one would.
 pub struct TabTasks {
     queue: Arc<Mutex<Queue>>,
@@ -140,13 +141,17 @@ impl TabTasks {
         };
         loop {
             // The queue is let go while a job runs.
-            let Some(next) = self.with_queue(|queue| queue.waiting.pop()) else {
+            let Some(mut next) = self.with_queue(|queue| queue.waiting.pop()) else {
                 break;
             };
             let output = (next.job)();
-            self.with_queue(|queue| {
-                if let Some(finished) = queue.finished.get_mut(next.asker) {
-                    finished.push((next.id, output));
+            self.with_queue(|queue| match output {
+                // What has more steps goes on before what has not begun.
+                None => queue.waiting.push(next),
+                Some(output) => {
+                    if let Some(finished) = queue.finished.get_mut(next.asker) {
+                        finished.push((next.id, output));
+                    }
                 }
             });
             if (self.clock_ms)() - began_ms >= turn_ms {
@@ -174,6 +179,11 @@ impl TaskPort for TabTasks {
     }
 
     fn spawn(&mut self, priority: f32, job: Job) -> TaskId {
+        let mut job = Some(job);
+        self.spawn_stepped(priority, Box::new(move || job.take().map(|job| job())))
+    }
+
+    fn spawn_stepped(&mut self, priority: f32, job: SteppedJob) -> TaskId {
         let asker = self.place;
         self.with_queue(|queue| {
             queue.next_id += 1;
@@ -306,6 +316,26 @@ mod tests {
         assert_eq!(tasks.poll().len(), 3);
         pass(200.0);
         assert_eq!(tasks.poll().len(), 50);
+    }
+
+    #[test]
+    fn a_job_in_steps_is_left_and_gone_on_with() {
+        let mut tasks = TabTasks::with_clock(now_ms);
+        let mut steps = 0_u32;
+        tasks.spawn_stepped(
+            0.0,
+            Box::new(move || {
+                pass(1.0);
+                steps += 1;
+                (steps == 10).then(|| Box::new(steps) as TaskOutput)
+            }),
+        );
+        tasks.spawn(0.0, job(99, 1.0));
+        assert!(tasks.poll().is_empty());
+        assert_eq!(tasks.pending(), 2);
+        // Where a frame takes long, one turn does all the rest.
+        pass(100.0);
+        assert_eq!(names(tasks.poll()), [10, 99]);
     }
 
     #[test]
