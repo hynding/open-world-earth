@@ -7,6 +7,7 @@
 //! ```
 
 use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
+use earth_pipeline::built::creeks::{self, Creek};
 use earth_pipeline::built::grading::{Grading, Ground};
 use earth_pipeline::built::waters::{self, Water};
 use earth_pipeline::built::{self, City, Summary};
@@ -225,22 +226,24 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     if !matches!(only, None | Some("terrain" | "built")) {
         return Err("--only needs terrain or built".to_owned());
     }
-    let (grading, waters) = match &chosen.overture {
+    let (grading, waters, creeks) = match &chosen.overture {
         Some(overture) => {
             say("grading the ground for the roads");
             let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
                 .map_err(|error| error.to_string())?;
             let grading = grade(&region, overture, &elevation)?;
-            say("filling pools and ponds");
-            let waters = find_waters(&region, overture, &Ground::new(&elevation, &grading))?;
-            (grading, waters)
+            say("filling pools, ponds and creeks");
+            let (waters, creeks) =
+                find_waters(&region, overture, &Ground::new(&elevation, &grading))?;
+            (grading, waters, creeks)
         }
-        None => (Grading::default(), Vec::new()),
+        None => (Grading::default(), Vec::new(), Vec::new()),
     };
     say(&format!(
-        "{} heights graded, {} pools and ponds",
+        "{} heights graded, {} pools and ponds, {:.1} km of creeks",
         grading.len(),
-        waters.len()
+        waters.len(),
+        creeks.iter().map(Creek::length_m).sum::<f64>() / 1000.0
     ));
     // The city is built and let go before the ground's own sources are
     // loaded, because a large region's would not fit in memory together.
@@ -292,6 +295,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         sea_floor,
         grading,
         waters,
+        creeks,
     };
 
     say(&format!("building on {threads} threads"));
@@ -416,13 +420,13 @@ fn grade(region: &Region, overture: &Overture, elevation: &Elevation) -> Result<
     Ok(city.grading())
 }
 
-/// Reads the region's pools and ponds and lays them in the ground, but for those that a
-/// building stands on or over.
+/// Reads the region's pools, ponds and creeks and lays them in the ground, but for what
+/// is under a building or a road.
 fn find_waters(
     region: &Region,
     overture: &Overture,
     ground: &Ground<'_>,
-) -> Result<Vec<Water>, String> {
+) -> Result<(Vec<Water>, Vec<Creek>), String> {
     let area = area_of(region);
     let rows = overture.rows(
         collections::WATER,
@@ -430,14 +434,24 @@ fn find_waters(
         &["geometry", "subtype", "class", "names", "source_tags"],
     )?;
     let mut found = waters::waters(&rows, &region.bounds);
+    let mut running = creeks::creeks(&rows, &region.bounds, &|at| {
+        ground.sample(at.1, at.0).map(f64::from)
+    });
+    creeks::lead_under(
+        &mut running,
+        &overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?,
+    );
     for part in collections::BUILDINGS {
         overture.each_group(part, &area, &["geometry"], &mut |rows| {
             waters::keep_open(&mut found, &rows);
+            creeks::keep_out(&mut running, &rows);
         })?;
     }
-    Ok(waters::lay(found, &|latitude, longitude| {
+    let laid = waters::lay(found, &|latitude, longitude| {
         ground.sample(latitude, longitude)
-    }))
+    });
+    creeks::end_at(&mut running, &laid);
+    Ok((laid, running))
 }
 
 /// Reads the region's buildings, roads and names and writes the built layer.

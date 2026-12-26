@@ -1,5 +1,6 @@
 //! Building the tiles.
 
+use crate::built::creeks::Creek;
 use crate::built::grading::Grading;
 use crate::built::waters::Water;
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
@@ -39,6 +40,8 @@ pub struct Sources {
     pub grading: Grading,
     /// The pools and ponds of the region.
     pub waters: Vec<Water>,
+    /// The creeks that run along it.
+    pub creeks: Vec<Creek>,
 }
 
 /// The colour of the paving round a pool, as red, green and blue from 0 to 255.
@@ -199,8 +202,12 @@ impl Sources {
         let imagery = encode_jpeg(&self.picture(id), IMAGERY_QUALITY)
             .map_err(|error| format!("{id:?}: {error}"))?;
         let basins = self.waters.iter().filter_map(|water| water.in_tile(id));
+        let streams = self.creeks.iter().flat_map(|creek| creek.in_tile(id));
         TerrainTile::new(id, SAMPLES, self.heights(id), imagery)
-            .map(|tile| tile.with_basins(basins.collect()))
+            .map(|tile| {
+                tile.with_basins(basins.collect())
+                    .with_streams(streams.collect())
+            })
             .map_err(|error| format!("{id:?}: {error}"))
     }
 }

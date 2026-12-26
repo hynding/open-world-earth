@@ -6,6 +6,7 @@
 //! because it is only drawn from further away.
 
 mod barriers;
+pub mod creeks;
 pub mod grading;
 mod helipads;
 mod platforms;

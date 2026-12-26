@@ -39,8 +39,8 @@ This writes two layers to `data/tiles`:
 
 - `terrain`: 5,206 tiles (94 MB), the whole globe coarsely, and Santa
   Monica and Pacific Palisades down to 2.4 m per picture pixel, as they
-  were in September 2024, with 227 pools, fountains and ponds from Overture
-  Maps.
+  were in September 2024, with 227 pools, fountains and ponds and 128 km
+  of creeks from Overture Maps.
 - `built`: 3,069 tiles (13 MB) holding the region's 80,009 buildings,
   20,067 roads, railways and paths, 2,634 place and street names, five
   piers and 118,335 trees, from the Overture Maps release of 18 December
