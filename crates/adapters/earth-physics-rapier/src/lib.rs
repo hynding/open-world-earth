@@ -683,9 +683,9 @@ mod tests {
     use ow_runtime::play::check::{
         CROWD, check_along, check_animals, check_bench, check_blackout, check_body_lead,
         check_breach, check_bridge, check_bus, check_buskers, check_carousel, check_collide,
-        check_company, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
-        check_cycle, check_damage, check_day, check_deck, check_drive_lead, check_equipment,
-        check_fence, check_fence_by_hand, check_fire, check_fishing, check_garage,
+        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_drive_lead,
+        check_equipment, check_fence, check_fence_by_hand, check_fire, check_fishing, check_garage,
         check_garden_wall, check_gear, check_handover, check_haul, check_helicopter, check_home,
         check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_lamp,
         check_lamp_shot, check_landmark, check_law, check_market, check_pass, check_pet,
@@ -866,6 +866,11 @@ mod tests {
     #[test]
     fn a_street_market_is_held_and_sells() {
         check_market(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_band_plays_on_a_solid_stage() {
+        check_concert(|| Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]
