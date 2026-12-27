@@ -18,6 +18,9 @@ const MAX_WIDGETS: usize = 256;
 /// How far a text's shadow is offset, in logical pixels. The shadow keeps
 /// light text readable over light ground.
 const SHADOW_OFFSET_PX: f32 = 1.0;
+/// How far what is behind a text goes past it, to the sides and up and down, in logical
+/// pixels.
+const BACKING_PAST_PX: (f32, f32) = (4.0, 1.0);
 /// The size of text on buttons and beside bars, in logical pixels.
 const CONTROL_TEXT_PX: f32 = 16.0;
 
@@ -140,6 +143,28 @@ fn node_for(placed: &PlacedWidget) -> Node {
     node
 }
 
+/// The same for a text, with room round it for what is behind it. The text itself stays where
+/// it would be.
+fn node_for_text(placed: &PlacedWidget) -> Node {
+    let (aside, over) = BACKING_PAST_PX;
+    let [x, y] = placed.offset_px;
+    let x = match placed.anchor {
+        Anchor::TopRight | Anchor::BottomRight => x + aside,
+        _ => x - aside,
+    };
+    let y = match placed.anchor {
+        Anchor::BottomLeft | Anchor::BottomCenter | Anchor::BottomRight => y + over,
+        _ => y - over,
+    };
+    let mut node = node_for(&PlacedWidget {
+        offset_px: [x, y],
+        ..placed.clone()
+    });
+    node.padding = UiRect::axes(Val::Px(aside), Val::Px(over));
+    node.border_radius = BorderRadius::all(Val::Px(aside));
+    node
+}
+
 /// Draws the most recently submitted interface, when it has changed.
 pub(crate) fn apply_ui(
     shared: Res<SharedResource>,
@@ -209,6 +234,12 @@ pub(crate) fn apply_ui(
         let index = texts;
         texts += 1;
         let (text, size_px, [r, g, b, a]) = shown(&placed.widget, frame.enlarged);
+        // Nothing is behind words that are not there.
+        let visibility = if text.is_empty() {
+            Visibility::Hidden
+        } else {
+            Visibility::Visible
+        };
         let parts = (
             Text::new(text),
             TextFont {
@@ -220,10 +251,10 @@ pub(crate) fn apply_ui(
                 offset: Vec2::splat(SHADOW_OFFSET_PX),
                 color: Color::linear_rgba(0.0, 0.0, 0.0, 0.8 * a),
             },
-            node_for(placed),
+            node_for_text(placed),
             backing,
             layer,
-            Visibility::Visible,
+            visibility,
         );
         match pool.nodes.get(index) {
             Some(entity) => {

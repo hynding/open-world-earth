@@ -188,6 +188,18 @@ pub fn volleyball_courts() -> Vec<PlacedCourt> {
         .collect()
 }
 
+/// How far round the middle of a court nobody else settles down, in metres.
+const COURT_KEPT_CLEAR_M: f64 = 14.0;
+
+/// Where nobody settles down on the beach with an umbrella or a towel, each with how far
+/// round it, in metres: the volleyball courts.
+pub fn beach_kept_clear() -> Vec<(Geodetic, f64)> {
+    let courts = volleyball_courts().into_iter();
+    courts
+        .map(|court| (court.middle, COURT_KEPT_CLEAR_M))
+        .collect()
+}
+
 /// Where the carousel's organ stands, in degrees north and east: in the
 /// eastern corner of the Looff Hippodrome at the foot of the pier.
 const ORGAN_AT_DEG: (f64, f64) = (34.010_083, -118.495_992);

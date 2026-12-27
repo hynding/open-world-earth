@@ -625,6 +625,11 @@ impl EarthOptions {
             map: self.map,
             wheels: self.wheels(),
             landmarks: self.landmarks(),
+            beach_kept_clear: if self.city {
+                crate::places::beach_kept_clear()
+            } else {
+                Vec::new()
+            },
             ..EarthViewerConfig::new(view, self.time)
         }
     }
