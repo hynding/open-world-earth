@@ -490,6 +490,23 @@ fn is_closed_to(row: &Row, heading: &str) -> bool {
     })
 }
 
+/// The most a wall's colour stands out from grey: the share of its strongest part that its
+/// weakest lacks.
+const PAINT_VIVID_MOST: f64 = 0.55;
+
+/// The colour of a wall as paint in the sun has it. Mappers write the name of a colour,
+/// and a green house is not the green of a lamp.
+fn as_painted(color: [u8; 3]) -> [u8; 3] {
+    let strongest = f64::from(color.into_iter().max().unwrap_or(0));
+    let weakest = f64::from(color.into_iter().min().unwrap_or(0));
+    let vivid = (strongest - weakest) / strongest.max(1.0);
+    if vivid <= PAINT_VIVID_MOST {
+        return color;
+    }
+    let keeps = PAINT_VIVID_MOST / vivid;
+    color.map(|part| (strongest - (strongest - f64::from(part)) * keeps).round() as u8)
+}
+
 /// A colour written as `#rrggbb`.
 fn hex_color(text: &str) -> Option<[u8; 3]> {
     let digits = text.strip_prefix('#')?;
@@ -1076,6 +1093,7 @@ impl<'a> City<'a> {
 
         let wall_color = text(row, "facade_color")
             .and_then(hex_color)
+            .map(as_painted)
             .or_else(|| {
                 let colors: &[[u8; 3]] = if is_house {
                     &HOUSE_COLORS
@@ -2882,6 +2900,9 @@ mod tests {
     #[test]
     fn colours_read_from_hex_and_nothing_else() {
         assert_eq!(hex_color("#ff8000"), Some([255, 128, 0]));
+        assert_eq!(as_painted([0, 128, 0]), [58, 128, 58]);
+        assert_eq!(as_painted([200, 180, 150]), [200, 180, 150]);
+        assert_eq!(as_painted([0; 3]), [0; 3]);
         assert_eq!(hex_color("ff8000"), None);
         assert_eq!(hex_color("#ff80"), None);
         assert_eq!(hex_color("#gg8000"), None);

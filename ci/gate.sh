@@ -310,7 +310,7 @@ play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
 play play-jetpack "on a jetpack" --play beach --frame-seconds 0.1 --frames 200 \
     --script '100:f 105:+space 150:-space 150:+w'
 play play-ride "riding" --play street --frame-seconds 0.1 --frames 220 \
-    --script '100:+a 108:-a 112:e 120:+w 165:-w 165:+s 200:-s'
+    --script '100:+a 108:-a 112:e 120:+w 145:-w 165:+s 200:-s'
 # The boat is moored in the first water deep enough off the beach. The
 # player runs and swims out, trying the boat every three seconds; once it
 # is under way it will not let them out again.
