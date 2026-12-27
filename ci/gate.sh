@@ -326,7 +326,7 @@ went_through play-sail swimming
 # The jet ski is moored on the boat's other side.
 play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-20T23:00Z \
     --rule weather.fixed=1 --frame-seconds 0.1 --frames 200 \
-    --script '3:+w 145:e 185:+a'
+    --script '3:+w 155:e 185:+a'
 went_through play-jet-ski swimming
 # And to the seaplane beyond them, which leaves two trails of foam. The water is
 # deep there, so the player starts on its floor and comes up first.

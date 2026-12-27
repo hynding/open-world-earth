@@ -397,6 +397,16 @@ const LINK_WIDTH_M: f32 = 5.0;
 const ONE_WAY_MAJOR_WIDTH_M: f32 = 9.9;
 /// How wide a one-way through street is, in metres: two lanes.
 const ONE_WAY_MINOR_WIDTH_M: f32 = 7.0;
+/// How wide a path is that bicycles have to themselves, in metres: 14 feet, as
+/// the one along the beach.
+const CYCLEWAY_WIDTH_M: f32 = 4.3;
+/// How far above the ground a deck may be all along and still be a boardwalk
+/// that lies on it, in metres, and how long it is at the least: a shorter one
+/// may cross a ditch that the ground does not show.
+const BOARDWALK_LOW_M: f32 = 0.3;
+const BOARDWALK_LONG_M: f64 = 40.0;
+/// How far apart a deck is measured against the ground, in metres.
+const BOARDWALK_STEP_M: f64 = 4.0;
 /// How steeply the ground rises beside a bridge when the bridge ought to
 /// have begun further out, as a share.
 const CUT_SLOPE: f64 = 0.08;
@@ -1199,11 +1209,10 @@ impl<'a> City<'a> {
                     (RoadKind::Residential, 7.5, Some(5))
                 }
                 ("road", "service") => (RoadKind::Service, 4.0, None),
-                (
-                    "road",
-                    "footway" | "path" | "pedestrian" | "steps" | "cycleway" | "track"
-                    | "bridleway",
-                ) => (RoadKind::Path, 2.0, None),
+                ("road", "cycleway") => (RoadKind::Path, CYCLEWAY_WIDTH_M, None),
+                ("road", "footway" | "path" | "pedestrian" | "steps" | "track" | "bridleway") => {
+                    (RoadKind::Path, 2.0, None)
+                }
                 ("road", _) => (RoadKind::Service, 4.0, None),
                 _ => {
                     self.summary.roads_in_source += lines.len();
@@ -1316,6 +1325,7 @@ impl<'a> City<'a> {
         self.join_railways();
         self.run_trams();
         self.raise_bridges();
+        self.lay_boardwalks();
         self.lift_railways();
         let mut names: Vec<_> = named.into_iter().collect();
         names.sort_by(|a, b| (&a.0.0, a.0.1).cmp(&(&b.0.0, b.0.1)));
@@ -1525,6 +1535,54 @@ impl<'a> City<'a> {
                 };
                 span.from_m = height(span.first).unwrap_or(0.0);
                 span.to_m = height(span.last).unwrap_or(0.0);
+            }
+        }
+    }
+
+    /// Has the boardwalks lie on the ground. The map calls one over a beach a
+    /// bridge, but it has no railings, and one steps onto it anywhere.
+    fn lay_boardwalks(&mut self) {
+        let lies_low = |way: &Way, span: &Span| {
+            let Some(points) = way.points.get(span.first..=span.last) else {
+                return false;
+            };
+            let whole_m = self.length_m(points).max(SAME_POINT_M);
+            let mut gone_m = 0.0;
+            points.windows(2).all(|pair| {
+                let &[a, b] = pair else { return true };
+                let length_m = self.metric.distance_m(a, b);
+                let steps = (length_m / BOARDWALK_STEP_M).ceil().max(1.0) as usize;
+                let is_low = (0..=steps).all(|step| {
+                    let t = step as f64 / steps as f64;
+                    let at = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                    let along = ((gone_m + length_m * t) / whole_m) as f32;
+                    let deck_m = span.from_m + (span.to_m - span.from_m) * along;
+                    deck_m - self.ground_m(at) < BOARDWALK_LOW_M
+                });
+                gone_m += length_m;
+                is_low
+            })
+        };
+        let boardwalks: Vec<usize> = self
+            .ways
+            .iter()
+            .enumerate()
+            .filter(|(_, way)| {
+                let long_m: f64 = way
+                    .bridges
+                    .iter()
+                    .filter_map(|span| way.points.get(span.first..=span.last))
+                    .map(|points| self.length_m(points))
+                    .sum();
+                way.kind == RoadKind::Path
+                    && long_m >= BOARDWALK_LONG_M
+                    && way.bridges.iter().all(|span| lies_low(way, span))
+            })
+            .map(|(index, _)| index)
+            .collect();
+        for index in boardwalks {
+            if let Some(way) = self.ways.get_mut(index) {
+                way.bridges.clear();
             }
         }
     }
@@ -3067,6 +3125,25 @@ mod tests {
             .map(|point| point.height_m)
             .fold(f32::MAX, f32::min);
         assert!((lowest - 20.0).abs() < 0.5, "{lowest}");
+    }
+
+    #[test]
+    fn a_boardwalk_lies_on_the_ground_and_a_footbridge_does_not() {
+        let deck_of = |east_m: (f64, f64)| {
+            let mut row = segment(east_m, &[on_bridge(0.0, 1.0)]);
+            for (name, value) in &mut row {
+                if name == "class" {
+                    *value = Value::Text("footway".to_owned());
+                }
+            }
+            let laid = laid_over_cutting(&[row]);
+            laid[0].iter().filter(|point| point.on_bridge).count()
+        };
+        // Beside the cutting, and over it.
+        assert_eq!(deck_of((100.0, 200.0)), 0);
+        assert!(deck_of((-60.0, 60.0)) > 0);
+        // A short one may cross a ditch nobody has measured.
+        assert!(deck_of((100.0, 120.0)) > 0);
     }
 
     #[test]

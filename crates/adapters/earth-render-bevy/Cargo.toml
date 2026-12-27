@@ -33,6 +33,7 @@ bevy = { workspace = true, features = [
     "bevy_material",
     "bevy_render",
     "bevy_core_pipeline",
+    "bevy_post_process",
     "bevy_pbr",
     "pbr_light_textures",
     "bevy_text",

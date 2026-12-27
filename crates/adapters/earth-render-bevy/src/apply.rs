@@ -1,14 +1,17 @@
 //! Applying queued render calls to Bevy's entities and assets.
 
 use crate::capture::save_picture;
+use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
 use crate::shared::RenderCommand;
 use crate::sky::{AsGiven, SkyMaterial, is_as_given};
+use crate::skymirror::SkyMirror;
 use crate::water::{WaterMaterial, Waves, has_waves};
 use crate::wind::{LeafMaterial, Sway, has_sway};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
+use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::{
     CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightTexture, NotShadowCaster,
@@ -18,6 +21,7 @@ use bevy::mesh::{
     PrimitiveTopology,
 };
 use bevy::pbr::{DistanceFog, FogFalloff};
+use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat as GpuTextureFormat,
@@ -29,6 +33,20 @@ use ow_port_render::{
 };
 use std::collections::HashMap;
 
+/// The glare of the eye round what is far brighter than the rest: lamps and headlights at
+/// night, flames, and the sun on water and glass.
+const GLARE: Bloom = Bloom {
+    intensity: 0.07,
+    ..Bloom::NATURAL
+};
+/// The film the picture is developed on: one with deep shade and strong colours.
+const FILM: Tonemapping = Tonemapping::AcesFitted;
+/// Its shade is too deep for a night: how much more light from all around there is then, in
+/// stops, at the exposure of a night and below, and the exposure from which on there is no
+/// more than the scene has, both as EV100 values.
+const NIGHT_STOPS: f32 = 1.7;
+const NIGHT_EV100: f32 = 3.5;
+const DAY_EV100: f32 = 13.0;
 /// How many maps the sun's shadows are drawn in, each for what is further
 /// away than the one before.
 const SHADOW_CASCADES: usize = 3;
@@ -77,6 +95,7 @@ pub(crate) struct Mirror {
     camera: Option<(Entity, CameraDesc)>,
     environment: Option<EnvironmentDesc>,
     sea: SeaDesc,
+    sky: SkyMirror,
 }
 
 /// Narrows a world transform to Bevy's 32-bit transform, relative to the origin.
@@ -241,6 +260,7 @@ fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -
         base_color: Color::linear_rgba(r, g, b, a),
         base_color_texture: picture(desc.base_color_texture),
         emissive_texture: picture(desc.emissive_texture),
+        metallic_roughness_texture: picture(desc.roughness_texture),
         metallic: desc.metallic,
         perceptual_roughness: desc.roughness,
         emissive: LinearRgba::rgb(desc.emissive[0], desc.emissive[1], desc.emissive[2]),
@@ -348,6 +368,12 @@ fn insert_light(
     }
 }
 
+/// How many times the light from all around the film needs at an exposure of `ev100`.
+fn fill(ev100: f32) -> f32 {
+    let dark = (DAY_EV100 - ev100) / (DAY_EV100 - NIGHT_EV100);
+    (NIGHT_STOPS * dark.clamp(0.0, 1.0)).exp2()
+}
+
 fn camera_bundle(desc: &CameraDesc, origin: DVec3) -> (Transform, Projection, Exposure) {
     let ow_port_render::Projection::Perspective {
         fov_y_rad,
@@ -375,7 +401,7 @@ fn insert_fog(commands: &mut Commands, camera: Entity, environment: &Environment
             // Exponential fog passes exp(-density * distance) of the light.
             let density = -FOG_HALF.ln() / half;
             commands.entity(camera).insert(DistanceFog {
-                color: linear(environment.fog_color),
+                color: linear(undeveloped(environment.fog_color)),
                 falloff: FogFalloff::Exponential { density },
                 ..DistanceFog::default()
             });
@@ -610,7 +636,9 @@ pub(crate) fn apply_commands(
                         entity
                     }
                     None => {
-                        let entity = commands.spawn((Camera3d::default(), bundle)).id();
+                        let entity = commands
+                            .spawn((Camera3d::default(), GLARE, FILM, bundle))
+                            .id();
                         if let Some(environment) = &mirror.environment {
                             insert_fog(&mut commands, entity, environment);
                         }
@@ -620,11 +648,9 @@ pub(crate) fn apply_commands(
                 mirror.camera = Some((entity, desc));
             }
             RenderCommand::SetEnvironment(environment) => {
-                clear_color.0 = linear(environment.clear_color);
-                ambient.color = linear(environment.ambient_color);
-                // A surface lit by E lux from every direction has a luminance
-                // of E / pi, which is the unit Bevy's ambient brightness uses.
-                ambient.brightness = environment.ambient_lux / std::f32::consts::PI;
+                clear_color.0 = linear(undeveloped(environment.clear_color));
+                // The light from all around comes with the sky that is mirrored.
+                ambient.brightness = 0.0;
                 if let Some((camera, _)) = mirror.camera {
                     insert_fog(&mut commands, camera, &environment);
                 }
@@ -657,12 +683,34 @@ pub(crate) fn apply_commands(
             RenderCommand::TakePicture(file) => save_picture(&mut commands, file),
         }
     }
+    let Mirror {
+        origin,
+        camera: Some((camera, desc)),
+        environment: Some(environment),
+        sky,
+        ..
+    } = &mut *mirror
+    else {
+        return;
+    };
+    let up = origin.normalize_or(DVec3::Y).as_vec3();
+    let up = Vec3::new(up.x, up.y, up.z);
+    let mut light = sky.light(&mut images, environment, desc.exposure_ev100, up);
+    light.intensity *= fill(desc.exposure_ev100);
+    commands.entity(*camera).insert(light);
 }
 
 #[cfg(test)]
 mod tests {
     use super::{build_mesh, with_mip_chain};
     use ow_port_render::MeshData;
+
+    #[test]
+    fn shade_is_filled_at_night_and_left_by_day() {
+        assert_eq!(super::fill(15.0), 1.0);
+        assert!(super::fill(3.5) > 3.0 && super::fill(3.5) == super::fill(-2.0));
+        assert!(super::fill(9.0) > super::fill(10.0));
+    }
 
     #[test]
     fn a_mesh_is_kept_in_the_size_the_layers_count_with() {

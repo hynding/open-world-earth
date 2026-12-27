@@ -13,6 +13,7 @@
 mod apply;
 mod capture;
 mod config;
+mod film;
 mod grain;
 mod host;
 mod input;
@@ -24,6 +25,7 @@ mod render_port;
 mod rumble;
 mod shared;
 mod sky;
+mod skymirror;
 mod ui_port;
 mod water;
 mod wind;

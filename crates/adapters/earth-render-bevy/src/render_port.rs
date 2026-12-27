@@ -70,7 +70,11 @@ impl RenderPort for BevyRender {
     fn create_material(&mut self, material: MaterialDesc) -> Result<MaterialHandle, RenderError> {
         material.validate()?;
         let mut shared = self.shared.lock();
-        let pictures = [material.base_color_texture, material.emissive_texture];
+        let pictures = [
+            material.base_color_texture,
+            material.roughness_texture,
+            material.emissive_texture,
+        ];
         for texture in pictures.into_iter().flatten() {
             require(shared.ledger.textures.contains_key(&texture.0), texture.0)?;
         }
