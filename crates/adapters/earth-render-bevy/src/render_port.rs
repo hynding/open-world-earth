@@ -1,6 +1,6 @@
 //! The rendering port, implemented as a checked command queue.
 
-use crate::ledger::require;
+use crate::ledger::{require, require_mask};
 use crate::pictures::words;
 use crate::shared::{RenderCommand, SharedHandle};
 use ow_math::{DVec3, Transform};
@@ -161,6 +161,7 @@ impl RenderPort for BevyRender {
 
     fn spawn_light(&mut self, light: LightDesc) -> Result<LightHandle, RenderError> {
         let mut shared = self.shared.lock();
+        require_mask(&shared.ledger, &light)?;
         let handle = shared.ledger.allocate();
         shared.ledger.lights.insert(handle);
         shared
@@ -172,6 +173,7 @@ impl RenderPort for BevyRender {
     fn update_light(&mut self, light: LightHandle, desc: LightDesc) -> Result<(), RenderError> {
         let mut shared = self.shared.lock();
         require(shared.ledger.lights.contains(&light.0), light.0)?;
+        require_mask(&shared.ledger, &desc)?;
         shared
             .commands
             .push(RenderCommand::UpdateLight(light.0, desc));

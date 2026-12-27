@@ -10,7 +10,9 @@ use crate::wind::{LeafMaterial, Sway, has_sway};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, NotShadowCaster};
+use bevy::light::{
+    CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightTexture, NotShadowCaster,
+};
 use bevy::mesh::{
     AttributeQuantization, Indices, MeshAttributeCompressionFlags, MeshCompressionArgs,
     PrimitiveTopology,
@@ -272,10 +274,36 @@ fn cascades(to_m: f32) -> CascadeShadowConfig {
     .build()
 }
 
-fn insert_light(commands: &mut Commands, entity: Entity, desc: &LightDesc, origin: DVec3) {
+/// The picture a light shines through, as Bevy holds it.
+fn mask_image(desc: &LightDesc, textures: &HashMap<u64, Handle<Image>>) -> Option<Handle<Image>> {
+    let mask = desc.mask?;
+    textures.get(&mask.picture.0).cloned()
+}
+
+fn insert_light(
+    commands: &mut Commands,
+    entity: Entity,
+    desc: &LightDesc,
+    mask: Option<Handle<Image>>,
+    origin: DVec3,
+) {
     let mut target = commands.entity(entity);
-    target.remove::<(DirectionalLight, PointLight, SpotLight)>();
-    target.insert(place(&desc.transform, origin));
+    target.remove::<(
+        DirectionalLight,
+        DirectionalLightTexture,
+        PointLight,
+        SpotLight,
+    )>();
+    let mut placed = place(&desc.transform, origin);
+    if let (Some(size), Some(image)) = (desc.mask, mask)
+        && matches!(desc.kind, LightKind::Directional { .. })
+    {
+        // Bevy lays the picture over the light from -1 to 1 each way.
+        let [wide_m, tall_m] = size.across_m;
+        placed.scale = Vec3::new(wide_m / 2.0, tall_m / 2.0, 1.0);
+        target.insert(DirectionalLightTexture { image, tiled: true });
+    }
+    target.insert(placed);
     let color = linear(desc.color);
     let casts_shadows = desc.shadows_to_m.is_finite() && desc.shadows_to_m > 0.0;
     match desc.kind {
@@ -557,14 +585,16 @@ pub(crate) fn apply_commands(
             }
             RenderCommand::SpawnLight(handle, desc) => {
                 let entity = commands.spawn(Transform::IDENTITY).id();
-                insert_light(&mut commands, entity, &desc, mirror.origin);
+                let mask = mask_image(&desc, &mirror.textures);
+                insert_light(&mut commands, entity, &desc, mask, mirror.origin);
                 mirror.lights.insert(handle, (entity, desc));
             }
             RenderCommand::UpdateLight(handle, desc) => {
                 let origin = mirror.origin;
+                let mask = mask_image(&desc, &mirror.textures);
                 if let Some((entity, stored)) = mirror.lights.get_mut(&handle) {
                     *stored = desc;
-                    insert_light(&mut commands, *entity, &desc, origin);
+                    insert_light(&mut commands, *entity, &desc, mask, origin);
                 }
             }
             RenderCommand::DespawnLight(handle) => {

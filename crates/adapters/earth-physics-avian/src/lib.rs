@@ -943,8 +943,9 @@ mod tests {
         check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
         check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
         check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
-        check_tram_riders, check_voice, check_voice_across, check_volley, check_walls,
-        check_water_main, check_waves, check_wheel, check_window_shot, check_works,
+        check_tram_riders, check_tunnel, check_voice, check_voice_across, check_volley,
+        check_walls, check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+        check_works,
     };
 
     #[test]
@@ -1137,6 +1138,12 @@ mod tests {
     }
 
     #[test]
+    fn a_car_drives_through_a_tunnel_and_people_walk_over_it() {
+        let report = check_tunnel(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.driven_under_m > 6.0, "{report:?}");
+    }
+
+    #[test]
     fn whoever_falls_into_a_pool_swims_and_climbs_out() {
         let report = check_pool(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.climbed_out, "{report:?}");
@@ -1231,6 +1238,11 @@ mod tests {
     fn a_police_car_comes_after_a_player_who_drives() {
         let report = check_pursuit(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.took_s > 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn cold_water_and_hot_days_take_the_breath_away() {
+        check_warmth(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]

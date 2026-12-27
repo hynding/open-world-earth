@@ -77,6 +77,15 @@ impl SceneHandle {
     }
 }
 
+/// Fails unless the picture a light shines through, if any, is one that is held.
+fn require_mask(scene: &Scene, light: &LightDesc) -> Result<(), RenderError> {
+    let Some(mask) = light.mask else {
+        return Ok(());
+    };
+    mask.validate()?;
+    require(scene.textures.contains_key(&mask.picture.0), mask.picture.0)
+}
+
 /// Fails with [`RenderError::UnknownHandle`] unless `known` is true.
 fn require(known: bool, handle: u64) -> Result<(), RenderError> {
     if known {
@@ -216,6 +225,7 @@ impl RenderPort for WgpuRender {
 
     fn spawn_light(&mut self, light: LightDesc) -> Result<LightHandle, RenderError> {
         let mut scene = self.scene.lock();
+        require_mask(&scene, &light)?;
         let handle = scene.allocate();
         scene.lights.insert(handle, light);
         Ok(LightHandle(handle))
@@ -223,6 +233,7 @@ impl RenderPort for WgpuRender {
 
     fn update_light(&mut self, light: LightHandle, desc: LightDesc) -> Result<(), RenderError> {
         let mut scene = self.scene.lock();
+        require_mask(&scene, &desc)?;
         match scene.lights.get_mut(&light.0) {
             Some(stored) => {
                 *stored = desc;

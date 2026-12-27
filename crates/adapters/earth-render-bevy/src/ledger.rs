@@ -1,6 +1,6 @@
 //! Bookkeeping that lets queued render calls be checked at once.
 
-use ow_port_render::{RenderError, RenderStats};
+use ow_port_render::{LightDesc, RenderError, RenderStats};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Which handles are live, and the sizes needed for statistics. The render
@@ -33,6 +33,18 @@ impl Ledger {
             texture_bytes: self.textures.values().sum(),
         }
     }
+}
+
+/// Fails unless the picture a light shines through, if any, is a live one.
+pub(crate) fn require_mask(ledger: &Ledger, light: &LightDesc) -> Result<(), RenderError> {
+    let Some(mask) = light.mask else {
+        return Ok(());
+    };
+    mask.validate()?;
+    require(
+        ledger.textures.contains_key(&mask.picture.0),
+        mask.picture.0,
+    )
 }
 
 /// Fails with [`RenderError::UnknownHandle`] unless `known` is true.

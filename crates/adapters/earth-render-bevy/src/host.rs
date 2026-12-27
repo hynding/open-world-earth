@@ -16,8 +16,9 @@ use crate::ui_port::{BevyUi, UiPool, apply_ui};
 use crate::water::WaterPlugin;
 use crate::wind::WindPlugin;
 use bevy::app::AppExit;
+use bevy::pbr::decal::clustered::clustered_decals_are_usable;
 use bevy::prelude::*;
-use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
+use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice};
 use bevy::render::settings::WgpuFeatures;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowResolution};
@@ -70,6 +71,7 @@ fn probe_renderer(
     shared: Res<SharedResource>,
     info: Res<RenderAdapterInfo>,
     device: Res<RenderDevice>,
+    adapter: Res<RenderAdapter>,
 ) {
     let features = device.features();
     let limits = device.limits();
@@ -82,6 +84,7 @@ fn probe_renderer(
         ray_tracing: features.contains(WgpuFeatures::EXPERIMENTAL_RAY_QUERY),
         mesh_shaders: features.contains(WgpuFeatures::EXPERIMENTAL_MESH_SHADER),
         compute_shaders: limits.max_compute_workgroups_per_dimension > 0,
+        light_masks: clustered_decals_are_usable(&device, &adapter),
         max_texture_size: limits.max_texture_dimension_2d,
         graphics_memory_bytes: None,
         low_power_device: low_power,

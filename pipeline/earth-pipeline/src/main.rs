@@ -226,18 +226,34 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     if !matches!(only, None | Some("terrain" | "built")) {
         return Err("--only needs terrain or built".to_owned());
     }
-    let (grading, waters, creeks) = match &chosen.overture {
+    let (grading, waters, creeks, tunnels) = match &chosen.overture {
         Some(overture) => {
             say("grading the ground for the roads");
             let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
                 .map_err(|error| error.to_string())?;
-            let grading = grade(&region, overture, &elevation)?;
+            let grading = city_of_roads(
+                &region,
+                overture,
+                &Ground::new(&elevation, &Grading::default()),
+                false,
+                |city| city.grading(),
+            )?;
             say("filling pools, ponds and creeks");
             let (waters, creeks) =
                 find_waters(&region, overture, &Ground::new(&elevation, &grading))?;
-            (grading, waters, creeks)
+            // The ends of a tunnel are looked for in the ground as it is after grading,
+            // as they are when its road is built.
+            say("digging tunnels");
+            let tunnels = city_of_roads(
+                &region,
+                overture,
+                &Ground::new(&elevation, &grading),
+                true,
+                |city| city.tunnels().to_vec(),
+            )?;
+            (grading, waters, creeks, tunnels)
         }
-        None => (Grading::default(), Vec::new(), Vec::new()),
+        None => (Grading::default(), Vec::new(), Vec::new(), Vec::new()),
     };
     say(&format!(
         "{} heights graded, {} pools and ponds, {:.1} km of creeks",
@@ -245,6 +261,14 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         waters.len(),
         creeks.iter().map(Creek::length_m).sum::<f64>() / 1000.0
     ));
+    for tunnel in &tunnels {
+        let (long_m, covered_m) = tunnel.length_m();
+        let (longitude, latitude) = tunnel.begins();
+        say(&format!(
+            "a tunnel from {latitude:.5}, {longitude:.5}, {long_m:.0} m long, \
+             {covered_m:.0} m of it with a ceiling"
+        ));
+    }
     // The city is built and let go before the ground's own sources are
     // loaded, because a large region's would not fit in memory together.
     let built_summary = match (&chosen.overture, only) {
@@ -257,6 +281,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
                 Scene::load_part(path, &region.bounds)
             })?;
             let mut city = City::new(region.bounds, &ground, &scene);
+            city.lies_on_graded_ground();
             city.keep_clear_of(&waters);
             Some(build_city(
                 &region,
@@ -295,6 +320,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         sea_floor,
         grading,
         waters,
+        tunnels,
         creeks,
     };
 
@@ -406,18 +432,26 @@ fn area_of(region: &Region) -> Box2 {
     }
 }
 
-/// Reads the region's roads and works out the ground they need.
-fn grade(region: &Region, overture: &Overture, elevation: &Elevation) -> Result<Grading, String> {
+/// Reads the region's roads as they lie on `ground`, graded for them already or not, and
+/// gives what `take` makes of them.
+fn city_of_roads<T>(
+    region: &Region,
+    overture: &Overture,
+    ground: &Ground<'_>,
+    is_graded: bool,
+    take: impl FnOnce(&City<'_>) -> T,
+) -> Result<T, String> {
     let area = area_of(region);
-    let as_it_is = Grading::default();
-    let ground = Ground::new(elevation, &as_it_is);
     let no_pictures = Mosaic::new(Vec::new());
-    let mut city = City::new(region.bounds, &ground, &no_pictures);
+    let mut city = City::new(region.bounds, ground, &no_pictures);
+    if is_graded {
+        city.lies_on_graded_ground();
+    }
     // Piers come first, because roads on them leave the ground alone.
     let rows = overture.rows(collections::INFRASTRUCTURE, &area, INFRASTRUCTURE_COLUMNS)?;
     city.add_infrastructure(&rows);
     city.add_segments(&overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?);
-    Ok(city.grading())
+    Ok(take(&city))
 }
 
 /// Reads the region's pools, ponds and creeks and lays them in the ground, but for what

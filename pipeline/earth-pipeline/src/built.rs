@@ -11,6 +11,7 @@ pub mod grading;
 mod helipads;
 mod platforms;
 mod trams;
+pub mod tunnels;
 pub mod waters;
 
 use crate::sources::overture::{Row, column};
@@ -179,6 +180,14 @@ impl Metric {
         (
             (position.0 - self.origin.0) * self.east_m_per_degree,
             (position.1 - self.origin.1) * METRES_PER_DEGREE,
+        )
+    }
+
+    /// The place so many metres east and north of the origin.
+    fn position(&self, metres: (f64, f64)) -> Position {
+        (
+            self.origin.0 + metres.0 / self.east_m_per_degree,
+            self.origin.1 + metres.1 / METRES_PER_DEGREE,
         )
     }
 
@@ -415,6 +424,12 @@ const SAME_POINT_M: f64 = 0.05;
 /// The parts of a segment that are on bridges, as fractions of its length,
 /// in order and apart.
 fn bridge_shares(row: &Row) -> Vec<(f64, f64)> {
+    flagged_shares(row, "is_bridge")
+}
+
+/// The parts of a segment that a flag of the source is on, as fractions of its length, in
+/// order and apart.
+fn flagged_shares(row: &Row, flag: &str) -> Vec<(f64, f64)> {
     let Some(Value::List(rules)) = column(row, "road_flags") else {
         return Vec::new();
     };
@@ -422,7 +437,7 @@ fn bridge_shares(row: &Row) -> Vec<(f64, f64)> {
         .iter()
         .filter(|rule| {
             rule.get("values")
-                .is_some_and(|values| mentions(values, "is_bridge"))
+                .is_some_and(|values| mentions(values, flag))
         })
         .map(|rule| match rule.get("between") {
             Some(Value::List(ends)) => match ends.as_slice() {
@@ -705,7 +720,7 @@ pub struct Summary {
     pub buildings_with_height: usize,
     /// Road, rail and path lines read from the source inside the region.
     pub roads_in_source: usize,
-    /// Lines left out because they are tunnels or ferries.
+    /// Lines left out because they are ferries, or tunnels under too little ground.
     pub roads_left_out: usize,
     /// Lines in the finest level, before cutting at tile edges.
     pub roads: usize,
@@ -748,6 +763,13 @@ pub struct City<'a> {
     piers: Vec<Vec<Position>>,
     /// Where each stretch of railway that is on a bridge begins and ends.
     rail_bridges: Vec<(Position, Position)>,
+    /// Roads with tunnels on them that are not dug yet.
+    bored: Vec<tunnels::Bored>,
+    /// The stretches of road in tunnels.
+    under: Vec<tunnels::Under>,
+    tunnels: Vec<tunnels::Tunnel>,
+    /// Whether the ground was graded for the roads already.
+    is_graded: bool,
     /// Where trams stop, and beside what.
     trams: trams::Trams,
     trees: Vec<Tree>,
@@ -779,6 +801,10 @@ impl<'a> City<'a> {
             ways: Vec::new(),
             piers: Vec::new(),
             rail_bridges: Vec::new(),
+            bored: Vec::new(),
+            under: Vec::new(),
+            tunnels: Vec::new(),
+            is_graded: false,
             trams: trams::Trams::default(),
             trees: Vec::new(),
             standing: Vec::new(),
@@ -795,6 +821,11 @@ impl<'a> City<'a> {
     pub fn keep_clear_of(&mut self, waters: &[waters::Water]) {
         let rings = waters.iter().map(|water| water.ring().to_vec());
         self.waters.extend(rings);
+    }
+
+    /// Says that the ground given is graded for the roads that are to come.
+    pub fn lies_on_graded_ground(&mut self) {
+        self.is_graded = true;
     }
 
     /// What has been gathered so far.
@@ -1137,14 +1168,13 @@ impl<'a> City<'a> {
                 _ => width_m,
             };
             let shares = bridge_shares(row);
-            let tunnel =
-                column(row, "road_flags").is_some_and(|flags| mentions(flags, "is_tunnel"));
+            let tunnels = flagged_shares(row, "is_tunnel");
             for mut line in lines {
                 if line.len() < 2 || !line.iter().any(|p| self.within(*p)) {
                     continue;
                 }
                 self.summary.roads_in_source += 1;
-                if tunnel {
+                if !tunnels.is_empty() && !tunnels::may_be_bored(kind) {
                     self.summary.roads_left_out += 1;
                     continue;
                 }
@@ -1198,17 +1228,35 @@ impl<'a> City<'a> {
                         (span.first, span.last) = (end - span.last, end - span.first);
                     }
                 }
-                self.ways.push(Way {
+                let way = Way {
                     kind,
                     width_m,
                     points: line,
                     on_pier,
                     one_way,
                     bridges,
+                };
+                if tunnels.is_empty() {
+                    self.ways.push(way);
+                    continue;
+                }
+                let mut spans_m: Vec<(f64, f64)> = tunnels
+                    .iter()
+                    .map(|(from, to)| match backwards {
+                        true => ((1.0 - to) * length, (1.0 - from) * length),
+                        false => (from * length, to * length),
+                    })
+                    .collect();
+                spans_m.sort_by(|a, b| a.0.total_cmp(&b.0));
+                self.bored.push(tunnels::Bored {
+                    way,
+                    long_m: length,
+                    spans_m,
                 });
             }
         }
-        self.summary.roads = self.ways.len();
+        self.dig_tunnels();
+        self.summary.roads = self.ways.len() + self.under.len();
         self.join_railways();
         self.run_trams();
         self.raise_bridges();
@@ -2344,7 +2392,8 @@ impl<'a> City<'a> {
             _ => 20.0,
         };
         let tile_degrees = 180.0 / f64::from(1_u32 << level);
-        for way in &self.ways {
+        let under = self.under.iter().map(|under| (&under.way, Some(under)));
+        for (way, under) in self.ways.iter().map(|way| (way, None)).chain(under) {
             let kept = match steps_up {
                 0 => true,
                 1 => !matches!(way.kind, RoadKind::Path | RoadKind::Service),
@@ -2358,7 +2407,11 @@ impl<'a> City<'a> {
             if !kept || !reaches_rows(way, level, rows) {
                 continue;
             }
-            for piece in cut_at_tile_edges(&self.laid(way, tolerance_m), tile_degrees) {
+            let laid = match under {
+                Some(under) => self.laid_under(under, ROAD_STEP_M.max(tolerance_m)),
+                None => self.laid(way, tolerance_m),
+            };
+            for piece in cut_at_tile_edges(&laid, tile_degrees) {
                 let (Some(first), Some(second)) = (piece.first(), piece.get(1)) else {
                     continue;
                 };

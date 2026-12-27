@@ -301,6 +301,7 @@ impl Gpu {
             ray_tracing: false,
             mesh_shaders: false,
             compute_shaders: false,
+            light_masks: false,
             max_texture_size: limits.max_texture_dimension_2d,
             graphics_memory_bytes: None,
             low_power_device: info.device_type != wgpu::DeviceType::DiscreteGpu,

@@ -2,6 +2,7 @@
 
 use crate::built::creeks::Creek;
 use crate::built::grading::Grading;
+use crate::built::tunnels::Tunnel;
 use crate::built::waters::Water;
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
@@ -40,6 +41,8 @@ pub struct Sources {
     pub grading: Grading,
     /// The pools and ponds of the region.
     pub waters: Vec<Water>,
+    /// The tunnels of roads.
+    pub tunnels: Vec<Tunnel>,
     /// The creeks that run along it.
     pub creeks: Vec<Creek>,
 }
@@ -202,11 +205,13 @@ impl Sources {
         let imagery = encode_jpeg(&self.picture(id), IMAGERY_QUALITY)
             .map_err(|error| format!("{id:?}: {error}"))?;
         let basins = self.waters.iter().filter_map(|water| water.in_tile(id));
+        let bores = self.tunnels.iter().filter_map(|tunnel| tunnel.in_tile(id));
         let streams = self.creeks.iter().flat_map(|creek| creek.in_tile(id));
         TerrainTile::new(id, SAMPLES, self.heights(id), imagery)
             .map(|tile| {
                 tile.with_basins(basins.collect())
                     .with_streams(streams.collect())
+                    .with_bores(bores.collect())
             })
             .map_err(|error| format!("{id:?}: {error}"))
     }
