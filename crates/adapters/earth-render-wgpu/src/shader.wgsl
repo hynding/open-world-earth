@@ -26,7 +26,8 @@ struct Instance {
     // One over the scale squared, and in w 1 for an unlit surface
     // and -1 for one whose vertex colours are not to be drawn.
     normal_scale_unlit: vec4<f32>,
-    // Below what alpha nothing is drawn.
+    // Below what alpha nothing is drawn, and 1 for a surface whose vertex
+    // colours' alpha is not to be drawn.
     cutoff: vec4<f32>,
 };
 
@@ -65,6 +66,9 @@ fn vertex(in: VertexIn) -> VertexOut {
     out.normal = (instance.model_view * vec4<f32>(scaled, 0.0)).xyz;
     out.uv = in.uv;
     out.color = select(in.color, vec4<f32>(1.0), instance.normal_scale_unlit.w < -0.5);
+    if instance.cutoff.y > 0.5 {
+        out.color.a = 1.0;
+    }
     return out;
 }
 

@@ -73,7 +73,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // Blades stand close together and are longer than they are wide. Soil
         // has clods and grains.
         let tufts = patches(at, vec2<f32>(0.16, 0.13), wide);
-        let blades = patches(at + 3.0 * tufts * 0.02, vec2<f32>(0.018, 0.05), wide);
+        // They lean two ways across one another, a little bent from tuft to tuft, so that
+        // no way over the lawn is combed.
+        let bent = at + tufts * 0.016;
+        let across = vec2<f32>(0.62 * bent.x - 0.78 * bent.y, 0.78 * bent.x + 0.62 * bent.y);
+        let blades = 0.7 * patches(bent, vec2<f32>(0.018, 0.05), wide)
+            + 0.7 * patches(across + 7.0, vec2<f32>(0.02, 0.045), wide);
         let clods = patches(at + 5.0, vec2<f32>(0.34, 0.3), wide);
         let grains = patches(at + 9.0, vec2<f32>(0.03, 0.03), wide);
         let lawn = 0.25 * broad + 0.2 * some + 0.5 * tufts + 0.65 * blades;
