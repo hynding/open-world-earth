@@ -24,7 +24,8 @@ struct SwayUniform {
     /// How far the wind pushes a vertex that says 1, in metres along the
     /// world's axes.
     push: Vec4,
-    /// Where each swing is now, in turns.
+    /// Where each swing is now, in turns, and how near the camera nothing is
+    /// drawn, in metres.
     swings: Vec4,
 }
 
@@ -34,11 +35,13 @@ pub(crate) struct Sway {
     #[uniform(100)]
     now: SwayUniform,
     sway_m: f32,
+    clear_m: f32,
 }
 
-/// Whether the wind moves a material.
+/// Whether the wind moves a material or it is left out right before the
+/// camera.
 pub(crate) fn has_sway(desc: &MaterialDesc) -> bool {
-    desc.sway_m > 0.0
+    desc.sway_m > 0.0 || desc.clear_within_m > 0.0
 }
 
 impl Sway {
@@ -50,6 +53,7 @@ impl Sway {
                 swings: Vec4::ZERO,
             },
             sway_m: desc.sway_m,
+            clear_m: desc.clear_within_m,
         };
         sway.set(sea);
         sway
@@ -63,12 +67,16 @@ impl Sway {
         // not.
         let [gust, flutter] =
             SWINGS_S.map(|swing_s| (sea.seconds / swing_s).rem_euclid(1.0) as f32);
-        self.now.swings = Vec4::new(gust, flutter, 0.0, 0.0);
+        self.now.swings = Vec4::new(gust, flutter, self.clear_m, 0.0);
     }
 }
 
 impl MaterialExtension for Sway {
     fn vertex_shader() -> ShaderRef {
+        SHADER.into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }
 
@@ -97,6 +105,7 @@ mod tests {
     fn a_strong_wind_bends_leaves_all_the_way_and_no_farther() {
         let desc = MaterialDesc {
             sway_m: 0.4,
+            clear_within_m: 1.2,
             ..MaterialDesc::default()
         };
         assert!(has_sway(&desc) && !has_sway(&MaterialDesc::default()));
@@ -112,5 +121,6 @@ mod tests {
         assert!((at(STRONG_M_S / 2.0).push.x - 0.2).abs() < 1e-6);
         assert!((at(60.0).push.x - 0.4).abs() < 1e-6);
         assert!((0.0..1.0).contains(&at(5.0).swings.x));
+        assert_eq!(at(5.0).swings.z, 1.2);
     }
 }

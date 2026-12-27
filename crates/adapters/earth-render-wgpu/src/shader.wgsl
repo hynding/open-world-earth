@@ -27,7 +27,8 @@ struct Instance {
     // and -1 for one whose vertex colours are not to be drawn.
     normal_scale_unlit: vec4<f32>,
     // Below what alpha nothing is drawn, and 1 for a surface whose vertex
-    // colours' alpha is not to be drawn.
+    // colours' alpha is not to be drawn. In z how near the camera it is left
+    // out, in metres.
     cutoff: vec4<f32>,
 };
 
@@ -80,6 +81,14 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     let shines = textureSample(light_texture, light_sampler, in.uv).rgb;
     if surface.a < instance.cutoff.x {
         discard;
+    }
+    let clear = instance.cutoff.z;
+    if clear > 0.0 {
+        // Thinned out pixel by pixel from twice as far.
+        let spread = fract(52.9829189 * fract(dot(in.clip.xy, vec2<f32>(0.06711056, 0.00583715))));
+        if spread >= smoothstep(clear, 2.0 * clear, length(in.view_position)) {
+            discard;
+        }
     }
     let given = instance.emissive_bias.rgb * shines;
     var shown = surface.rgb;

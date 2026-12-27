@@ -665,7 +665,10 @@ impl Gpu {
         );
         // Where the wind moves a surface, its colours' alpha says only how far.
         let sways = if material.sway_m > 0.0 { 1.0 } else { 0.0 };
-        push_floats(bytes, &[material.alpha_cutoff, sways, 0.0, 0.0]);
+        push_floats(
+            bytes,
+            &[material.alpha_cutoff, sways, material.clear_within_m, 0.0],
+        );
     }
 
     /// Draws the scene and reads the picture back.

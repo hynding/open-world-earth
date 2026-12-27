@@ -2,8 +2,11 @@
 // with each vertex pushed as far as its colour's alpha says.
 
 import bevy_pbr::render::{
-    forward_io::{Vertex, VertexOutput, decompress_vertex},
+    forward_io::{FragmentOutput, Vertex, VertexOutput, decompress_vertex},
     mesh_functions,
+    mesh_view_bindings::view,
+    pbr_fragment::pbr_input_from_standard_material,
+    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
     view_transformations::position_world_to_clip,
 };
 
@@ -20,7 +23,8 @@ const FLUTTERS_BY: f32 = 0.15;
 struct Sway {
     // How far a vertex that says 1 is pushed, in metres.
     push: vec4<f32>,
-    // Where the gusts and the flutter are now, in turns.
+    // Where the gusts and the flutter are now, in turns, and how near the
+    // camera nothing is drawn, in metres.
     swings: vec4<f32>,
 };
 
@@ -57,5 +61,29 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     @if(VISIBILITY_RANGE_DITHER)
     out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(
         vertex_in.instance_index, world_from_local[3]);
+    return out;
+}
+
+// A number from 0 to 1 for each pixel, spread evenly among its neighbours.
+fn spread(pixel: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
+}
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    let clear = sway.swings.z;
+    let away = distance(in.world_position.xyz, view.world_position);
+    if clear > 0.0 && spread(in.position.xy) >= smoothstep(clear, 2.0 * clear, away) {
+        discard;
+    }
+    var pbr_input = pbr_input_from_standard_material(in, is_front);
+    pbr_input.material.base_color = alpha_discard(
+        pbr_input.material.flags,
+        pbr_input.material.alpha_cutoff,
+        pbr_input.material.base_color,
+    );
+    var out: FragmentOutput;
+    out.color = apply_pbr_lighting(pbr_input);
+    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
 }

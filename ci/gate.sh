@@ -114,6 +114,16 @@ if [ ! -f "$tiles/terrain/base/index.txt" ]; then
     exit 1
 fi
 
+# Fails when the renderer could not make something out of a shader: what it
+# draws is then missing from the picture, which may look fine without it.
+shaders_hold() {
+    if grep -q 'failed to process shader' "$2"; then
+        echo "$1: a shader does not hold:" >&2
+        grep -A 6 'failed to process shader' "$2" >&2
+        exit 1
+    fi
+}
+
 # Fails unless the image has real variety in it: a blank or single-colour
 # frame has a standard deviation of zero.
 minimum_deviation=0.03
@@ -235,6 +245,7 @@ for view in $views; do
         grep '^\[\(warning\|error\)\]' "$out/native-$view.log" >&2
         exit 1
     fi
+    shaders_hold "$view" "$out/native-$view.log"
     not_blank "$out/native-$view.png"
     echo "  settled at frame ${settled%% *}: ${settled#* }"
     check_city "$view" "$out/native-$view.log"
@@ -261,6 +272,7 @@ play() {
         grep '^\[\(warning\|error\)\]' "$log" >&2
         exit 1
     fi
+    shaders_hold "$name" "$log"
     last="$(grep 'play: now ' "$log" | tail -n 1)"
     case "$last" in
         *"play: now $doing at"*) ;;
