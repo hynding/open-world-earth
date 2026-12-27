@@ -191,6 +191,7 @@ impl Kit {
             .unwrap_or_default(),
             rides: Vec::new(),
             rooms: Vec::new(),
+            flags: Vec::new(),
         }
     }
 }

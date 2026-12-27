@@ -3,7 +3,7 @@
 use crate::kit::{Hollow, Kit, Opening, Wall, paint};
 use ow_assembly::{Piece, PieceShape, lettering};
 use ow_math::{Quat, Vec3};
-use ow_runtime::{LandmarkModel, RoomLight};
+use ow_runtime::{Flag, FlagKind, LandmarkModel, RoomLight};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 /// City Hall, of 1939: long low wings of pale concrete with squared corners
@@ -230,6 +230,12 @@ pub(crate) fn city_hall() -> LandmarkModel {
     let lights = lobby(&mut kit);
     LandmarkModel {
         rooms: vec![LOBBY.room(lights)],
+        flags: vec![Flag {
+            at: tower + Vec3::Y * 29.9,
+            long_m: 2.4,
+            high_m: 1.5,
+            kind: FlagKind::Country,
+        }],
         ..kit.finish("city hall")
     }
 }

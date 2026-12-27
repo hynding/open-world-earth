@@ -3,7 +3,7 @@
 use crate::kit::{Hollow, Kit, Wall, paint};
 use ow_assembly::{Piece, lettering};
 use ow_math::{Quat, Vec3};
-use ow_runtime::LandmarkModel;
+use ow_runtime::{Flag, FlagKind, LandmarkModel};
 
 /// How high the deck is over the sand, in metres.
 const DECK_M: f32 = 1.7;
@@ -224,11 +224,14 @@ pub(crate) fn lifeguard_tower() -> LandmarkModel {
         0.05,
         white,
     );
-    kit.slab(
-        [1.5, 2.1],
-        [DECK_M + FRONT_M + 1.0, DECK_M + FRONT_M + 1.4],
-        [1.19, 1.21],
-        paint([236, 196, 40]),
-    );
-    kit.finish("lifeguard tower")
+    LandmarkModel {
+        // How the surf is, for whoever goes into it.
+        flags: vec![Flag {
+            at: Vec3::new(1.5, DECK_M + FRONT_M + 1.45, 1.2),
+            long_m: 0.95,
+            high_m: 0.6,
+            kind: FlagKind::Surf,
+        }],
+        ..kit.finish("lifeguard tower")
+    }
 }
