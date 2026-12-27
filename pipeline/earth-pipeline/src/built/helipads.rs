@@ -78,7 +78,7 @@ impl City<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::built::tests::Cutting;
     use crate::sources::sentinel2::Mosaic;
@@ -86,7 +86,7 @@ mod tests {
     use ow_geo::GeoRect;
 
     /// A place by metres east and north of the middle of the tests.
-    fn at(east_m: f64, north_m: f64) -> Position {
+    pub(in crate::built) fn at(east_m: f64, north_m: f64) -> Position {
         let metre = 1.0 / super::super::METRES_PER_DEGREE;
         (
             -118.49 + east_m * metre / 34.05_f64.to_radians().cos(),
@@ -95,7 +95,7 @@ mod tests {
     }
 
     /// A square area `half_m` metres from its middle to each side.
-    fn square(class: &str, middle: (f64, f64), half_m: f64) -> Row {
+    pub(in crate::built) fn square(class: &str, middle: (f64, f64), half_m: f64) -> Row {
         let mut wkb = vec![1, 3, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0];
         for (east, north) in [
             (-1.0, -1.0),

@@ -547,6 +547,7 @@ fn build_city(
         )?;
     }
     city.add_helipads();
+    city.add_car_parks(&rows);
     say("reading roads");
     // Roads are read whole: a road's name goes on its longest stretch, which
     // can only be chosen with every stretch in hand.
@@ -601,7 +602,7 @@ fn build_city(
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
          {} names, {} piers, {} tram stops, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge, \
-         {} poles, {} wires, {} of {} places that sell something given a door",
+         {} poles, {} wires, {} car parks, {} of {} places that sell something given a door",
         summary.buildings,
         summary.buildings_in_source,
         summary.buildings_with_height,
@@ -616,6 +617,7 @@ fn build_city(
         summary.barriers,
         summary.poles,
         summary.wires,
+        summary.car_parks,
         summary.places,
         summary.places_in_source
     ));

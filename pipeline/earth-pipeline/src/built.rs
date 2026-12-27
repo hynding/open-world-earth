@@ -7,6 +7,7 @@
 
 mod avenues;
 mod barriers;
+mod car_parks;
 pub mod creeks;
 pub mod grading;
 mod helipads;
@@ -84,6 +85,8 @@ const PIER_THICK_M: f32 = 1.1;
 const PIER_PILES_M: f32 = 15.0;
 /// From how many levels up a pier's piles are too small to see.
 const PILES_LOST_AFTER_LEVELS: u8 = 1;
+/// How many levels over the finest runways and taxiways are left out.
+const STRIPS_LOST_AFTER_LEVELS: u8 = 3;
 
 /// The spacing of places where a tree may stand, in metres.
 const TREE_GRID_M: f64 = 10.0;
@@ -816,6 +819,8 @@ pub struct Summary {
     pub platforms: usize,
     /// Small things the source knows to stand along the streets.
     pub standing: usize,
+    /// Car parks and aprons.
+    pub car_parks: usize,
     /// Tiles written.
     pub tiles: usize,
     /// Bytes written.
@@ -852,6 +857,8 @@ pub struct City<'a> {
     standing: Vec<Standing>,
     /// The middles of the helipads, until the buildings are in.
     helipads: Vec<Position>,
+    /// Car parks and aprons.
+    car_parks: Vec<car_parks::Lot>,
     /// The outlines of pools and ponds, where no tree stands.
     waters: Vec<Vec<Position>>,
     /// Barriers, poles and wires.
@@ -888,6 +895,7 @@ impl<'a> City<'a> {
             mall_trees: Vec::new(),
             standing: Vec::new(),
             helipads: Vec::new(),
+            car_parks: Vec::new(),
             waters: Vec::new(),
             lines: barriers::Barriers::default(),
             labels: Vec::new(),
@@ -2330,6 +2338,7 @@ impl<'a> City<'a> {
             (height_m / KEEP_CLEAR_CELL_M).ceil() as i64 + 1,
         );
         let mut rings = self.waters.clone();
+        rings.extend(self.car_park_outlines().cloned());
         for sited in &self.buildings {
             town.insert(cell_of(sited.centre, TOWN_CELL_M));
             let footprint = sited.building.footprint.iter();
@@ -2649,6 +2658,9 @@ impl<'a> City<'a> {
                 }
             }
             self.lay_barriers(&mut tiles, &tile_of);
+        }
+        if steps_up <= STRIPS_LOST_AFTER_LEVELS {
+            self.lay_car_parks(&mut tiles, &tile_of, steps_up == 0);
         }
 
         // Roads: fewer kinds and straighter lines from afar.
