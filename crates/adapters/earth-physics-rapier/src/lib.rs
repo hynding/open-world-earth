@@ -691,16 +691,17 @@ mod tests {
         check_gear, check_handover, check_haul, check_haulout, check_helicopter, check_home,
         check_horse, check_hydrant, check_jet_ski, check_jump, check_junctions, check_kerb,
         check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark, check_law,
-        check_lift, check_market, check_medics, check_off_road, check_pass, check_pet, check_phone,
-        check_play, check_pool, check_power_pole, check_pursuit, check_quake, check_ragdoll,
-        check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
-        check_scooter, check_seaplane, check_session, check_shared, check_shove, check_skateboard,
-        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
-        check_stands, check_street_things, check_strike, check_sub, check_surf, check_surge,
-        check_swim_lead, check_thicket, check_tide, check_together, check_tow, check_town,
-        check_train, check_tram, check_tram_riders, check_tunnel, check_voice, check_voice_across,
-        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
-        check_window_shot, check_works,
+        check_lift, check_market, check_medics, check_off_road, check_onlookers, check_pass,
+        check_pet, check_phone, check_play, check_pool, check_power_pole, check_pursuit,
+        check_quake, check_race, check_ragdoll, check_rescue, check_rewind, check_riders,
+        check_rip, check_round, check_sail, check_scooter, check_seaplane, check_session,
+        check_shared, check_shove, check_skateboard, check_slide, check_snakes, check_solid,
+        check_sound, check_spikes, check_spikes_in_traffic, check_stands, check_street_things,
+        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_thicket,
+        check_tide, check_together, check_tow, check_town, check_train, check_tram,
+        check_tram_riders, check_tunnel, check_voice, check_voice_across, check_volley,
+        check_walls, check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+        check_works,
     };
 
     #[test]
@@ -932,6 +933,18 @@ mod tests {
     fn a_lift_goes_to_the_roof_of_a_tower_and_back() {
         let report = check_lift(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.stood, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_runs_a_race() {
+        let report = check_race(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.racing >= 5 && report.jogging >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn people_stop_and_film_a_fire() {
+        let report = check_onlookers(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.most >= 2 && report.filming >= 1, "{report:?}");
     }
 
     #[test]

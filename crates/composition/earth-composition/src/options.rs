@@ -630,6 +630,12 @@ impl EarthOptions {
             } else {
                 Vec::new()
             },
+            fireworks_from: self.city.then(crate::places::fireworks_from),
+            air_routes: if self.city {
+                crate::places::air_routes()
+            } else {
+                Vec::new()
+            },
             ..EarthViewerConfig::new(view, self.time)
         }
     }

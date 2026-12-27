@@ -1395,12 +1395,13 @@ timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --
     || { echo "servers: the walking client failed; see $out/servers-Ada.log" >&2; exit 1; }
 await_line "$out/servers-west.log" 'lobby: Ada left' 60
 
-# Kay steps left to the first server's motorcycle, gets on and rides up
+# Kay steps left and ahead to the first server's motorcycle, clear of the
+# bicycle beyond it, gets on and rides up
 # the street and over the edge. The motorcycle goes with her. She goes
 # before Ivy, whose car is left standing in this lane just past the edge.
 timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
     --frames 1500 --connect "ws://127.0.0.1:$west_port" --name Kay --token 9006 \
-    --script '200:+a 280:-a 300:e 330:+w 1200:-w 1200:+space' \
+    --script '200:+a 200:+w 235:-w 260:-a 300:e 330:+w 1200:-w 1200:+space' \
     > "$out/servers-Kay.log" 2>&1 \
     || { echo "servers: the riding client failed; see $out/servers-Kay.log" >&2; exit 1; }
 await_line "$out/servers-east.log" 'lobby: Kay left' 60

@@ -2,6 +2,7 @@
 
 use ow_assembly::WheelShape;
 use ow_geo::Geodetic;
+use ow_runtime::AirRoute;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
@@ -198,6 +199,79 @@ pub fn beach_kept_clear() -> Vec<(Geodetic, f64)> {
     courts
         .map(|court| (court.middle, COURT_KEPT_CLEAR_M))
         .collect()
+}
+
+/// Where the barge lies that fireworks are let off from, in degrees north and east: off the
+/// end of the pier, clear of the boats.
+const BARGE_AT_DEG: (f64, f64) = (34.005_2, -118.504_2);
+/// How high its deck is, in metres above the ellipsoid.
+const BARGE_DECK_M: f64 = 2.0;
+
+/// Where fireworks are let off from on the nights that have them.
+pub fn fireworks_from() -> Geodetic {
+    Geodetic::from_degrees(BARGE_AT_DEG.0, BARGE_AT_DEG.1, BARGE_DECK_M)
+}
+
+/// A place on a way through the air: degrees north and east, and metres up.
+type Fix = (f64, f64, f64);
+/// Those that leave the airport of Los Angeles over the sea and go on up the coast or out
+/// over the ocean.
+const UP_THE_COAST: [Fix; 6] = [
+    (33.943, -118.430, 120.0),
+    (33.935, -118.500, 750.0),
+    (33.930, -118.620, 1_700.0),
+    (33.965, -118.760, 2_900.0),
+    (34.080, -118.870, 4_200.0),
+    (34.350, -119.000, 6_300.0),
+];
+const OUT_TO_SEA: [Fix; 5] = [
+    (33.949, -118.430, 120.0),
+    (33.940, -118.520, 950.0),
+    (33.900, -118.700, 2_500.0),
+    (33.840, -118.950, 4_600.0),
+    (33.780, -119.350, 7_600.0),
+];
+/// Those that come in from the north west over the bay and Santa Monica, and turn back
+/// west to land far beyond the city.
+const OVER_THE_BAY: [Fix; 5] = [
+    (34.080, -119.150, 4_400.0),
+    (34.035, -118.750, 3_000.0),
+    (34.010, -118.480, 2_150.0),
+    (34.000, -118.200, 1_900.0),
+    (33.990, -117.950, 1_500.0),
+];
+/// Those that pass high over the city on their way to somewhere else.
+const HIGH_SOUTH: [Fix; 3] = [
+    (34.700, -119.050, 10_700.0),
+    (34.050, -118.520, 10_700.0),
+    (33.500, -118.080, 10_700.0),
+];
+const HIGH_EAST: [Fix; 3] = [
+    (33.850, -119.300, 11_300.0),
+    (34.000, -118.600, 11_300.0),
+    (34.200, -117.700, 11_300.0),
+];
+
+/// The ways airliners take over the region. They are near those flown there, with heights
+/// and times of our own.
+pub fn air_routes() -> Vec<AirRoute> {
+    let route = |fixes: &[Fix], speed_m_s: f64, every_s: f64, leaves_trails: bool| AirRoute {
+        points: fixes
+            .iter()
+            .map(|(north, east, up_m)| Geodetic::from_degrees(*north, *east, *up_m))
+            .collect(),
+        speed_m_s,
+        every_s,
+        share: 0.75,
+        leaves_trails,
+    };
+    vec![
+        route(&UP_THE_COAST, 125.0, 190.0, false),
+        route(&OUT_TO_SEA, 130.0, 150.0, false),
+        route(&OVER_THE_BAY, 135.0, 170.0, false),
+        route(&HIGH_SOUTH, 235.0, 260.0, true),
+        route(&HIGH_EAST, 240.0, 330.0, true),
+    ]
 }
 
 /// Where the carousel's organ stands, in degrees north and east: in the
