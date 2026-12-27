@@ -26,6 +26,8 @@ struct Instance {
     // One over the scale squared, and in w 1 for an unlit surface
     // and -1 for one whose vertex colours are not to be drawn.
     normal_scale_unlit: vec4<f32>,
+    // Below what alpha nothing is drawn.
+    cutoff: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -70,8 +72,12 @@ fn vertex(in: VertexIn) -> VertexOut {
 fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surface = instance.base_color * in.color
         * textureSample(color_texture, color_sampler, in.uv);
-    let given = instance.emissive_bias.rgb
-        * textureSample(light_texture, light_sampler, in.uv).rgb;
+    // Asked for here, for a picture is only read where every place is drawn.
+    let shines = textureSample(light_texture, light_sampler, in.uv).rgb;
+    if surface.a < instance.cutoff.x {
+        discard;
+    }
+    let given = instance.emissive_bias.rgb * shines;
     var shown = surface.rgb;
     if instance.normal_scale_unlit.w < 0.5 {
         var normal = normalize(in.normal);

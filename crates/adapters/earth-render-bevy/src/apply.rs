@@ -274,6 +274,8 @@ fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -
         },
         alpha_mode: if desc.alpha_blend {
             AlphaMode::Blend
+        } else if desc.alpha_cutoff > 0.0 {
+            AlphaMode::Mask(desc.alpha_cutoff)
         } else {
             AlphaMode::Opaque
         },

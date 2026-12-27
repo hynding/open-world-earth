@@ -5,6 +5,7 @@
 //! level holds everything; each coarser level holds fewer, simpler things,
 //! because it is only drawn from further away.
 
+mod avenues;
 mod barriers;
 pub mod creeks;
 pub mod grading;
@@ -838,6 +839,8 @@ pub struct City<'a> {
     /// Where trams stop, and beside what.
     trams: trams::Trams,
     trees: Vec<Tree>,
+    /// Those along the streets.
+    street_trees: Vec<Tree>,
     standing: Vec<Standing>,
     /// The middles of the helipads, until the buildings are in.
     helipads: Vec<Position>,
@@ -872,6 +875,7 @@ impl<'a> City<'a> {
             is_graded: false,
             trams: trams::Trams::default(),
             trees: Vec::new(),
+            street_trees: Vec::new(),
             standing: Vec::new(),
             helipads: Vec::new(),
             waters: Vec::new(),
@@ -2283,8 +2287,8 @@ impl<'a> City<'a> {
         }
     }
 
-    /// Plants trees where the picture of the ground is dark green, near
-    /// buildings, and clear of roofs and roads. Call after the buildings
+    /// Plants trees along the streets, and where the picture of the ground is
+    /// dark green, near buildings, and clear of roofs and roads. Call after the buildings
     /// and roads are in.
     pub fn plant_trees(&mut self) {
         let west = self.bounds.west_rad.to_degrees();
@@ -2342,6 +2346,7 @@ impl<'a> City<'a> {
                 }
             }
         }
+        self.line_streets(&taken, &town);
         for way in &self.ways {
             let reach = (f64::from(way.width_m) / 2.0 / KEEP_CLEAR_CELL_M).ceil() as i64;
             for pair in way.points.windows(2) {
@@ -2420,7 +2425,7 @@ impl<'a> City<'a> {
                 });
             }
         }
-        self.summary.trees = self.trees.len();
+        self.summary.trees = self.trees.len() + self.street_trees.len();
     }
 
     /// The index of the built layer: the finest level covers the region in
@@ -2709,6 +2714,20 @@ impl<'a> City<'a> {
                 ))) {
                     tile.trees.push(*tree);
                 }
+            }
+            let wild: BTreeMap<TileId, usize> = tiles
+                .iter()
+                .map(|(id, tile)| (*id, tile.trees.len()))
+                .collect();
+            for tree in &self.street_trees {
+                let at = (tree.point.longitude_deg, tree.point.latitude_deg);
+                if let Some(tile) = tiles.get_mut(&tile_of(at)) {
+                    tile.trees.push(*tree);
+                }
+            }
+            for (id, tile) in &mut tiles {
+                let from = wild.get(id).copied().unwrap_or_default();
+                avenues::keep_clear_of_posts(tile, from);
             }
         }
 

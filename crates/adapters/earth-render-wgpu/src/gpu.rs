@@ -23,7 +23,7 @@ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// Floats in one vertex: position, normal, texture coordinate, colour.
 const VERTEX_FLOATS: usize = 12;
 /// Bytes of what the shader is told about one instance.
-const INSTANCE_BYTES: u64 = 112;
+const INSTANCE_BYTES: u64 = 128;
 /// Bytes of what the shader is told about the frame.
 const FRAME_BYTES: u64 = 224;
 /// The largest fraction by which a surface is drawn nearer than it is.
@@ -663,6 +663,7 @@ impl Gpu {
                 },
             ],
         );
+        push_floats(bytes, &[material.alpha_cutoff, 0.0, 0.0, 0.0]);
     }
 
     /// Draws the scene and reads the picture back.
