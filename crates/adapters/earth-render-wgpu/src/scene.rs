@@ -4,7 +4,7 @@ use ow_math::{DVec3, Transform};
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc, LightHandle,
     MaterialDesc, MaterialHandle, MeshData, MeshHandle, RenderCapabilities, RenderError,
-    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle,
+    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle, validate_look,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -144,6 +144,22 @@ impl RenderPort for WgpuRender {
         let handle = scene.allocate();
         scene.materials.insert(handle, material);
         Ok(MaterialHandle(handle))
+    }
+
+    fn set_material_look(
+        &mut self,
+        material: MaterialHandle,
+        base_color: [f32; 4],
+        roughness: f32,
+    ) -> Result<(), RenderError> {
+        validate_look(base_color, roughness)?;
+        let mut scene = self.scene.lock();
+        let desc = scene
+            .materials
+            .get_mut(&material.0)
+            .ok_or(RenderError::UnknownHandle(material.0))?;
+        (desc.base_color, desc.roughness) = (base_color, roughness);
+        Ok(())
     }
 
     fn destroy_material(&mut self, material: MaterialHandle) -> Result<(), RenderError> {

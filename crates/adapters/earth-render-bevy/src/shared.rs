@@ -19,6 +19,8 @@ pub(crate) enum RenderCommand {
     CreateTexture(u64, TextureData),
     DestroyTexture(u64),
     CreateMaterial(u64, MaterialDesc),
+    /// Another base colour and another roughness.
+    SetMaterialLook(u64, [f32; 4], f32),
     DestroyMaterial(u64),
     SpawnInstance(u64, InstanceDesc),
     SetInstanceTransform(u64, Transform),

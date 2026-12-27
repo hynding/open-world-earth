@@ -7,7 +7,7 @@ use ow_math::{DVec3, Transform};
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc, LightHandle,
     MaterialDesc, MaterialHandle, MeshData, MeshHandle, RenderCapabilities, RenderError,
-    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle,
+    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle, validate_look,
 };
 
 /// The rendering port backed by Bevy.
@@ -80,6 +80,21 @@ impl RenderPort for BevyRender {
             .commands
             .push(RenderCommand::CreateMaterial(handle, material));
         Ok(MaterialHandle(handle))
+    }
+
+    fn set_material_look(
+        &mut self,
+        material: MaterialHandle,
+        base_color: [f32; 4],
+        roughness: f32,
+    ) -> Result<(), RenderError> {
+        validate_look(base_color, roughness)?;
+        let mut shared = self.shared.lock();
+        require(shared.ledger.materials.contains(&material.0), material.0)?;
+        shared.commands.push(RenderCommand::SetMaterialLook(
+            material.0, base_color, roughness,
+        ));
+        Ok(())
     }
 
     fn destroy_material(&mut self, material: MaterialHandle) -> Result<(), RenderError> {

@@ -444,6 +444,40 @@ pub(crate) fn apply_commands(
                 };
                 mirror.materials.insert(handle, surface);
             }
+            RenderCommand::SetMaterialLook(handle, [r, g, b, a], roughness) => {
+                let look = |material: &mut StandardMaterial| {
+                    material.base_color = Color::linear_rgba(r, g, b, a);
+                    material.perceptual_roughness = roughness;
+                };
+                match mirror.materials.get(&handle) {
+                    Some(Surface::Plain(id)) => {
+                        if let Some(mut one) = materials.get_mut(id) {
+                            look(&mut one);
+                        }
+                    }
+                    Some(Surface::Water(id)) => {
+                        if let Some(mut one) = waters.get_mut(id) {
+                            look(&mut one.base);
+                        }
+                    }
+                    Some(Surface::Ground(id)) => {
+                        if let Some(mut one) = grounds.get_mut(id) {
+                            look(&mut one.base);
+                        }
+                    }
+                    Some(Surface::Leaf(id)) => {
+                        if let Some(mut one) = leaves.get_mut(id) {
+                            look(&mut one.base);
+                        }
+                    }
+                    Some(Surface::Sky(id)) => {
+                        if let Some(mut one) = skies.get_mut(id) {
+                            look(&mut one.base);
+                        }
+                    }
+                    None => {}
+                }
+            }
             RenderCommand::DestroyMaterial(handle) => match mirror.materials.remove(&handle) {
                 Some(Surface::Plain(material)) => {
                     materials.remove(&material);

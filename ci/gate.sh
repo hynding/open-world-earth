@@ -347,6 +347,11 @@ play play-helicopter "flying a helicopter" --play 34.0105,-118.4985,315 \
     --frame-seconds 0.1 --frames 250 \
     --script '3:+right 15:-right 16:+w 86:e 90:-w 92:+space 180:+w 210:-space'
 went_through play-helicopter "on foot"
+# The same, straight up from where it stands, and the water bucket let down.
+play play-bucket "flying a helicopter" --play 34.0105,-118.4985,315 \
+    --weather clear --rule time.fixed_hour=11 --frame-seconds 0.1 --frames 245 \
+    --script '3:+right 15:-right 16:+w 86:e 90:-w 92:+space 215:-space 216:f 217:+w 232:-w'
+said play-bucket 'play: a helicopter lets its water bucket down'
 # The big wheel on the pier: the player starts on the deck, not in the
 # water under it, walks to the foot of the wheel and is carried round.
 play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
