@@ -930,7 +930,7 @@ mod tests {
         check_body_lead, check_breach, check_bridge, check_brigade, check_bucket, check_bus,
         check_buskers, check_carousel, check_charging, check_climb, check_collide, check_company,
         check_concert, check_craft_lead, check_crash, check_crossing, check_crowd_timed,
-        check_cycle, check_damage, check_day, check_deck, check_dig, check_drive_lead,
+        check_cycle, check_damage, check_day, check_deck, check_dig, check_dock, check_drive_lead,
         check_equipment, check_escalator, check_fence, check_fence_by_hand, check_fetch,
         check_film, check_fire, check_fishing, check_garage, check_garden_wall, check_gas,
         check_gear, check_handover, check_haul, check_haulout, check_helicopter, check_home,
@@ -1258,6 +1258,11 @@ mod tests {
     #[test]
     fn a_horse_walks_trots_gallops_and_stops() {
         check_horse(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_bicycle_on_hire_goes_back_to_its_dock() {
+        check_dock(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]
