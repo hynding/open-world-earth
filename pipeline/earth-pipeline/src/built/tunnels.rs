@@ -276,6 +276,9 @@ impl Measured {
     }
 }
 
+/// A road that goes through, and where that begins and ends along it, in metres.
+type Passed = (Through, (f64, f64));
+
 /// Which road goes through a tunnel, and from where to where along it, in metres.
 #[derive(Debug, Clone, Copy)]
 struct Through {
@@ -336,7 +339,7 @@ impl City<'_> {
         waiting.sort_by(|a, b| (b.to_m - b.from_m).total_cmp(&(a.to_m - a.from_m)));
 
         // The parts of each road that are under the ground, and how high they lie.
-        let mut under: Vec<Vec<(Through, (f64, f64))>> = vec![Vec::new(); roads.len()];
+        let mut under: Vec<Vec<Passed>> = vec![Vec::new(); roads.len()];
         while !waiting.is_empty() {
             let spine = waiting.remove(0);
             let Some(line) = lines.get(spine.road) else {
@@ -455,7 +458,7 @@ impl City<'_> {
         lines: &[Measured],
         roads: &[Through],
         widths_m: &[f64],
-    ) -> Option<(Tunnel, Vec<(Through, (f64, f64))>)> {
+    ) -> Option<(Tunnel, Vec<Passed>)> {
         let first = roads.first()?;
         let line = lines.get(first.road)?;
         let (mut from_m, mut to_m) = (first.from_m, first.to_m);
