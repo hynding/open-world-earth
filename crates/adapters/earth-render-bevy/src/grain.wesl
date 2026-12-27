@@ -12,7 +12,8 @@ struct Grain {
     // How many metres one unit of u and of v are, and where the pattern starts
     // to fade and is gone, in metres from the camera.
     metres: vec4<f32>,
-    // The most it darkens or lightens, as a share.
+    // The most it darkens or lightens, as a share, how long a slab is in
+    // metres or 0 for none, and the u that slabs start from.
     depth: vec4<f32>,
 };
 
@@ -22,6 +23,11 @@ struct Grain {
 // where all of it is grass.
 const GRASS_FROM: f32 = -0.06;
 const GRASS_BY: f32 = 0.16;
+// Half the width of the joint between two slabs, in metres, how much of the
+// colour is left in it, and how much lighter or darker one slab is than another.
+const JOINT: f32 = 0.009;
+const IN_JOINT: f32 = 0.45;
+const SLAB_TONE: f32 = 0.07;
 // The share of a patch one pixel may cover before the patch starts to be lost,
 // and by which it is gone.
 const LOST_FROM: f32 = 0.3;
@@ -50,6 +56,19 @@ fn patches(at: vec2<f32>, size: vec2<f32>, pixel: f32) -> f32 {
     let foot = mix(chance(cell), chance(cell + vec2<f32>(1.0, 0.0)), share.x);
     let top = mix(chance(cell + vec2<f32>(0.0, 1.0)), chance(cell + vec2<f32>(1.0, 1.0)), share.x);
     return (mix(foot, top, share.y) * 2.0 - 1.0) * seen;
+}
+
+// What is left of the colour of a slab at a place `along` metres along a
+// pavement, whose slabs are `long` metres, where one pixel covers `pixel`.
+fn slab(along: f32, long: f32, pixel: f32) -> f32 {
+    let number = floor(along / long);
+    let within = along - number * long;
+    let off = min(within, long - within);
+    // The share of the pixel that lies in the joint.
+    let half = max(pixel * 0.5, 0.001);
+    let share = clamp((JOINT + half - off) / (2.0 * half), 0.0, 1.0) * min(JOINT / half, 1.0);
+    let tone = 1.0 + (chance(vec2<f32>(number, 3.0)) - 0.5) * SLAB_TONE;
+    return tone * mix(1.0, IN_JOINT, share);
 }
 
 @fragment
@@ -88,6 +107,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let tint = mix(vec3<f32>(1.0), vec3<f32>(1.15, 1.0, 0.7), grass);
         pbr_input.material.base_color =
             vec4<f32>(max(own * (1.0 + change * tint), vec3<f32>(0.0)), 1.0);
+        var along = -1.0;
+        @if(VERTEX_UVS_A)
+        along = in.uv.x - grain.depth.z;
+        if grain.depth.y > 0.0 && along >= 0.0 {
+            let laid = slab(along, grain.depth.y, wide);
+            pbr_input.material.base_color =
+                vec4<f32>(pbr_input.material.base_color.rgb * mix(1.0, laid, near), 1.0);
+        }
     }
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);

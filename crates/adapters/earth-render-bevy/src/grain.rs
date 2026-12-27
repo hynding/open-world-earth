@@ -19,7 +19,8 @@ struct GrainUniform {
     /// How many metres one unit of u and one of v are, and how far from the
     /// camera the pattern starts to fade and is gone, in metres.
     metres: Vec4,
-    /// The most it darkens or lightens, as a share. The rest is unused.
+    /// The most it darkens or lightens, as a share; how long a slab is, in
+    /// metres, or 0 for none; and the u that slabs start from.
     depth: Vec4,
 }
 
@@ -34,10 +35,13 @@ impl GroundGrain {
     pub(crate) fn new(grain: &Grain) -> Self {
         let [east, north] = grain.metres_per_uv;
         let [from, to] = grain.fades_m;
+        let (long_m, from_u) = grain
+            .slabs
+            .map_or((0.0, 0.0), |slabs| (slabs.long_m, slabs.from_u));
         Self {
             grain: GrainUniform {
                 metres: Vec4::new(east, north, from, to),
-                depth: Vec4::new(grain.depth, 0.0, 0.0, 0.0),
+                depth: Vec4::new(grain.depth, long_m, from_u, 0.0),
             },
         }
     }
