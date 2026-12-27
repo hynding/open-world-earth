@@ -4,6 +4,7 @@ use crate::built::creeks::Creek;
 use crate::built::grading::Grading;
 use crate::built::tunnels::Tunnel;
 use crate::built::waters::Water;
+use crate::built::yards::Yards;
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
 use crate::seafloor::SeaFloor;
@@ -45,6 +46,8 @@ pub struct Sources {
     pub tunnels: Vec<Tunnel>,
     /// The creeks that run along it.
     pub creeks: Vec<Creek>,
+    /// The ground round its buildings.
+    pub yards: Yards,
 }
 
 /// The colour of the paving round a pool, as red, green and blue from 0 to 255.
@@ -153,6 +156,7 @@ impl Sources {
             .iter()
             .filter(|water| water.stains(&bounds))
             .collect();
+        let has_yards = self.yards.is_in(id);
         let at = |column: i32, row: i32| {
             heights
                 .get((row + 1) as usize * side + (column + 1) as usize)
@@ -183,6 +187,12 @@ impl Sources {
                     Some((photo, trust)) => {
                         let photo = if pools.iter().any(|pool| pool.is_by(latitude, longitude)) {
                             without_blue(photo)
+                        } else {
+                            photo
+                        };
+                        let photo = if has_yards {
+                            let from_south = i64::from(size - 1 - row);
+                            self.yards.over(id, (i64::from(column), from_south), photo)
                         } else {
                             photo
                         };

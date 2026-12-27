@@ -10,6 +10,7 @@ use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
 use earth_pipeline::built::creeks::{self, Creek};
 use earth_pipeline::built::grading::{Grading, Ground};
 use earth_pipeline::built::waters::{self, Water};
+use earth_pipeline::built::yards::Yards;
 use earth_pipeline::built::{self, City, Summary};
 use earth_pipeline::fetch::{Download, fetch_all};
 use earth_pipeline::manifest;
@@ -226,7 +227,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     if !matches!(only, None | Some("terrain" | "built")) {
         return Err("--only needs terrain or built".to_owned());
     }
-    let (grading, waters, creeks, tunnels) = match &chosen.overture {
+    let (grading, waters, creeks, tunnels, yards) = match &chosen.overture {
         Some(overture) => {
             say("grading the ground for the roads");
             let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
@@ -251,9 +252,21 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
                 true,
                 |city| city.tunnels().to_vec(),
             )?;
-            (grading, waters, creeks, tunnels)
+            let yards = if only == Some("built") {
+                Yards::default()
+            } else {
+                say("laying out yards");
+                find_yards(&region, overture)?
+            };
+            (grading, waters, creeks, tunnels, yards)
         }
-        None => (Grading::default(), Vec::new(), Vec::new(), Vec::new()),
+        None => (
+            Grading::default(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Yards::default(),
+        ),
     };
     say(&format!(
         "{} heights graded, {} pools and ponds, {:.1} km of creeks",
@@ -322,6 +335,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         waters,
         tunnels,
         creeks,
+        yards,
     };
 
     say(&format!("building on {threads} threads"));
@@ -486,6 +500,17 @@ fn find_waters(
     });
     creeks::end_at(&mut running, &laid);
     Ok((laid, running))
+}
+
+/// Reads the region's buildings and gives each the ground round it.
+fn find_yards(region: &Region, overture: &Overture) -> Result<Yards, String> {
+    let mut yards = Yards::default();
+    let area = area_of(region);
+    for part in collections::BUILDINGS {
+        overture.each_group(part, &area, &["geometry"], &mut |rows| yards.add(&rows))?;
+    }
+    say(&format!("{} buildings have a yard", yards.len()));
+    Ok(yards)
 }
 
 /// Reads the region's buildings, roads and names and writes the built layer.
