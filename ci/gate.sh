@@ -333,6 +333,11 @@ went_through play-jet-ski swimming
 play play-seaplane "flying" --play 34.0085,-118.5035,60 --time 2024-12-20T21:00Z \
     --frame-seconds 0.1 --frames 470 --script '95:+space 95:+w 200:-space 385:-w 387:e 397:+w'
 went_through play-seaplane swimming
+# Up to a horse at the stables, onto it, round to the left and off at a gallop.
+play play-horse "riding" --play stables --rule time.fixed_hour=11 --weather clear \
+    --frame-seconds 0.1 --frames 216 \
+    --script '118:+w 158:-w 160:e 170:+a 184:-a 186:+w 200:+shift'
+said play-horse 'play: a player got on a horse'
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"

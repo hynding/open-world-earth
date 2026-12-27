@@ -86,7 +86,7 @@ of its own; they go to the folder `pictures` (`--pictures FOLDER`) or are
 downloaded. A gamepad and a touch screen have a button for each.
 
 To play, add `--play START`, where START is `street`, `beach`, `wheel` (on
-the pier, at the foot of the big wheel), `village`, `bluff`, `shop`,
+the pier, at the foot of the big wheel), `village`, `bluff`, `stables`, `shop`,
 `airport` or `LAT,LON[,HEADING]`. E uses whatever is near: a car, a boat, a
 shop's counter, the wheel. T searches the map: type `cafe`, or the name of a
 place, and Enter shows the way to it. `--scenario-file scenarios/what-if-power-cut.scenario`

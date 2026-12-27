@@ -5,7 +5,7 @@ use ow_geo::Geodetic;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
-use ow_runtime::play::{CabStop, PlacedCourt};
+use ow_runtime::play::{CabStop, PlacedCourt, Stable};
 use ow_sound::Recipe;
 use std::f64::consts::FRAC_PI_2;
 
@@ -62,7 +62,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 9] = [
+pub const STARTS: [Start; 10] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -126,6 +126,15 @@ pub const STARTS: [Start; 9] = [
         latitude_deg: 34.015460,
         longitude_deg: -118.496450,
         heading_deg: 316.0,
+        deck_m: None,
+    },
+    Start {
+        name: "stables",
+        description: "the yard of the stables at Will Rogers State Historic Park in Pacific \
+                      Palisades, facing the horses",
+        latitude_deg: 34.056_56,
+        longitude_deg: -118.512_42,
+        heading_deg: 135.0,
         deck_m: None,
     },
     Start {
@@ -219,6 +228,24 @@ pub fn cab_stops() -> Vec<CabStop> {
             heading_rad: heading_deg.to_radians(),
         })
         .collect()
+}
+
+/// Where the horses of Will Rogers State Historic Park wait: in the yard between the big
+/// barn and the smaller ones, in degrees north and east, and the compass direction they
+/// face, in degrees.
+const STABLES_AT_DEG: (f64, f64, f64) = (34.056_49, -118.512_27, 315.0);
+/// How many horses wait there.
+const HORSES: u32 = 5;
+
+/// The stables of the world, where horses wait to be ridden.
+pub fn stables() -> Vec<Stable> {
+    let (latitude_deg, longitude_deg, heading_deg) = STABLES_AT_DEG;
+    vec![Stable {
+        name: "Will Rogers State Historic Park".to_owned(),
+        place: Geodetic::from_degrees(latitude_deg, longitude_deg, 0.0),
+        heading_rad: heading_deg.to_radians(),
+        horses: HORSES,
+    }]
 }
 
 /// The start with the given name.

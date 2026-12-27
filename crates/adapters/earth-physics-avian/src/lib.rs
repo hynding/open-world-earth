@@ -933,10 +933,10 @@ mod tests {
         check_damage, check_day, check_deck, check_dig, check_drive_lead, check_equipment,
         check_escalator, check_fence, check_fence_by_hand, check_fetch, check_film, check_fire,
         check_fishing, check_garage, check_garden_wall, check_gas, check_gear, check_handover,
-        check_haul, check_haulout, check_helicopter, check_home, check_hydrant, check_jet_ski,
-        check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
-        check_lamp_shot, check_landmark, check_law, check_lift, check_market, check_medics,
-        check_off_road, check_pass, check_pet, check_phone, check_play, check_pool,
+        check_haul, check_haulout, check_helicopter, check_home, check_horse, check_hydrant,
+        check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_ladder,
+        check_lamp, check_lamp_shot, check_landmark, check_law, check_lift, check_market,
+        check_medics, check_off_road, check_pass, check_pet, check_phone, check_play, check_pool,
         check_power_pole, check_pursuit, check_quake, check_ragdoll, check_rescue, check_rewind,
         check_riders, check_round, check_sail, check_scooter, check_seaplane, check_session,
         check_shared, check_shove, check_skateboard, check_slide, check_snakes, check_solid,
@@ -1231,6 +1231,11 @@ mod tests {
     fn a_police_car_comes_after_a_player_who_drives() {
         let report = check_pursuit(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.took_s > 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_horse_walks_trots_gallops_and_stops() {
+        check_horse(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]

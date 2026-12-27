@@ -41,7 +41,7 @@ struct Site {
 }
 
 /// Every landmark there is one of.
-const SITES: [Site; 11] = [
+const SITES: [Site; 12] = [
     Site {
         name: "Santa Monica Pier sign",
         foot: (34.011_270, -118.495_118, 18.1),
@@ -130,6 +130,13 @@ const SITES: [Site; 11] = [
         facing_deg: 115.0,
         build: palisades::ranch_house,
         blocks: &[(34.055_028, -118.512_507, 750.0)],
+    },
+    Site {
+        name: "Will Rogers' stable",
+        foot: (34.056_627, -118.513_224, 151.0),
+        facing_deg: 126.0,
+        build: palisades::stable,
+        blocks: &[(34.056_627, -118.513_224, 900.0)],
     },
 ];
 
@@ -236,6 +243,7 @@ mod tests {
         assert!((high("Santa Monica Looff Hippodrome") - 18.2).abs() < 1.5);
         assert!((high("Clock Tower Building") - 46.0).abs() < 3.0);
         assert!((high("Santa Monica City Hall") - 29.1).abs() < 1.5);
+        assert!((high("Will Rogers' stable") - 11.3).abs() < 0.5);
         assert!((high("Statue of Saint Monica") - 5.5).abs() < 0.6);
         assert!((high("Santa Monica Pier sign") - 6.4).abs() < 0.5);
     }

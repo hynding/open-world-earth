@@ -68,7 +68,7 @@ usage: earth-server [--frames N]
                    `moderator NAME` or `dismiss NAME` and Enter. A moderator
                    can say /kick, /ban, /unban and /say in the chat
   --play START     where players of a shared session start (street, beach,
-                   village, bluff, airport, shop) or LAT,LON
+                   village, bluff, stables, airport, shop) or LAT,LON
   --name NAME      what the server calls itself to those who join
   --encrypt        encrypt everything, with a certificate made for this run.
                    Players need the whole https:// address that is printed,
@@ -103,7 +103,7 @@ usage: earth-server [--frames N]
                    name of one that ships, and say how long each step took
   --record FILE    keep a recording of the attempt
   --day START      let 24 hours pass around a player standing at a start
-                   (street, beach, village, bluff, airport, shop) or LAT,LON
+                   (street, beach, village, bluff, stables, airport, shop) or LAT,LON
   --speed N        world seconds per second simulated while the day passes
                    (240)
   --tiles FOLDER   the tileset to stand on, a folder or a .owpk pack (data/tiles)

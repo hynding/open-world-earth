@@ -1,6 +1,6 @@
 //! Pacific Palisades as it was before January 2025: the Business Block in
-//! the village, and Will Rogers' ranch house above it. Both burned in the
-//! fire of that month.
+//! the village, and Will Rogers' ranch house and stable above it. All of
+//! them burned in the fire of that month.
 
 use crate::kit::{Kit, Opening, Wall, paint};
 use ow_assembly::PieceShape;
@@ -206,4 +206,144 @@ pub(crate) fn ranch_house() -> LandmarkModel {
         kit.slab([x - 0.65, x + 0.65], [high, high + 0.2], [0.1, 1.9], stone);
     }
     kit.finish("ranch house")
+}
+
+/// Will Rogers' stable: two low wings of stalls on either side of a round hall under a
+/// roof like a tent, white with green doors and trim. Its size and how it lies are from
+/// the map; the colours, the hall and the ladders for vines are as the park describes it.
+pub(crate) fn stable() -> LandmarkModel {
+    /// The ground falls away under it by this much, in metres.
+    const DOWN_M: f32 = -4.0;
+    /// How high the walls and the ridge of the wings are, and the walls and the roof of
+    /// the hall, in metres.
+    const WALLS_M: f32 = 3.3;
+    const RIDGE_M: f32 = 6.2;
+    const HALL_WALLS_M: f32 = 4.9;
+    const HALL_ROOF_M: f32 = 9.3;
+    /// How far across the hall is, and how many sides it has.
+    const HALL_M: f32 = 14.0;
+    const HALL_SIDES: u8 = 16;
+    /// The wings along the front, and how deep they are, in metres.
+    const WINGS_M: [[f32; 2]; 2] = [[-25.0, -6.0], [6.0, 25.0]];
+    const DEEP_M: [f32; 2] = [-5.2, 5.2];
+    let white = paint([228, 226, 214]);
+    let green = paint([58, 92, 70]);
+    let shingle = paint([92, 80, 66]);
+    let stone = paint([146, 138, 124]);
+    let dark = paint([30, 28, 26]);
+    let vine = paint([74, 98, 48]);
+    let mut kit = Kit::default();
+    for [from, to] in WINGS_M {
+        kit.slab([from, to], [DOWN_M, 0.15], DEEP_M, stone);
+        kit.slab([from, to], [0.15, WALLS_M], DEEP_M, white);
+        kit.shape(
+            PieceShape::Gable { ridge: 1.0 },
+            [from - 0.7, to + 0.7],
+            [WALLS_M, RIDGE_M],
+            [DEEP_M[0] - 0.9, DEEP_M[1] + 0.9],
+            shingle,
+        );
+        for wall in Wall::of_box([from, to], DEEP_M) {
+            // Boards round the foot, under the eaves and at the corners.
+            wall.slab(&mut kit, [0.0, wall.long], [0.15, 0.45], [0.0, 0.03], green);
+            wall.slab(
+                &mut kit,
+                [0.0, wall.long],
+                [WALLS_M - 0.2, WALLS_M],
+                [0.0, 0.03],
+                green,
+            );
+            if wall.long < 12.0 {
+                // A wide door at the end, for the hay.
+                let middle = wall.long * 0.5;
+                stall_door(&mut kit, &wall, middle, 2.6, (green, dark));
+                continue;
+            }
+            // The stalls, each with a door in two halves, the upper one open.
+            let stalls = (wall.long / 3.1) as u16;
+            let each = wall.long / f32::from(stalls);
+            for stall in 0..stalls {
+                let at = (f32::from(stall) + 0.5) * each;
+                stall_door(&mut kit, &wall, at, 1.3, (green, dark));
+                // A ladder for vines between one door and the next.
+                if stall + 1 < stalls {
+                    let ladder = at + each * 0.5;
+                    for side in [-0.22, 0.22] {
+                        let x = ladder + side;
+                        wall.slab(
+                            &mut kit,
+                            [x - 0.03, x + 0.03],
+                            [0.15, 3.0],
+                            [0.03, 0.1],
+                            green,
+                        );
+                    }
+                    for rung in 0..7_u8 {
+                        let up = 0.5 + f32::from(rung) * 0.38;
+                        let leaves = f32::from(rung % 3) * 0.05;
+                        wall.slab(
+                            &mut kit,
+                            [ladder - 0.26 + leaves, ladder + 0.18 + leaves],
+                            [up, up + 0.24],
+                            [0.06, 0.16],
+                            vine,
+                        );
+                    }
+                }
+            }
+        }
+    }
+    // The round hall between them, with great doors before and behind.
+    let hall = |kit: &mut Kit, up: f32, wide: f32, high: f32, top: f32, color| {
+        kit.prism(HALL_SIDES, Vec3::new(0.0, up, 0.0), wide, high, top, color);
+    };
+    hall(&mut kit, DOWN_M, HALL_M, 0.15 - DOWN_M, 1.0, stone);
+    hall(&mut kit, 0.15, HALL_M, HALL_WALLS_M - 0.15, 1.0, white);
+    hall(
+        &mut kit,
+        HALL_WALLS_M - 0.35,
+        HALL_M + 0.12,
+        0.35,
+        1.0,
+        green,
+    );
+    let roof_m = HALL_ROOF_M - HALL_WALLS_M;
+    hall(&mut kit, HALL_WALLS_M, HALL_M + 1.8, roof_m, 0.16, shingle);
+    // The lantern on top, with louvres all round.
+    hall(&mut kit, HALL_ROOF_M, 2.0, 1.0, 1.0, white);
+    hall(&mut kit, HALL_ROOF_M + 0.2, 2.1, 0.6, 1.0, green);
+    hall(&mut kit, HALL_ROOF_M + 1.0, 2.7, 1.0, 0.0, shingle);
+    let half = HALL_M * 0.5;
+    for wall in Wall::of_box([-2.0, 2.0], [-half, half]) {
+        if wall.long < 5.0 {
+            stall_door(&mut kit, &wall, 2.0, 3.0, (green, dark));
+        }
+    }
+    kit.finish("stable")
+}
+
+/// A door `wide` metres wide in a frame of the first colour: its lower half shut and
+/// its upper half open on the dark inside, with a leaf folded back on each side.
+fn stall_door(
+    kit: &mut Kit,
+    wall: &Wall,
+    at: f32,
+    wide: f32,
+    (color, inside): ([f32; 4], [f32; 4]),
+) {
+    const HIGH_M: f32 = 2.5;
+    const HALF_UP_M: f32 = 1.35;
+    let half = wide * 0.5;
+    let mut part = |x: [f32; 2], y: [f32; 2], out: f32, color| {
+        wall.slab(kit, [at + x[0], at + x[1]], y, [0.0, out], color);
+    };
+    part([-half, half], [0.15, HIGH_M], 0.04, inside);
+    part([-half, half], [0.15, HALF_UP_M], 0.08, color);
+    for side in [-1.0, 1.0] {
+        let edge = side * half;
+        part([edge - 0.08, edge + 0.08], [0.15, HIGH_M + 0.1], 0.1, color);
+        let leaf = side * (half + 0.32);
+        part([leaf - 0.24, leaf + 0.24], [HALF_UP_M, HIGH_M], 0.07, color);
+    }
+    part([-half, half], [HIGH_M, HIGH_M + 0.12], 0.1, color);
 }
