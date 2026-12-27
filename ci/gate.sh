@@ -329,6 +329,10 @@ play play-ride "riding" --play street --frame-seconds 0.1 --frames 220 \
 play play-boat "boating" --play beach --frame-seconds 0.1 --frames 520 \
     --script '100:+w 100:+shift 200:e 230:e 260:e 290:e 320:e 350:e 380:e 410:e 440:e'
 went_through play-boat "on foot" swimming
+# Up out of the water onto its deck, which goes up and down on the swell.
+play play-deck "on foot" --play beach --frame-seconds 0.1 --frames 440 \
+    --script '100:+w 100:+shift 400:+space 420:-space 420:-w'
+went_through play-deck swimming climbing
 # The dinghy is moored beside the boat: the player starts in the water, swims
 # to it, hauls in the sail and turns it off the beach.
 play play-sail "sailing" --play 34.00962,-118.50085,35 --time 2024-12-20T23:00Z \
@@ -794,7 +798,7 @@ echo "  $(grep -o 'a car at .* broke through.*' "$out/native-play-breach.log")"
 step "damage: a car knocks a hydrant off, and water shoots up out of the pipe"
 # A hydrant on the kerb of California Avenue. The car goes over it, stops and backs up
 # until the water is before it.
-play play-hydrant "driving" --play 34.021742,-118.498353,46 --frame-seconds 0.1 --frames 222 \
+play play-hydrant "driving" --play 34.021736,-118.498279,36 --frame-seconds 0.1 --frames 222 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 175:-w 175:+s 210:-s 210:+space'
 said play-hydrant 'play: a car at [0-9]* m/s brought down a [0-9]* m hydrant' \
     'play: water shoots out of a broken hydrant'
@@ -812,8 +816,8 @@ if wanted events; then
 step "events: a car knocks someone down on Wilshire Boulevard"
 # The same way into the car as the other drives, then at someone on the
 # street. The frame is taken with them on the ground in front of the car.
-play play-knock "driving" --play street --rule traffic.density=0 --frame-seconds 0.1 --frames 232 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 150:+a 156:-a 166:+d 172:-d 195:-w 195:+s'
+play play-knock "driving" --play street --rule traffic.density=0 --frame-seconds 0.1 --frames 262 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 148:+a 154:-a 164:+d 170:-d 195:-w 232:+s'
 said play-knock 'play: a car at [0-9]* m/s knocked someone down; [0-9]* people ran; the driver was fined \$75.00' \
     'play: someone knocked down came to rest [0-9]* m on' \
     'play: someone called the police about a player, who was warned'
@@ -824,15 +828,15 @@ step "events: a push, an officer and a penalty"
 # With the rules as shipped the first push earns a warning and it takes
 # several to send an officer, which the headless check shows. Here the
 # law is set to send one at the first push, so one passer-by is enough.
-# The player walks up the pavement pressing the push control until
+# The player walks up the Third Street Promenade pressing the push control until
 # someone is in front of them, then stands and waits. The run is recorded
-# because a recorded one waits for its tiles, so the same people are on the
-# pavement every time, however busy the machine is.
+# because a recorded one waits for its tiles, so the same people are out
+# every time, however busy the machine is.
 pushes=""
 for frame in $(seq 125 4 300); do pushes="$pushes $frame:q"; done
-play play-push "on foot" --play street --rule traffic.density=0 --rule law.sought_at=1 \
+play play-push "on foot" --play 34.01637,-118.49694,315 --rule traffic.density=0 --rule law.sought_at=1 \
     --record "$out/push.owrp" --frame-seconds 0.1 --frames 575 \
-    --script "100:+d 103:-d 103:+w$pushes 300:-w"
+    --script "103:+w$pushes 300:-w"
 said play-push 'play: a player pushed someone over' \
     'play: an officer set out on foot [0-9]* m from a player' \
     'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$250.00'
@@ -915,7 +919,7 @@ step "events: an ambulance comes for someone taken ill"
 # The rules have somebody near the shop go down at once and the ambulance
 # start nearer than it would, so that the frame shows its crew at work.
 play play-ambulance "on foot" --play 34.01546,-118.49645,28 --weather clear \
-    --frame-seconds 0.1 --frames 370 --rule emergency.calls_an_hour=3600 \
+    --frame-seconds 0.1 --frames 530 --rule emergency.calls_an_hour=3600 \
     --rule emergency.within_m=22 --rule emergency.sets_out_after_s=1 \
     --rule emergency.comes_from_m=110 --rule emergency.out_of_sight_m=60 \
     --rule emergency.treats_s=60 --rule time.fixed_hour=15
@@ -953,8 +957,8 @@ step "events: a wave caught and ridden at the beach"
 # and paddling when a breaker arrives, which one does every 12 s. The rip
 # there takes a swimmer out to where the first is not steep yet, so they
 # paddle in for the next. The frame is taken on the wave.
-play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 715 \
-    --script '100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
+play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 600 \
+    --script '95:+left 97:-left 100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
 said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
 echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
 

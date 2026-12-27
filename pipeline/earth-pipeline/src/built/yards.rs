@@ -66,18 +66,21 @@ fn pixels_per_degree() -> f64 {
     ((1_i64 << LEVEL) * SIDE) as f64 / 180.0
 }
 
+/// How far a place is from the side between `a` and `b`, in metres, all given in metres.
+pub(super) fn from_side_m(a: (f64, f64), b: (f64, f64), at: (f64, f64)) -> f64 {
+    let way = (b.0 - a.0, b.1 - a.1);
+    let to = (at.0 - a.0, at.1 - a.1);
+    let square = (way.0 * way.0 + way.1 * way.1).max(1e-9);
+    let share = ((to.0 * way.0 + to.1 * way.1) / square).clamp(0.0, 1.0);
+    (way.0 * share - to.0).hypot(way.1 * share - to.1)
+}
+
 /// How far a place is from an outline, in metres, both given in metres.
 fn from_outline_m(outline: &[(f64, f64)], at: (f64, f64)) -> f64 {
     outline
         .iter()
         .zip(outline.iter().cycle().skip(1))
-        .map(|(a, b)| {
-            let way = (b.0 - a.0, b.1 - a.1);
-            let to = (at.0 - a.0, at.1 - a.1);
-            let square = (way.0 * way.0 + way.1 * way.1).max(1e-9);
-            let share = ((to.0 * way.0 + to.1 * way.1) / square).clamp(0.0, 1.0);
-            (way.0 * share - to.0).hypot(way.1 * share - to.1)
-        })
+        .map(|(a, b)| from_side_m(*a, *b, at))
         .fold(f64::INFINITY, f64::min)
 }
 

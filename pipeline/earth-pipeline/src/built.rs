@@ -10,6 +10,7 @@ mod barriers;
 pub mod creeks;
 pub mod grading;
 mod helipads;
+mod malls;
 mod platforms;
 mod trams;
 pub mod tunnels;
@@ -791,6 +792,8 @@ pub struct Summary {
     pub roads_left_out: usize,
     /// Lines in the finest level, before cutting at tile edges.
     pub roads: usize,
+    /// Stretches of streets for people on foot laid from wall to wall.
+    pub malls: usize,
     /// Trees planted.
     pub trees: usize,
     /// Names placed.
@@ -842,6 +845,10 @@ pub struct City<'a> {
     trees: Vec<Tree>,
     /// Those along the streets.
     street_trees: Vec<Tree>,
+    /// The lines of streets for people on foot, until they are laid from wall to wall.
+    malls: Vec<Vec<Position>>,
+    /// The trees in them.
+    mall_trees: Vec<Tree>,
     standing: Vec<Standing>,
     /// The middles of the helipads, until the buildings are in.
     helipads: Vec<Position>,
@@ -877,6 +884,8 @@ impl<'a> City<'a> {
             trams: trams::Trams::default(),
             trees: Vec::new(),
             street_trees: Vec::new(),
+            malls: Vec::new(),
+            mall_trees: Vec::new(),
             standing: Vec::new(),
             helipads: Vec::new(),
             waters: Vec::new(),
@@ -1237,6 +1246,7 @@ impl<'a> City<'a> {
                 },
                 _ => width_m,
             };
+            let is_mall = subtype == "road" && class == "pedestrian";
             let shares = bridge_shares(row);
             let tunnels = flagged_shares(row, "is_tunnel");
             for mut line in lines {
@@ -1307,6 +1317,9 @@ impl<'a> City<'a> {
                     bridges,
                 };
                 if tunnels.is_empty() {
+                    if is_mall && !way.on_pier && way.bridges.is_empty() {
+                        self.malls.push(way.points.clone());
+                    }
                     self.ways.push(way);
                     continue;
                 }
@@ -2292,6 +2305,8 @@ impl<'a> City<'a> {
     /// dark green, near buildings, and clear of roofs and roads. Call after the buildings
     /// and roads are in.
     pub fn plant_trees(&mut self) {
+        // Not before: the doors of shops go by the lines of the streets.
+        self.widen_malls();
         let west = self.bounds.west_rad.to_degrees();
         let south = self.bounds.south_rad.to_degrees();
         let width_m = (self.bounds.east_rad - self.bounds.west_rad).to_degrees()
@@ -2348,6 +2363,7 @@ impl<'a> City<'a> {
             }
         }
         self.line_streets(&taken, &town);
+        self.street_trees.append(&mut self.mall_trees);
         for way in &self.ways {
             let reach = (f64::from(way.width_m) / 2.0 / KEEP_CLEAR_CELL_M).ceil() as i64;
             for pair in way.points.windows(2) {
