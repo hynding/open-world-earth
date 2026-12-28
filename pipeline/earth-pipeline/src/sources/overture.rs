@@ -38,6 +38,8 @@ pub mod collections {
     pub const PLACES: &str = "theme=places/type=place";
     /// Lakes, ponds, creeks and swimming pools.
     pub const WATER: &str = "theme=base/type=water";
+    /// What land is used for, such as sports grounds and golf courses.
+    pub const LAND_USE: &str = "theme=base/type=land_use";
     /// Natural features of the land, such as peaks.
     pub const LAND: &str = "theme=base/type=land";
 }

@@ -52,10 +52,10 @@ const UNPAVED: [&str; 8] = [
 
 /// A paved area, by its outline.
 pub(super) struct Lot {
-    kind: PavedKind,
-    outline: Vec<Position>,
-    middle: Position,
-    area_m2: f64,
+    pub(super) kind: PavedKind,
+    pub(super) outline: Vec<Position>,
+    pub(super) middle: Position,
+    pub(super) area_m2: f64,
 }
 
 /// What a row of the source is, if it is paved ground.
@@ -72,7 +72,7 @@ fn kind_of(row: &Row) -> Option<PavedKind> {
 
 /// A place well inside an outline: its middle, if that is, and if not the middle of the first
 /// three corners in a row that has one.
-fn middle_of(outline: &[Position]) -> Option<Position> {
+pub(super) fn middle_of(outline: &[Position]) -> Option<Position> {
     let ears = outline.windows(3).map(centre);
     std::iter::once(centre(outline))
         .chain(ears)
@@ -235,7 +235,7 @@ impl City<'_> {
     }
 
     /// Whether a car park is in a building, under it or on its deck.
-    fn is_built_over(&self, lot: &Lot) -> bool {
+    pub(super) fn is_built_over(&self, lot: &Lot) -> bool {
         let is_over = |sited: &Sited| {
             let is_deck = sited.building.roof == Roof::Deck;
             let ring = || -> Vec<Position> {
@@ -273,6 +273,9 @@ impl City<'_> {
         tile_of: &dyn Fn(Position) -> TileId,
         is_finest: bool,
     ) {
+        if is_finest {
+            self.lay_mown(tiles);
+        }
         for lot in &self.car_parks {
             if !is_finest && !lot.kind.is_of_an_airfield() {
                 continue;

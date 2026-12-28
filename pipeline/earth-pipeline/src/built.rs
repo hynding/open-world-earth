@@ -11,6 +11,7 @@ mod car_parks;
 pub mod creeks;
 mod crossroads;
 pub mod grading;
+mod grounds;
 mod helipads;
 mod malls;
 mod open_roofs;
@@ -836,6 +837,8 @@ pub struct Summary {
     pub standing: usize,
     /// Car parks and aprons.
     pub car_parks: usize,
+    /// How many sports grounds, playgrounds and parts of golf courses there are.
+    pub grounds: usize,
     /// Pumps of gas stations.
     pub pumps: usize,
     /// Tiles written.
@@ -876,6 +879,8 @@ pub struct City<'a> {
     helipads: Vec<Position>,
     /// Car parks and aprons.
     car_parks: Vec<car_parks::Lot>,
+    /// The outlines of land that is mown.
+    mown: Vec<Vec<Position>>,
     /// The points of named streets, and where two of them cross.
     corners: crossroads::Corners,
     crossroads: Vec<Crossroads>,
@@ -916,6 +921,7 @@ impl<'a> City<'a> {
             standing: Vec::new(),
             helipads: Vec::new(),
             car_parks: Vec::new(),
+            mown: Vec::new(),
             corners: crossroads::Corners::default(),
             crossroads: Vec::new(),
             waters: Vec::new(),
