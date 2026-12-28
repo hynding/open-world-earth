@@ -800,6 +800,15 @@ const LEANS_FROM: f32 = 0.03;
 /// together they get at most for it, in metres.
 const PATH_OFF_M: f32 = 0.05;
 const PATH_STEP_LEAST_M: f64 = 1.5;
+/// How far from a corner a footpath begins to turn, in metres.
+const PATH_ROUND_M: f64 = 4.0;
+/// How much of the shorter side of a corner that is at most, and the least it is worth
+/// rounding, in metres.
+const PATH_ROUND_SHARE: f64 = 0.45;
+const PATH_ROUND_LEAST_M: f64 = 0.4;
+/// How far a footpath turns at a corner before it is rounded, and at each point of the curve
+/// then, in radians.
+const PATH_TURN_RAD: f64 = 0.26;
 
 /// How a footpath lies at a place.
 #[derive(Debug, Clone, Copy)]
@@ -2742,6 +2751,8 @@ impl<'a> City<'a> {
         };
         let line = if tolerance_m > 0.0 {
             simplify(&self.metric, part, tolerance_m)
+        } else if matches!(way.kind, RoadKind::Path | RoadKind::Service) && bridge.is_none() {
+            rounded(&self.metric, part)
         } else {
             part.to_vec()
         };
@@ -3046,6 +3057,43 @@ fn reaches_rows(way: &Way, level: u8, rows: &RangeInclusive<u32>) -> bool {
     a.min(b) <= rows.end().saturating_add(1) && a.max(b).saturating_add(1) >= *rows.start()
 }
 
+/// A line with its corners rounded, as whoever walks or rides along it would go.
+fn rounded(metric: &Metric, line: &[Position]) -> Vec<Position> {
+    let mut points: Vec<Position> = line.first().copied().into_iter().collect();
+    for three in line.windows(3) {
+        let [before, corner, after] = three else {
+            continue;
+        };
+        let at = metric.metres(*corner);
+        let way = |to: Position| {
+            let to = metric.metres(to);
+            let (dx, dy) = (to.0 - at.0, to.1 - at.1);
+            let far_m = dx.hypot(dy).max(SAME_POINT_M);
+            ((dx / far_m, dy / far_m), far_m)
+        };
+        let ((back, back_m), (on, on_m)) = (way(*before), way(*after));
+        // Straight on is no turn, and back the way it came is half a circle.
+        let turns = (-(back.0 * on.0 + back.1 * on.1)).clamp(-1.0, 1.0).acos();
+        let cut_m = PATH_ROUND_M.min(back_m.min(on_m) * PATH_ROUND_SHARE);
+        if turns < PATH_TURN_RAD || cut_m < PATH_ROUND_LEAST_M {
+            points.push(*corner);
+            continue;
+        }
+        let pieces = (turns / PATH_TURN_RAD).ceil().clamp(2.0, 6.0) as usize;
+        points.extend((0..=pieces).map(|piece| {
+            // A curve that leaves one side and meets the other along it.
+            let share = piece as f64 / pieces as f64;
+            let (near, far) = ((1.0 - share).powi(2) * cut_m, share.powi(2) * cut_m);
+            metric.position((
+                at.0 + back.0 * near + on.0 * far,
+                at.1 + back.1 * near + on.1 * far,
+            ))
+        }));
+    }
+    points.extend(line.get(1..).and_then(<[Position]>::last));
+    points
+}
+
 /// Cuts a line wherever it crosses the edge of a tile, so that each piece
 /// lies in one tile. Pieces share the point on the edge.
 fn cut_at_tile_edges(line: &[LaidPoint], tile_degrees: f64) -> Vec<Vec<LaidPoint>> {
@@ -3167,6 +3215,30 @@ mod tests {
         }
         assert!(!reaches_rows(&way, level, &(last + 5..=last + 9)));
         assert!(!reaches_rows(&way, level, &(first - 9..=first - 5)));
+    }
+
+    #[test]
+    fn the_corners_of_a_footpath_are_rounded_and_its_ends_stay() {
+        let metric = Metric::at((-118.5, 34.0));
+        let line: Vec<Position> = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (21.0, 40.0)]
+            .map(|at| metric.position(at))
+            .to_vec();
+        let round: Vec<(f64, f64)> = rounded(&metric, &line)
+            .into_iter()
+            .map(|at| metric.metres(at))
+            .collect();
+        let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1) < 0.01;
+        assert!(near(round[0], (0.0, 0.0)) && near(round[round.len() - 1], (21.0, 40.0)));
+        assert!(near(round[1], (16.0, 0.0)), "{round:?}");
+        // The bend of three degrees stays a corner, and the other one is cut by 1.4 m.
+        assert!(round.iter().any(|at| near(*at, (20.0, 20.0))));
+        let off = |at: &(f64, f64)| (at.0 - 20.0).hypot(at.1);
+        let nearest = round.iter().map(off).fold(f64::MAX, f64::min);
+        assert!((nearest - 1.41).abs() < 0.1, "{nearest}");
+        for three in round.windows(3) {
+            let way = |a: (f64, f64), b: (f64, f64)| (b.1 - a.1).atan2(b.0 - a.0);
+            assert!(way(three[1], three[2]) - way(three[0], three[1]) < 0.5);
+        }
     }
 
     #[test]

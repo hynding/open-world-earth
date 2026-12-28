@@ -937,16 +937,17 @@ mod tests {
         check_helicopter, check_home, check_horse, check_hydrant, check_jet_ski, check_jump,
         check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
         check_landmark, check_laps, check_law, check_lift, check_market, check_medics,
-        check_off_road, check_onlookers, check_pass, check_pet, check_phone, check_play,
-        check_pool, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
-        check_refresh, check_rescue, check_rewind, check_riders, check_rip, check_round,
-        check_sail, check_scooter, check_seaplane, check_session, check_shared, check_shove,
-        check_skateboard, check_slide, check_snakes, check_solid, check_sound, check_spikes,
-        check_spikes_in_traffic, check_sport, check_stands, check_street_things, check_strike,
-        check_sub, check_surf, check_surge, check_swim_lead, check_thicket, check_tide,
-        check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
-        check_tunnel, check_voice, check_voice_across, check_volley, check_walls, check_warmth,
-        check_water_main, check_waves, check_wheel, check_window_shot, check_works,
+        check_off_road, check_onlookers, check_paddleboard, check_pass, check_pet, check_phone,
+        check_play, check_pool, check_power_pole, check_pursuit, check_quake, check_race,
+        check_ragdoll, check_refresh, check_rescue, check_rewind, check_riders, check_rip,
+        check_round, check_sail, check_scooter, check_seaplane, check_session, check_shared,
+        check_shove, check_skateboard, check_slide, check_snakes, check_solid, check_sound,
+        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_street_things,
+        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_thicket,
+        check_tide, check_together, check_tow, check_town, check_train, check_tram,
+        check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
+        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
+        check_window_shot, check_works,
     };
 
     #[test]
@@ -1640,6 +1641,18 @@ mod tests {
     fn a_dinghy_sails_by_the_wind_on_avian() {
         let report = check_sail(Box::new(AvianPhysics::new())).unwrap();
         assert!(report.across_m_s > report.in_irons_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_paddleboard_is_paddled_and_turned_on_avian() {
+        let report = check_paddleboard(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.speed_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_food_truck_sells_and_is_solid_on_avian() {
+        let report = check_truck(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.browsing > 0 && report.paid_cents > 0, "{report:?}");
     }
 
     #[test]

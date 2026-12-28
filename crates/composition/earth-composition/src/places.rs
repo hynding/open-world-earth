@@ -4,10 +4,10 @@ use ow_assembly::WheelShape;
 use ow_geo::Geodetic;
 use ow_runtime::AirRoute;
 use ow_runtime::PlacedWheel;
-use ow_runtime::SeaRoute;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{CabStop, PlacedCourt, Stable};
+use ow_runtime::{SeaRoute, SeaSort};
 use ow_sound::Recipe;
 use std::f64::consts::FRAC_PI_2;
 
@@ -319,10 +319,43 @@ const OVER_THE_BAY_BY_SEA: [Buoy; 6] = [
     (33.9600, -118.5100, 200.0),
 ];
 
-/// The ways boats take over the bay by day, all out of the marina and home again. They are of
-/// our own making.
+/// Where people on paddleboards go, from beach to beach outside the breakers: north of the
+/// pier, and south of it.
+const ALONG_THE_NORTH_BEACH: [Buoy; 5] = [
+    (34.0125, -118.5049, 8.0),
+    (34.0115, -118.5063, 25.0),
+    (34.0175, -118.5146, 45.0),
+    (34.0236, -118.5236, 25.0),
+    (34.0247, -118.5224, 8.0),
+];
+const ALONG_THE_SOUTH_BEACH: [Buoy; 5] = [
+    (34.0010, -118.4945, 8.0),
+    (33.9995, -118.4965, 25.0),
+    (33.9935, -118.4900, 45.0),
+    (33.9880, -118.4845, 25.0),
+    (33.9890, -118.4825, 8.0),
+];
+/// How fast they go, in metres per second, and how often one may set out each way, in seconds.
+const PADDLES_M_S: f64 = 1.4;
+const PADDLES_EVERY_S: f64 = 200.0;
+
+/// A way for people on paddleboards.
+fn paddled<'a>(way: impl Iterator<Item = &'a Buoy>) -> SeaRoute {
+    SeaRoute {
+        points: way
+            .map(|(north, east, right_m)| (Geodetic::from_degrees(*north, *east, 0.0), *right_m))
+            .collect(),
+        speed_m_s: PADDLES_M_S,
+        every_s: PADDLES_EVERY_S,
+        share: 0.6,
+        sort: SeaSort::Paddles,
+    }
+}
+
+/// The ways boats take over the bay by day, all out of the marina and home again, and those of
+/// people on paddleboards along the beaches. They are of our own making.
 pub fn sea_routes() -> Vec<SeaRoute> {
-    let route = |far: &[Buoy], speed_m_s: f64, every_s: f64, sails: bool| {
+    let route = |far: &[Buoy], speed_m_s: f64, every_s: f64, sort: SeaSort| {
         let out = OUT_OF_THE_MARINA.iter();
         let home = OUT_OF_THE_MARINA.iter().rev();
         let way = out.chain(far).chain(home);
@@ -335,14 +368,18 @@ pub fn sea_routes() -> Vec<SeaRoute> {
             speed_m_s,
             every_s,
             share: 0.75,
-            sails,
+            sort,
         }
     };
     vec![
-        route(&TO_THE_PIER, 2.6, 330.0, true),
-        route(&TO_TOPANGA, 3.2, 300.0, true),
-        route(&TO_THE_PIER, 5.5, 700.0, false),
-        route(&OVER_THE_BAY_BY_SEA, 8.0, 420.0, false),
+        route(&TO_THE_PIER, 2.6, 330.0, SeaSort::Sails),
+        route(&TO_TOPANGA, 3.2, 300.0, SeaSort::Sails),
+        route(&TO_THE_PIER, 5.5, 700.0, SeaSort::Motors),
+        route(&OVER_THE_BAY_BY_SEA, 8.0, 420.0, SeaSort::Motors),
+        paddled(ALONG_THE_NORTH_BEACH.iter()),
+        paddled(ALONG_THE_NORTH_BEACH.iter().rev()),
+        paddled(ALONG_THE_SOUTH_BEACH.iter()),
+        paddled(ALONG_THE_SOUTH_BEACH.iter().rev()),
     ]
 }
 
