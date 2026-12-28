@@ -43,6 +43,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [0035](0035-sports-grounds-come-from-land-use.md) | Courts, fields, playgrounds and golf courses come from the land use layer; which are kept |
 | [0036](0036-harbours-docks-and-berths.md) | The water of a harbour is the sea whatever a survey says; its docks and the boats at them |
 | [0037](0037-lots-and-picnic-tables.md) | Bare ground near a building is painted as its lot, and parks have picnic tables |
+| [0038](0038-fences-between-gardens.md) | Most neighbouring houses have a made-up fence, hedge or wall between their back gardens |
 | [0040](0040-joints-in-both-physics-engines.md) | Joints in Rapier and Avian for bodies that fall limb by limb; what each engine needs to keep to the limits |
 | [0050](0050-landmarks-of-the-first-region.md) | The landmarks of Santa Monica and Pacific Palisades are written in code, in a content crate |
 | [0051](0051-piers-stand-on-piles.md) | Piers stand on piles and are open underneath |

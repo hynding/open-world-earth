@@ -11,6 +11,7 @@ mod car_parks;
 pub mod creeks;
 mod crossroads;
 mod flags;
+mod gardens;
 pub mod grading;
 mod grounds;
 pub mod harbours;
@@ -871,6 +872,8 @@ pub struct Summary {
     pub piers: usize,
     /// Pieces of wall, fence and hedge, before cutting at tile edges.
     pub barriers: usize,
+    /// Pieces of them between the gardens of houses, which the source does not have.
+    pub garden_fences: usize,
     /// Poles and towers that carry wires.
     pub poles: usize,
     /// Wires, each from pole to pole.

@@ -622,7 +622,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
-         {} names, {} piers, {} tram stops, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge, \
+         {} names, {} piers, {} tram stops, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door",
         summary.buildings,
         summary.buildings_in_source,
@@ -636,6 +636,7 @@ fn build_city(
         summary.platforms,
         summary.standing,
         summary.barriers,
+        summary.garden_fences,
         summary.poles,
         summary.wires,
         summary.car_parks,

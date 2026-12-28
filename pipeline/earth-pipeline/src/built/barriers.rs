@@ -109,7 +109,10 @@ pub(super) fn stepped(metric: &Metric, line: &[Position], step_m: f64) -> Vec<Po
 }
 
 /// The parts of a line of points that `is_open` holds for none of.
-fn unbroken(points: Vec<Position>, is_open: impl Fn(Position) -> bool) -> Vec<Vec<Position>> {
+pub(super) fn unbroken(
+    points: Vec<Position>,
+    is_open: impl Fn(Position) -> bool,
+) -> Vec<Vec<Position>> {
     let mut parts: Vec<Vec<Position>> = vec![Vec::new()];
     for at in points {
         if !is_open(at) {
@@ -187,11 +190,11 @@ fn clear_of_m(way: &Way) -> f64 {
 
 /// What may be in the way at a place, by the cell of the map it is in: a
 /// region has too many roads and buildings to go through them all each time.
-struct Near {
+pub(super) struct Near {
     /// Stretches of road, as the number of the road and of the stretch.
-    roads: HashMap<Cell, Vec<(usize, usize)>>,
+    pub(super) roads: HashMap<Cell, Vec<(usize, usize)>>,
     /// Numbers of buildings.
-    buildings: HashMap<Cell, Vec<usize>>,
+    pub(super) buildings: HashMap<Cell, Vec<usize>>,
 }
 
 impl Near {
@@ -202,7 +205,7 @@ impl Near {
             .copied()
     }
 
-    fn buildings(&self, at: Position) -> impl Iterator<Item = usize> + '_ {
+    pub(super) fn buildings(&self, at: Position) -> impl Iterator<Item = usize> + '_ {
         cells(&[at, at])
             .filter_map(|cell| self.buildings.get(&cell))
             .flatten()
@@ -282,22 +285,28 @@ impl City<'_> {
                         BarrierKind::Fence if on_deck => DECK_RAIL_M,
                         _ => kind.usual_height_m() as f32,
                     });
-                    let laid = stepped(&self.metric, &simplify(&self.metric, &part, 0.1), STEP_M)
-                        .into_iter()
-                        .map(|at| LaidPoint {
-                            at,
-                            height_m: self.foot_m(at),
-                            on_bridge: false,
-                        })
-                        .collect();
-                    for laid in level_runs(&self.metric, laid) {
-                        self.lines.barriers.push((kind, high_m, laid));
-                    }
+                    self.put_up(kind, high_m, &part);
                 }
             }
         }
+        self.add_garden_fences(&near);
         self.summary.barriers = self.lines.barriers.len();
         self.add_power(rows, &near);
+    }
+
+    /// Puts up a barrier along a line, on the ground under it.
+    pub(super) fn put_up(&mut self, kind: BarrierKind, high_m: f32, line: &[Position]) {
+        let laid = stepped(&self.metric, &simplify(&self.metric, line, 0.1), STEP_M)
+            .into_iter()
+            .map(|at| LaidPoint {
+                at,
+                height_m: self.foot_m(at),
+                on_bridge: false,
+            })
+            .collect();
+        for laid in level_runs(&self.metric, laid) {
+            self.lines.barriers.push((kind, high_m, laid));
+        }
     }
 
     /// How high a barrier's foot is, in metres. One along the edge of a pier
@@ -396,7 +405,7 @@ impl City<'_> {
     }
 
     /// How far a place is from a stretch of a road, in metres.
-    fn away_from_m(&self, at: Position, way: &Way, number: usize) -> f64 {
+    pub(super) fn away_from_m(&self, at: Position, way: &Way, number: usize) -> f64 {
         match way.points.get(number..number + 2) {
             Some(&[a, b]) => away_m(&self.metric, at, a, b),
             _ => f64::MAX,
