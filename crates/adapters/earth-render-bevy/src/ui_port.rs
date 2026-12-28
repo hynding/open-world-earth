@@ -23,11 +23,23 @@ const SHADOW_OFFSET_PX: f32 = 1.0;
 const BACKING_PAST_PX: (f32, f32) = (4.0, 1.0);
 /// The size of text on buttons and beside bars, in logical pixels.
 const CONTROL_TEXT_PX: f32 = 16.0;
+/// How long and how thick a bar is, in logical pixels.
+const BAR_PX: (f32, f32) = (140.0, 6.0);
+/// How far under the lower edge of its words a bar lies, in logical pixels.
+const BAR_UNDER_PX: f32 = 9.0;
+/// What is behind a bar where it is not filled: red, green, blue and alpha, each 0 to 1.
+const BAR_BACK: [f32; 4] = [0.0, 0.0, 0.0, 0.55];
+/// The colour of what fills a bar: red, green, blue and alpha, each 0 to 1.
+const BAR_FILL: [f32; 4] = [0.85, 0.87, 0.85, 0.95];
+/// The same where little is left.
+const BAR_FILL_LOW: [f32; 4] = [0.95, 0.35, 0.08, 0.95];
+/// The share of a bar under which little is left.
+const BAR_LOW: f32 = 0.25;
 
 /// The interface port of the Bevy adapter.
 ///
-/// Text and pictures are drawn. Buttons and progress bars are drawn as
-/// their text only, and report no presses yet.
+/// Text, pictures and bars are drawn, a bar under its words. Buttons are
+/// drawn as their text only, and report no presses yet.
 pub struct BevyUi {
     pub(crate) shared: SharedHandle,
 }
@@ -68,6 +80,8 @@ struct Picture {
 pub(crate) struct UiPool {
     nodes: Vec<Entity>,
     pictures: Vec<Picture>,
+    /// What lies behind each bar, and what fills it.
+    bars: Vec<[Entity; 2]>,
     last: Option<UiFrame>,
 }
 
@@ -165,6 +179,37 @@ fn node_for_text(placed: &PlacedWidget) -> Node {
     node
 }
 
+/// The two parts of a bar under its words, what lies behind it and what fills it: where each
+/// goes and its colour.
+fn bar(placed: &PlacedWidget, fraction: f32, enlarged: f32) -> [(Node, BackgroundColor); 2] {
+    let larger = 1.0 + enlarged.max(0.0);
+    let (long, thick) = (BAR_PX.0 * larger, BAR_PX.1 * larger);
+    let full = fraction.clamp(0.0, 1.0);
+    let down = match placed.anchor {
+        // These say where the lower edge of the words is.
+        Anchor::BottomLeft | Anchor::BottomCenter | Anchor::BottomRight => BAR_UNDER_PX * larger,
+        // And these the upper.
+        _ => (CONTROL_TEXT_PX + BAR_UNDER_PX) * larger,
+    };
+    let [x, y] = placed.offset_px;
+    let mut behind = node_for(&PlacedWidget {
+        offset_px: [x, y + down],
+        ..placed.clone()
+    });
+    behind.width = Val::Px(long);
+    behind.height = Val::Px(thick);
+    behind.border_radius = BorderRadius::all(Val::Px(thick * 0.5));
+    let mut fills = behind.clone();
+    fills.width = Val::Px(long * full);
+    let fill = if full < BAR_LOW {
+        BAR_FILL_LOW
+    } else {
+        BAR_FILL
+    };
+    let coloured = |[r, g, b, a]: [f32; 4]| BackgroundColor(Color::linear_rgba(r, g, b, a));
+    [(behind, coloured(BAR_BACK)), (fills, coloured(fill))]
+}
+
 /// Draws the most recently submitted interface, when it has changed.
 pub(crate) fn apply_ui(
     shared: Res<SharedResource>,
@@ -183,9 +228,12 @@ pub(crate) fn apply_ui(
     let backing = BackgroundColor(Color::linear_rgba(r, g, b, a));
     let mut texts = 0;
     let mut pictures = 0;
+    let mut bars = 0;
     for (order, placed) in frame.widgets.iter().enumerate() {
         // Later ones lie on top, pictures and text alike.
-        let layer = GlobalZIndex(order as i32);
+        // Two layers each, for what fills a bar lies on what is behind it.
+        let under = GlobalZIndex(order as i32 * 2);
+        let layer = GlobalZIndex(order as i32 * 2 + 1);
         if let Widget::Image {
             width_px,
             height_px,
@@ -231,6 +279,25 @@ pub(crate) fn apply_ui(
             pictures += 1;
             continue;
         }
+        if let Widget::Progress { fraction, .. } = &placed.widget {
+            let [(behind, dark), (fills, light)] = bar(placed, *fraction, frame.enlarged);
+            let parts = [
+                (behind, dark, under, Visibility::Visible),
+                (fills, light, layer, Visibility::Visible),
+            ];
+            match pool.bars.get(bars) {
+                Some(entities) => {
+                    for (entity, part) in entities.iter().zip(parts) {
+                        commands.entity(*entity).insert(part);
+                    }
+                }
+                None => {
+                    let entities = parts.map(|part| commands.spawn(part).id());
+                    pool.bars.push(entities);
+                }
+            }
+            bars += 1;
+        }
         let index = texts;
         texts += 1;
         let (text, size_px, [r, g, b, a]) = shown(&placed.widget, frame.enlarged);
@@ -269,8 +336,38 @@ pub(crate) fn apply_ui(
     for entity in pool.nodes.iter().skip(texts) {
         commands.entity(*entity).insert(Visibility::Hidden);
     }
+    for entity in pool.bars.iter().skip(bars).flatten() {
+        commands.entity(*entity).insert(Visibility::Hidden);
+    }
     for picture in pool.pictures.iter().skip(pictures) {
         commands.entity(picture.node).insert(Visibility::Hidden);
     }
     pool.last = Some(frame);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bar_is_as_long_as_its_share_and_warns_when_low() {
+        let placed = PlacedWidget {
+            anchor: Anchor::BottomCenter,
+            offset_px: [-160.0, -64.0],
+            widget: Widget::Progress {
+                fraction: 0.5,
+                label: "Health".to_owned(),
+            },
+        };
+        let [(behind, _), (half, usual)] = bar(&placed, 0.5, 0.0);
+        assert_eq!(behind.width, Val::Px(BAR_PX.0));
+        assert_eq!(half.width, Val::Px(BAR_PX.0 * 0.5));
+        assert_eq!(half.bottom, behind.bottom);
+        let [_, (over, _)] = bar(&placed, 7.0, 0.0);
+        assert_eq!(over.width, behind.width);
+        let [_, (_, warning)] = bar(&placed, 0.1, 0.0);
+        assert_ne!(warning, usual);
+        let [(large, _), _] = bar(&placed, 0.5, 1.0);
+        assert_eq!(large.width, Val::Px(BAR_PX.0 * 2.0));
+    }
 }
