@@ -560,16 +560,18 @@ fn build_city(
     city.add_helipads();
     city.add_car_parks(&rows);
     say("reading sports grounds");
-    city.add_grounds(&overture.rows(
+    let land_use = overture.rows(
         collections::LAND_USE,
         &area,
         &["geometry", "class", "names", "source_tags"],
-    )?);
+    )?;
+    city.add_grounds(&land_use);
     say("reading roads");
     // Roads are read whole: a road's name goes on its longest stretch, which
     // can only be chosen with every stretch in hand.
     city.add_segments(&overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?);
     city.add_platforms();
+    city.add_picnic_tables(&land_use);
     // They keep clear of the buildings and the roads.
     city.add_barriers(&rows);
     say("reading names");

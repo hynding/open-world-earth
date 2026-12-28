@@ -23,6 +23,17 @@ const BLOCK_YARD_M: f64 = 16.0;
 /// on it is left alone.
 const HOUSE_M2: f64 = 450.0;
 const MOST_M2: f64 = 20_000.0;
+/// How far from its walls ground that the source shows bare is still a building's lot, in metres.
+const LOT_M: f64 = 45.0;
+/// The most of the ground a lot hides out there, of [`WHOLE`]. Less than a yard does, so that
+/// near walls the yard wins.
+const LOT_MOST: u8 = 12;
+/// How much greener than red and blue the source is where the ground is bare, and from where on
+/// something grows on it, 0 to 255.
+const GROWS: (f32, f32) = (5.0, 14.0);
+/// How much bluer than red the source begins to be where there is water, and from where on it is
+/// surely that, 0 to 255.
+const WATER: (f32, f32) = (0.0, 12.0);
 /// How far beyond that the yard goes over into what the source shows, in metres.
 const FADES_M: f64 = 6.0;
 /// The most a yard hides of the source, as a share, and the most by the sea where the source is
@@ -43,7 +54,7 @@ const UNEVEN: f32 = 0.08;
 
 /// What the ground of a yard looks like, as sRGB: lawns, ground cover and dry gardens for
 /// houses, and paving and planted beds for larger buildings.
-const GROUNDS: [[f32; 3]; 9] = [
+const GROUNDS: [[f32; 3]; 13] = [
     [98.0, 118.0, 62.0],
     [108.0, 124.0, 70.0],
     [90.0, 110.0, 60.0],
@@ -53,7 +64,16 @@ const GROUNDS: [[f32; 3]; 9] = [
     [152.0, 147.0, 138.0],
     [140.0, 137.0, 130.0],
     [96.0, 108.0, 68.0],
+    [152.0, 147.0, 138.0],
+    [130.0, 127.0, 121.0],
+    [100.0, 118.0, 66.0],
+    [118.0, 120.0, 78.0],
 ];
+/// From which on the grounds are those of lots, which only cover what is bare in the source.
+const LOTS_FROM: u8 = 9;
+/// The lots of houses, and of larger buildings, by how often each is met.
+const LOTS_OF_HOUSES: [u8; 4] = [11, 11, 12, 12];
+const LOTS_OF_BLOCKS: [u8; 5] = [9, 10, 10, 11, 12];
 /// The grounds of houses, and of larger buildings, by how often each is met.
 const OF_HOUSES: [u8; 10] = [0, 0, 1, 1, 2, 2, 3, 4, 5, 6];
 const OF_BLOCKS: [u8; 6] = [6, 6, 7, 7, 8, 4];
@@ -136,24 +156,21 @@ impl Yards {
         let metric = Metric::at(first);
         let corners: Vec<(f64, f64)> = outline.iter().map(|at| metric.metres(*at)).collect();
         let area_m2 = ow_built::signed_area_m2(&corners).abs();
-        if !(area_m2 > 0.0 && area_m2 <= MOST_M2) {
+        if area_m2.is_nan() || area_m2 <= 0.0 {
             return;
         }
         let draw = chance(seed_of(first), 0x7961_7264);
-        let (ground, wide_m) = if area_m2 < HOUSE_M2 {
-            (
-                OF_HOUSES.get((draw * OF_HOUSES.len() as f64) as usize),
-                HOUSE_YARD_M,
-            )
+        let pick = |of: &[u8]| of.get((draw * of.len() as f64) as usize).copied();
+        let (ground, wide_m, lot) = if area_m2 < HOUSE_M2 {
+            (pick(&OF_HOUSES), HOUSE_YARD_M, pick(&LOTS_OF_HOUSES))
+        } else if area_m2 <= MOST_M2 {
+            (pick(&OF_BLOCKS), BLOCK_YARD_M, pick(&LOTS_OF_BLOCKS))
         } else {
-            (
-                OF_BLOCKS.get((draw * OF_BLOCKS.len() as f64) as usize),
-                BLOCK_YARD_M,
-            )
+            (None, 0.0, pick(&LOTS_OF_BLOCKS))
         };
-        let Some(ground) = ground else { return };
+        let Some(lot) = lot else { return };
         self.buildings += 1;
-        let reach_m = wide_m + FADES_M;
+        let reach_m = LOT_M + FADES_M;
         let scale = pixels_per_degree();
         let pixel = |at: Position| ((at.0 + 180.0) * scale, (at.1 + 90.0) * scale);
         let bound = |pick: fn(f64, f64) -> f64, from: f64, sign: f64| {
@@ -176,10 +193,17 @@ impl Yards {
                 } else {
                     from_outline_m(&corners, metric.metres(at))
                 };
-                let share = ((reach_m - far_m) / FADES_M).clamp(0.0, 1.0);
-                let share = (share * f64::from(WHOLE)).round() as u8;
-                if share > 0 {
-                    self.keep((column, row), ground << 4 | share);
+                let within = |wide_m: f64, most: u8| {
+                    let share = ((wide_m + FADES_M - far_m) / FADES_M).clamp(0.0, 1.0);
+                    (share * f64::from(most)).round() as u8
+                };
+                for (ground, share) in [
+                    (Some(lot), within(LOT_M, LOT_MOST)),
+                    (ground, within(wide_m, WHOLE)),
+                ] {
+                    if let Some(ground) = ground.filter(|_| share > 0) {
+                        self.keep((column, row), ground << 4 | share);
+                    }
                 }
             }
         }
@@ -260,7 +284,13 @@ impl Yards {
         let sand = between(bright, BRIGHT) * (1.0 - between(lie.height_m, SAND_M));
         let planted = between(lie.rises, STEEP);
         let hides = HIDES + (HIDES_BRIGHT - HIDES) * sand;
-        let share = f32::from(yard & WHOLE) / f32::from(WHOLE) * hides;
+        let bare = if yard >> 4 >= LOTS_FROM {
+            let grows = between(photo[1] - (photo[0] + photo[2]) * 0.5, GROWS);
+            (1.0 - grows) * (1.0 - between(photo[2] - photo[0], WATER))
+        } else {
+            1.0
+        };
+        let share = f32::from(yard & WHOLE) / f32::from(WHOLE) * hides * bare;
         let seed = (column as u64) << 32 ^ row as u64;
         let uneven = 1.0 + UNEVEN * (chance(seed, 0x6c61_776e) as f32 * 2.0 - 1.0);
         std::array::from_fn(|i| {
@@ -306,11 +336,22 @@ mod tests {
         let beside = yards.over(id, (128, 130), BROWN, FLAT);
         let apart: f32 = (0..3).map(|i| (beside[i] - BROWN[i]).abs()).sum();
         assert!(apart > 40.0, "{beside:?}");
-        assert_eq!(yards.over(id, (128, 150), BROWN, FLAT), BROWN);
+        assert_eq!(yards.over(id, (128, 158), BROWN, FLAT), BROWN);
         // Sand stays sand for the most part.
         let sand = [214.0, 200.0, 176.0];
         let on_sand = yards.over(id, (128, 130), sand, FLAT);
         assert!((0..3).all(|i| (on_sand[i] - sand[i]).abs() < 0.35 * sand[i]));
+    }
+
+    #[test]
+    fn a_lot_covers_what_is_bare_and_leaves_what_grows() {
+        let (yards, id, _) = yard();
+        let grass = [70.0, 88.0, 44.0];
+        let on = |photo| yards.over(id, (128, 140), photo, FLAT);
+        assert!(on(BROWN)[1] > BROWN[1] + 15.0, "{:?}", on(BROWN));
+        assert_eq!(on(grass), grass);
+        let pond = [40.0, 62.0, 78.0];
+        assert_eq!(on(pond), pond);
     }
 
     #[test]

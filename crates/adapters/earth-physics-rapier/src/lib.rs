@@ -694,14 +694,14 @@ mod tests {
         check_landmark, check_laps, check_law, check_lift, check_market, check_medics,
         check_off_road, check_onlookers, check_pass, check_pet, check_phone, check_play,
         check_pool, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
-        check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
-        check_scooter, check_seaplane, check_session, check_shared, check_shove, check_skateboard,
-        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
-        check_sport, check_stands, check_street_things, check_strike, check_sub, check_surf,
-        check_surge, check_swim_lead, check_thicket, check_tide, check_together, check_tow,
-        check_town, check_train, check_tram, check_tram_riders, check_tunnel, check_voice,
-        check_voice_across, check_volley, check_walls, check_warmth, check_water_main, check_waves,
-        check_wheel, check_window_shot, check_works,
+        check_refresh, check_rescue, check_rewind, check_riders, check_rip, check_round,
+        check_sail, check_scooter, check_seaplane, check_session, check_shared, check_shove,
+        check_skateboard, check_slide, check_snakes, check_solid, check_sound, check_spikes,
+        check_spikes_in_traffic, check_sport, check_stands, check_street_things, check_strike,
+        check_sub, check_surf, check_surge, check_swim_lead, check_thicket, check_tide,
+        check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
+        check_tunnel, check_voice, check_voice_across, check_volley, check_walls, check_warmth,
+        check_water_main, check_waves, check_wheel, check_window_shot, check_works,
     };
 
     #[test]
@@ -1344,6 +1344,12 @@ mod tests {
     fn a_diver_a_surfer_and_a_swinger_see_their_own_moves_at_once() {
         let report = check_body_lead(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.swing.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn people_drink_at_a_fountain_and_buy_from_a_machine() {
+        let report = check_refresh(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.refreshed > report.winded, "{report:?}");
     }
 
     #[test]
