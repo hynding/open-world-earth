@@ -7,7 +7,7 @@ use super::{City, Position, Row, Sited, area_m2, chance, point, seed_of, text};
 use ow_built::{Purpose, Roof};
 
 /// The classes of buildings in the source that look like what they are for.
-const CLASSES: [(Purpose, &[&str]); 6] = [
+const CLASSES: [(Purpose, &[&str]); 7] = [
     (Purpose::Church, &["church", "chapel", "cathedral"]),
     (
         Purpose::Workshop,
@@ -20,6 +20,10 @@ const CLASSES: [(Purpose, &[&str]); 6] = [
     ),
     (Purpose::Office, &["office", "government"]),
     (Purpose::Flats, &["apartments", "dormitory"]),
+    (
+        Purpose::House,
+        &["house", "detached", "semidetached_house", "bungalow"],
+    ),
 ];
 /// The class of a mobile home.
 const MOBILE_HOME: &str = "static_caravan";
@@ -65,7 +69,7 @@ const MOBILE_COLORS: [[u8; 3]; 5] = [
 const MOBILE_RISE_M: f32 = 0.55;
 
 /// What the source says a building is for.
-fn purpose_of(row: &Row) -> Purpose {
+pub(super) fn purpose_of(row: &Row) -> Purpose {
     let class = text(row, "class").unwrap_or_default();
     let named = CLASSES.iter().find(|(_, names)| names.contains(&class));
     named.map_or(Purpose::Other, |(purpose, _)| *purpose)
@@ -249,7 +253,7 @@ mod tests {
                 church,
                 Purpose::Workshop,
                 Purpose::Glasshouse,
-                Purpose::Other
+                Purpose::House
             ]
         );
         let [nave, tower, small, ..] = city.buildings.as_slice() else {

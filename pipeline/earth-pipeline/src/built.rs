@@ -59,15 +59,25 @@ const STOREY_M: f32 = 3.2;
 /// How far below the lowest ground at its corners a building's walls
 /// start, in metres, so that no gap shows on a slope.
 const FOUNDATION_M: f32 = 0.6;
+/// Where the ground is no higher than this over a building's base, in metres, it is under all
+/// its windows, and the tile says nothing of it.
+const LEVEL_GROUND_M: f32 = 0.9;
 /// The tallest roof rise given to a house whose data has none, in metres.
 const HOUSE_ROOF_RISE_M: f32 = 2.4;
 /// Houses up to this height, in metres, get a pitched roof.
 const HOUSE_MAX_HEIGHT_M: f32 = 9.5;
 /// Houses with outlines of up to this many corners get a pitched roof, over
 /// each of their wings.
-const HOUSE_MAX_CORNERS: usize = 16;
+const HOUSE_MAX_CORNERS: usize = 64;
 /// Houses up to this area, in square metres, get a pitched roof.
 const HOUSE_MAX_AREA_M2: f64 = 450.0;
+/// What the source says is a house is one up to this height and area, in metres and square
+/// metres. Such a large one has a roof that rises up to this much, in metres, but for this share
+/// of them, which are new and flat.
+const KNOWN_HOUSE_M: f32 = 16.0;
+const KNOWN_HOUSE_M2: f64 = 2_400.0;
+const VILLA_ROOF_RISE_M: f32 = 3.4;
+const FLAT_VILLAS: f64 = 0.2;
 
 /// Road points are no further apart than this, in metres, so that a road
 /// follows the ground.
@@ -1041,6 +1051,7 @@ impl<'a> City<'a> {
                     wall_color: [112, 96, 80],
                     roof_color: [150, 132, 110],
                     purpose: ow_built::Purpose::Other,
+                    ground_m: Vec::new(),
                 },
             });
             self.piers.push(ring);
@@ -1104,13 +1115,16 @@ impl<'a> City<'a> {
                 None => 7.0 + 3.0 * chance(seed, 1) as f32,
             }
         });
-        let is_house = total <= HOUSE_MAX_HEIGHT_M && area <= HOUSE_MAX_AREA_M2;
+        let is_known = purposes::purpose_of(row) == ow_built::Purpose::House;
+        let is_small = total <= HOUSE_MAX_HEIGHT_M && area <= HOUSE_MAX_AREA_M2;
+        let is_house = is_small || is_known && total <= KNOWN_HOUSE_M && area <= KNOWN_HOUSE_M2;
         let simple_house = is_house && ring.len() <= HOUSE_MAX_CORNERS;
         let roof = match text(row, "roof_shape") {
             Some("gabled" | "gambrel" | "saltbox") => Roof::Gabled,
             Some("hipped" | "half_hipped" | "mansard") => Roof::Hipped,
             Some("pyramidal" | "dome" | "onion" | "cone") => Roof::Pyramid,
             Some(_) => Roof::Flat,
+            None if !is_small && chance(seed, 2) < FLAT_VILLAS => Roof::Flat,
             None if simple_house && area >= 40.0 => {
                 if chance(seed, 2) < 0.55 {
                     Roof::Hipped
@@ -1132,9 +1146,14 @@ impl<'a> City<'a> {
                 // The widest wing of a house with several.
                 area.sqrt() * WING_WIDTH_SHARE
             };
+            let most_m = if is_small {
+                HOUSE_ROOF_RISE_M
+            } else {
+                VILLA_ROOF_RISE_M
+            };
             number(row, "roof_height")
                 .map(|rise| rise as f32)
-                .unwrap_or((short_side as f32 * 0.28).min(HOUSE_ROOF_RISE_M))
+                .unwrap_or((short_side as f32 * 0.28).min(most_m))
                 .clamp(0.3, total * 0.6)
         };
         let stands: Vec<f32> = ring.iter().map(|p| self.standing_m(*p)).collect();
@@ -1208,6 +1227,11 @@ impl<'a> City<'a> {
                 wall_color,
                 roof_color,
                 purpose: ow_built::Purpose::Other,
+                ground_m: if highest - base > LEVEL_GROUND_M {
+                    stands.iter().map(|stand| stand - base).collect()
+                } else {
+                    Vec::new()
+                },
             },
             area_m2: area,
             centre: middle,
@@ -3136,6 +3160,7 @@ mod tests {
                 wall_color: [200; 3],
                 roof_color: [90; 3],
                 purpose: ow_built::Purpose::Other,
+                ground_m: Vec::new(),
             };
             let door = corner(10.0, 0.0);
             city.shop_floor_m(&shop, wall, (door.longitude_deg, door.latitude_deg))

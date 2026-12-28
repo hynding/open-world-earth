@@ -145,6 +145,7 @@ impl City<'_> {
                 wall_color,
                 roof_color,
                 purpose: ow_built::Purpose::Other,
+                ground_m: Vec::new(),
             },
         }
     }
