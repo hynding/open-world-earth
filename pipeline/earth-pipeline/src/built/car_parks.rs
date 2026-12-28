@@ -242,6 +242,15 @@ impl City<'_> {
         self.car_parks.iter().map(|lot| &lot.outline)
     }
 
+    /// The outlines of the runways and taxiways, each back to its first corner.
+    pub(super) fn airfield_edges(&self) -> impl Iterator<Item = Vec<Position>> {
+        let lots = self.car_parks.iter();
+        lots.filter(|lot| lot.kind.is_of_an_airfield()).map(|lot| {
+            let corners = lot.outline.iter().chain(lot.outline.first());
+            corners.copied().collect()
+        })
+    }
+
     /// Puts the car parks in the tiles that their middles are in. Coarser tiles have only
     /// runways and taxiways, which are looked for from the air.
     pub(super) fn lay_car_parks(

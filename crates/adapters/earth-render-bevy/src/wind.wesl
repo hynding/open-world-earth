@@ -70,13 +70,14 @@ fn spread(pixel: vec2<f32>) -> f32 {
 }
 
 @fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+fn fragment(in: VertexOutput) -> FragmentOutput {
     let clear = sway.swings.z;
     let away = distance(in.world_position.xyz, view.world_position);
     if clear > 0.0 && spread(in.position.xy) >= smoothstep(clear, 2.0 * clear, away) {
         discard;
     }
-    var pbr_input = pbr_input_from_standard_material(in, is_front);
+    // Leaves let light through: both sides of one are as bright as the side that faces it.
+    var pbr_input = pbr_input_from_standard_material(in, true);
     pbr_input.material.base_color = alpha_discard(
         pbr_input.material.flags,
         pbr_input.material.alpha_cutoff,

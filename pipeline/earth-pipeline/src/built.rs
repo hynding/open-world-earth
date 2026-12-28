@@ -98,6 +98,8 @@ const TREE_MIN_GROUND_M: f32 = 3.0;
 /// The size of the cells used to tell where buildings are, in metres. Trees
 /// are planted only in or next to a cell with a building.
 const TOWN_CELL_M: f64 = 60.0;
+/// How far from the edges of runways and taxiways no tree stands, in metres.
+const TREELESS_M: f64 = 40.0;
 /// The size of the cells used to keep trees off roofs and roads, in metres.
 const KEEP_CLEAR_CELL_M: f64 = 3.0;
 
@@ -2373,9 +2375,14 @@ impl<'a> City<'a> {
         }
         self.line_streets(&taken, &town);
         self.street_trees.append(&mut self.mall_trees);
-        for way in &self.ways {
-            let reach = (f64::from(way.width_m) / 2.0 / KEEP_CLEAR_CELL_M).ceil() as i64;
-            for pair in way.points.windows(2) {
+        let ways = self
+            .ways
+            .iter()
+            .map(|way| (way.points.clone(), f64::from(way.width_m) / 2.0))
+            .chain(self.airfield_edges().map(|edge| (edge, TREELESS_M)));
+        for (points, clear_m) in ways {
+            let reach = (clear_m / KEEP_CLEAR_CELL_M).ceil() as i64;
+            for pair in points.windows(2) {
                 let [a, b] = pair else { continue };
                 let steps = (self.metric.distance_m(*a, *b) / KEEP_CLEAR_CELL_M)
                     .ceil()

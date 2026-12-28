@@ -26,6 +26,8 @@ const SKYLINE_SHARE: f32 = 0.5;
 const FROM_ABOVE: f32 = 0.12;
 /// The colours are taken as changed when one of them is off by more than this share.
 const CHANGES_BY: f32 = 0.02;
+/// For how many frames a new picture is on its way to the graphics card, with one to spare.
+const ON_ITS_WAY: u32 = 2;
 /// The least light there is to divide by.
 const LEAST: f32 = 1e-6;
 /// The exposure of a picture taken at a setting of 0 is one over this.
@@ -71,11 +73,31 @@ impl Colors {
     }
 }
 
-/// The picture of the sky that is mirrored now.
+/// The light from all around and what is mirrored, made of some colours.
+#[derive(Debug, Clone)]
+struct Maps {
+    colors: Colors,
+    diffuse: Handle<Image>,
+    specular: Handle<Image>,
+}
+
+impl Maps {
+    fn made_of(colors: Colors, images: &mut Assets<Image>) -> Self {
+        let around = |up: f32, _: f32| colors.around * (1.0 + FROM_ABOVE * up);
+        Self {
+            colors,
+            diffuse: images.add(cubemap(1, 1, &around)),
+            specular: images.add(cubemap(SIDE, LEVELS, &|up, wide| colors.blurred(up, wide))),
+        }
+    }
+}
+
+/// The picture of the sky that is mirrored now, and the one after it with how many frames it
+/// has been on its way to the graphics card.
 #[derive(Debug, Default)]
 pub(crate) struct SkyMirror {
-    colors: Option<Colors>,
-    maps: Option<(Handle<Image>, Handle<Image>)>,
+    shown: Option<Maps>,
+    next: Option<(Maps, u32)>,
 }
 
 impl SkyMirror {
@@ -95,20 +117,20 @@ impl SkyMirror {
             horizon: Vec3::from(environment.fog_color),
             around: Vec3::from(environment.ambient_color) * (around_cd_m2 / white_cd_m2.max(LEAST)),
         };
-        if !self.colors.is_some_and(|made| made.is_like(&colors)) {
-            self.maps = None;
+        // All light from around is gone while a picture is not on the card yet, so the one
+        // before it stays until then.
+        match self.next.take() {
+            Some((maps, frames)) if frames >= ON_ITS_WAY => self.shown = Some(maps),
+            Some((maps, frames)) => self.next = Some((maps, frames + 1)),
+            None => {}
         }
-        let (diffuse_map, specular_map) = self
-            .maps
-            .get_or_insert_with(|| {
-                self.colors = Some(colors);
-                let around = |up: f32, _: f32| colors.around * (1.0 + FROM_ABOVE * up);
-                (
-                    images.add(cubemap(1, 1, &around)),
-                    images.add(cubemap(SIDE, LEVELS, &|up, wide| colors.blurred(up, wide))),
-                )
-            })
-            .clone();
+        let shown = self
+            .shown
+            .get_or_insert_with(|| Maps::made_of(colors, images));
+        if self.next.is_none() && !shown.colors.is_like(&colors) {
+            self.next = Some((Maps::made_of(colors, images), 0));
+        }
+        let (diffuse_map, specular_map) = (shown.diffuse.clone(), shown.specular.clone());
         EnvironmentMapLight {
             diffuse_map,
             specular_map,
@@ -204,7 +226,13 @@ mod tests {
             ..day()
         };
         let later = mirror.light(&mut images, &dusk, 13.0, Vec3::X);
-        assert_ne!(first.specular_map, later.specular_map);
+        // The one before it is shown until the new one is on the card.
+        assert_eq!(first.specular_map, later.specular_map);
+        let mut shown = || mirror.light(&mut images, &dusk, 13.0, Vec3::X);
+        for _ in 0..ON_ITS_WAY {
+            assert_eq!(shown().specular_map, first.specular_map);
+        }
+        assert_ne!(shown().specular_map, first.specular_map);
     }
 
     #[test]
