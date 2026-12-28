@@ -13,7 +13,8 @@ struct Grain {
     // to fade and is gone, in metres from the camera.
     metres: vec4<f32>,
     // The most it darkens or lightens, as a share, how long a slab is in
-    // metres or 0 for none, and the u that slabs start from.
+    // metres or 0 for none, the u that slabs start from, and boards from twice
+    // it, and how wide a board is in metres.
     depth: vec4<f32>,
 };
 
@@ -28,6 +29,7 @@ const GRASS_BY: f32 = 0.16;
 const JOINT: f32 = 0.009;
 const IN_JOINT: f32 = 0.45;
 const SLAB_TONE: f32 = 0.07;
+const BOARD_TONE: f32 = 0.24;
 // The share of a patch one pixel may cover before the patch starts to be lost,
 // and by which it is gone.
 const LOST_FROM: f32 = 0.3;
@@ -59,15 +61,16 @@ fn patches(at: vec2<f32>, size: vec2<f32>, pixel: f32) -> f32 {
 }
 
 // What is left of the colour of a slab at a place `along` metres along a
-// pavement, whose slabs are `long` metres, where one pixel covers `pixel`.
-fn slab(along: f32, long: f32, pixel: f32) -> f32 {
+// pavement, whose slabs are `long` metres and differ by `tones`, where one pixel
+// covers `pixel`.
+fn slab(along: f32, long: f32, tones: f32, pixel: f32) -> f32 {
     let number = floor(along / long);
     let within = along - number * long;
     let off = min(within, long - within);
     // The share of the pixel that lies in the joint.
     let half = max(pixel * 0.5, 0.001);
     let share = clamp((JOINT + half - off) / (2.0 * half), 0.0, 1.0) * min(JOINT / half, 1.0);
-    let tone = 1.0 + (chance(vec2<f32>(number, 3.0)) - 0.5) * SLAB_TONE;
+    let tone = 1.0 + (chance(vec2<f32>(number, 3.0)) - 0.5) * tones;
     return tone * mix(1.0, IN_JOINT, share);
 }
 
@@ -111,7 +114,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         @if(VERTEX_UVS_A)
         along = in.uv.x - grain.depth.z;
         if grain.depth.y > 0.0 && along >= 0.0 {
-            let laid = slab(along, grain.depth.y, wide);
+            var laid = slab(along, grain.depth.y, SLAB_TONE, wide);
+            if along >= grain.depth.z {
+                laid = slab(along - grain.depth.z, grain.depth.w, BOARD_TONE, wide);
+            }
             pbr_input.material.base_color =
                 vec4<f32>(pbr_input.material.base_color.rgb * mix(1.0, laid, near), 1.0);
         }

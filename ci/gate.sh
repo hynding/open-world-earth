@@ -892,8 +892,8 @@ echo "  $(grep -o 'a player landed.*' "$out/native-play-fish.log")"
 step "events: a ride on the bicycle"
 # The bicycle is parked behind the start and to its left. The player
 # walks to it, gets on, pedals up the street and sprints.
-play play-cycle "riding" --play street --frame-seconds 0.1 --frames 300 \
-    --script '100:+s 106:-s 106:+a 127:-a 130:e 140:+w 200:+shift'
+play play-cycle "riding" --play street --frame-seconds 0.1 --frames 174 \
+    --script '100:+s 106:-s 106:+a 127:-a 130:e 140:+w 160:+shift'
 said play-cycle 'play: a player got on a bicycle'
 
 step "events: a crash with a car in traffic"

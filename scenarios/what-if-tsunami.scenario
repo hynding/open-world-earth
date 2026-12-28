@@ -26,7 +26,7 @@ fn sea_up() {
 }
 
 fn finished() {
-    say("That was the first of three. Stay off the beach until the sea is quiet.");
+    say("You are above it. Two more come after it, each of them lower.");
 }
 end script
 step script sea_drawn_back | Leave the beach and get to higher ground.
