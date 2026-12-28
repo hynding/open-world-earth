@@ -9,10 +9,13 @@ mod avenues;
 mod barriers;
 mod car_parks;
 pub mod creeks;
+mod crossroads;
 pub mod grading;
 mod helipads;
 mod malls;
+mod open_roofs;
 mod platforms;
+mod purposes;
 mod trams;
 pub mod tunnels;
 pub mod waters;
@@ -24,8 +27,8 @@ use crate::sources::usgs::Heights;
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use ow_built::{
-    Building, BuiltTile, DOOR_HEIGHT_M, FittingKind, GeoPoint, Label, LabelKind, Place, Road,
-    RoadKind, RoadPoint, Roof, Standing, Tree, TreeKind, room_places, signed_area_m2,
+    Building, BuiltTile, Crossroads, DOOR_HEIGHT_M, FittingKind, GeoPoint, Label, LabelKind, Place,
+    Road, RoadKind, RoadPoint, Roof, Standing, Tree, TreeKind, room_places, signed_area_m2,
 };
 use ow_economy::ShopKind;
 use ow_geo::{GeoRect, TileId};
@@ -823,6 +826,8 @@ pub struct Summary {
     pub standing: usize,
     /// Car parks and aprons.
     pub car_parks: usize,
+    /// Pumps of gas stations.
+    pub pumps: usize,
     /// Tiles written.
     pub tiles: usize,
     /// Bytes written.
@@ -861,6 +866,9 @@ pub struct City<'a> {
     helipads: Vec<Position>,
     /// Car parks and aprons.
     car_parks: Vec<car_parks::Lot>,
+    /// The points of named streets, and where two of them cross.
+    corners: crossroads::Corners,
+    crossroads: Vec<Crossroads>,
     /// The outlines of pools and ponds, where no tree stands.
     waters: Vec<Vec<Position>>,
     /// Barriers, poles and wires.
@@ -898,6 +906,8 @@ impl<'a> City<'a> {
             standing: Vec::new(),
             helipads: Vec::new(),
             car_parks: Vec::new(),
+            corners: crossroads::Corners::default(),
+            crossroads: Vec::new(),
             waters: Vec::new(),
             lines: barriers::Barriers::default(),
             labels: Vec::new(),
@@ -1030,6 +1040,7 @@ impl<'a> City<'a> {
                     roof_height_m: PIER_PILES_M,
                     wall_color: [112, 96, 80],
                     roof_color: [150, 132, 110],
+                    purpose: ow_built::Purpose::Other,
                 },
             });
             self.piers.push(ring);
@@ -1063,8 +1074,16 @@ impl<'a> City<'a> {
                 if ring.len() < 3 || area < SMALLEST_BUILDING_M2 {
                     continue;
                 }
-                let sited = self.building(row, ring, area);
-                self.buildings.push(sited);
+                let mut sited = self.building(row, ring, area);
+                let roof_m = match sited.building.roof {
+                    Roof::Flat => 0.0,
+                    _ => sited.building.roof_height_m,
+                };
+                let high_m = sited.building.height_m - FOUNDATION_M + roof_m;
+                let tower = self.made_for(row, &mut sited, high_m);
+                let parts = self.opened(row, sited, high_m);
+                self.buildings.extend(parts);
+                self.buildings.extend(tower);
             }
         }
         self.summary.buildings = self.buildings.len() - self.summary.piers;
@@ -1188,6 +1207,7 @@ impl<'a> City<'a> {
                 roof_height_m: rise,
                 wall_color,
                 roof_color,
+                purpose: ow_built::Purpose::Other,
             },
             area_m2: area,
             centre: middle,
@@ -1281,6 +1301,10 @@ impl<'a> City<'a> {
                     shares.clone()
                 };
                 if let (Some(rank), Some(name)) = (name_rank, primary_name(row)) {
+                    let on_the_ground = shares.is_empty() && tunnels.is_empty();
+                    if on_the_ground && kind != RoadKind::Motorway {
+                        self.note_corners(&line, rank, &name);
+                    }
                     let middle = line.get(line.len() / 2).copied().unwrap_or((0.0, 0.0));
                     let area_level = if rank <= 4 { 13 } else { 14 };
                     let area = TileId::containing(
@@ -1348,6 +1372,7 @@ impl<'a> City<'a> {
                 });
             }
         }
+        self.find_crossroads();
         self.dig_tunnels();
         self.summary.roads = self.ways.len() + self.under.len();
         self.join_railways();
@@ -2156,6 +2181,7 @@ impl<'a> City<'a> {
             (-1..=1).flat_map(move |dx| (-1..=1).map(move |dy| (square.0 + dx, square.1 + dy)))
         };
 
+        let mut stations = Vec::new();
         let mut taken: BTreeSet<usize> = self.shopfronts.iter().map(|s| s.building).collect();
         for row in rows {
             let Some(Shape::Point(position)) = shape(row) else {
@@ -2171,6 +2197,9 @@ impl<'a> City<'a> {
             else {
                 continue;
             };
+            if kind == ShopKind::Fuel {
+                stations.push(position);
+            }
             self.summary.places_in_source += 1;
             let here = self.metric.metres(position);
             let square = cell(here);
@@ -2262,6 +2291,7 @@ impl<'a> City<'a> {
             });
         }
         self.summary.places = self.shopfronts.len();
+        self.add_pumps(&stations);
     }
 
     /// How high the floor of a shop is whose door is at `at` in the wall from
@@ -2665,6 +2695,7 @@ impl<'a> City<'a> {
                 }
             }
             self.lay_barriers(&mut tiles, &tile_of);
+            self.lay_crossroads(&mut tiles, &tile_of);
         }
         if steps_up <= STRIPS_LOST_AFTER_LEVELS {
             self.lay_car_parks(&mut tiles, &tile_of, steps_up == 0);
@@ -3104,6 +3135,7 @@ mod tests {
                 roof_height_m: 0.0,
                 wall_color: [200; 3],
                 roof_color: [90; 3],
+                purpose: ow_built::Purpose::Other,
             };
             let door = corner(10.0, 0.0);
             city.shop_floor_m(&shop, wall, (door.longitude_deg, door.latitude_deg))

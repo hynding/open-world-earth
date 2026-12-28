@@ -18,18 +18,26 @@ const FROM_LEVEL: u8 = 13;
 /// How far from its walls the ground is a house's, and how far that of a larger building is
 /// its own, in metres.
 const HOUSE_YARD_M: f64 = 13.0;
-const BLOCK_YARD_M: f64 = 8.0;
+const BLOCK_YARD_M: f64 = 16.0;
 /// Up to how much ground a building covers it is a house, in square metres, and from how much
 /// on it is left alone.
 const HOUSE_M2: f64 = 450.0;
 const MOST_M2: f64 = 20_000.0;
 /// How far beyond that the yard goes over into what the source shows, in metres.
 const FADES_M: f64 = 6.0;
-/// The most a yard hides of the source, as a share, and the most where the source is as bright
-/// as sand, from this much on, 0 to 255.
+/// The most a yard hides of the source, as a share, and the most by the sea where the source is
+/// as bright as sand, from this much on, 0 to 255.
 const HIDES: f32 = 0.78;
 const HIDES_BRIGHT: f32 = 0.3;
 const BRIGHT: (f32, f32) = (150.0, 185.0);
+/// Up to how high above the sea bright ground is sand, and from where on it is none, in metres.
+/// Higher up it is a pale roof that the source mixes with the ground beside it.
+const SAND_M: (f32, f32) = (6.0, 9.0);
+/// From how much on, as metres up to a metre along, a slope between buildings is planted so that
+/// it holds, and from where on wholly.
+const STEEP: (f32, f32) = (0.3, 0.55);
+/// What it is planted with, as sRGB.
+const GROUND_COVER: [f32; 3] = [88.0, 100.0, 58.0];
 /// How much lighter or darker one pixel is than the next at most, as a share.
 const UNEVEN: f32 = 0.08;
 
@@ -53,6 +61,20 @@ const OF_BLOCKS: [u8; 6] = [6, 6, 7, 7, 8, 4];
 /// The most of a yard a pixel can hold: what is kept for each is which ground it is, in the
 /// upper four bits, and how much of it, in the lower four.
 const WHOLE: u8 = 15;
+
+/// How the ground of a pixel lies.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Lie {
+    /// How high it is above the sea, in metres.
+    pub height_m: f32,
+    /// How steep it is, as metres up to a metre along.
+    pub rises: f32,
+}
+
+/// How far a value is from the first of two to the second, 0 to 1.
+fn between(value: f32, (from, to): (f32, f32)) -> f32 {
+    ((value - from) / (to - from)).clamp(0.0, 1.0)
+}
 
 /// Which pixels of the ground are in whose yard.
 #[derive(Debug, Default)]
@@ -193,7 +215,13 @@ impl Yards {
 
     /// The colour of the ground in a pixel of a tile's picture, `column` from the west and
     /// `row` from the south, where the source has the colour `photo`, both 0 to 255.
-    pub fn over(&self, id: TileId, (column, row): (i64, i64), photo: [f32; 3]) -> [f32; 3] {
+    pub fn over(
+        &self,
+        id: TileId,
+        (column, row): (i64, i64),
+        photo: [f32; 3],
+        lie: Lie,
+    ) -> [f32; 3] {
         let Some(finer) = LEVEL.checked_sub(id.level) else {
             return photo;
         };
@@ -205,7 +233,7 @@ impl Yards {
         let mut sum = [0.0_f32; 3];
         for row in first.1..first.1 + each {
             for column in first.0..first.0 + each {
-                let color = self.pixel((column, row), photo);
+                let color = self.pixel((column, row), photo, lie);
                 for (sum, color) in sum.iter_mut().zip(color) {
                     *sum += color;
                 }
@@ -214,7 +242,7 @@ impl Yards {
         sum.map(|sum| sum / (each * each) as f32)
     }
 
-    fn pixel(&self, (column, row): (i64, i64), photo: [f32; 3]) -> [f32; 3] {
+    fn pixel(&self, (column, row): (i64, i64), photo: [f32; 3], lie: Lie) -> [f32; 3] {
         let place = row.rem_euclid(SIDE) * SIDE + column.rem_euclid(SIDE);
         let yard = self
             .tiles
@@ -229,12 +257,16 @@ impl Yards {
             return photo;
         };
         let bright = photo.iter().sum::<f32>() / 3.0;
-        let sand = ((bright - BRIGHT.0) / (BRIGHT.1 - BRIGHT.0)).clamp(0.0, 1.0);
+        let sand = between(bright, BRIGHT) * (1.0 - between(lie.height_m, SAND_M));
+        let planted = between(lie.rises, STEEP);
         let hides = HIDES + (HIDES_BRIGHT - HIDES) * sand;
         let share = f32::from(yard & WHOLE) / f32::from(WHOLE) * hides;
         let seed = (column as u64) << 32 ^ row as u64;
         let uneven = 1.0 + UNEVEN * (chance(seed, 0x6c61_776e) as f32 * 2.0 - 1.0);
-        std::array::from_fn(|i| photo[i] + (ground[i] * uneven - photo[i]) * share)
+        std::array::from_fn(|i| {
+            let ground = ground[i] + (GROUND_COVER[i] - ground[i]) * planted;
+            photo[i] + (ground * uneven - photo[i]) * share
+        })
     }
 }
 
@@ -243,6 +275,11 @@ mod tests {
     use super::*;
 
     const BROWN: [f32; 3] = [70.0, 58.0, 46.0];
+    /// Level ground by the sea.
+    const FLAT: Lie = Lie {
+        height_m: 3.0,
+        rises: 0.0,
+    };
 
     /// A house 12 m by 10 m in the middle of a tile.
     fn yard() -> (Yards, TileId, Position) {
@@ -266,14 +303,24 @@ mod tests {
         let (yards, id, _) = yard();
         assert_eq!(yards.len(), 1);
         assert!(yards.is_in(id));
-        let beside = yards.over(id, (128, 130), BROWN);
+        let beside = yards.over(id, (128, 130), BROWN, FLAT);
         let apart: f32 = (0..3).map(|i| (beside[i] - BROWN[i]).abs()).sum();
         assert!(apart > 40.0, "{beside:?}");
-        assert_eq!(yards.over(id, (128, 150), BROWN), BROWN);
+        assert_eq!(yards.over(id, (128, 150), BROWN, FLAT), BROWN);
         // Sand stays sand for the most part.
         let sand = [214.0, 200.0, 176.0];
-        let on_sand = yards.over(id, (128, 130), sand);
+        let on_sand = yards.over(id, (128, 130), sand, FLAT);
         assert!((0..3).all(|i| (on_sand[i] - sand[i]).abs() < 0.35 * sand[i]));
+    }
+
+    #[test]
+    fn pale_ground_on_a_hill_is_no_sand_and_a_steep_yard_is_planted() {
+        let (yards, id, _) = yard();
+        let pale = [214.0, 200.0, 176.0];
+        let on = |height_m, rises| yards.over(id, (128, 130), pale, Lie { height_m, rises });
+        let (low, high, steep) = (on(3.0, 0.0), on(40.0, 0.0), on(40.0, 0.8));
+        assert!(high[0] < low[0] - 20.0, "{low:?} {high:?}");
+        assert!(steep[1] > steep[0], "{steep:?}");
     }
 
     #[test]
@@ -283,10 +330,10 @@ mod tests {
         assert!(yards.is_in(above));
         let half = |fine: i64, of: u32| (i64::from(of) % 2 * SIDE + fine) / 2;
         let place = (half(128, id.x), half(130, id.y));
-        let coarse = yards.over(above, place, BROWN);
+        let coarse = yards.over(above, place, BROWN, FLAT);
         let mut mean = [0.0; 3];
         for (column, row) in [(128, 130), (129, 130), (128, 131), (129, 131)] {
-            let fine = yards.over(id, (column, row), BROWN);
+            let fine = yards.over(id, (column, row), BROWN, FLAT);
             for (mean, fine) in mean.iter_mut().zip(fine) {
                 *mean += fine / 4.0;
             }

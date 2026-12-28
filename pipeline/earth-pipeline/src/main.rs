@@ -536,6 +536,7 @@ fn build_city(
                 "geometry",
                 "height",
                 "num_floors",
+                "class",
                 "roof_shape",
                 "roof_height",
                 "facade_color",

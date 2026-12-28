@@ -218,6 +218,20 @@ impl City<'_> {
         }
         self.summary.car_parks = self.car_parks.len();
         self.add_strips(rows);
+        self.pave_garages();
+    }
+
+    /// Paves an outline as ground of the given kind.
+    pub(super) fn pave(&mut self, kind: PavedKind, outline: Vec<Position>) {
+        let area_m2 = area_m2(&self.metric, &outline).abs();
+        if let Some(middle) = middle_of(&outline).filter(|_| outline.len() >= 3) {
+            self.car_parks.push(Lot {
+                kind,
+                outline,
+                middle,
+                area_m2,
+            });
+        }
     }
 
     /// Whether a car park is in a building, under it or on its deck.

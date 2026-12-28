@@ -4,7 +4,7 @@ use crate::built::creeks::Creek;
 use crate::built::grading::Grading;
 use crate::built::tunnels::Tunnel;
 use crate::built::waters::Water;
-use crate::built::yards::Yards;
+use crate::built::yards::{Lie, Yards};
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
 use crate::seafloor::SeaFloor;
@@ -192,7 +192,12 @@ impl Sources {
                         };
                         let photo = if has_yards {
                             let from_south = i64::from(size - 1 - row);
-                            self.yards.over(id, (i64::from(column), from_south), photo)
+                            let lie = Lie {
+                                height_m: height,
+                                rises: east_rise.hypot(north_rise) / pixel_north_m,
+                            };
+                            self.yards
+                                .over(id, (i64::from(column), from_south), photo, lie)
                         } else {
                             photo
                         };

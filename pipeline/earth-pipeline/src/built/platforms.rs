@@ -144,6 +144,7 @@ impl City<'_> {
                 roof_height_m: 0.0,
                 wall_color,
                 roof_color,
+                purpose: ow_built::Purpose::Other,
             },
         }
     }
