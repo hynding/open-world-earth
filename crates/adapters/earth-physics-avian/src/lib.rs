@@ -926,7 +926,7 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_along, check_animals, check_bench, check_blackout, check_blast,
+        CROWD, check_along, check_animals, check_bench, check_berth, check_blackout, check_blast,
         check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
         check_brigade, check_bucket, check_bus, check_buskers, check_carousel, check_charging,
         check_climb, check_collide, check_company, check_concert, check_craft_lead, check_crash,
@@ -1589,6 +1589,12 @@ mod tests {
     fn a_diver_a_surfer_and_a_swinger_see_their_own_moves_at_once() {
         let report = check_body_lead(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.swing.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn a_boat_is_taken_off_its_berth_and_goes_back() {
+        let report = check_berth(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.went_m > 15.0, "{report:?}");
     }
 
     #[test]
