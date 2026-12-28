@@ -941,7 +941,7 @@ mod tests {
         check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll, check_rescue,
         check_rewind, check_riders, check_rip, check_round, check_sail, check_scooter,
         check_seaplane, check_session, check_shared, check_shove, check_skateboard, check_slide,
-        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
         check_stands, check_street_things, check_strike, check_sub, check_surf, check_surge,
         check_swim_lead, check_thicket, check_tide, check_together, check_tow, check_town,
         check_train, check_tram, check_tram_riders, check_tunnel, check_voice, check_voice_across,
@@ -1592,6 +1592,12 @@ mod tests {
     }
 
     #[test]
+    fn a_player_plays_tennis_and_shoots_hoops() {
+        let report = check_sport(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.struck.0 > report.struck.1, "{report:?}");
+    }
+
+    #[test]
     fn a_player_joins_a_game_of_volleyball_and_plays_the_ball() {
         let report = check_volley(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.by_player >= 3, "{report:?}");
@@ -1704,6 +1710,10 @@ mod tests {
     fn the_tide_leaves_a_swimmer_on_the_sand_and_lowers_the_boat() {
         let report = check_tide(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.boat_fell_m > 2.0, "{report:?}");
+        assert!(
+            report.dock_fell_m.is_some_and(|fell_m| fell_m > 2.0),
+            "{report:?}"
+        );
     }
 
     #[test]

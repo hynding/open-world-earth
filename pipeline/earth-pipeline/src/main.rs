@@ -9,6 +9,7 @@
 use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
 use earth_pipeline::built::creeks::{self, Creek};
 use earth_pipeline::built::grading::{Grading, Ground};
+use earth_pipeline::built::harbours::Harbours;
 use earth_pipeline::built::waters::{self, Water};
 use earth_pipeline::built::yards::Yards;
 use earth_pipeline::built::{self, City, Summary};
@@ -284,6 +285,14 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     }
     // The city is built and let go before the ground's own sources are
     // loaded, because a large region's would not fit in memory together.
+    let harbours = match &chosen.overture {
+        Some(overture) => Harbours::of(&overture.rows(
+            collections::WATER,
+            &area_of(&region),
+            &["geometry", "source_tags"],
+        )?),
+        None => Harbours::default(),
+    };
     let built_summary = match (&chosen.overture, only) {
         (Some(overture), None | Some("built")) => {
             say("loading heights and imagery for the city");
@@ -299,7 +308,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             Some(build_city(
                 &region,
                 overture,
-                city,
+                (city, &harbours),
                 &overture.record().attribution,
                 &out,
             )?)
@@ -323,7 +332,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     say("loading imagery");
     let scene = load_scenes(&chosen.scene_paths, &cache, Scene::load)?;
     say("measuring the sea");
-    let sea_floor = SeaFloor::new(&detailed_area, |latitude, longitude| {
+    let sea_floor = SeaFloor::new(&detailed_area, harbours, |latitude, longitude| {
         elevation.sample(latitude, longitude)
     });
     let sources = Sources {
@@ -517,7 +526,7 @@ fn find_yards(region: &Region, overture: &Overture) -> Result<Yards, String> {
 fn build_city(
     region: &Region,
     overture: &Overture,
-    mut city: City<'_>,
+    (mut city, harbours): (City<'_>, &Harbours),
     attribution: &str,
     out: &Path,
 ) -> Result<Summary, String> {
@@ -525,6 +534,7 @@ fn build_city(
     say("reading piers");
     let rows = overture.rows(collections::INFRASTRUCTURE, &area, INFRASTRUCTURE_COLUMNS)?;
     city.add_infrastructure(&rows);
+    city.add_docks(&rows, harbours);
     city.add_standing(&rows);
     city.find_helipads(&rows);
     say("reading buildings");
@@ -609,7 +619,7 @@ fn build_city(
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
          {} names, {} piers, {} tram stops, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge, \
-         {} poles, {} wires, {} car parks, {} sports grounds and the like, {} of {} places that sell something given a door",
+         {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door",
         summary.buildings,
         summary.buildings_in_source,
         summary.buildings_with_height,
@@ -626,6 +636,8 @@ fn build_city(
         summary.wires,
         summary.car_parks,
         summary.grounds,
+        summary.docks,
+        summary.boats,
         summary.places,
         summary.places_in_source
     ));

@@ -41,6 +41,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [0033](0033-streets-for-people-on-foot-go-from-wall-to-wall.md) | Streets for people on foot, such as the Third Street Promenade, are paved from wall to wall, with trees and benches |
 | [0034](0034-car-parks-and-the-airfield-come-from-infrastructure.md) | Car parks, aprons, the runway and the taxiways come from the infrastructure layer; which are kept and how wide they are |
 | [0035](0035-sports-grounds-come-from-land-use.md) | Courts, fields, playgrounds and golf courses come from the land use layer; which are kept |
+| [0036](0036-harbours-docks-and-berths.md) | The water of a harbour is the sea whatever a survey says; its docks and the boats at them |
 | [0040](0040-joints-in-both-physics-engines.md) | Joints in Rapier and Avian for bodies that fall limb by limb; what each engine needs to keep to the limits |
 | [0050](0050-landmarks-of-the-first-region.md) | The landmarks of Santa Monica and Pacific Palisades are written in code, in a content crate |
 | [0051](0051-piers-stand-on-piles.md) | Piers stand on piles and are open underneath |

@@ -12,6 +12,7 @@ pub mod creeks;
 mod crossroads;
 pub mod grading;
 mod grounds;
+pub mod harbours;
 mod helipads;
 mod malls;
 mod open_roofs;
@@ -309,6 +310,19 @@ fn centre(ring: &[Position]) -> Position {
         .iter()
         .fold((0.0, 0.0), |sum, point| (sum.0 + point.0, sum.1 + point.1));
     (sum.0 / count, sum.1 / count)
+}
+
+/// The least longitude and latitude of an outline, and its greatest.
+fn box_around(ring: &[Position]) -> Option<[f64; 4]> {
+    ring.iter().fold(None, |around: Option<[f64; 4]>, at| {
+        let [west, south, east, north] = around.unwrap_or([at.0, at.1, at.0, at.1]);
+        Some([
+            west.min(at.0),
+            south.min(at.1),
+            east.max(at.0),
+            north.max(at.1),
+        ])
+    })
 }
 
 /// Whether a position is inside an outline.
@@ -839,6 +853,10 @@ pub struct Summary {
     pub car_parks: usize,
     /// How many sports grounds, playgrounds and parts of golf courses there are.
     pub grounds: usize,
+    /// Floating docks of harbours.
+    pub docks: usize,
+    /// Boats moored at them.
+    pub boats: usize,
     /// Pumps of gas stations.
     pub pumps: usize,
     /// Tiles written.
@@ -879,6 +897,8 @@ pub struct City<'a> {
     helipads: Vec<Position>,
     /// Car parks and aprons.
     car_parks: Vec<car_parks::Lot>,
+    /// Docks and berths.
+    afloat: Vec<harbours::Afloat>,
     /// The outlines of land that is mown.
     mown: Vec<Vec<Position>>,
     /// The points of named streets, and where two of them cross.
@@ -921,6 +941,7 @@ impl<'a> City<'a> {
             standing: Vec::new(),
             helipads: Vec::new(),
             car_parks: Vec::new(),
+            afloat: Vec::new(),
             mown: Vec::new(),
             corners: crossroads::Corners::default(),
             crossroads: Vec::new(),
@@ -2729,6 +2750,9 @@ impl<'a> City<'a> {
         }
         if steps_up <= STRIPS_LOST_AFTER_LEVELS {
             self.lay_car_parks(&mut tiles, &tile_of, steps_up == 0);
+            if steps_up == 0 {
+                self.lay_afloat(&mut tiles, &tile_of);
+            }
         }
 
         // Roads: fewer kinds and straighter lines from afar.

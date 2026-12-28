@@ -5,6 +5,7 @@
 //! floor is modelled from the one thing that is known, the shoreline: it
 //! deepens with the distance to the nearest land. It is not a survey.
 
+use crate::built::harbours::{HARBOUR_AT_OR_BELOW_M, Harbours};
 use ow_geo::{GeoRect, MEAN_RADIUS_M};
 
 /// Heights at or below this, in metres, are the sea in the detailed source,
@@ -23,12 +24,16 @@ const SHELF_STARTS_M: f32 = 300.0;
 /// How much deeper the floor gets for each metre from the shore, beyond
 /// that.
 const SHELF_SLOPE: f32 = 0.008;
+/// How much deeper the floor of a harbour gets for each metre from its wall, and how deep it is
+/// dug, in metres.
+const HARBOUR_SLOPE: f32 = 0.4;
+const HARBOUR_DEEP_M: f32 = 4.0;
 /// The cost of one step along a row or column, and of one diagonal step,
 /// in the chamfer distance (3 and 4 approximate 1 and the square root of 2).
 const CHAMFER: (u32, u32) = (3, 4);
 
 /// How far every point of the sea is from land, over one area.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct SeaFloor {
     west_deg: f64,
     south_deg: f64,
@@ -39,6 +44,7 @@ pub struct SeaFloor {
     /// Metres to the nearest land for each grid point, in rows from the
     /// south; zero on land.
     distance_m: Vec<f32>,
+    harbours: Harbours,
 }
 
 impl SeaFloor {
@@ -46,8 +52,13 @@ impl SeaFloor {
     /// at a latitude and longitude in degrees, or `None` where there is no
     /// data. Places with no data and everything outside the area count as
     /// land, so the floor rises back to the surface at the edge of what is
-    /// known and meets the flat sea beyond it.
-    pub fn new(area: &GeoRect, height_m: impl Fn(f64, f64) -> Option<f32>) -> Self {
+    /// known and meets the flat sea beyond it. The water of `harbours` is sea where a survey
+    /// has it a little higher.
+    pub fn new(
+        area: &GeoRect,
+        harbours: Harbours,
+        height_m: impl Fn(f64, f64) -> Option<f32>,
+    ) -> Self {
         let south_deg = area.south_rad.to_degrees();
         let west_deg = area.west_rad.to_degrees();
         let middle = (area.south_rad + area.north_rad) / 2.0;
@@ -70,6 +81,11 @@ impl SeaFloor {
                 let edge = row == 0 || column == 0 || row == rows - 1 || column == columns - 1;
                 let sea = !edge
                     && (at_most(row, column, SEA_AT_OR_BELOW_M)
+                        || (at_most(row, column, HARBOUR_AT_OR_BELOW_M)
+                            && harbours.holds((
+                                west_deg + column as f64 * step_lon,
+                                south_deg + row as f64 * step_lat,
+                            )))
                         || [
                             (row, column),
                             (row - 1, column),
@@ -116,6 +132,7 @@ impl SeaFloor {
             columns,
             rows,
             distance_m,
+            harbours,
         }
     }
 
@@ -148,12 +165,21 @@ impl SeaFloor {
         height_m <= SEA_AT_OR_BELOW_M
             || (height_m <= SHEET_AT_OR_BELOW_M
                 && f64::from(self.distance_m(latitude_deg, longitude_deg)) >= CELL_M)
+            || (height_m <= HARBOUR_AT_OR_BELOW_M
+                && self.harbours.holds((longitude_deg, latitude_deg)))
     }
 
     /// The depth of the modelled floor below the sea's surface in metres,
     /// zero on land and at the water's edge.
     pub fn depth_m(&self, latitude_deg: f64, longitude_deg: f64) -> f32 {
-        depth_at_m(self.distance_m(latitude_deg, longitude_deg))
+        let distance_m = self.distance_m(latitude_deg, longitude_deg);
+        let depth_m = depth_at_m(distance_m);
+        if depth_m > 0.0 && self.harbours.holds((longitude_deg, latitude_deg)) {
+            // Dug out up to its walls, so that boats float at any tide.
+            depth_m.max((distance_m * HARBOUR_SLOPE).min(HARBOUR_DEEP_M))
+        } else {
+            depth_m
+        }
     }
 }
 
@@ -187,7 +213,7 @@ mod tests {
 
     #[test]
     fn distance_is_measured_from_the_shoreline() {
-        let floor = SeaFloor::new(&area(), coast);
+        let floor = SeaFloor::new(&area(), Harbours::default(), coast);
         let metres_per_degree = MEAN_RADIUS_M.to_radians();
         assert_eq!(floor.distance_m(34.01, -118.5), 0.0, "on land");
         for metres in [50.0, 200.0, 600.0] {
@@ -211,7 +237,7 @@ mod tests {
                 coast(latitude, longitude)
             }
         };
-        let floor = SeaFloor::new(&area(), with_sheet);
+        let floor = SeaFloor::new(&area(), Harbours::default(), with_sheet);
         assert!(floor.is_sea(0.15, 33.9925, -118.49));
         assert!(floor.depth_m(33.9925, -118.49) > 5.0);
         // A strip of beach one step wide, as low as that, stays dry.
@@ -223,20 +249,20 @@ mod tests {
                 coast(latitude, longitude)
             }
         };
-        let floor = SeaFloor::new(&area(), beach);
+        let floor = SeaFloor::new(&area(), Harbours::default(), beach);
         assert!(!floor.is_sea(0.2, 33.99995, -118.5));
     }
 
     #[test]
     fn the_floor_comes_back_up_at_the_edge_of_what_is_known() {
-        let floor = SeaFloor::new(&area(), coast);
+        let floor = SeaFloor::new(&area(), Harbours::default(), coast);
         // Just inside the southern edge, far from the coast, it is shallow.
         assert!(floor.depth_m(33.9803, -118.5) < 1.5);
         // Outside the area there is none.
         assert_eq!(floor.depth_m(33.9, -118.5), 0.0);
         assert_eq!(floor.depth_m(34.0, -118.6), 0.0);
         // Where the source has no data it counts as land.
-        let gaps = SeaFloor::new(&area(), |_, _| None);
+        let gaps = SeaFloor::new(&area(), Harbours::default(), |_, _| None);
         assert_eq!(gaps.depth_m(33.99, -118.5), 0.0);
     }
 }

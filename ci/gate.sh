@@ -788,7 +788,7 @@ echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-fell-again.log")
 step "damage: a car at speed knocks a hole in the wall of a timber shop"
 # A low pitched-roof shop by the beach with a clear run of 125 m to its
 # wall. The car reaches it at about 27 m/s, more than a timber wall takes.
-play play-breach "driving" --play 34.014626,-118.502467,43.4 --frame-seconds 0.1 --frames 300 \
+play play-breach "driving" --play 34.014385,-118.502061,28 --frame-seconds 0.1 --frames 300 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 250:-w'
 said play-breach 'play: a car at [0-9]* m/s broke through the timber wall of a building; 1 holes' \
     'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again'
