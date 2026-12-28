@@ -563,7 +563,7 @@ fn build_city(
     city.add_grounds(&overture.rows(
         collections::LAND_USE,
         &area,
-        &["geometry", "class", "source_tags"],
+        &["geometry", "class", "names", "source_tags"],
     )?);
     say("reading roads");
     // Roads are read whole: a road's name goes on its longest stretch, which
@@ -580,7 +580,9 @@ fn build_city(
     )?);
     city.add_land(&overture.rows(collections::LAND, &area, &["geometry", "class", "names"])?);
     say("reading places");
-    city.add_places(&overture.rows(collections::PLACES, &area, &["geometry", "categories"])?);
+    let places = overture.rows(collections::PLACES, &area, &["geometry", "categories"])?;
+    city.add_places(&places);
+    city.add_flagpoles(&places);
     say("planting trees");
     city.plant_trees();
     city.finish();

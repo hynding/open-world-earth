@@ -331,7 +331,7 @@ play play-boat "boating" --play beach --frame-seconds 0.1 --frames 520 \
 went_through play-boat "on foot" swimming
 # Up out of the water onto its deck, which goes up and down on the swell.
 play play-deck "on foot" --play beach --frame-seconds 0.1 --frames 440 \
-    --script '100:+w 100:+shift 400:+space 420:-space 420:-w'
+    --script '100:+w 100:+shift 340:+space 360:-space 360:-w'
 went_through play-deck swimming climbing
 # The dinghy is moored beside the boat: the player starts in the water, swims
 # to it, hauls in the sail and turns it off the beach.
@@ -1586,11 +1586,12 @@ timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --
     > "$out/servers-Bo.log" 2>&1 &
 bo=$!
 
-# Cy swims on past where the boat lay to the submersible, gets in, dives
-# and drives under water over the edge to Sea.
+# Cy swims on past where the boat lay to the submersible, trying it every
+# two and a half seconds, and dives at once: under water it lets nobody out.
+# Cy drives under water over the edge to Sea.
 timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
     --frames 6700 --connect "ws://127.0.0.1:$shore_port" --name Cy --token 9010 --play beach \
-    --script '600:+w 600:+shift 5100:e 5130:+c 5340:-c' \
+    --script '600:+w 600:+shift 3600:e 3615:+c 3645:-c 3750:e 3765:+c 3795:-c 3900:e 3915:+c 3945:-c 4050:e 4065:+c 4095:-c 4200:e 4215:+c 4245:-c 4350:e 4365:+c 4395:-c 4500:e 4515:+c 4545:-c 4650:e 4665:+c 4695:-c 4800:e 4815:+c 4845:-c 4950:e 4965:+c 4995:-c 5100:e 5115:+c 5145:-c' \
     > "$out/servers-Cy.log" 2>&1 &
 cy=$!
 started="$started $amy $bo $cy"

@@ -11,9 +11,10 @@ const SHARE: f64 = 0.25;
 /// turn begins no job once its time is up, but it always runs one.
 const LEAST_TURN_MS: f64 = 3.0;
 /// The most time jobs are given in one turn, in milliseconds, however long
-/// the frame before it was. It is only reached where a frame takes seconds,
-/// and there a shorter turn would keep the world from ever being loaded.
-const MOST_TURN_MS: f64 = 1_000.0;
+/// the frame before it was. It is only reached where a frame takes many seconds,
+/// as when a processor draws the picture, and there a shorter turn would keep the world from
+/// ever being loaded: at 1 s a frame of 13 s the ground was not there after a quarter of an hour.
+const MOST_TURN_MS: f64 = 4_000.0;
 /// The least time from the end of one turn to the next, in milliseconds. The
 /// queue is asked several times in one frame, and only one of those is to be
 /// a turn.

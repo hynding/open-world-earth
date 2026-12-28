@@ -636,6 +636,11 @@ impl EarthOptions {
             } else {
                 Vec::new()
             },
+            sea_routes: if self.city {
+                crate::places::sea_routes()
+            } else {
+                Vec::new()
+            },
             ..EarthViewerConfig::new(view, self.time)
         }
     }
@@ -668,6 +673,7 @@ impl EarthOptions {
         config.courts = crate::places::volleyball_courts();
         config.cab_stops = crate::places::cab_stops();
         config.stables = crate::places::stables();
+        config.sea_routes = crate::places::sea_routes();
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();
         if (self.time_rate - 1.0).abs() > f64::EPSILON {

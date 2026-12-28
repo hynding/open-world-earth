@@ -10,6 +10,7 @@ mod barriers;
 mod car_parks;
 pub mod creeks;
 mod crossroads;
+mod flags;
 pub mod grading;
 mod grounds;
 pub mod harbours;
@@ -849,6 +850,8 @@ pub struct Summary {
     pub platforms: usize,
     /// Small things the source knows to stand along the streets.
     pub standing: usize,
+    /// How many flagpoles were put up.
+    pub flagpoles: usize,
     /// Car parks and aprons.
     pub car_parks: usize,
     /// How many sports grounds, playgrounds and parts of golf courses there are.
@@ -899,8 +902,8 @@ pub struct City<'a> {
     car_parks: Vec<car_parks::Lot>,
     /// Docks and berths.
     afloat: Vec<harbours::Afloat>,
-    /// The outlines of land that is mown.
-    mown: Vec<Vec<Position>>,
+    /// The outlines of land that is mown, and what it is.
+    mown: Vec<(ow_built::PavedKind, Vec<Position>)>,
     /// The points of named streets, and where two of them cross.
     corners: crossroads::Corners,
     crossroads: Vec<Crossroads>,

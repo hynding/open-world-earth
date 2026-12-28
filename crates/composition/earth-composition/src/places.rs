@@ -4,6 +4,7 @@ use ow_assembly::WheelShape;
 use ow_geo::Geodetic;
 use ow_runtime::AirRoute;
 use ow_runtime::PlacedWheel;
+use ow_runtime::SeaRoute;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{CabStop, PlacedCourt, Stable};
@@ -271,6 +272,77 @@ pub fn air_routes() -> Vec<AirRoute> {
         route(&OVER_THE_BAY, 135.0, 170.0, false),
         route(&HIGH_SOUTH, 235.0, 260.0, true),
         route(&HIGH_EAST, 240.0, 330.0, true),
+    ]
+}
+
+/// A place on a way over the sea: degrees north and east, and how far to the right of it boats
+/// keep at most, in metres.
+type Buoy = (f64, f64, f64);
+/// Out of the marina: down its main channel, between the jetties and round the north end of
+/// the breakwater.
+const OUT_OF_THE_MARINA: [Buoy; 9] = [
+    (33.9800, -118.4481, 30.0),
+    (33.9693, -118.4481, 60.0),
+    (33.9672, -118.4493, 60.0),
+    (33.9661, -118.4513, 60.0),
+    (33.9640, -118.4557, 60.0),
+    (33.9620, -118.4609, 45.0),
+    (33.9631, -118.4634, 28.0),
+    (33.9652, -118.4656, 28.0),
+    (33.9690, -118.4712, 60.0),
+];
+/// Along the beaches as far as the pier.
+const TO_THE_PIER: [Buoy; 5] = [
+    (33.9780, -118.4840, 150.0),
+    (33.9960, -118.5080, 150.0),
+    (34.0060, -118.5230, 120.0),
+    (33.9980, -118.5300, 150.0),
+    (33.9760, -118.4980, 200.0),
+];
+/// Along the Palisades and back farther out.
+const TO_TOPANGA: [Buoy; 7] = [
+    (33.9770, -118.4880, 250.0),
+    (33.9980, -118.5170, 250.0),
+    (34.0170, -118.5430, 250.0),
+    (34.0270, -118.5790, 200.0),
+    (34.0190, -118.5930, 200.0),
+    (33.9990, -118.5620, 300.0),
+    (33.9760, -118.5080, 250.0),
+];
+/// Far out over the bay.
+const OVER_THE_BAY_BY_SEA: [Buoy; 6] = [
+    (33.9660, -118.5000, 200.0),
+    (33.9900, -118.5550, 400.0),
+    (34.0130, -118.6150, 400.0),
+    (34.0000, -118.6400, 300.0),
+    (33.9720, -118.5800, 400.0),
+    (33.9600, -118.5100, 200.0),
+];
+
+/// The ways boats take over the bay by day, all out of the marina and home again. They are of
+/// our own making.
+pub fn sea_routes() -> Vec<SeaRoute> {
+    let route = |far: &[Buoy], speed_m_s: f64, every_s: f64, sails: bool| {
+        let out = OUT_OF_THE_MARINA.iter();
+        let home = OUT_OF_THE_MARINA.iter().rev();
+        let way = out.chain(far).chain(home);
+        SeaRoute {
+            points: way
+                .map(|(north, east, right_m)| {
+                    (Geodetic::from_degrees(*north, *east, 0.0), *right_m)
+                })
+                .collect(),
+            speed_m_s,
+            every_s,
+            share: 0.75,
+            sails,
+        }
+    };
+    vec![
+        route(&TO_THE_PIER, 2.6, 330.0, true),
+        route(&TO_TOPANGA, 3.2, 300.0, true),
+        route(&TO_THE_PIER, 5.5, 700.0, false),
+        route(&OVER_THE_BAY_BY_SEA, 8.0, 420.0, false),
     ]
 }
 

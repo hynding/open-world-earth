@@ -95,7 +95,7 @@ fn away_m(metric: &Metric, at: Position, a: Position, b: Position) -> f64 {
 }
 
 /// Points along a line no further apart than `step_m`, its own among them.
-fn stepped(metric: &Metric, line: &[Position], step_m: f64) -> Vec<Position> {
+pub(super) fn stepped(metric: &Metric, line: &[Position], step_m: f64) -> Vec<Position> {
     let mut points: Vec<Position> = line.first().copied().into_iter().collect();
     for pair in line.windows(2) {
         let [a, b] = pair else { continue };
