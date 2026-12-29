@@ -931,24 +931,25 @@ mod tests {
         check_brigade, check_broken_landmark, check_bucket, check_bus, check_buskers,
         check_carousel, check_charging, check_climb, check_collection, check_collide,
         check_company, check_concert, check_craft_lead, check_crash, check_crossing,
-        check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_dig, check_dock,
-        check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_fence,
-        check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing, check_garage,
-        check_garden_wall, check_gas, check_gear, check_handover, check_haul, check_haulout,
-        check_helicopter, check_home, check_horse, check_hydrant, check_ice_cream, check_indoors,
-        check_jet_ski, check_jump, check_junctions, check_kerb, check_knock, check_ladder,
-        check_lamp, check_lamp_shot, check_landmark, check_laps, check_law, check_lift, check_mail,
-        check_market, check_medics, check_off_road, check_onlookers, check_paddleboard, check_pass,
-        check_pet, check_phone, check_pile, check_play, check_pool, check_power_pole,
-        check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_rescue,
-        check_rewind, check_riders, check_rip, check_round, check_sail, check_scooter,
-        check_seaplane, check_session, check_shared, check_shove, check_skateboard, check_slide,
-        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
-        check_stands, check_street_things, check_strike, check_sub, check_surf, check_surge,
-        check_swim_lead, check_thicket, check_tide, check_together, check_tow, check_town,
-        check_train, check_tram, check_tram_riders, check_truck, check_tunnel, check_voice,
-        check_voice_across, check_volley, check_walls, check_warmth, check_water_main, check_waves,
-        check_wheel, check_window_shot, check_windsurfer, check_works, check_yard_sale,
+        check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
+        check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
+        check_escalator, check_fence, check_fence_by_hand, check_fetch, check_film, check_fire,
+        check_fishing, check_garage, check_garden_wall, check_gas, check_gear, check_handover,
+        check_haul, check_haulout, check_helicopter, check_home, check_horse, check_hydrant,
+        check_ice_cream, check_indoors, check_jet_ski, check_jump, check_junctions, check_kerb,
+        check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps,
+        check_law, check_lift, check_mail, check_market, check_medics, check_off_road,
+        check_onlookers, check_paddleboard, check_pass, check_pet, check_phone, check_pile,
+        check_play, check_pool, check_power_pole, check_pursuit, check_quake, check_race,
+        check_ragdoll, check_refresh, check_rescue, check_rewind, check_riders, check_rip,
+        check_round, check_sail, check_scooter, check_seaplane, check_session, check_shared,
+        check_shove, check_skateboard, check_slide, check_snakes, check_solid, check_sound,
+        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_street_things,
+        check_strike, check_sub, check_surf, check_surge, check_swim_lead, check_thicket,
+        check_tide, check_together, check_tow, check_town, check_train, check_tram,
+        check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
+        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
+        check_window_shot, check_windsurfer, check_works, check_yard_sale,
     };
 
     #[test]
@@ -1192,6 +1193,12 @@ mod tests {
     fn a_swimmer_climbs_onto_a_boat_and_stands_on_its_deck() {
         let report = check_boat_deck(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.stood_m.is_some_and(|up| up > 0.1), "{report:?}");
+    }
+
+    #[test]
+    fn people_shop_come_home_and_meet() {
+        let report = check_daily(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.inside >= 1 && report.hid >= 1, "{report:?}");
     }
 
     #[test]

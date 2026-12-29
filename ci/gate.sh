@@ -1033,6 +1033,21 @@ play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
 said play-mail 'play: a mail carrier is on their round at ' \
     'play: a mail carrier left the mail at a house'
 
+step "events: people shop and stop to talk"
+# At noon on the Third Street Promenade the player walks up to people who know each other.
+play play-shoppers "on foot" --play 34.01628,-118.49685,135 --weather clear \
+    --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=12.6 \
+    --rule street.markets=0 --script '30:+w 118:-w'
+said play-shoppers 'play: somebody goes into a shop, at ' \
+    'play: two people stop to talk, at '
+
+step "events: somebody leaves their house"
+# In the morning somebody comes out of the front door before the player, and down the path.
+play play-leaves-home "on foot" --play 34.032435,-118.497395,218 --weather clear \
+    --frame-seconds 0.1 --frames 88 --rule time.fixed_hour=8 \
+    --rule daily.sets_out_every_s=3
+said play-leaves-home 'play: somebody comes out of their house, at '
+
 step "events: a street sweeper"
 # Two working days after the bins a sweeper goes along the streets with houses.
 play play-sweeper "on foot" --play 34.031400,-118.497820,300 --weather clear \
