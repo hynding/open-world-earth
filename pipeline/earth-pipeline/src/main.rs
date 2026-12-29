@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
-//!                      [--only terrain|built]
+//!                      [--only terrain|built|atlas]
 //! earth-pipeline validate [--out DIR]
 //! ```
 
@@ -19,13 +19,16 @@ use earth_pipeline::plan::{FINEST_LEVEL, FIRST_DETAILED_LEVEL, plan, tiles_of};
 use earth_pipeline::region::Region;
 use earth_pipeline::seafloor::SeaFloor;
 use earth_pipeline::sources::SourceRecord;
+use earth_pipeline::sources::natural_earth::NaturalEarth;
 use earth_pipeline::sources::overture::{Box2, Overture, collections};
 use earth_pipeline::sources::sentinel2::{self, Mosaic, Scene};
 use earth_pipeline::sources::terrarium::{self, Terrarium};
 use earth_pipeline::sources::usgs::{self, Elevation, Heights};
 use earth_pipeline::validate::validate;
+use earth_pipeline::world;
 use ow_built::BuiltTile;
 use ow_geo::TileId;
+use ow_viewer::Atlas;
 use ow_world::TilesetIndex;
 use std::collections::HashMap;
 use std::io::Write;
@@ -36,7 +39,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const USAGE: &str = "usage:
   earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
-                       [--only terrain|built]
+                       [--only terrain|built|atlas]
   earth-pipeline validate [--out DIR]
   earth-pipeline pack [--out DIR] --pack FILE.owpk";
 /// Where downloads are kept unless `--cache` says otherwise.
@@ -83,6 +86,7 @@ struct Chosen {
     scene_paths: Vec<String>,
     records: Vec<SourceRecord>,
     overture: Option<Overture>,
+    natural_earth: Option<NaturalEarth>,
 }
 
 fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
@@ -137,6 +141,20 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             Some(overture)
         }
     };
+    let natural_earth = match &region.world {
+        None => None,
+        Some(source) => {
+            let [release] = &source.arguments[..] else {
+                return Err("the world line needs one release name".to_owned());
+            };
+            if source.kind != "natural-earth" {
+                return Err(format!("world source {} is not supported", source.kind));
+            }
+            let natural_earth = NaturalEarth::new(release, cache);
+            records.push(natural_earth.record());
+            Some(natural_earth)
+        }
+    };
     let problems = manifest::problems(region, &records);
     if !problems.is_empty() {
         return Err(problems.join("; "));
@@ -149,6 +167,7 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             .collect(),
         records,
         overture,
+        natural_earth,
     })
 }
 
@@ -188,6 +207,16 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         index.max_level().unwrap_or(0)
     ));
 
+    let only = options.get("only").map(String::as_str);
+    if !matches!(only, None | Some("terrain" | "built" | "atlas")) {
+        return Err("--only needs terrain, built or atlas".to_owned());
+    }
+    if only == Some("atlas") {
+        // It is made from the layers that are there, in a few seconds.
+        write_atlas(&region, chosen.natural_earth.as_ref(), &out)?;
+        return check_atlas(&out);
+    }
+
     let mut downloads: Vec<Download> = chosen
         .elevation_tiles
         .iter()
@@ -224,10 +253,6 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         })
         .unwrap_or(region.bounds)
         .expanded(TileId::size_rad(FIRST_DETAILED_LEVEL) * 0.05);
-    let only = options.get("only").map(String::as_str);
-    if !matches!(only, None | Some("terrain" | "built")) {
-        return Err("--only needs terrain or built".to_owned());
-    }
     let (grading, waters, creeks, tunnels, yards) = match &chosen.overture {
         Some(overture) => {
             say("grading the ground for the roads");
@@ -315,6 +340,8 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         }
         _ => None,
     };
+    // The names of what was built are in the atlas too.
+    write_atlas(&region, chosen.natural_earth.as_ref(), &out)?;
     if only == Some("built") {
         return write_manifest(
             &out,
@@ -649,6 +676,42 @@ fn build_city(
     Ok(summary)
 }
 
+/// Writes the names and borders of the world with the names of the built layer.
+fn write_atlas(region: &Region, source: Option<&NaturalEarth>, out: &Path) -> Result<(), String> {
+    let Some(source) = source else {
+        return Ok(());
+    };
+    say("gathering the names and borders of the world");
+    fetch_all(&source.downloads()).map_err(|error| error.to_string())?;
+    let atlas = world::atlas(source, region, out)?;
+    let index = world::index(&source.record().attribution);
+    write_file(
+        &tile_path(out, &index.layer, &index.state, world::TILE),
+        &atlas.encode(),
+    )?;
+    write_file(&index_path(out, &index), index.to_text().as_bytes())
+}
+
+/// Reads the atlas back, where there is one.
+fn check_atlas(out: &Path) -> Result<(), String> {
+    let path = tile_path(out, world::LAYER, "base", world::TILE);
+    let Ok(bytes) = std::fs::read(&path) else {
+        return Ok(());
+    };
+    let atlas = Atlas::decode(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+    let local = atlas.places.iter().filter(|p| p.kind.is_local()).count();
+    say(&format!(
+        "atlas: {} names of the world, {local} of what is built, {} borders, {:.1} MB",
+        atlas.places.len() - local,
+        atlas.borders.len(),
+        bytes.len() as f64 / 1.0e6
+    ));
+    if atlas.places.len() == local || atlas.borders.is_empty() {
+        return Err("the atlas holds no names or no borders of the world".to_owned());
+    }
+    Ok(())
+}
+
 /// Reads every tile of the built layer back and counts what the finest
 /// level holds.
 fn check_built(out: &Path) -> Result<(), String> {
@@ -729,7 +792,8 @@ fn check(out: &Path) -> Result<(), String> {
     if !report.problems.is_empty() {
         return Err(report.problems.join("\n"));
     }
-    check_built(out)
+    check_built(out)?;
+    check_atlas(out)
 }
 
 fn run(arguments: &[String]) -> Result<(), String> {

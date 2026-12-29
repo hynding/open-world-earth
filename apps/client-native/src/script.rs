@@ -21,7 +21,7 @@ pub(crate) struct Stroke {
 enum Pressed {
     Key(Key),
     Button(GamepadButton),
-    Pointer,
+    Pointer(PointerButton),
 }
 
 impl Pressed {
@@ -33,10 +33,7 @@ impl Pressed {
                 button,
                 pressed,
             },
-            Self::Pointer => InputEvent::PointerButton {
-                button: PointerButton::Primary,
-                pressed,
-            },
+            Self::Pointer(button) => InputEvent::PointerButton { button, pressed },
         }
     }
 }
@@ -96,6 +93,17 @@ fn lever_moved(text: &str) -> Option<InputEvent> {
             axis: axis.parse().ok()?,
             value,
         })
+}
+
+/// Reads `pointer@400,500`, which brings the pointer there, and `scroll=-3`, which turns
+/// the wheel by so many lines.
+fn pointed(text: &str) -> Option<InputEvent> {
+    if let Some(at) = text.strip_prefix("pointer@") {
+        let (x, y) = place(at)?;
+        return Some(InputEvent::PointerAt { x, y });
+    }
+    let dy: f32 = text.strip_prefix("scroll=")?.parse().ok()?;
+    dy.is_finite().then_some(InputEvent::Scroll { dx: 0.0, dy })
 }
 
 /// Reads `finger1@400,500`: a finger at a place in logical pixels.
@@ -179,6 +187,10 @@ fn key_named(name: &str) -> Option<Key> {
         "right" => Key::ArrowRight,
         "up" => Key::ArrowUp,
         "down" => Key::ArrowDown,
+        "tab" => Key::Tab,
+        "slash" => Key::Slash,
+        "bracket-left" => Key::BracketLeft,
+        "bracket-right" => Key::BracketRight,
         _ => return None,
     })
 }
@@ -189,7 +201,9 @@ fn key_named(name: &str) -> Option<Key> {
 /// `pad.ly=0.5` brings a stick or a trigger to a place, as `wheel.2=-1` does an axis of a
 /// steering wheel or a flight stick. `+finger1@400,500`
 /// puts a finger on the screen, a bare one moves it and `-` takes it off.
-/// `click@400,500` brings the pointer there and presses its button.
+/// `click@400,500` brings the pointer there and presses its button, `pointer@400,500` only
+/// brings it there, `+button1` and `-button1` hold and let go its first button, `button2` is
+/// the second, and `scroll=2` turns the wheel.
 pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
     let mut strokes = Vec::new();
     for word in text.split_whitespace() {
@@ -208,7 +222,8 @@ pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
         };
         let once = finger(name, phase)
             .or_else(|| axis_moved(action))
-            .or_else(|| lever_moved(action));
+            .or_else(|| lever_moved(action))
+            .or_else(|| pointed(action));
         if let Some(event) = once {
             strokes.push(Stroke { frame, event });
             continue;
@@ -219,7 +234,11 @@ pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
             let (x, y) = place(at).ok_or_else(problem)?;
             let event = InputEvent::PointerAt { x, y };
             strokes.push(Stroke { frame, event });
-            Some(Pressed::Pointer)
+            Some(Pressed::Pointer(PointerButton::Primary))
+        } else if name == "button1" {
+            Some(Pressed::Pointer(PointerButton::Primary))
+        } else if name == "button2" {
+            Some(Pressed::Pointer(PointerButton::Secondary))
         } else {
             key_named(name).map(Pressed::Key)
         };
@@ -350,6 +369,19 @@ mod tests {
         };
         let strokes = parse_script("7:click@40,50").unwrap();
         let events: Vec<_> = strokes.iter().map(|s| (s.frame, s.event)).collect();
+        let dragged = parse_script("1:pointer@4,5 1:+button2 2:pointer@9,5 3:-button2 4:scroll=-2");
+        let dragged = dragged.unwrap();
+        assert_eq!(dragged.len(), 5);
+        assert_eq!(
+            (dragged[1].event, dragged[4].event),
+            (
+                InputEvent::PointerButton {
+                    button: PointerButton::Secondary,
+                    pressed: true
+                },
+                InputEvent::Scroll { dx: 0.0, dy: -2.0 }
+            )
+        );
         let at = InputEvent::PointerAt { x: 40.0, y: 50.0 };
         assert_eq!(events, [(7, at), (7, click(true)), (8, click(false))]);
         assert!(parse_script("7:click@40").is_err());

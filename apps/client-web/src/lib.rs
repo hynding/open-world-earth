@@ -29,7 +29,7 @@ pub const SCRIPT_URL: &str = "earth_client_web.js";
 /// another number, and with 0 the page does everything itself.
 pub const MOST_HELPERS: u32 = 2;
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 16] = [
+pub const OPTION_NAMES: [&str; 17] = [
     "view",
     "time",
     "time-rate",
@@ -38,6 +38,7 @@ pub const OPTION_NAMES: [&str; 16] = [
     "tour",
     "state",
     "map",
+    "map-style",
     "no-city",
     "no-names",
     "play",
@@ -59,14 +60,14 @@ mod start {
         AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following,
         INVITATION_GAP, NetPort, Reach, Reached, ServerBoard, address_of, come_by, keep_saves,
         nowhere, parse_servers, read_aloud, remote_earth, single_player_earth,
-        single_player_test_scene, speak,
+        single_player_test_scene, speak, suit,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
         ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebFiles, WebMicrophone,
         WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, escaped, is_in_a_page,
-        page_fragment, page_language, page_link, probe, query_parameter, report_panics_to_console,
-        require_webgpu, show_message,
+        page_fragment, page_is_to_be_calm, page_is_to_stand_out, page_language, page_link, probe,
+        query_parameter, report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -252,15 +253,16 @@ mod start {
                         }
                     }
                 }
+                // Whoever looks at the world may step into it later.
                 let mut simulation = single_player_earth(adapters, &options);
-                if options.starts_at().is_some() {
-                    let store = Box::new(KeptStorage::new());
-                    keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
-                }
+                let store = Box::new(KeptStorage::new());
+                keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
                 simulation
             }
         };
         if let Some(client) = simulation.client_mut() {
+            // As the browser says the player likes it, unless they chose before.
+            suit(client, page_is_to_be_calm(), page_is_to_stand_out());
             // The language of the browser, unless the player chose one before or
             // the page's address names one.
             if let Some(tag) = page_language() {

@@ -39,6 +39,7 @@ use earth_echo_sonora::SonoraEcho;
 use earth_voice_opus::OpusVoice;
 use ow_port_audio::AudioPort;
 use ow_port_geodata::GeodataPort;
+use ow_port_physics::PhysicsPort;
 use ow_port_platform::PlatformPort;
 use ow_port_render::RenderPort;
 use ow_port_script::ScriptPort;
@@ -51,8 +52,8 @@ use ow_runtime::play::check::{DaySeen, attempt_scenario, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
-    AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, ServerKey,
-    ServerName, ServerPorts, SharedChallenges, Simulation,
+    AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, Server, ServerKey,
+    ServerName, ServerPorts, SharedChallenges, Simulation, WorldMaker,
 };
 use std::sync::Arc;
 
@@ -124,6 +125,17 @@ pub fn speak(client: &mut Client, tag: &str) -> bool {
     true
 }
 
+/// Has a client begin as the player's computer says they like it: `calm`, without
+/// flashing lights and with a camera that keeps still, and with a dark ground behind
+/// letters that are to `stand_out`. What they do not ask for is left as it is.
+pub fn suit(client: &mut Client, calm: bool, stand_out: bool) {
+    let mut settings = client.settings().clone();
+    settings.calm_lights |= calm;
+    settings.steady |= calm;
+    settings.contrast |= stand_out;
+    client.set_settings(settings);
+}
+
 /// The adapters a headless play session needs: one played back from a
 /// recording, or one watched for a day.
 pub struct HeadlessAdapters {
@@ -158,13 +170,39 @@ impl HeadlessAdapters {
     }
 }
 
+/// A new, empty world of bodies on the engine the options choose, which the log is told.
+fn physics_of(options: &EarthOptions, telemetry: &mut dyn TelemetryPort) -> Box<dyn PhysicsPort> {
+    telemetry.log(
+        Severity::Info,
+        "earth",
+        &format!("bodies are simulated by {}", options.physics.name()),
+    );
+    options.physics.world()
+}
+
+/// Makes the server of the world somebody steps into from the viewer, by the same options
+/// as a session that starts in it.
+fn world_maker(options: &EarthOptions) -> WorldMaker {
+    let options = options.clone();
+    Box::new(move |mut ports, entry, left| {
+        let options = options.entered(&entry, left);
+        ports.physics = physics_of(&options, ports.telemetry.as_mut());
+        let mut server = Server::new(ports, TICK_RATE_HZ);
+        if let Some(play) = options.play_config() {
+            server.add_module(Box::new(PlayServer::new(play)));
+        }
+        server
+    })
+}
+
 /// A single-player session showing the Earth: terrain streamed from
 /// `adapters.tiles`, a camera that flies from orbit to eye height, and the
 /// sun and sky for the chosen moment.
 ///
 /// When the options ask to play, the server half simulates a person and a
 /// car with the chosen physics on the ground it reads from `adapters.server_tiles`, and
-/// the camera follows the player.
+/// the camera follows the player. Otherwise there is no server until the
+/// player steps into the world from the viewer.
 pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> Simulation {
     earth_here(adapters, options, None)
 }
@@ -213,27 +251,32 @@ fn earth_here(
     client_ports.task = adapters.task;
     let mut server_ports = ServerPorts::null();
     server_ports.telemetry = adapters.server_telemetry;
-    let play = options.play_config();
-    if play.is_some() {
-        server_ports.script = adapters.script;
-        server_ports.physics = options.physics.world();
-        server_ports.telemetry.log(
-            Severity::Info,
-            "earth",
-            &format!("bodies are simulated by {}", options.physics.name()),
-        );
-        server_ports.geodata = adapters.server_tiles;
-        server_ports.task = adapters.server_task;
-    }
-    let mut simulation = match others {
-        None => Simulation::single_player(server_ports, client_ports, TICK_RATE_HZ),
-        Some(others) => Simulation::hosting(server_ports, client_ports, TICK_RATE_HZ, |own| {
-            Box::new(Together::new(vec![own, others]))
-        }),
+    server_ports.script = adapters.script;
+    server_ports.geodata = adapters.server_tiles;
+    server_ports.task = adapters.server_task;
+    let mut simulation = if let Some(play) = options.play_config() {
+        server_ports.physics = physics_of(options, server_ports.telemetry.as_mut());
+        let is_shared = others.is_some();
+        let mut simulation = match others {
+            None => Simulation::single_player(server_ports, client_ports, TICK_RATE_HZ),
+            Some(others) => Simulation::hosting(server_ports, client_ports, TICK_RATE_HZ, |own| {
+                Box::new(Together::new(vec![own, others]))
+            }),
+        };
+        if let Some(server) = simulation.server_mut() {
+            server.add_module(Box::new(PlayServer::new(play)));
+        }
+        // Whoever plays can step out, unless others are in the world, which would end
+        // for them.
+        if !is_shared {
+            simulation.open_door(world_maker(options));
+        }
+        simulation
+    } else {
+        // Whoever looks at the world can step into it.
+        let maker = world_maker(options);
+        Simulation::from_outside(server_ports, client_ports, TICK_RATE_HZ, maker)
     };
-    if let (Some(server), Some(play)) = (simulation.server_mut(), play) {
-        server.add_module(Box::new(PlayServer::new(play)));
-    }
     if let Some(client) = simulation.client_mut() {
         client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
     }

@@ -59,7 +59,9 @@ and the runtime are in open-world's `docs/adr/`.
 | [0041](0041-the-sea-mirrors-the-sky.md) | The sea mirrors the sky alone, and its waves come in groups with short crests |
 | [0042](0042-a-picture-waits-for-its-tiles.md) | A run that ends in a picture waits for its tiles, so that it is the same on every machine |
 | [0210](0210-runs-beside-the-settings.md) | The apps keep runs of challenges beside the settings, and a short sprint ships |
+| [0260](0260-arabic-letters-and-a-visitors-wishes.md) | Arabic is drawn in Noto Sans Arabic, and a page asks the browser about motion and contrast |
 | [0230](0230-a-page-has-helpers.md) | A page starts copies of the program in web workers, which do the heavy work of loading |
 | [0200](0200-rides-with-people-and-things-that-break.md) | The pier's rides have people on them, the drop tower moves, and steel and wooden landmarks break |
 | [0250](0250-challenges-as-files.md) | Challenges go through a folder on the desktop and downloads in a browser, and a server keeps shared ones in a file |
+| [0270](0270-natural-earth-atlas.md) | The names and borders of the world come from Natural Earth |
 | [0300](0300-links-friends-come-in-by.md) | Friends come in by one link, to a private server or to a game a player hosts from the desktop client |

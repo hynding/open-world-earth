@@ -26,3 +26,6 @@ global-elevation terrarium
 # 2024 is the last before the fire. Overture itself keeps only recent
 # releases; this one is read from the archive on Source Cooperative.
 built overture 2024-12-18-0
+
+# Names and borders of the whole world, from release 5.1.2 of Natural Earth.
+world natural-earth v5.1.2
