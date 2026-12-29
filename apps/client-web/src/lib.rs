@@ -62,10 +62,10 @@ mod start {
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
-        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebMicrophone, WebNarrator,
-        WebRumble, WebSocketNet, WebTransportNet, device_token, is_in_a_page, page_fragment,
-        page_language, probe, query_parameter, report_panics_to_console, require_webgpu,
-        show_message,
+        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebFiles, WebMicrophone,
+        WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, is_in_a_page,
+        page_fragment, page_language, probe, query_parameter, report_panics_to_console,
+        require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -229,6 +229,7 @@ mod start {
             }
             client.keep_settings(Box::new(KeptStorage::new()));
             client.keep_runs(Box::new(KeptStorage::new()));
+            client.share_files(Box::new(WebFiles::new()));
             if let Some(tag) = query_parameter("language") {
                 speak(client, &tag);
             }
