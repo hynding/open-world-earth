@@ -18,7 +18,7 @@ use bevy::light::{
 };
 use bevy::mesh::{
     AttributeQuantization, Indices, MeshAttributeCompressionFlags, MeshCompressionArgs,
-    PrimitiveTopology,
+    PrimitiveTopology, VertexAttributeValues,
 };
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::post_process::bloom::Bloom;
@@ -137,18 +137,30 @@ fn build_mesh(data: MeshData) -> Mesh {
     packed(mesh)
 }
 
+/// How far outside a picture a texture coordinate may be by rounding and still count as in it.
+const UV_SLACK: f32 = 1e-4;
+
 /// The same mesh in two thirds of the memory: a normal in 4 bytes instead of
 /// 12, a colour in 8 instead of 16, and an index in 2 instead of 4 where
-/// there are few enough vertices. Positions and texture coordinates stay as
-/// they are: a tile is too large for 16 bits of either.
+/// there are few enough vertices. Texture coordinates that stay within one
+/// picture take 4 instead of 8: a step is then a 32nd of a dot of a picture 2048
+/// dots wide. Those of streets are metres and stay as they are, as positions do: a tile is
+/// too large for 16 bits of either.
 fn packed(mesh: Mesh) -> Mesh {
+    let in_one_picture = matches!(
+        mesh.attribute(Mesh::ATTRIBUTE_UV_0),
+        Some(VertexAttributeValues::Float32x2(uvs))
+            if uvs.iter().flatten().all(|side| (-UV_SLACK..=1.0 + UV_SLACK).contains(side))
+    );
+    let mut compress_attributes = MeshAttributeCompressionFlags::COMPRESS_NORMAL;
+    compress_attributes.set(MeshAttributeCompressionFlags::COMPRESS_UV0, in_one_picture);
     let args = MeshCompressionArgs {
         compress_indices: true,
         // Colours are linear, so 8 bits would show in dark ones, and a flame
         // is brighter than 1.
         quantize_attributes: vec![(Mesh::ATTRIBUTE_COLOR.id, AttributeQuantization::Float16)]
             .into(),
-        compress_attributes: MeshAttributeCompressionFlags::COMPRESS_NORMAL,
+        compress_attributes,
     };
     // A mesh that cannot be packed is drawn as it is.
     mesh.compressed_mesh(&args).unwrap_or_else(|(mesh, _)| mesh)
@@ -727,6 +739,26 @@ mod tests {
         let mesh = build_mesh(data);
         assert_eq!(mesh.get_vertex_buffer_size(), 3 * (12 + 4 + 8 + 8));
         assert_eq!(mesh.get_index_buffer_bytes().map(<[u8]>::len), Some(6));
+    }
+
+    #[test]
+    fn texture_coordinates_within_one_picture_take_half_the_room() {
+        let wall = |right: f32| MeshData {
+            positions: vec![[0.0, 0.0, 0.0], [6.0, 0.0, 0.0], [0.0, 2.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            // Rounding leaves some a hair outside.
+            uvs: vec![[-1e-16, 0.0], [right, 0.0], [0.0, 1.0]],
+            colors: vec![[0.5, 0.5, 0.5, 1.0]; 3],
+            indices: vec![0, 1, 2],
+        };
+        assert_eq!(
+            build_mesh(wall(1.0)).get_vertex_buffer_size(),
+            3 * (12 + 4 + 4 + 8)
+        );
+        assert_eq!(
+            build_mesh(wall(1.5)).get_vertex_buffer_size(),
+            3 * (12 + 4 + 8 + 8)
+        );
     }
 
     #[test]

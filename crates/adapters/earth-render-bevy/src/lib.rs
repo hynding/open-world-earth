@@ -26,6 +26,7 @@ mod rumble;
 mod shared;
 mod sky;
 mod skymirror;
+mod smoothing;
 mod ui_port;
 mod water;
 mod wind;

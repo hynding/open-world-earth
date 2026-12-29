@@ -3,6 +3,7 @@
 use crate::apply::{Mirror, apply_commands};
 use crate::capture::{CaptureState, capture_frame};
 use crate::config::BevyHostConfig;
+
 use crate::grain::GrainPlugin;
 use crate::input::collect_input;
 use crate::lettering::LetteringPlugin;
@@ -12,6 +13,7 @@ use crate::render_port::BevyRender;
 use crate::rumble::shake_gamepads;
 use crate::shared::SharedHandle;
 use crate::sky::SkyPlugin;
+use crate::smoothing::SmoothingPlugin;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
 use crate::water::WaterPlugin;
 use crate::wind::WindPlugin;
@@ -156,6 +158,7 @@ impl HostPort for BevyHost {
         }))
         .add_plugins(LetteringPlugin)
         .add_plugins(WaterPlugin)
+        .add_plugins(SmoothingPlugin)
         .add_plugins(GrainPlugin)
         .add_plugins(WindPlugin)
         .add_plugins(SkyPlugin)

@@ -54,3 +54,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0080](0080-jobs-run-on-a-few-threads.md) | Jobs run on a few threads of the standard library, and `--timings` says how long the parts of a frame take |
 | [0100](0100-leaves-sway-in-the-vertex-shader.md) | Leaves sway in the vertex shader of the Bevy adapter; the thin renderer draws them still |
 | [0081](0081-a-page-makes-tiles-between-its-frames.md) | A page makes its tiles between its frames, a step at a time |
+| [0039](0039-smoothing-where-the-processor-draws.md) | Where the processor draws, edges are smoothed in the finished picture and not with four samples a pixel |
