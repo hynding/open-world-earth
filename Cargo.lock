@@ -3054,6 +3054,7 @@ name = "earth-landmarks"
 version = "0.1.0"
 dependencies = [
  "ow-assembly",
+ "ow-destruction",
  "ow-geo",
  "ow-math",
  "ow-runtime",

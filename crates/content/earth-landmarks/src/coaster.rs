@@ -7,6 +7,7 @@
 
 use crate::kit::{Kit, Wall, paint};
 use ow_assembly::{Piece, PieceShape, Ride, Track, TrackError, TrackLook, TrackShape, Train};
+use ow_destruction::Material;
 use ow_math::{Quat, Vec3};
 use ow_runtime::LandmarkModel;
 
@@ -107,6 +108,16 @@ const CAR_FLOOR_M: f32 = 0.45;
 const DOOR_M: f32 = 2.2;
 /// How high the platforms' tops are over their floor level, in metres.
 const PLATFORM_TOP_M: f32 = 0.2;
+/// How people get to the platform, in metres: in under the track, round to the
+/// foot of the steps and up them.
+const WAY: [[f32; 3]; 6] = [
+    [-17.4, 0.0, -17.0],
+    [-17.4, 0.0, 2.0],
+    [-16.2, 0.0, 3.3],
+    [-14.8, 0.0, 3.3],
+    [-10.6, 3.2, 3.3],
+    [-9.4, 3.2, 3.7],
+];
 
 fn track() -> Result<Track, TrackError> {
     Track::new(&TrackShape {
@@ -266,8 +277,9 @@ pub(crate) fn coaster() -> LandmarkModel {
                 STATION_FLOOR_M + PLATFORM_TOP_M - THROUGH[0][1],
                 0.0,
             ),
+            way: WAY.iter().map(|at| Vec3::from_array(*at)).collect(),
         })],
-        ..kit.finish("coaster")
+        ..kit.finish_of("coaster", Material::Steel)
     }
 }
 

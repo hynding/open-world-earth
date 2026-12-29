@@ -38,6 +38,9 @@ struct Site {
     facing_deg: f64,
     build: fn() -> LandmarkModel,
     blocks: Blocks,
+    /// The map's fences that lie wholly this near one of those blocks go with
+    /// it, in metres.
+    fences_m: f64,
 }
 
 /// Every landmark there is one of.
@@ -48,6 +51,7 @@ const SITES: [Site; 12] = [
         facing_deg: 46.0,
         build: pier::sign,
         blocks: &[],
+        fences_m: 0.0,
     },
     Site {
         name: "Santa Monica Looff Hippodrome",
@@ -55,6 +59,7 @@ const SITES: [Site; 12] = [
         facing_deg: 315.0,
         build: pier::hippodrome,
         blocks: &[(34.010_089, -118.496_136, 1_000.0)],
+        fences_m: 0.0,
     },
     Site {
         name: "roller coaster",
@@ -71,6 +76,7 @@ const SITES: [Site; 12] = [
             (34.008_651, -118.497_110, 80.0),
             (34.008_740, -118.497_038, 50.0),
         ],
+        fences_m: 0.0,
     },
     Site {
         name: "Pier drop tower",
@@ -78,6 +84,7 @@ const SITES: [Site; 12] = [
         facing_deg: 315.0,
         build: pier::drop_tower,
         blocks: &[(34.008_094, -118.497_907, 10.0)],
+        fences_m: 3.0,
     },
     Site {
         name: "Santa Monica City Hall",
@@ -86,6 +93,7 @@ const SITES: [Site; 12] = [
         facing_deg: 224.0,
         build: civic::city_hall,
         blocks: &[(34.011_835, -118.491_537, 2_600.0)],
+        fences_m: 0.0,
     },
     Site {
         name: "Clock Tower Building",
@@ -93,6 +101,7 @@ const SITES: [Site; 12] = [
         facing_deg: 226.0,
         build: civic::clock_tower,
         blocks: &[(34.015_520, -118.496_717, 600.0)],
+        fences_m: 0.0,
     },
     Site {
         name: "Statue of Saint Monica",
@@ -100,6 +109,7 @@ const SITES: [Site; 12] = [
         facing_deg: 46.0,
         build: park::saint_monica,
         blocks: &[],
+        fences_m: 0.0,
     },
     // The map does not have the pergola: it stands between Idaho and
     // Washington Avenues, and where between them is ours.
@@ -109,6 +119,7 @@ const SITES: [Site; 12] = [
         facing_deg: 226.0,
         build: park::pergola,
         blocks: &[],
+        fences_m: 0.0,
     },
     Site {
         name: "Idaho Gate",
@@ -116,6 +127,7 @@ const SITES: [Site; 12] = [
         facing_deg: 46.0,
         build: park::idaho_gate,
         blocks: &[],
+        fences_m: 0.0,
     },
     Site {
         name: "Pacific Palisades Business Block",
@@ -123,6 +135,7 @@ const SITES: [Site; 12] = [
         facing_deg: 45.0,
         build: palisades::business_block,
         blocks: &[(34.047_389, -118.526_237, 2_400.0)],
+        fences_m: 0.0,
     },
     Site {
         name: "Will Rogers' ranch house",
@@ -130,6 +143,7 @@ const SITES: [Site; 12] = [
         facing_deg: 115.0,
         build: palisades::ranch_house,
         blocks: &[(34.055_028, -118.512_507, 750.0)],
+        fences_m: 0.0,
     },
     Site {
         name: "Will Rogers' stable",
@@ -137,6 +151,7 @@ const SITES: [Site; 12] = [
         facing_deg: 126.0,
         build: palisades::stable,
         blocks: &[(34.056_627, -118.513_224, 900.0)],
+        fences_m: 0.0,
     },
 ];
 
@@ -187,6 +202,7 @@ pub fn landmarks() -> Vec<PlacedLandmark> {
                 .iter()
                 .map(|(north, east, most_m2)| {
                     Cleared::at(Geodetic::from_degrees(*north, *east, 0.0), *most_m2)
+                        .with_fences(site.fences_m)
                 })
                 .collect(),
         })
@@ -296,6 +312,63 @@ mod tests {
             one.model.rooms.len()
         };
         assert_eq!([carousel, lobby, tower].map(rooms), [1, 1, 0]);
+    }
+
+    #[test]
+    fn townspeople_come_and_go_through_no_wall() {
+        use ow_assembly::{RideRun, Solid, TownspersonAt};
+        for landmark in landmarks() {
+            let solids: Vec<Solid> = landmark.model.pieces().iter().map(Solid::of).collect();
+            for ride in &landmark.model.rides {
+                let mut run = RideRun::default();
+                let mut walked = 0;
+                for step in 0..ride.lap_s() as u16 * 2 {
+                    let now_s = f64::from(step) * 0.5;
+                    run.step(ride, now_s, true);
+                    for person in ride.townspeople(&run, now_s, true, 1.0, 5) {
+                        let TownspersonAt::Foot { at, .. } = person.at else {
+                            continue;
+                        };
+                        walked += 1;
+                        let chest = at + Vec3::Y * 1.2;
+                        let hit = solids
+                            .iter()
+                            .find(|it| it.nearest(chest).distance(chest) < 0.1);
+                        assert!(hit.is_none(), "{} at {at:?}: {hit:?}", landmark.name);
+                    }
+                }
+                assert!(walked > 50, "{}: {walked}", landmark.name);
+            }
+        }
+    }
+
+    #[test]
+    fn what_can_break_does_not_come_down_whole() {
+        use ow_assembly::Holding;
+        use std::collections::BTreeSet;
+        for landmark in landmarks() {
+            if landmark.model.made_of.is_none() {
+                continue;
+            }
+            let pieces = landmark.model.pieces();
+            let name = &landmark.name;
+            assert!(pieces.len() <= 4_096, "{name} has {} pieces", pieces.len());
+            let holding = Holding::new(&pieces);
+            // Any one post near the ground is not all that holds it up.
+            let low = (0..).zip(&pieces).filter(|(_, piece)| {
+                piece.center.y - piece.size.y * 0.5 < 0.5 && piece.extent_m() > 0.6
+            });
+            let worst = low
+                .map(|(index, _)| holding.falls(&BTreeSet::from([index])).len())
+                .max()
+                .unwrap_or(0);
+            println!("{name}: {} pieces, {worst} fall", pieces.len());
+            assert!(
+                worst * 3 < pieces.len(),
+                "{name}: {worst} of {}",
+                pieces.len()
+            );
+        }
     }
 
     #[test]
