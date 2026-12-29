@@ -157,7 +157,7 @@ usage: earth-client [options]
                                              news read aloud from the start, by
                                              the system's voices; O and then 6
                                              changes it
-  --language en|es                           the language to show the game in;
+  --language en|es|ar                        the language to show the game in;
                                              the computer's own, or the one
                                              chosen under O and then 1, if left
                                              out
@@ -304,7 +304,7 @@ and, each with -- in front:";
                 "--language" => {
                     let tag = value()?;
                     if ow_runtime::Language::of_tag(tag).is_none() {
-                        return Err(format!("--language takes en or es, not {tag}"));
+                        return Err(format!("--language takes en, es or ar, not {tag}"));
                     }
                     options.language = Some(tag.clone());
                 }
