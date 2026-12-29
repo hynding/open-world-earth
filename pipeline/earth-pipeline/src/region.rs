@@ -33,6 +33,9 @@ pub struct Region {
     /// Buildings, roads and names. A region without this line is built as
     /// bare terrain.
     pub built: Option<SourceSpec>,
+    /// Names and borders of the whole world. A region without this line has no
+    /// atlas, and its viewer shows only the names of what is near.
+    pub world: Option<SourceSpec>,
 }
 
 /// Why a region file could not be read.
@@ -56,8 +59,8 @@ impl Region {
     /// Reads a region file.
     pub fn parse(text: &str) -> Result<Self, RegionError> {
         let (mut name, mut title, mut bounds, mut snapshot_before) = (None, None, None, None);
-        let (mut elevation, mut imagery, mut global_elevation, mut built) =
-            (None, Vec::new(), None, None);
+        let (mut elevation, mut imagery, mut global_elevation, mut built, mut world) =
+            (None, Vec::new(), None, None, None);
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -117,6 +120,7 @@ impl Region {
                 "imagery" => imagery.push(source()?),
                 "global-elevation" => global_elevation = Some(source()?),
                 "built" => built = Some(source()?),
+                "world" => world = Some(source()?),
                 _ => return Err(fail("unknown key")),
             }
         }
@@ -137,6 +141,7 @@ impl Region {
             },
             global_elevation: global_elevation.ok_or_else(|| missing("global-elevation"))?,
             built,
+            world,
         })
     }
 }
@@ -162,6 +167,9 @@ mod tests {
         let built = region.built.unwrap();
         assert_eq!(built.kind, "overture");
         assert_eq!(built.arguments, ["2024-12-18-0"]);
+        let world = region.world.unwrap();
+        assert_eq!(world.kind, "natural-earth");
+        assert_eq!(world.arguments, ["v5.1.2"]);
         assert_eq!(region.elevation.arguments, ["n35w119", "n34w119"]);
         assert_eq!(
             region.imagery[0].arguments.last().map(String::as_str),

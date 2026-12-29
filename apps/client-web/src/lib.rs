@@ -29,7 +29,7 @@ pub const SCRIPT_URL: &str = "earth_client_web.js";
 /// another number, and with 0 the page does everything itself.
 pub const MOST_HELPERS: u32 = 2;
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 16] = [
+pub const OPTION_NAMES: [&str; 17] = [
     "view",
     "time",
     "time-rate",
@@ -38,6 +38,7 @@ pub const OPTION_NAMES: [&str; 16] = [
     "tour",
     "state",
     "map",
+    "map-style",
     "no-city",
     "no-names",
     "play",
@@ -213,11 +214,10 @@ mod start {
                         }
                     }
                 }
+                // Whoever looks at the world may step into it later.
                 let mut simulation = single_player_earth(adapters, &options);
-                if options.starts_at().is_some() {
-                    let store = Box::new(KeptStorage::new());
-                    keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
-                }
+                let store = Box::new(KeptStorage::new());
+                keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
                 simulation
             }
         };

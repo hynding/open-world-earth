@@ -3023,6 +3023,7 @@ dependencies = [
  "ow-sky",
  "ow-sound",
  "ow-tile-store",
+ "ow-viewer",
  "ow-weather",
  "ow-world",
 ]
@@ -3137,6 +3138,7 @@ dependencies = [
  "ow-null",
  "ow-port-codec",
  "ow-terrain",
+ "ow-viewer",
  "ow-world",
 ]
 
@@ -5664,6 +5666,7 @@ dependencies = [
  "ow-time",
  "ow-traffic",
  "ow-vehicles",
+ "ow-viewer",
  "ow-weather",
  "ow-wildlife",
  "ow-wire",
@@ -5757,6 +5760,16 @@ dependencies = [
  "ow-math",
  "ow-rules",
  "ow-terrain",
+]
+
+[[package]]
+name = "ow-viewer"
+version = "0.1.0"
+source = "git+https://github.com/hynding/open-world?rev=4051f0e122874f4d53232872609638adc13ea3d4#4051f0e122874f4d53232872609638adc13ea3d4"
+dependencies = [
+ "ow-geo",
+ "ow-math",
+ "ow-wire",
 ]
 
 [[package]]
