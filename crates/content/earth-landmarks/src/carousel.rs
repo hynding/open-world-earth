@@ -108,6 +108,8 @@ pub(crate) fn carousel() -> Result<Carousel, CarouselError> {
         gathers_s: GATHERS_S,
         stands_s: STANDS_S,
         rises_in_turn: RISES_IN_TURN,
+        // In by the door at the front.
+        way: vec![Vec3::Z * -24.0, Vec3::Z * -(DECK_M + 0.6)],
     })
 }
 

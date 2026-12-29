@@ -88,6 +88,8 @@ pub struct WorkerTasks {
     threads: Vec<JoinHandle<()>>,
     next_id: u64,
     pending: usize,
+    /// Whether a poll waits for every job handed over before it.
+    in_step: bool,
 }
 
 impl WorkerTasks {
@@ -121,7 +123,18 @@ impl WorkerTasks {
             threads,
             next_id: 0,
             pending: 0,
+            in_step: false,
         }
+    }
+
+    /// The same threads, but every poll waits for all the jobs handed over
+    /// before it and gives them in the order they came. A frame is as long as
+    /// its jobs then, and the same frames come of the same jobs on a slow
+    /// machine and a fast one.
+    #[must_use]
+    pub fn in_step(mut self) -> Self {
+        self.in_step = true;
+        self
     }
 }
 
@@ -181,7 +194,17 @@ impl TaskPort for WorkerTasks {
                 .map(|waiting| (waiting.id, run(waiting.job)))
                 .collect();
         }
-        let done: Vec<_> = self.finished.try_iter().collect();
+        let mut done: Vec<_> = self.finished.try_iter().collect();
+        if self.in_step {
+            while done.len() < self.pending {
+                // Every job is answered while there are threads.
+                let Ok(answer) = self.finished.recv() else {
+                    break;
+                };
+                done.push(answer);
+            }
+            done.sort_by_key(|(id, _)| *id);
+        }
         self.pending = self.pending.saturating_sub(done.len());
         done
     }
@@ -240,6 +263,23 @@ mod tests {
         let _ = go.send(());
         let order: Vec<TaskId> = all_of(&mut tasks).iter().map(|(id, _)| *id).collect();
         assert_eq!(order, [first, high, also_high, low]);
+    }
+
+    #[test]
+    fn in_step_a_poll_has_all_the_jobs_before_it_in_order() {
+        let mut tasks = WorkerTasks::with_threads(3).in_step();
+        let slow = tasks.spawn(
+            0.0,
+            Box::new(|| {
+                thread::sleep(Duration::from_millis(40));
+                Box::new(())
+            }),
+        );
+        let quick = tasks.spawn(9.0, Box::new(|| Box::new(())));
+        let order: Vec<TaskId> = tasks.poll().iter().map(|(id, _)| *id).collect();
+        assert_eq!(order, [slow, quick]);
+        assert_eq!(tasks.pending(), 0);
+        assert!(tasks.poll().is_empty());
     }
 
     #[test]

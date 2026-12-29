@@ -65,7 +65,7 @@ it, from space down to a street; the second mouse button, or Shift, goes round
 what is in the middle, and a double click flies nearer. T finds a street, a
 town, a country or a sea anywhere on the globe and flies there. Enter steps
 into the world as a character where you look (inside the blue line, where it is
-built in full), and U steps out again. B changes between satellite, street and
+built in full), and Z steps out again. B changes between satellite, street and
 terrain maps; comma and full stop change the hour, square brackets the month
 and C the weather; N turns north up and R looks straight down. H lists every
 key.
@@ -104,12 +104,13 @@ shop's counter, the wheel. T searches the map: type `cafe`, or the name of a
 place, and Enter shows the way to it. `--scenario-file scenarios/what-if-power-cut.scenario`
 and the files beside it are things to try.
 
-Seven of them are challenges against the clock, with medals. Ask for one by
+Eight of them are challenges against the clock, with medals. Ask for one by
 name with `--scenario NAME`, or `?scenario=NAME` in the browser; each has its
 own start. An orange marker stands at the next place to go to.
 
 | Name | What it is |
 | --- | --- |
+| `beach-sprint` | On foot along the beach path and back, under a minute |
 | `pier-triathlon` | Swim, ride and run along the beach by the pier |
 | `pier-slalom` | A boat round eight marks and home |
 | `sand-landing` | Out of the sky over the bay, and down on the sand |
@@ -117,6 +118,10 @@ own start. An orange marker stands at the next place to go to.
 | `gift-run` | Buy a present and take it to the park on the bluff |
 | `higher-ground` | Out of the way of a storm surge at dusk |
 | `hospital-flight` | By helicopter from the beach to the roof of a hospital in Westwood |
+
+The best and the last run of each are kept beside the settings. The best runs
+along as a pale ghost, and U opens the list of them: whom to race, and which to
+watch again.
 
 `earth-server --attempt NAME` has an automatic player attempt one.
 

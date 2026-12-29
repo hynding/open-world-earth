@@ -5,7 +5,11 @@ use ow_scenario::Scenario;
 
 /// The name of each scenario that ships, with its text: the files of the
 /// `scenarios` folder.
-pub const SHIPPED: [(&str, &str); 16] = [
+pub const SHIPPED: [(&str, &str); 17] = [
+    (
+        "beach-sprint",
+        include_str!("../../../../scenarios/beach-sprint.scenario"),
+    ),
     (
         "pier-triathlon",
         include_str!("../../../../scenarios/pier-triathlon.scenario"),
@@ -109,6 +113,6 @@ mod tests {
                 assert!(scenario.timing.medal_s(medal).is_some(), "{name}");
             }
         }
-        assert_eq!(timed, 7);
+        assert_eq!(timed, 8);
     }
 }
