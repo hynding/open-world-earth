@@ -48,13 +48,16 @@ pub struct NaturalEarth {
     folder: PathBuf,
 }
 
+/// The rings of an area or the parts of a line, as points of degrees east and north.
+type Rings = Vec<Vec<(f64, f64)>>;
+
 /// One thing of a layer: what its table says of it by the names of the columns in
 /// small letters, and its lines in degrees east and north.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Feature {
     fields: HashMap<String, String>,
     /// The rings of an area or the parts of a line.
-    pub parts: Vec<Vec<(f64, f64)>>,
+    pub parts: Rings,
 }
 
 impl Feature {
@@ -192,7 +195,7 @@ fn table_of(bytes: &[u8]) -> Option<Vec<HashMap<String, String>>> {
 }
 
 /// The lines of every shape of a shapefile. One that has none is empty.
-fn shapes_of(bytes: &[u8]) -> Option<Vec<Vec<Vec<(f64, f64)>>>> {
+fn shapes_of(bytes: &[u8]) -> Option<Vec<Rings>> {
     let mut shapes = Vec::new();
     let mut at = HEADER_BYTES;
     while at < bytes.len() {
