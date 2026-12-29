@@ -39,6 +39,8 @@ pub struct FileStorage {
     cancelled: Arc<Mutex<HashSet<StorageRequestId>>>,
     next_id: u64,
     writable: bool,
+    /// Whether a poll waits for every request made before it.
+    in_step: bool,
 }
 
 impl FileStorage {
@@ -101,7 +103,17 @@ impl FileStorage {
             cancelled,
             next_id: 0,
             writable,
+            in_step: false,
         }
+    }
+
+    /// The same store, but every poll waits for all the requests made before
+    /// it and answers them in the order they came, so that the same run reads
+    /// the same files in the same frames however slow the disk is.
+    #[must_use]
+    pub fn in_step(mut self) -> Self {
+        self.in_step = true;
+        self
     }
 
     fn submit(&mut self, path: &str, work: Work) -> StorageRequestId {
@@ -216,6 +228,9 @@ impl StoragePort for FileStorage {
     }
 
     fn poll(&mut self) -> Vec<StorageResponse> {
+        if self.in_step {
+            self.settle();
+        }
         let mut finished = std::mem::take(&mut self.immediate);
         for answer in self.answers.try_iter() {
             self.outstanding = self.outstanding.saturating_sub(1);
