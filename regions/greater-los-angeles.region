@@ -30,3 +30,6 @@ global-elevation terrarium
 # Buildings, roads and names from Overture Maps, the release of
 # 18 December 2024, read from the archive on Source Cooperative.
 built overture 2024-12-18-0
+
+# Names and borders of the whole world, from release 5.1.2 of Natural Earth.
+world natural-earth v5.1.2

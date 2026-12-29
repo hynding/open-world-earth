@@ -3,18 +3,19 @@
 
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use crate::scenarios::{SHIPPED, shipped_scenario};
-use ow_geo::Geodetic;
+use ow_geo::{Geodetic, great_circle_distance_m};
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
 use ow_runtime::play::PlayConfig;
 use ow_runtime::play::{Hearing, VoiceMode};
-use ow_runtime::{PlacedLandmark, PlacedWheel};
+use ow_runtime::{Entry, PlacedLandmark, PlacedWheel};
 use ow_scenario::{Scenario, built_in};
-use ow_session::{Neighbour, SaveGame, ServerArea};
+use ow_session::{Neighbour, SaveGame, SavedCar, ServerArea};
 use ow_sky::WorldTime;
 use ow_sound::EarRules;
+use ow_viewer::MapStyle;
 use ow_weather::WeatherKind;
 use ow_world::QualityTier;
 
@@ -43,6 +44,8 @@ pub struct EarthOptions {
     pub names: bool,
     /// Start in the map view.
     pub map: bool,
+    /// The kind of map the ground is drawn as while nobody plays.
+    pub map_style: MapStyle,
     /// Play, starting on the ground here, instead of flying the camera.
     pub play: Option<PlayStart>,
     /// The scenario to play.
@@ -103,6 +106,9 @@ pub struct PlayStart {
 /// How far above the ellipsoid the camera waits, in metres, until the
 /// player has been put on the ground.
 const WAITING_HEIGHT_M: f64 = 60.0;
+/// The player's own car is where they left it when they step into the world again no farther
+/// from it than this, in metres. Elsewhere one stands beside them.
+const CAR_STAYS_WITHIN_M: f64 = 400.0;
 /// The greatest height a player may start at, in metres: about where a
 /// jump aeroplane flies.
 const MAX_ALOFT_M: f64 = 6_000.0;
@@ -190,6 +196,7 @@ impl Default for EarthOptions {
             city: true,
             names: true,
             map: false,
+            map_style: MapStyle::default(),
             play: None,
             scenario: built_in(DEFAULT_SCENARIO).unwrap_or_else(|| Scenario {
                 id: DEFAULT_SCENARIO.to_owned(),
@@ -242,6 +249,8 @@ impl EarthOptions {
   state NAME                                 the version of the world to show
                                              (default: base)
   map                                        start in the map view
+  map-style satellite|street|terrain         what the ground is drawn as while
+                                             nobody plays
   no-city                                    leave out buildings, roads and
                                              trees
   no-names                                   leave out place names
@@ -390,6 +399,12 @@ impl EarthOptions {
                 self.state = value.to_owned();
             }
             "map" => self.map = true,
+            "map-style" => {
+                self.map_style = MapStyle::named(value).ok_or_else(|| {
+                    let names = MapStyle::ALL.map(MapStyle::name).join(", ");
+                    format!("map-style is one of {names}, not {value:?}")
+                })?;
+            }
             "no-city" => self.city = false,
             "no-names" => self.names = false,
             "play" => self.play = Some(parse_start(value)?),
@@ -551,6 +566,37 @@ impl EarthOptions {
         Ok(())
     }
 
+    /// These options for somebody who steps into the world from the viewer: where and when
+    /// they do, with the game as they `left` it if they were in it before. What stands where
+    /// nobody can get at it on foot is left behind.
+    pub(crate) fn entered(&self, entry: &Entry, left: Option<SaveGame>) -> Self {
+        let mut options = self.clone();
+        options.play = Some(PlayStart {
+            latitude_deg: entry.latitude_rad.to_degrees(),
+            longitude_deg: entry.longitude_rad.to_degrees(),
+            heading_deg: entry.heading_rad.to_degrees(),
+            deck_m: None,
+        });
+        options.time = WorldTime::from_unix_seconds(entry.world_seconds);
+        options.weather = entry.weather.or(self.weather);
+        options.aloft_m = None;
+        options.load = left.or_else(|| self.load.clone()).map(|mut game| {
+            let at = Geodetic::new(entry.latitude_rad, entry.longitude_rad, 0.0);
+            let is_near = |car: &SavedCar| {
+                let car = Geodetic::new(car.latitude_rad, car.longitude_rad, 0.0);
+                great_circle_distance_m(at, car) < CAR_STAYS_WITHIN_M
+            };
+            game.car = game.car.filter(is_near);
+            game.latitude_rad = entry.latitude_rad;
+            game.longitude_rad = entry.longitude_rad;
+            game.facing_rad = entry.heading_rad;
+            game.height_m = None;
+            game.world_seconds = entry.world_seconds;
+            game
+        });
+        options
+    }
+
     /// The big wheels of the world. With the buildings left out, so are
     /// they.
     fn wheels(&self) -> Vec<PlacedWheel> {
@@ -623,6 +669,7 @@ impl EarthOptions {
             built: self.city,
             labels: self.names,
             map: self.map,
+            style: self.map_style,
             wheels: self.wheels(),
             landmarks: self.landmarks(),
             beach_kept_clear: if self.city {
@@ -1027,6 +1074,54 @@ mod tests {
                 .is_err()
         );
         assert!(options.set("server-key", "0").is_err());
+    }
+
+    #[test]
+    fn whoever_steps_in_takes_the_game_they_left_with_them() {
+        let mut options = EarthOptions::default();
+        options.set("map-style", "terrain").unwrap();
+        assert!(options.set("map-style", "marble").is_err());
+        assert_eq!(options.viewer_config().style, MapStyle::Terrain);
+        let entry = Entry {
+            latitude_rad: 34.02_f64.to_radians(),
+            longitude_rad: -118.5_f64.to_radians(),
+            heading_rad: 1.0,
+            world_seconds: 5_000.0,
+            weather: None,
+        };
+        let first = options.entered(&entry, None);
+        assert!(first.viewer_config().play && first.load.is_none());
+        assert_eq!(first.time.unix_seconds, 5_000.0);
+        let near = SavedCar {
+            latitude_rad: 34.021_f64.to_radians(),
+            longitude_rad: -118.5_f64.to_radians(),
+            height_m: None,
+            heading_rad: 0.0,
+            health: 1.0,
+            look: None,
+            fit: Default::default(),
+        };
+        let left = SaveGame {
+            car: Some(near),
+            height_m: Some(80.0),
+            ..SaveGame::default()
+        };
+        let again = options.entered(&entry, Some(left.clone())).load.unwrap();
+        assert!(again.car.is_some() && again.height_m.is_none());
+        assert_eq!(again.latitude_rad, entry.latitude_rad);
+        assert_eq!(again.world_seconds, 5_000.0);
+        let far = Entry {
+            latitude_rad: 34.05_f64.to_radians(),
+            ..entry
+        };
+        assert!(
+            options
+                .entered(&far, Some(left))
+                .load
+                .unwrap()
+                .car
+                .is_none()
+        );
     }
 
     #[test]

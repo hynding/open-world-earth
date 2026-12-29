@@ -60,17 +60,29 @@ cargo run -p earth-client -- --tour              # fly from space to the Palisad
 cargo run -p earth-server                        # the world with no window
 ```
 
-Fly with W, A, S and D; rise and sink with E and Q; hold a mouse button and
-move it, or use the arrow keys, to look around; the wheel changes height;
-Shift flies faster; M opens and closes the map view; L shows and hides
-place names; Tab starts and stops the tour; Escape closes. Speed
-grows with height, so the same keys cross a street or an ocean.
+Drag to move the ground under the pointer and turn the wheel to come nearer to
+it, from space down to a street; the second mouse button, or Shift, goes round
+what is in the middle, and a double click flies nearer. T finds a street, a
+town, a country or a sea anywhere on the globe and flies there. Enter steps
+into the world as a character where you look (inside the blue line, where it is
+built in full), and U steps out again. B changes between satellite, street and
+terrain maps; comma and full stop change the hour, square brackets the month
+and C the weather; N turns north up and R looks straight down. H lists every
+key.
+
+W, A, S and D fly as well; E and Q rise and sink; the arrow keys look around;
+Shift flies faster; M opens and closes the map view; L shows and hides names
+and borders; Tab starts and stops the tour; Escape closes. Speed grows with
+height, so the same keys cross a street or an ocean. Tiles built before the
+names of the world were added need them once:
+`cargo run --release -p earth-pipeline -- build --region FILE --only atlas`.
 
 Options, as `--name value` on the desktop or `?name=value` in the browser:
 `view` (a place name: `globe`, `california`, `bay`, `street`, `village`,
 `pier`, `palisades`, `ridge`; or `LAT,LON,HEIGHT[,HEADING,PITCH]`), `time`
 (`2024-09-04T20:30Z`), `time-rate`, `quality` (`low` to `ultra`),
-`fixed-detail`, `tour`, `map`, `no-city`, `no-names` and `state` (a named
+`fixed-detail`, `tour`, `map`, `map-style` (`satellite`, `street` or
+`terrain`), `no-city`, `no-names` and `state` (a named
 version of the world; a state holds only the layers that differ from
 `base`).
 

@@ -28,6 +28,7 @@ ow-terrain = { git = "https://github.com/hynding/open-world", rev = "e1fbfa877c3
 ow-built = { git = "https://github.com/hynding/open-world", rev = "e1fbfa877c3569219c867b4f2914e5dbcd495fab" }
 ow-economy = { git = "https://github.com/hynding/open-world", rev = "e1fbfa877c3569219c867b4f2914e5dbcd495fab" }
 ow-port-ui = { git = "https://github.com/hynding/open-world", rev = "e1fbfa877c3569219c867b4f2914e5dbcd495fab" }
+ow-viewer = { git = "https://github.com/hynding/open-world", rev = "e1fbfa877c3569219c867b4f2914e5dbcd495fab" }
 ow-world = { git = "https://github.com/hynding/open-world", rev = "e1fbfa877c3569219c867b4f2914e5dbcd495fab" }
 ow-sky = { git = "https://github.com/hynding/open-world", rev = "e1fbfa877c3569219c867b4f2914e5dbcd495fab" }
 ow-null = { git = "https://github.com/hynding/open-world", rev = "e1fbfa877c3569219c867b4f2914e5dbcd495fab" }

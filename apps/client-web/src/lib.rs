@@ -23,7 +23,7 @@ pub const MESSAGE_ELEMENT_ID: &str = "message";
 /// address says otherwise with `?tiles=`.
 pub const DEFAULT_TILES_URL: &str = "tiles";
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 16] = [
+pub const OPTION_NAMES: [&str; 17] = [
     "view",
     "time",
     "time-rate",
@@ -32,6 +32,7 @@ pub const OPTION_NAMES: [&str; 16] = [
     "tour",
     "state",
     "map",
+    "map-style",
     "no-city",
     "no-names",
     "play",
@@ -186,11 +187,10 @@ mod start {
                         }
                     }
                 }
+                // Whoever looks at the world may step into it later.
                 let mut simulation = single_player_earth(adapters, &options);
-                if options.starts_at().is_some() {
-                    let store = Box::new(KeptStorage::new());
-                    keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
-                }
+                let store = Box::new(KeptStorage::new());
+                keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
                 simulation
             }
         };
