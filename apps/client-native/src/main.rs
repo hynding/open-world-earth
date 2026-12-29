@@ -363,6 +363,7 @@ fn main() -> ExitCode {
     }
     if let (Some(folder), Some(client)) = (&settings, simulation.client_mut()) {
         client.keep_settings(Box::new(FileStorage::new(folder)));
+        client.keep_runs(Box::new(FileStorage::new(folder)));
     }
     if let (Some(tag), Some(client)) = (&options.language, simulation.client_mut()) {
         speak(client, tag);

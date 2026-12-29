@@ -58,3 +58,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0040](0040-steep-end-of-the-sea-floor.md) | The modelled sea floor falls away steeply where the detailed heights end, so that no shoal shows out at sea |
 | [0041](0041-the-sea-mirrors-the-sky.md) | The sea mirrors the sky alone, and its waves come in groups with short crests |
 | [0042](0042-a-picture-waits-for-its-tiles.md) | A run that ends in a picture waits for its tiles, so that it is the same on every machine |
+| [0210](0210-runs-beside-the-settings.md) | The apps keep runs of challenges beside the settings, and a short sprint ships |
