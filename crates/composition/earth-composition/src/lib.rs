@@ -22,7 +22,7 @@ pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen};
 pub use ow_runtime::{AdminRequest, Reach, Reached, ServerBoard};
-pub use ow_session::{BanList, ModeratorList, parse_servers};
+pub use ow_session::{BanList, ChallengeList, ModeratorList, parse_servers};
 pub use scripts::{Scripts, is_webassembly_text};
 pub use together::Together;
 
@@ -44,7 +44,7 @@ use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
     AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, ServerKey,
-    ServerName, ServerPorts, Simulation,
+    ServerName, ServerPorts, SharedChallenges, Simulation,
 };
 use std::sync::Arc;
 
@@ -444,6 +444,25 @@ pub fn set_moderators(simulation: &mut Simulation, moderators: ModeratorList) {
     }
 }
 
+/// The challenges that players share in a dedicated session, as they stand
+/// now. There may be a good deal of them, so they are only lent.
+pub fn challenges_of(simulation: &Simulation) -> Option<&ChallengeList> {
+    let shared = simulation
+        .server()?
+        .world()
+        .resource::<SharedChallenges>()?;
+    Some(&shared.0)
+}
+
+/// Gives a dedicated session the challenges that players shared before.
+pub fn set_challenges(simulation: &mut Simulation, challenges: ChallengeList) {
+    if let Some(server) = simulation.server_mut() {
+        server
+            .world_mut()
+            .insert_resource(SharedChallenges(challenges));
+    }
+}
+
 /// How many players are in a dedicated session now.
 pub fn players_in(simulation: &Simulation) -> usize {
     simulation
@@ -663,6 +682,15 @@ mod tests {
         use ow_runtime::play::check::check_challenge;
         check_challenge(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
         check_challenge(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_player_plays_a_challenge_of_their_own_on_both_engines() {
+        use ow_runtime::play::check::{check_chosen, check_passed_on};
+        check_chosen(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_chosen(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        check_passed_on(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_passed_on(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
     }
 
     #[test]

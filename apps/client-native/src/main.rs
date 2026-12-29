@@ -23,7 +23,7 @@ use earth_composition::{
 use earth_geodata_pack::open_tiles;
 use earth_microphone_cpal::DeviceMicrophone;
 use earth_platform_native::{
-    FileStorage, PacedHost, StderrTelemetry, SystemNarrator, TimedTelemetry, Timings,
+    FileStorage, FolderFiles, PacedHost, StderrTelemetry, SystemNarrator, TimedTelemetry, Timings,
     ToneMicrophone, WorkerTasks, device_token, print_timings, probe,
 };
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
@@ -342,6 +342,9 @@ fn main() -> ExitCode {
     if let (Some(folder), Some(client)) = (&settings, simulation.client_mut()) {
         client.keep_settings(Box::new(FileStorage::new(folder)));
         client.keep_runs(Box::new(FileStorage::new(folder)));
+    }
+    if let Some(client) = simulation.client_mut() {
+        client.share_files(Box::new(FolderFiles::new(options.challenges)));
     }
     if let (Some(tag), Some(client)) = (&options.language, simulation.client_mut()) {
         speak(client, tag);

@@ -58,3 +58,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0040](0040-steep-end-of-the-sea-floor.md) | The modelled sea floor falls away steeply where the detailed heights end, so that no shoal shows out at sea |
 | [0041](0041-the-sea-mirrors-the-sky.md) | The sea mirrors the sky alone, and its waves come in groups with short crests |
 | [0210](0210-runs-beside-the-settings.md) | The apps keep runs of challenges beside the settings, and a short sprint ships |
+| [0250](0250-challenges-as-files.md) | Challenges go through a folder on the desktop and downloads in a browser, and a server keeps shared ones in a file |
