@@ -40,6 +40,8 @@ pub(crate) struct Options {
     pub(crate) saves: Option<String>,
     /// The folder for the pictures taken in photo mode.
     pub(crate) pictures: String,
+    /// The folder for challenges that are passed on as files.
+    pub(crate) challenges: String,
     /// The folder the player's settings are kept in, if one was named.
     pub(crate) settings: Option<String>,
     /// Carry on from the newest game in that folder.
@@ -128,6 +130,9 @@ usage: earth-client [options]
                                              two minutes and at the end
   --pictures FOLDER                          keep the pictures taken in photo
                                              mode here (pictures)
+  --challenges FOLDER                        put challenges that are shared as
+                                             files here, and take in those of
+                                             others from here (challenges)
   --settings FOLDER                          keep the player's settings here
                                              (settings; a run with a script or
                                              a capture keeps none unless told)
@@ -205,6 +210,7 @@ and, each with -- in front:";
             save_path: None,
             saves: None,
             pictures: "pictures".to_owned(),
+            challenges: "challenges".to_owned(),
             settings: None,
             carry_on: false,
             autosave_s: earth_composition::AUTOSAVE_EVERY_S,
@@ -281,6 +287,7 @@ and, each with -- in front:";
                 "--save" => options.save_path = Some(value()?.clone()),
                 "--saves" => options.saves = Some(value()?.clone()),
                 "--pictures" => options.pictures = value()?.clone(),
+                "--challenges" => options.challenges = value()?.clone(),
                 "--settings" => options.settings = Some(value()?.clone()),
                 "--continue" => options.carry_on = true,
                 "--autosave-seconds" => {

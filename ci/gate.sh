@@ -656,6 +656,42 @@ fi
 rm -f "$bans" "$moderators" "$servers"
 echo "  Bo: $(sed -n 's/.*session: \(refused: .*\)/\1/p' "$out/bans-Bo.log" "$out/bans-Robert.log" | tr '\n' ' ')then welcomed, and chose the server from a list"
 
+step "dedicated server: a challenge is shared, outlasts the server and is played by another"
+# Ann lays a run out, tries it and shares it. The server is stopped and started again with the
+# same file, and Bo finds the challenge there, plays it and is given the best time.
+shared="$out/shared-challenges.txt"
+rm -rf "$shared" "$out"/shared-*.log "$out/shared-Ann" "$out/shared-Bo"
+trap stop_serving EXIT
+serve_challenges() {
+    mkfifo "$console"
+    target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 \
+        --play 34.01413,-118.49999,315 --name "The board" --challenges "$shared" \
+        < "$console" > "$1" 2>&1 &
+    serving=$!
+    exec 9> "$console"
+    bans_say "$1" 'listening on ws://'
+    address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$1" | head -n 1)"
+}
+# Has a player called $1 with the device $2 do $4 in $3 frames.
+share_as() {
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames "$3" \
+        --settings "$out/shared-$1" --connect "$address" --name "$1" --token "$2" \
+        --script "$4" > "$out/shared-$1.log" 2>&1 || true
+}
+serve_challenges "$out/shared-first.log"
+share_as Ann 9022 1900 \
+    '200:+w 430:-w 460:u 480:1 500:1 520:+w 900:-w 930:u 950:1 980:u 1000:3 1080:+w 1700:-w 1720:u 1740:5 1760:1'
+stop_serving
+grep -q 'Ann shares the challenge' "$out/shared-first.log" && grep -q '^shared 1 ' "$shared" \
+    || { echo "challenges: Ann's was not shared and kept" >&2; exit 1; }
+serve_challenges "$out/shared-second.log"
+share_as Bo 9023 1500 '200:u 220:2 260:1 300:1 380:+w 1100:-w'
+stop_serving
+trap - EXIT
+grep -q 'Bo has the best time on "My challenge"' "$out/shared-second.log" && grep -q '^best .* Bo$' "$shared" \
+    || { echo "challenges: Bo did not find and finish Ann's challenge" >&2; exit 1; }
+grep 'best time' "$out/shared-second.log" | sed 's/.*play: /  /'
+
 step "dedicated server: a desktop player over UDP on a poor line"
 # Two in a hundred datagrams are lost each way and every one is 40 ms late.
 # What the player presses must still reach the server, whose log says that
@@ -758,6 +794,26 @@ play play-watch "on foot" --settings "$out/kept-runs" --scenario beach-sprint \
     --frame-seconds 0.1 --frames 160 --script '60:u 65:2'
 said play-watch 'challenge: the best run of beach-sprint so far took ' \
     'challenge: watching your best run'
+
+step "living world: a player makes a challenge and passes it on as a file"
+# The player lays a run of two places out along the beach path, tries it and finishes it, which
+# makes it theirs to share; then a second player, with nothing kept, takes the file in and
+# plays it.
+rm -rf "$out/maker" "$out/taker" "$out/passed-on"
+passing() {
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --settings "$out/$1" \
+        --challenges "$out/passed-on" --play 34.01413,-118.49999,315 --frame-seconds 0.1 \
+        --frames "$2" --script "$3" > "$out/challenge-$1.log" 2>&1
+}
+passing maker 380 '40:+w 75:-w 80:u 82:1 84:1 90:+w 150:-w 155:u 157:1 165:u 167:3 180:+w 330:-w 340:u 342:5 344:1'
+grep -q 'challenges: You can share it now' "$out/challenge-maker.log" \
+    && grep -q 'challenges: my-challenge.scenario is in ' "$out/challenge-maker.log" \
+    && [ -s "$out/passed-on/my-challenge.scenario" ] ||
+    { echo "a player could not make a challenge and share it" >&2; exit 1; }
+passing taker 260 '40:u 42:2 50:u 52:2 54:1 56:1 70:+w 220:-w'
+grep -q 'challenges: My challenge is with your challenges' "$out/challenge-taker.log" \
+    && grep -q 'a player finished "My challenge"' "$out/challenge-taker.log" ||
+    { echo "a player could not take a challenge in and finish it" >&2; exit 1; }
 
 step "living world: from the aeroplane to the sea in one run"
 # The first clause of the phase 4 gate, whole: the player runs to the

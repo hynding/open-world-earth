@@ -1,12 +1,12 @@
-//! Lists of players, the banned and the moderators, kept in files from one
-//! run to the next.
+//! Lists of what players are and did, the banned, the moderators and the
+//! challenges they share, kept in files from one run to the next.
 
-use earth_composition::{BanList, ModeratorList};
+use earth_composition::{BanList, ChallengeList, ModeratorList};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-/// A list of players that can be kept in a file.
-pub(crate) trait PlayerList: Clone + Default + PartialEq {
+/// A list that can be kept in a file.
+pub(crate) trait KeptList: Clone + Default + PartialEq {
     /// What the list is of, for messages.
     const WHAT: &'static str;
 
@@ -17,7 +17,7 @@ pub(crate) trait PlayerList: Clone + Default + PartialEq {
     fn written(&self) -> String;
 }
 
-impl PlayerList for BanList {
+impl KeptList for BanList {
     const WHAT: &'static str = "bans";
 
     fn read(text: &str) -> Result<Self, String> {
@@ -29,7 +29,7 @@ impl PlayerList for BanList {
     }
 }
 
-impl PlayerList for ModeratorList {
+impl KeptList for ModeratorList {
     const WHAT: &'static str = "moderators";
 
     fn read(text: &str) -> Result<Self, String> {
@@ -41,14 +41,26 @@ impl PlayerList for ModeratorList {
     }
 }
 
-/// The file a server keeps a list of players in, and what it holds.
+/// The file a server keeps a list in, and what it holds.
 #[derive(Debug)]
 pub(crate) struct Kept<L> {
     file: PathBuf,
     written: L,
 }
 
-impl<L: PlayerList> Kept<L> {
+impl KeptList for ChallengeList {
+    const WHAT: &'static str = "challenges";
+
+    fn read(text: &str) -> Result<Self, String> {
+        Self::parse(text).map_err(|error| error.to_string())
+    }
+
+    fn written(&self) -> String {
+        self.to_text()
+    }
+}
+
+impl<L: KeptList> Kept<L> {
     /// Reads the list in a file; a file that is not there yet is an empty
     /// list. One that does not read is an error, so that a server never
     /// starts with its door open by mistake.
@@ -130,6 +142,22 @@ mod tests {
                 .list()
                 .holds(0xbeef)
         );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn shared_challenges_are_kept_the_same_way() {
+        let folder = folder("challenges");
+        let file = folder.join("challenges.txt");
+        let list = ChallengeList::default();
+        let mut kept = Kept::<ChallengeList>::open(&file).unwrap();
+        kept.keep(&list).unwrap();
+        // Nothing has changed, so there is nothing to write.
+        assert!(!file.exists());
+        std::fs::write(&file, list.written()).unwrap();
+        assert_eq!(Kept::<ChallengeList>::open(&file).unwrap().list(), &list);
+        std::fs::write(&file, "something else\n").unwrap();
+        assert!(Kept::<ChallengeList>::open(&file).is_err());
         std::fs::remove_dir_all(folder).unwrap();
     }
 
