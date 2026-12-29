@@ -61,4 +61,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0210](0210-runs-beside-the-settings.md) | The apps keep runs of challenges beside the settings, and a short sprint ships |
 | [0230](0230-a-page-has-helpers.md) | A page starts copies of the program in web workers, which do the heavy work of loading |
 | [0200](0200-rides-with-people-and-things-that-break.md) | The pier's rides have people on them, the drop tower moves, and steel and wooden landmarks break |
+| [0250](0250-challenges-as-files.md) | Challenges go through a folder on the desktop and downloads in a browser, and a server keeps shared ones in a file |
 | [0280](0280-mods-from-files-and-by-name.md) | Mods come from files or by name, a tool checks them, and scripts have smaller limits |

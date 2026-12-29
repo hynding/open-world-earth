@@ -115,6 +115,15 @@ watch again.
 
 `earth-server --attempt NAME` has an automatic player attempt one.
 
+To make a challenge of your own, open Challenges with U (or from the menu) and
+choose "Make a challenge from here". Go to where it is to begin and put the
+start line there, then do the same at each place to reach. Vehicle, size of the
+places, medals and name are in the same list. "Try it" takes you to its start;
+once you have finished it yourself it can be shared, with everybody on a server
+or as a file. The desktop client puts such files into the folder `challenges`
+(`--challenges FOLDER`) and takes in those it finds there; a browser downloads them and asks for them.
+A server keeps what players share with `--challenges FILE`.
+
 For the browser, build the client and serve it with the tiles beside it:
 
 ```sh
