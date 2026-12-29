@@ -18,7 +18,7 @@ ow-port-voice.workspace = true
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true
 js-sys.workspace = true
-web-sys = { workspace = true, features = ["Window", "Navigator", "Document", "Element", "Location", "console", "XmlHttpRequest", "XmlHttpRequestResponseType", "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Storage", "Performance"] }
+web-sys = { workspace = true, features = ["Window", "Navigator", "Document", "Element", "Location", "console", "XmlHttpRequest", "XmlHttpRequestResponseType", "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Storage", "Performance", "MediaQueryList"] }
 
 [dev-dependencies]
 ow-conformance.workspace = true

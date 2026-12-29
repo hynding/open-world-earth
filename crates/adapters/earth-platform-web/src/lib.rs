@@ -84,6 +84,30 @@ pub fn page_language() -> Option<String> {
     }
 }
 
+/// Whether the player told their computer or browser that they want little to move or
+/// flash. Always false outside a browser.
+pub fn page_is_to_be_calm() -> bool {
+    page_matches("(prefers-reduced-motion: reduce)")
+}
+
+/// Whether the player told their computer or browser that they want letters to stand out
+/// more. Always false outside a browser.
+pub fn page_is_to_stand_out() -> bool {
+    page_matches("(prefers-contrast: more)") || page_matches("(forced-colors: active)")
+}
+
+fn page_matches(query: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::page_matches(query)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = query;
+        false
+    }
+}
+
 /// The value of the page address's query parameter `name`, if it has one.
 /// Always `None` outside a browser.
 pub fn query_parameter(name: &str) -> Option<String> {

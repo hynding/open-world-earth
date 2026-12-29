@@ -99,6 +99,13 @@ pub(crate) fn page_language() -> Option<String> {
     web_sys::window()?.navigator().language()
 }
 
+/// Whether the browser says yes to a media query.
+pub(crate) fn page_matches(query: &str) -> bool {
+    web_sys::window()
+        .and_then(|window| window.match_media(query).ok().flatten())
+        .is_some_and(|answer| answer.matches())
+}
+
 /// The value of the page address's query parameter `name`, if it has one.
 pub(crate) fn query_parameter(name: &str) -> Option<String> {
     let search = web_sys::window()?.location().search().ok()?;
