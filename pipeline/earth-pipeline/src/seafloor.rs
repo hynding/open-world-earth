@@ -24,6 +24,9 @@ const SHELF_STARTS_M: f32 = 300.0;
 /// How much deeper the floor gets for each metre from the shore, beyond
 /// that.
 const SHELF_SLOPE: f32 = 0.008;
+/// How much deeper the floor gets for each metre from where the detailed heights end. It is
+/// steep, so that no shallows show out at sea from above.
+const END_SLOPE: f32 = 0.12;
 /// How much deeper the floor of a harbour gets for each metre from its wall, and how deep it is
 /// dug, in metres.
 const HARBOUR_SLOPE: f32 = 0.4;
@@ -43,16 +46,17 @@ pub struct SeaFloor {
     rows: usize,
     /// Metres to the nearest land for each grid point, in rows from the
     /// south; zero on land.
-    distance_m: Vec<f32>,
+    from_land_m: Vec<f32>,
+    /// The same to the nearest place with no data and to the edge of the area.
+    from_end_m: Vec<f32>,
     harbours: Harbours,
 }
 
 impl SeaFloor {
     /// Measures the sea inside `area`. `height_m` gives the detailed height
     /// at a latitude and longitude in degrees, or `None` where there is no
-    /// data. Places with no data and everything outside the area count as
-    /// land, so the floor rises back to the surface at the edge of what is
-    /// known and meets the flat sea beyond it. The water of `harbours` is sea where a survey
+    /// data. The floor rises back to the surface at the edge of what is
+    /// known, steeply, and meets the flat sea beyond it. The water of `harbours` is sea where a survey
     /// has it a little higher.
     pub fn new(
         area: &GeoRect,
@@ -66,9 +70,8 @@ impl SeaFloor {
         let step_lon = step_lat / middle.cos().max(0.01);
         let rows = ((area.height_rad().to_degrees() / step_lat).ceil() as usize + 1).max(2);
         let columns = ((area.width_rad().to_degrees() / step_lon).ceil() as usize + 1).max(2);
-        // Chamfer distance in two sweeps; edges start as land.
-        let far = u32::MAX / 2;
-        let mut steps = vec![far; rows * columns];
+        let mut land = vec![false; rows * columns];
+        let mut end = vec![false; rows * columns];
         let at_most = |row: usize, column: usize, most_m: f32| {
             height_m(
                 south_deg + row as f64 * step_lat,
@@ -95,50 +98,32 @@ impl SeaFloor {
                         ]
                         .into_iter()
                         .all(|(row, column)| at_most(row, column, SHEET_AT_OR_BELOW_M)));
-                if !sea {
-                    steps[row * columns + column] = 0;
-                }
-            }
-        }
-        let (straight, diagonal) = CHAMFER;
-        for row in 1..rows {
-            for column in 1..columns - 1 {
+                let is_known = !edge && at_most(row, column, f32::INFINITY);
                 let at = row * columns + column;
-                let best = (steps[at - 1] + straight)
-                    .min(steps[at - columns] + straight)
-                    .min(steps[at - columns - 1] + diagonal)
-                    .min(steps[at - columns + 1] + diagonal);
-                steps[at] = steps[at].min(best);
+                (land[at], end[at]) = (is_known && !sea, !is_known);
             }
         }
-        for row in (0..rows - 1).rev() {
-            for column in (1..columns - 1).rev() {
-                let at = row * columns + column;
-                let best = (steps[at + 1] + straight)
-                    .min(steps[at + columns] + straight)
-                    .min(steps[at + columns + 1] + diagonal)
-                    .min(steps[at + columns - 1] + diagonal);
-                steps[at] = steps[at].min(best);
-            }
-        }
-        let distance_m = steps
-            .into_iter()
-            .map(|count| (f64::from(count.min(far)) / f64::from(straight) * CELL_M) as f32)
-            .collect();
         Self {
             west_deg,
             south_deg,
             step_deg: (step_lon, step_lat),
             columns,
             rows,
-            distance_m,
+            from_land_m: distances_m(&land, columns),
+            from_end_m: distances_m(&end, columns),
             harbours,
         }
     }
 
-    /// The distance to the nearest land in metres at a position in degrees:
-    /// zero on land and outside the area.
+    /// The distance to the nearest land, or to the end of what is known if that is nearer, in
+    /// metres at a position in degrees: zero on land and outside the area.
     pub fn distance_m(&self, latitude_deg: f64, longitude_deg: f64) -> f32 {
+        let of = |grid| self.distance_in(grid, latitude_deg, longitude_deg);
+        of(&self.from_land_m).min(of(&self.from_end_m))
+    }
+
+    /// The distance at a position in degrees in one of the grids, in metres: zero outside.
+    fn distance_in(&self, grid: &[f32], latitude_deg: f64, longitude_deg: f64) -> f32 {
         let x = (longitude_deg - self.west_deg) / self.step_deg.0;
         let y = (latitude_deg - self.south_deg) / self.step_deg.1;
         if !(x >= 0.0 && y >= 0.0) {
@@ -150,8 +135,7 @@ impl SeaFloor {
         }
         let (u, v) = ((x - x.floor()) as f32, (y - y.floor()) as f32);
         let at = |column: usize, row: usize| {
-            self.distance_m
-                .get(row * self.columns + column)
+            grid.get(row * self.columns + column)
                 .copied()
                 .unwrap_or(0.0)
         };
@@ -172,8 +156,9 @@ impl SeaFloor {
     /// The depth of the modelled floor below the sea's surface in metres,
     /// zero on land and at the water's edge.
     pub fn depth_m(&self, latitude_deg: f64, longitude_deg: f64) -> f32 {
-        let distance_m = self.distance_m(latitude_deg, longitude_deg);
-        let depth_m = depth_at_m(distance_m);
+        let of = |grid| self.distance_in(grid, latitude_deg, longitude_deg);
+        let distance_m = of(&self.from_land_m);
+        let depth_m = depth_at_m(distance_m).min(of(&self.from_end_m) * END_SLOPE);
         if depth_m > 0.0 && self.harbours.holds((longitude_deg, latitude_deg)) {
             // Dug out up to its walls, so that boats float at any tide.
             depth_m.max((distance_m * HARBOUR_SLOPE).min(HARBOUR_DEEP_M))
@@ -181,6 +166,39 @@ impl SeaFloor {
             depth_m
         }
     }
+}
+
+/// How far each point of a grid with so many columns is from the nearest that is marked, in
+/// metres: a chamfer distance in two sweeps. Very far where none is.
+fn distances_m(marked: &[bool], columns: usize) -> Vec<f32> {
+    let far = u32::MAX / 2;
+    let rows = marked.len() / columns.max(1);
+    let mut steps: Vec<u32> = marked.iter().map(|at| if *at { 0 } else { far }).collect();
+    let (straight, diagonal) = CHAMFER;
+    for row in 1..rows {
+        for column in 1..columns - 1 {
+            let at = row * columns + column;
+            let best = (steps[at - 1] + straight)
+                .min(steps[at - columns] + straight)
+                .min(steps[at - columns - 1] + diagonal)
+                .min(steps[at - columns + 1] + diagonal);
+            steps[at] = steps[at].min(best);
+        }
+    }
+    for row in (0..rows - 1).rev() {
+        for column in (1..columns - 1).rev() {
+            let at = row * columns + column;
+            let best = (steps[at + 1] + straight)
+                .min(steps[at + columns] + straight)
+                .min(steps[at + columns + 1] + diagonal)
+                .min(steps[at + columns - 1] + diagonal);
+            steps[at] = steps[at].min(best);
+        }
+    }
+    steps
+        .into_iter()
+        .map(|count| (f64::from(count.min(far)) / f64::from(straight) * CELL_M) as f32)
+        .collect()
 }
 
 /// The modelled depth, in metres, at a distance from the shore in metres.
@@ -257,7 +275,9 @@ mod tests {
     fn the_floor_comes_back_up_at_the_edge_of_what_is_known() {
         let floor = SeaFloor::new(&area(), Harbours::default(), coast);
         // Just inside the southern edge, far from the coast, it is shallow.
-        assert!(floor.depth_m(33.9803, -118.5) < 1.5);
+        assert!(floor.depth_m(33.98005, -118.5) < 1.5);
+        // But not from far off: 300 m inside it is nearly as deep as the coast has it.
+        assert!(floor.depth_m(33.9827, -118.5) > 20.0);
         // Outside the area there is none.
         assert_eq!(floor.depth_m(33.9, -118.5), 0.0);
         assert_eq!(floor.depth_m(34.0, -118.6), 0.0);
