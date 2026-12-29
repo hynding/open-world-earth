@@ -470,10 +470,19 @@ play play-find-pad "on foot" --play shop --frame-seconds 0.1 --frames 197 \
         164:pad.south 166:pad.up 168:pad.left 170:pad.south 172:pad.start'
 said play-find-pad 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 # The player takes out the phone, looks at the weather and calls a cab to the
-# beach.
+# beach, where cabs are not seen to drive.
 play play-phone "on foot" --play shop --frame-seconds 0.1 --frames 300 \
-    --script '110:n 114:1 118:9 122:3 126:2' --rule economy.starting_money=60
+    --script '110:n 114:1 118:9 122:3 126:2' --rule economy.starting_money=60 \
+    --rule cab.drives=0
 said play-phone 'play: a cab took a player to Santa Monica Beach for \$[0-9.]*'
+# A cab comes along the streets, the player walks up to it and gets in, and it drives off
+# with them.
+play play-cab "riding a bus" --play 34.031433,-118.497671,199 --frame-seconds 0.1 --frames 1000 \
+    --script '110:n 122:3 126:2 600:+w 650:-w 660:e' --rule economy.starting_money=90 \
+    --rule time.fixed_hour=11 --rule traffic.parked_share=0
+said play-cab 'play: a cab set out [0-9]* m from a player' \
+    'play: a cab stands at .*, [0-9]* m from the player who called it' \
+    'play: a player got on a cab' 'play: still riding a bus at .* further on'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
@@ -1118,6 +1127,21 @@ play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
     --rule street.mail_days_a_week=7
 said play-mail 'play: a mail carrier is on their round at ' \
     'play: a mail carrier left the mail at a house'
+
+step "events: people shop and stop to talk"
+# At noon on the Third Street Promenade the player walks up to people who know each other.
+play play-shoppers "on foot" --play 34.01628,-118.49685,135 --weather clear \
+    --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=12.6 \
+    --rule street.markets=0 --script '30:+w 118:-w'
+said play-shoppers 'play: somebody goes into a shop, at ' \
+    'play: two people stop to talk, at '
+
+step "events: somebody leaves their house"
+# In the morning somebody comes out of the front door before the player, and down the path.
+play play-leaves-home "on foot" --play 34.032435,-118.497395,218 --weather clear \
+    --frame-seconds 0.1 --frames 88 --rule time.fixed_hour=8 \
+    --rule daily.sets_out_every_s=3
+said play-leaves-home 'play: somebody comes out of their house, at '
 
 step "events: a street sweeper"
 # Two working days after the bins a sweeper goes along the streets with houses.
