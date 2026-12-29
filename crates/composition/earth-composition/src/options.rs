@@ -1,9 +1,11 @@
 //! The choices a person can make when starting a client, shared by the
 //! command line and the page address.
 
+use crate::mods::{SHIPPED as SHIPPED_MODS, shipped_mod};
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::{Geodetic, great_circle_distance_m};
+use ow_mods::{MOST_MODS, Mod};
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
@@ -65,6 +67,8 @@ pub struct EarthOptions {
     pub weather_seed: u64,
     /// Rules laid over the presets, under the scenario's own.
     pub rules: RuleSet,
+    /// The mods laid over the world, in the order they were given.
+    pub mods: Vec<Mod>,
     /// Which engine simulates bodies where this app simulates any.
     pub physics: PhysicsChoice,
     /// When the player is heard by those nearby, in a session with others.
@@ -209,6 +213,7 @@ impl Default for EarthOptions {
             weather_seed: 0,
             carries: Vec::new(),
             rules: RuleSet::new(),
+            mods: Vec::new(),
             physics: PhysicsChoice::default(),
             voice: VoiceMode::default(),
             hearing: Hearing::default(),
@@ -297,7 +302,13 @@ impl EarthOptions {
                                              follow (default: 0)
   rule NAME=VALUE                            set one rule of the simulation,
                                              such as traffic.density=2; may
-                                             be given many times";
+                                             be given many times
+  mod NAME[,NAME...]                         lay a mod that ships over the
+                                             world: skate-plaza, quiet-streets
+                                             or surveyor. The later has its way
+                                             where two set the same thing. On
+                                             the server and the desktop also a
+                                             file, and given many times";
 
     /// Sets one option by name. A value that cannot be understood is
     /// reported and changes nothing.
@@ -489,6 +500,16 @@ impl EarthOptions {
                     .set(name, number)
                     .map_err(|error| format!("rule {value:?}: {error}"))?;
             }
+            "mod" => {
+                for name in value.split(',') {
+                    let it = shipped_mod(name.trim()).ok_or_else(|| {
+                        let shipped: Vec<&str> =
+                            SHIPPED_MODS.iter().map(|(name, _)| *name).collect();
+                        format!("mod is {}, not {name:?}", shipped.join(", "))
+                    })?;
+                    self.add_mod(it)?;
+                }
+            }
             other => return Err(format!("unknown option {other:?}")),
         }
         Ok(())
@@ -507,6 +528,42 @@ impl EarthOptions {
                 | "captions"
                 | "mono"
         )
+    }
+
+    /// Lays a mod over those there are already.
+    pub fn add_mod(&mut self, it: Mod) -> Result<(), String> {
+        if self.mods.len() >= MOST_MODS {
+            return Err(format!("a world has at most {MOST_MODS} mods"));
+        }
+        if self.mods.iter().any(|other| other.id == it.id) {
+            return Err(format!("the mod {} is given twice", it.id));
+        }
+        self.mods.push(it);
+        Ok(())
+    }
+
+    /// Lays the mod written in `text`, in the mod file format, over those
+    /// there are already.
+    pub fn add_mod_text(&mut self, text: &str) -> Result<(), String> {
+        let it = Mod::parse(text).map_err(|error| format!("the mod does not read: {error}"))?;
+        self.add_mod(it)
+    }
+
+    /// Lays the mod that ships under a name, or the one in the file `read`
+    /// reads, over those there are already.
+    pub fn add_mod_named(
+        &mut self,
+        named: &str,
+        read: impl FnOnce(&str) -> std::io::Result<String>,
+    ) -> Result<(), String> {
+        if let Some(it) = shipped_mod(named) {
+            return self.add_mod(it);
+        }
+        let text = read(named).map_err(|error| {
+            format!("{named} is neither a mod that ships nor a file that reads: {error}")
+        })?;
+        self.add_mod_text(&text)
+            .map_err(|problem| format!("{named}: {problem}"))
     }
 
     /// Plays the scenario written in `text`, in the scenario file format;
@@ -713,6 +770,7 @@ impl EarthOptions {
         config.record = self.record;
         config.load = self.load.clone();
         config.rules = self.rules.clone();
+        config.mods = self.mods.clone();
         config.area = self.area;
         config.neighbours = self.neighbours.clone();
         config.wheels = self.wheels();

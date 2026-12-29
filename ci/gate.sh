@@ -34,6 +34,7 @@
 #      part of it, more cars at the rush than at night and people out by
 #      day. And the whole run of the phase 4 gate: from the aeroplane at
 #      the airport to freefall, wingsuit, parachute and the sea.
+#      A mod is used, and its recording played back.
 #      A challenge is run, and a second client finds the run and shows it.
 #   8. Damage: a player drives a car into a young tree in Ocean Park and
 #      brings it down, and the game is saved on the way out. A second run
@@ -785,6 +786,26 @@ if grep -q '^\[\(warning\|error\)\]' "$out/server-replay.err"; then
 fi
 grep -q 'the replay matched the recording' "$out/server-replay.log"
 sed 's/^/  /' "$out/server-replay.log"
+
+step "living world: a mod is used, recorded and played back"
+# The skate plaza that ships: its stand lends the player a board, and a
+# recording that holds the mod comes to the same world without its file. A mod
+# with a fault is found before it is played.
+rm -f "$out/mod.owrp"
+target/debug/earth-server --check-mod mods/skate-plaza.mod > "$out/check-mod.log"
+printf 'mod bad\ntitle Bad\nversion 1\nfor 1\nrules\ntrafic.density 1\nend rules\n' > "$out/bad.mod"
+if target/debug/earth-server --check-mod "$out/bad.mod" > /dev/null 2> "$out/bad-mod.log"; then
+    echo "a mod with a rule that is not there passed" >&2
+    exit 1
+fi
+grep -q 'there is no rule trafic.density' "$out/bad-mod.log"
+play play-mod "on foot" --play 34.0113666,-118.4983865,225 --mod skate-plaza --mod quiet-streets \
+    --record "$out/mod.owrp" --frame-seconds 0.1 --frames 200 --script '150:e'
+said play-mod 'mods: skate-plaza 1.0.0 is in use' 'session: Mods in this world: Skate plaza, Quiet streets' \
+    'mods: skate-plaza: a board is lent'
+target/debug/earth-server --replay "$out/mod.owrp" --tiles "$tiles" > "$out/server-mod-replay.log" \
+    2> "$out/server-mod-replay.err"
+echo "  $(tail -1 "$out/server-mod-replay.log")"
 
 step "living world: every timed scenario can be finished"
 ci/scenarios.sh "$out/scenarios"

@@ -37,6 +37,7 @@ ow-runtime = { git = "https://github.com/hynding/open-world", rev = "3b9728ed0fe
 ow-port-physics = { git = "https://github.com/hynding/open-world", rev = "3b9728ed0fe431f1c1c1058681427ee75a76d66d" }
 ow-port-audio = { git = "https://github.com/hynding/open-world", rev = "3b9728ed0fe431f1c1c1058681427ee75a76d66d" }
 ow-scenario = { git = "https://github.com/hynding/open-world", rev = "3b9728ed0fe431f1c1c1058681427ee75a76d66d" }
+ow-mods = { git = "https://github.com/hynding/open-world", rev = "3b9728ed0fe431f1c1c1058681427ee75a76d66d" }
 ow-port-script = { git = "https://github.com/hynding/open-world", rev = "3b9728ed0fe431f1c1c1058681427ee75a76d66d" }
 ow-weather = { git = "https://github.com/hynding/open-world", rev = "3b9728ed0fe431f1c1c1058681427ee75a76d66d" }
 ow-rules = { git = "https://github.com/hynding/open-world", rev = "3b9728ed0fe431f1c1c1058681427ee75a76d66d" }

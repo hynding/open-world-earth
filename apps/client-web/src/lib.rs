@@ -43,6 +43,7 @@ pub const OPTION_NAMES: [&str; 17] = [
     "no-names",
     "play",
     "scenario",
+    "mod",
     "arcade",
     "aloft",
     "carry",

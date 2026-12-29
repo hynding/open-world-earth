@@ -6,6 +6,7 @@
 
 mod delayed;
 mod fallback;
+pub mod mods;
 mod options;
 pub mod places;
 pub mod scenarios;
