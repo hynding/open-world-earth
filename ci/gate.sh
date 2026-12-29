@@ -391,7 +391,7 @@ went_through play-wheel "on foot"
 # The roller coaster beside it: once the pier is drawn, the player climbs the
 # steps to the platform, waits for the train, which is in from 57 to 92
 # seconds of play, and is carried up the lift.
-play play-coaster "riding the roller coaster" --play coaster --frame-seconds 0.133 --frames 790 \
+play play-coaster "on a fairground ride" --play coaster --frame-seconds 0.133 --frames 790 \
     --time 2024-09-04T22:30Z --script '250:+w 283:-w 480:e'
 went_through play-coaster "on foot"
 # The hall of the carousel on the same pier: in through the front door, up on

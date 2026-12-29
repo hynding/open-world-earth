@@ -32,6 +32,7 @@ ow-world = { git = "https://github.com/hynding/open-world", rev = "710be485c8ec9
 ow-sky = { git = "https://github.com/hynding/open-world", rev = "710be485c8ec9feab349e9272b8cdaf423283014" }
 ow-null = { git = "https://github.com/hynding/open-world", rev = "710be485c8ec9feab349e9272b8cdaf423283014" }
 ow-assembly = { git = "https://github.com/hynding/open-world", rev = "710be485c8ec9feab349e9272b8cdaf423283014" }
+ow-destruction = { git = "https://github.com/hynding/open-world", rev = "710be485c8ec9feab349e9272b8cdaf423283014" }
 ow-runtime = { git = "https://github.com/hynding/open-world", rev = "710be485c8ec9feab349e9272b8cdaf423283014" }
 ow-port-physics = { git = "https://github.com/hynding/open-world", rev = "710be485c8ec9feab349e9272b8cdaf423283014" }
 ow-port-audio = { git = "https://github.com/hynding/open-world", rev = "710be485c8ec9feab349e9272b8cdaf423283014" }
