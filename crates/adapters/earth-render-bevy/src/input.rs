@@ -163,6 +163,42 @@ fn gamepad_axis(axis: BevyAxis) -> Option<GamepadAxis> {
     })
 }
 
+/// The number an axis goes by among those of its device. What gamepads have comes first, and
+/// then what a device counts for itself.
+fn axis_number(axis: BevyAxis) -> u32 {
+    /// Set in the numbers a device counts for itself, which can be any.
+    const ITS_OWN: u32 = 1 << 31;
+    match axis {
+        BevyAxis::LeftStickX => 0,
+        BevyAxis::LeftStickY => 1,
+        BevyAxis::LeftZ => 2,
+        BevyAxis::RightStickX => 3,
+        BevyAxis::RightStickY => 4,
+        BevyAxis::RightZ => 5,
+        BevyAxis::Other(code) => ITS_OWN | code,
+    }
+}
+
+/// The same for a trigger, which some pedals pass for.
+fn trigger_number(button: BevyButton) -> Option<u32> {
+    match button {
+        BevyButton::LeftTrigger2 => Some(6),
+        BevyButton::RightTrigger2 => Some(7),
+        _ => None,
+    }
+}
+
+/// The number of a make and model: what its plug says, or else one made of its name.
+fn make_of(name: &str, vendor: Option<u16>, product: Option<u16>) -> u32 {
+    if let (Some(vendor), Some(product)) = (vendor, product) {
+        return u32::from(vendor) << 16 | u32::from(product);
+    }
+    // Fowler, Noll and Vo's hash.
+    name.bytes().fold(0x811c_9dc5, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
+
 fn touch_phase(phase: BevyPhase) -> TouchPhase {
     match phase {
         BevyPhase::Started => TouchPhase::Started,
@@ -177,6 +213,8 @@ pub(crate) struct Handhelds<'w, 's> {
     /// The gamepads that have done something, in the order they first did:
     /// a gamepad is called by its place here.
     known: Local<'s, Vec<Entity>>,
+    /// The make of each that said what it is.
+    makes: Local<'s, Vec<(Entity, u32)>>,
     connections: MessageReader<'w, 's, GamepadConnectionEvent>,
     buttons: MessageReader<'w, 's, RawGamepadButtonChangedEvent>,
     axes: MessageReader<'w, 's, RawGamepadAxisChangedEvent>,
@@ -197,12 +235,43 @@ fn number(known: &mut Vec<Entity>, gamepad: Entity) -> u8 {
 
 impl Handhelds<'_, '_> {
     fn collect(&mut self, events: &mut Vec<InputEvent>) {
+        let connections: Vec<GamepadConnectionEvent> = self.connections.read().cloned().collect();
+        for event in &connections {
+            if let GamepadConnection::Connected {
+                name,
+                vendor_id,
+                product_id,
+            } = &event.connection
+            {
+                let make = make_of(name, *vendor_id, *product_id);
+                self.makes.retain(|(known, _)| *known != event.gamepad);
+                self.makes.push((event.gamepad, make));
+            }
+        }
+        let make = |makes: &[(Entity, u32)], gamepad: Entity| {
+            let known = makes.iter().find(|(known, _)| *known == gamepad);
+            known.map_or(0, |(_, make)| *make)
+        };
         for event in self.buttons.read() {
             let gamepad = number(&mut self.known, event.gamepad);
+            if let Some(axis) = trigger_number(event.button) {
+                events.push(InputEvent::DeviceAxis {
+                    gamepad,
+                    make: make(&self.makes, event.gamepad),
+                    axis,
+                    value: event.value,
+                });
+            }
             events.extend(from_button(gamepad, event.button, event.value));
         }
         for event in self.axes.read() {
             let gamepad = number(&mut self.known, event.gamepad);
+            events.push(InputEvent::DeviceAxis {
+                gamepad,
+                make: make(&self.makes, event.gamepad),
+                axis: axis_number(event.axis),
+                value: event.value,
+            });
             if let Some(axis) = gamepad_axis(event.axis) {
                 events.push(InputEvent::GamepadAxis {
                     gamepad,
@@ -211,12 +280,13 @@ impl Handhelds<'_, '_> {
                 });
             }
         }
-        for event in self.connections.read() {
+        for event in connections {
             if event.connection != GamepadConnection::Disconnected {
                 continue;
             }
             // One that is unplugged holds nothing down.
             let gamepad = number(&mut self.known, event.gamepad);
+            events.push(InputEvent::DeviceGone { gamepad });
             for button in BevyButton::all() {
                 events.extend(from_button(gamepad, button, 0.0));
             }
@@ -347,6 +417,16 @@ mod tests {
     }
 
     #[test]
+    fn a_make_is_known_by_its_plug_or_its_name() {
+        assert_eq!(make_of("Wheel", Some(0x046d), Some(0xc24f)), 0x046d_c24f);
+        assert_eq!(
+            make_of("Wheel", None, None),
+            make_of("Wheel", None, Some(1))
+        );
+        assert_ne!(make_of("Wheel", None, None), make_of("Stick", None, None));
+    }
+
+    #[test]
     fn a_window_passes_on_fingers_and_gamepads() {
         let mut app = App::new();
         let shared = SharedHandle::new(NullPlatform::new().capabilities(), Viewport::default());
@@ -377,15 +457,42 @@ mod tests {
                 BevyAxis::LeftStickY,
                 -0.5,
             ));
+        // A pedal that no gamepad has.
+        app.world_mut()
+            .write_message(RawGamepadAxisChangedEvent::new(
+                pad,
+                BevyAxis::Other(9),
+                1.0,
+            ));
+        app.world_mut().write_message(GamepadConnectionEvent::new(
+            pad,
+            GamepadConnection::Connected {
+                name: "Wheel".to_owned(),
+                vendor_id: Some(0x046d),
+                product_id: Some(0xc24f),
+            },
+        ));
         app.update();
         let seen = std::mem::take(&mut app.world().resource::<SharedResource>().0.lock().input);
         assert_eq!(
             seen,
             vec![
+                InputEvent::DeviceAxis {
+                    gamepad: 0,
+                    make: 0x046d_c24f,
+                    axis: 1,
+                    value: -0.5
+                },
                 InputEvent::GamepadAxis {
                     gamepad: 0,
                     axis: GamepadAxis::LeftStickY,
                     value: -0.5
+                },
+                InputEvent::DeviceAxis {
+                    gamepad: 0,
+                    make: 0x046d_c24f,
+                    axis: 0x8000_0009,
+                    value: 1.0
                 },
                 InputEvent::Touch {
                     id: 5,

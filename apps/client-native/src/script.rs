@@ -83,6 +83,21 @@ fn axis_moved(text: &str) -> Option<InputEvent> {
         })
 }
 
+/// Reads `wheel.2=-1`: an axis of a steering wheel or a flight stick brought to a place. It is
+/// a second device beside the gamepad, of a make of its own.
+fn lever_moved(text: &str) -> Option<InputEvent> {
+    let (axis, value) = text.strip_prefix("wheel.")?.split_once('=')?;
+    let value: f32 = value.parse().ok()?;
+    (-1.0..=1.0)
+        .contains(&value)
+        .then_some(InputEvent::DeviceAxis {
+            gamepad: 1,
+            make: 1,
+            axis: axis.parse().ok()?,
+            value,
+        })
+}
+
 /// Reads `finger1@400,500`: a finger at a place in logical pixels.
 fn finger(text: &str, phase: TouchPhase) -> Option<InputEvent> {
     let (id, at) = text.strip_prefix("finger")?.split_once('@')?;
@@ -171,7 +186,8 @@ fn key_named(name: &str) -> Option<Key> {
 /// Reads a script such as `60:+w 300:-w 320:e`: at each frame, `+` holds a
 /// key down, `-` lets it go, and a bare key is pressed and let go on the
 /// next frame. `pad.south` and the like are buttons of a gamepad, and
-/// `pad.ly=0.5` brings a stick or a trigger to a place. `+finger1@400,500`
+/// `pad.ly=0.5` brings a stick or a trigger to a place, as `wheel.2=-1` does an axis of a
+/// steering wheel or a flight stick. `+finger1@400,500`
 /// puts a finger on the screen, a bare one moves it and `-` takes it off.
 /// `click@400,500` brings the pointer there and presses its button.
 pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
@@ -190,7 +206,9 @@ pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
             [false] => TouchPhase::Ended,
             _ => TouchPhase::Moved,
         };
-        let once = finger(name, phase).or_else(|| axis_moved(action));
+        let once = finger(name, phase)
+            .or_else(|| axis_moved(action))
+            .or_else(|| lever_moved(action));
         if let Some(event) = once {
             strokes.push(Stroke { frame, event });
             continue;

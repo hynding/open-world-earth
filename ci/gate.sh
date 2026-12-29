@@ -307,6 +307,13 @@ said() {
         fi
     done
 }
+# Fails if the log of the capture named $1 has a line matching the pattern $2.
+did_not_say() {
+    if grep "$2" "$out/native-$1.log" >&2; then
+        echo "$1: the log says: $2" >&2
+        exit 1
+    fi
+}
 fi
 
 if wanted desktop || [ "$part" = play ]; then
@@ -318,6 +325,14 @@ play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
     --script '100:+w 100:+shift'
 play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+# A steering wheel with pedals that rest at one end is shown to the game in the
+# settings, and then drives the car.
+play play-steering-wheel "driving" --play street --frame-seconds 0.1 --frames 200 \
+    --script '10:o 13:3 16:9 19:1 22:wheel.0=0 23:wheel.0=1 34:wheel.0=0
+        36:wheel.2=0.98 37:wheel.2=0 38:wheel.2=-1 48:wheel.2=1
+        50:wheel.5=0.98 52:wheel.5=-1 62:wheel.5=1 64:0 66:0
+        100:+w 100:+d 125:-w 125:-d 128:e 135:wheel.2=-1'
+said play-steering-wheel 'play: still driving at .* m further on'
 # Phase 4, stage 1: the gear, the vehicles and the way down from the sky.
 play play-jetpack "on a jetpack" --play beach --frame-seconds 0.1 --frames 200 \
     --script '100:f 105:+space 150:-space 150:+w'
@@ -479,12 +494,15 @@ play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1
     --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
 said play-tree-fire 'play: a fire engine came after [0-9]* s' 'play: a fire crew put out a tree'
 # The player lifts a crate off the road, sets it down behind the parked car,
-# ties the two together with a rope from the bag and drives off with it.
-play play-tow "driving" --play street --carry rope --frame-seconds 0.1 --frames 420 \
+# ties the two together with a rope from the bag and drives off with it. The
+# picture is of the road: nobody steers, and further on the car meets a tree.
+play play-tow "driving" --play street --carry rope --frame-seconds 0.1 --frames 355 \
     --weather clear --rule economy.starter_gear=0 --rule traffic.density=0 \
     --script '60:+w 74:-w 85:+a 97:-a 110:+c 114:e 125:-c 130:+s 145:-s 150:+d 172:-d 180:e
               200:i 205:1 210:i 215:+d 221:-d 230:+w 246:-w 262:i 267:1 272:i 280:e 285:+w'
-said play-tow 'play: a player lifted something of' 'play: a player tied a rope between two things'
+said play-tow 'play: a player lifted something of' 'play: a player tied a rope between two things' \
+    'play: still driving at .* m further on'
+did_not_say play-tow 'in a crash'
 fi
 
 if wanted desktop; then
@@ -938,14 +956,14 @@ said play-police 'play: a police car set out [0-9]* m from a player' \
     'play: an officer who set out [0-9]* m away reached a player after [0-9]* s'
 
 step "events: an ice cream from the truck"
-# On a warm afternoon the player waits in a street with houses. The truck
-# stops for them, they turn and walk up to its window, and buy one.
+# On a warm afternoon the truck stops in a street with houses, and people come out and stand
+# in line. The player walks along the street to its window, and buys one.
 play play-ice-cream "on foot" --play 34.030702,-118.497222,316 --weather clear \
-    --frame-seconds 0.1 --frames 426 --rule time.fixed_hour=15 \
+    --frame-seconds 0.1 --frames 306 --rule time.fixed_hour=15 \
     --rule traffic.density=0 --rule traffic.parked_share=0 \
-    --rule ice_cream.stands_s=8 \
-    --script '30:+w 110:-w 345:+right 357:-right 358:+w 370:-w 418:e'
+    --script '30:+w 234:-w 236:+right 248:-right 249:+w 255:-w 290:e'
 said play-ice-cream 'play: an ice cream truck is on its round at ' \
+    'play: people line up at an ice cream truck, at ' \
     'play: a player bought an ice cream for \$4.00'
 
 step "events: a game of volleyball on the sand"
