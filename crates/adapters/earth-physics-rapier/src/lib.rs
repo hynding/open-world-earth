@@ -687,7 +687,7 @@ mod tests {
         check_carousel, check_charging, check_climb, check_collection, check_collide,
         check_company, check_concert, check_craft_lead, check_crash, check_crossing,
         check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
-        check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
+        check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
         check_escalator, check_fares, check_fence, check_fence_by_hand, check_fetch, check_film,
         check_fire, check_fishing, check_garage, check_garden_wall, check_gas, check_gear,
         check_golf, check_handover, check_haul, check_haulout, check_helicopter, check_home,
@@ -698,13 +698,14 @@ mod tests {
         check_phone, check_pile, check_play, check_pool, check_power_pole, check_pursuit,
         check_quake, check_race, check_ragdoll, check_refresh, check_rescue, check_rewind,
         check_riders, check_rip, check_round, check_sail, check_scooter, check_seaplane,
-        check_session, check_shared, check_shove, check_skateboard, check_slide, check_snakes,
-        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
-        check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
-        check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
-        check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
-        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
-        check_window_shot, check_windsurfer, check_works, check_yard_sale,
+        check_session, check_shared, check_shove, check_skateboard, check_skunks, check_slide,
+        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
+        check_stands, check_street_things, check_strike, check_sub, check_surf, check_surge,
+        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
+        check_town, check_train, check_tram, check_tram_riders, check_truck, check_tunnel,
+        check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
+        check_waves, check_wheel, check_window_shot, check_windsurfer, check_works,
+        check_yard_sale,
     };
 
     #[test]
@@ -991,6 +992,24 @@ mod tests {
     fn a_cab_comes_and_drives_a_player() {
         let report = check_cab(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.took_s.1 > 10.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_thief_is_caught_and_the_bag_brought_back() {
+        let report = check_theft(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.reward_cents > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_metal_detector_finds_what_somebody_lost() {
+        let report = check_detector(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.spadefuls > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_skunk_sprays_who_comes_too_near() {
+        let report = check_skunks(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!((0.3..3.0).contains(&report.sprayed_at_m), "{report:?}");
     }
 
     #[test]
