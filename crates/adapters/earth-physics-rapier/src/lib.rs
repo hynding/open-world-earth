@@ -698,7 +698,7 @@ mod tests {
         check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_rescue,
         check_rewind, check_riders, check_rip, check_round, check_sail, check_scooter,
         check_seaplane, check_session, check_shared, check_shove, check_skateboard, check_slide,
-        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
+        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_golf,
         check_stands, check_street_things, check_strike, check_sub, check_surf, check_surge,
         check_swim_lead, check_thicket, check_tide, check_together, check_tow, check_town,
         check_train, check_tram, check_tram_riders, check_truck, check_tunnel, check_voice,
@@ -1370,6 +1370,12 @@ mod tests {
     fn a_player_runs_two_laps_among_others() {
         let report = check_laps(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.runners > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_plays_a_hole_of_golf() {
+        let report = check_golf(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!((1..=8).contains(&report.strokes), "{report:?}");
     }
 
     #[test]
