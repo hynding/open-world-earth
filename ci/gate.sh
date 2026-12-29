@@ -34,6 +34,7 @@
 #      part of it, more cars at the rush than at night and people out by
 #      day. And the whole run of the phase 4 gate: from the aeroplane at
 #      the airport to freefall, wingsuit, parachute and the sea.
+#      A challenge is run, and a second client finds the run and shows it.
 #   8. Damage: a player drives a car into a young tree in Ocean Park and
 #      brings it down, and the game is saved on the way out. A second run
 #      carries on from the save and must find the tree still down without
@@ -737,6 +738,21 @@ sed 's/^/  /' "$out/server-replay.log"
 
 step "living world: every timed scenario can be finished"
 ci/scenarios.sh "$out/scenarios"
+
+step "living world: a run is kept, and watched again another day"
+# The player sprints out along the beach path and back with nothing drawn, and the run is
+# kept. A second client finds it, and the player watches it from the list.
+rm -rf "$out/kept-runs"
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --settings "$out/kept-runs" --scenario beach-sprint --frame-seconds 0.1 --frames 640 \
+    --script "30:+w 30:+shift 288:-w 292:+left 309:-left 310:pad.rx=-0.4745 312:pad.rx=0 314:+w" \
+    > "$out/kept-run.log" 2>&1
+grep -q 'challenge: the run of beach-sprint took .*; kept as the best and last' "$out/kept-run.log" ||
+    { echo "the sprint was not finished, or its run was not kept" >&2; exit 1; }
+play play-watch "on foot" --settings "$out/kept-runs" --scenario beach-sprint \
+    --frame-seconds 0.1 --frames 160 --script '60:u 65:2'
+said play-watch 'challenge: the best run of beach-sprint so far took ' \
+    'challenge: watching your best run'
 
 step "living world: from the aeroplane to the sea in one run"
 # The first clause of the phase 4 gate, whole: the player runs to the

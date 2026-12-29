@@ -1,0 +1,12 @@
+scenario beach-sprint
+title Beach path sprint
+start 34.01413 -118.49999 315
+limit 160
+medal gold 56
+medal silver 69
+medal bronze 90
+step reach 34.01424 -118.50012 5 | Go to the start line on the beach path.
+step reach 34.01466 -118.50062 5 | Run north along the path.
+step reach 34.01518 -118.50124 5 | On to the turn.
+step reach 34.01466 -118.50062 5 | Turn, and run back.
+step reach 34.01424 -118.50012 5 | Back to the line.

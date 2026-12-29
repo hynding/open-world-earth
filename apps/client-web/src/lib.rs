@@ -201,6 +201,7 @@ mod start {
                 speak(client, &tag);
             }
             client.keep_settings(Box::new(KeptStorage::new()));
+            client.keep_runs(Box::new(KeptStorage::new()));
             if let Some(tag) = query_parameter("language") {
                 speak(client, &tag);
             }
