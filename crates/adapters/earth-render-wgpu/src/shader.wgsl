@@ -73,6 +73,15 @@ fn vertex(in: VertexIn) -> VertexOut {
     return out;
 }
 
+// Bright values are folded into what a screen can show, and out of that again.
+fn folded(light: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(1.0) - exp(-light);
+}
+
+fn unfolded(shown: vec3<f32>) -> vec3<f32> {
+    return -log(max(vec3<f32>(1.0) - shown, vec3<f32>(0.004)));
+}
+
 @fragment
 fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surface = instance.base_color * in.color
@@ -104,12 +113,14 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
         }
         // A matt surface sends back its colour over pi of the light on it.
         let lit = surface.rgb * light / 3.14159265 + given;
-        // Bright values are folded into what a screen can show.
-        shown = vec3<f32>(1.0) - exp(-lit);
+        shown = folded(lit);
     }
     let how = instance.normal_scale_unlit.w;
     let beyond_fog = how > 1.5 || (how > 0.1 && how < 0.5);
     let passed = select(exp(-frame.fog.w * length(in.view_position)), 1.0, beyond_fog);
-    shown = mix(frame.fog.rgb, shown, passed);
+    if passed < 1.0 {
+        // Haze is light among the light, so it is mixed in before that is folded.
+        shown = folded(mix(unfolded(frame.fog.rgb), unfolded(shown), passed));
+    }
     return vec4<f32>(shown, surface.a);
 }

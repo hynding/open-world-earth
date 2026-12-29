@@ -334,6 +334,15 @@ play play-steering-wheel "driving" --play street --frame-seconds 0.1 --frames 20
         50:wheel.5=0.98 52:wheel.5=-1 62:wheel.5=1 64:0 66:0
         100:+w 100:+d 125:-w 125:-d 128:e 135:wheel.2=-1'
 said play-steering-wheel 'play: still driving at .* m further on'
+# In Arabic, laid out from the right, a gamepad's B is given what X does in the
+# settings, and then gets the player into the car.
+play play-own-buttons "driving" --play street --frame-seconds 0.1 --frames 200 \
+    --language ar --script '10:o 13:3 16:4 19:1 22:3 25:+pad.east 27:-pad.east
+        30:0 33:0 36:0 39:0 100:+w 100:+d 125:-w 125:-d 128:+pad.east 130:-pad.east 135:+w'
+# From the world as it is looked at from above into the street below, in one run.
+play play-step-in "on foot" --view 34.0145,-118.4965,900,45,-60 --frame-seconds 0.1 --frames 260 \
+    --script '80:enter 150:+w 180:-w'
+said play-step-in 'earth_viewer: stepping into the world at '
 # Phase 4, stage 1: the gear, the vehicles and the way down from the sky.
 play play-jetpack "on a jetpack" --play beach --frame-seconds 0.1 --frames 200 \
     --script '100:f 105:+space 150:-space 150:+w'

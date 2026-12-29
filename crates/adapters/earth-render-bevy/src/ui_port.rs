@@ -5,6 +5,7 @@
 //! so a screen of moving place names does not create and destroy entities.
 
 use crate::host::SharedResource;
+use crate::lettering::Letters;
 use crate::shared::SharedHandle;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -213,6 +214,7 @@ fn bar(placed: &PlacedWidget, fraction: f32, enlarged: f32) -> [(Node, Backgroun
 /// Draws the most recently submitted interface, when it has changed.
 pub(crate) fn apply_ui(
     shared: Res<SharedResource>,
+    letters: Res<Letters>,
     mut pool: ResMut<UiPool>,
     mut images: ResMut<Assets<Image>>,
     mut commands: Commands,
@@ -307,9 +309,11 @@ pub(crate) fn apply_ui(
         } else {
             Visibility::Visible
         };
+        let (font, text) = letters.of(&text);
         let parts = (
             Text::new(text),
             TextFont {
+                font,
                 font_size: FontSize::Px(size_px.max(1.0)),
                 ..TextFont::default()
             },
