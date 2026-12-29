@@ -264,6 +264,10 @@ impl RenderPort for WgpuRender {
         // Water is drawn flat and still.
     }
 
+    fn set_sharpness(&mut self, _share: f32) {
+        // One picture is drawn at the end, and all of it.
+    }
+
     fn set_origin(&mut self, _origin: DVec3) {
         // Every position is measured from the camera in 64 bits before it
         // is narrowed, so this renderer needs no origin of its own.

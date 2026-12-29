@@ -4,7 +4,9 @@ use crate::capture::save_picture;
 use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
+use crate::relief::{WallMaterial, WallRelief};
 use crate::shared::RenderCommand;
+use crate::sharpness::Sharpness;
 use crate::sky::{AsGiven, SkyMaterial, is_as_given};
 use crate::skymirror::SkyMirror;
 use crate::water::{WaterMaterial, Waves, has_waves};
@@ -78,6 +80,8 @@ enum Surface {
     Ground(Handle<GroundMaterial>),
     /// The same, moved by the wind.
     Leaf(Handle<LeafMaterial>),
+    /// The same with windows and bricks that have depth.
+    Wall(Handle<WallMaterial>),
     /// In just the colours it was given.
     Sky(Handle<SkyMaterial>),
 }
@@ -460,9 +464,11 @@ pub(crate) fn apply_commands(
     mut waters: ResMut<Assets<WaterMaterial>>,
     mut grounds: ResMut<Assets<GroundMaterial>>,
     mut leaves: ResMut<Assets<LeafMaterial>>,
+    mut walls: ResMut<Assets<WallMaterial>>,
     mut skies: ResMut<Assets<SkyMaterial>>,
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
+    mut sharpness: ResMut<Sharpness>,
 ) {
     let queued = std::mem::take(&mut shared.0.lock().commands);
     for command in queued {
@@ -502,6 +508,11 @@ pub(crate) fn apply_commands(
                         base: material,
                         extension: Sway::new(&desc, &mirror.sea),
                     }))
+                } else if let Some(relief) = &desc.relief {
+                    Surface::Wall(walls.add(WallMaterial {
+                        base: material,
+                        extension: WallRelief::new(relief),
+                    }))
                 } else if is_as_given(&desc) {
                     Surface::Sky(skies.add(SkyMaterial {
                         base: material,
@@ -538,6 +549,11 @@ pub(crate) fn apply_commands(
                             look(&mut one.base);
                         }
                     }
+                    Some(Surface::Wall(id)) => {
+                        if let Some(mut one) = walls.get_mut(id) {
+                            look(&mut one.base);
+                        }
+                    }
                     Some(Surface::Sky(id)) => {
                         if let Some(mut one) = skies.get_mut(id) {
                             look(&mut one.base);
@@ -558,6 +574,9 @@ pub(crate) fn apply_commands(
                 }
                 Some(Surface::Leaf(material)) => {
                     leaves.remove(&material);
+                }
+                Some(Surface::Wall(material)) => {
+                    walls.remove(&material);
                 }
                 Some(Surface::Sky(material)) => {
                     skies.remove(&material);
@@ -593,6 +612,7 @@ pub(crate) fn apply_commands(
                     Surface::Water(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Ground(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Leaf(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::Wall(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Sky(material) => entity.insert(MeshMaterial3d(material.clone())),
                 };
                 if !casts_shadows {
@@ -675,7 +695,10 @@ pub(crate) fn apply_commands(
                     mirror.sea = sea;
                     for surface in mirror.materials.values() {
                         match surface {
-                            Surface::Plain(_) | Surface::Ground(_) | Surface::Sky(_) => {}
+                            Surface::Plain(_)
+                            | Surface::Ground(_)
+                            | Surface::Wall(_)
+                            | Surface::Sky(_) => {}
                             Surface::Water(water) => {
                                 if let Some(mut water) = waters.get_mut(water) {
                                     water.extension.set(&sea);
@@ -690,6 +713,7 @@ pub(crate) fn apply_commands(
                     }
                 }
             }
+            RenderCommand::SetSharpness(share) => sharpness.share = share,
             RenderCommand::SetOrigin(origin) => {
                 mirror.origin = origin;
                 replace_all(&mut commands, &mirror);
