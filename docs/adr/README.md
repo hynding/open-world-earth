@@ -56,3 +56,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0081](0081-a-page-makes-tiles-between-its-frames.md) | A page makes its tiles between its frames, a step at a time |
 | [0039](0039-smoothing-where-the-processor-draws.md) | Where the processor draws, edges are smoothed in the finished picture and not with four samples a pixel |
 | [0040](0040-steep-end-of-the-sea-floor.md) | The modelled sea floor falls away steeply where the detailed heights end, so that no shoal shows out at sea |
+| [0041](0041-the-sea-mirrors-the-sky.md) | The sea mirrors the sky alone, and its waves come in groups with short crests |
