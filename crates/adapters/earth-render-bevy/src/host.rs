@@ -63,6 +63,7 @@ pub fn bevy_adapters(config: BevyHostConfig) -> (BevyHost, BevyRender, BevyPlatf
     };
     let platform = BevyPlatform {
         shared: shared.clone(),
+        clipboard: None,
     };
     let ui = BevyUi {
         shared: shared.clone(),

@@ -10,20 +10,22 @@
 //! `earth-server --day START` lets a day pass around one player standing
 //! at a start and writes what each hour held.
 
-mod doors;
 mod kept;
 
-use doors::{Encryption, between_servers, is_encrypted};
+use earth_composition::mods::{SHIPPED, check_mod, every_rule};
 use earth_composition::{
-    AdminRequest, BanList, ChallengeList, DayOnTheStreets, EarthOptions, HeadlessAdapters,
-    ModeratorList, PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server, bans_of, challenges_of,
-    day_on_the_streets, dedicated_earth, dedicated_test_scene, handovers_from, moderators_of,
-    players_in, replay_session, said_across_from, set_bans, set_challenges, set_moderators,
-    shown_across_from,
+    AdminRequest, BanList, ChallengeList, DayOnTheStreets, EarthOptions, Encryption,
+    HeadlessAdapters, ModeratorList, PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server,
+    bans_of, between_servers, challenges_of, day_on_the_streets, dedicated_earth,
+    dedicated_test_scene, handovers_from, invite_friends, is_encrypted, keep_secrets,
+    moderators_of, open_doors, players_in, replay_session, said_across_from, set_bans,
+    set_challenges, set_moderators, shown_across_from, with_invitation,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
-use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, WorkerTasks, probe};
+use earth_platform_native::{
+    FileStorage, PacedHost, StderrTelemetry, WorkerTasks, probe, secret_number,
+};
 use kept::{Kept, KeptList};
 use ow_port_net::{Delivery, NetEvent, NetPort};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
@@ -49,14 +51,17 @@ const RETRY_SECONDS: f64 = 5.0;
 const USAGE: &str = "\
 usage: earth-server [--frames N]
        earth-server --listen ADDRESS --play START [--name NAME] [--frames N]
-                    [--encrypt | --certificate FILE --key FILE]
+                    [--encrypt | --certificate FILE --key FILE] [--private]
                     [--bans FILE] [--moderators FILE] [--challenges FILE]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
+                    [--mod FILE]...
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
        earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian]
        earth-server --attempt SCENARIO [--record FILE] [--tiles FOLDER]
                     [--play START] [--physics rapier|avian]
+       earth-server --check-mod FILE
+       earth-server --list-rules
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
                     [--time T] [--weather NAME] [--weather-seed N]
                     [--physics rapier|avian]
@@ -70,6 +75,11 @@ usage: earth-server [--frames N]
                    can say /kick, /ban, /unban and /say in the chat
   --play START     where players of a shared session start (street, beach,
                    village, bluff, stables, airport, shop) or LAT,LON
+  --private        let in only whoever comes with an invitation, and those who
+                   were in before. The link to send to friends is printed;
+                   type `invitation` and Enter for a new one, after which the
+                   old one lets nobody in. Whoever is in can pass on an
+                   invitation of their own
   --name NAME      what the server calls itself to those who join
   --encrypt        encrypt everything, with a certificate made for this run.
                    Players need the whole https:// address that is printed,
@@ -112,7 +122,13 @@ usage: earth-server [--frames N]
   --speed N        world seconds per second simulated while the day passes
                    (240)
   --tiles FOLDER   the tileset to stand on, a folder or a .owpk pack (data/tiles)
-  --rules FILE     rules of the simulation, one `name value` to a line";
+  --rules FILE     rules of the simulation, one `name value` to a line
+  --mod FILE       lay the mod in a file, or one that ships by its name, over
+                   the world. Players need nothing: what there is to see is
+                   sent to them. May be given more than once
+  --check-mod FILE say what a mod holds and may do, and what is wrong with it.
+                   docs/modding.md says how to write one
+  --list-rules     write every rule there is with its value";
 
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -130,6 +146,13 @@ enum Mode {
         tiles: String,
         /// The engine to play it on, if not the one it was recorded with.
         physics: Option<PhysicsChoice>,
+    },
+    /// Write every rule there is.
+    ListRules,
+    /// Say what a mod holds and what is wrong with it.
+    CheckMod {
+        /// Its file, or the name of one that ships.
+        file: String,
     },
     /// Have the automatic player attempt a scenario.
     Attempt {
@@ -165,6 +188,8 @@ enum Mode {
         lag_ms: f64,
         /// Whether and how everything is encrypted.
         encryption: Encryption,
+        /// Whether only the invited are let in.
+        private: bool,
         /// The file the bans are kept in, if they are kept.
         bans: Option<String>,
         /// The file the moderators are kept in, if they are kept.
@@ -188,6 +213,8 @@ struct ServerLoop {
     moderators: Option<Kept<ModeratorList>>,
     /// The file the shared challenges are kept in, if they are kept.
     challenges: Option<Kept<ChallengeList>>,
+    /// The link to a private session, with a gap for its invitation.
+    way_in: Option<String>,
 }
 
 /// The standing connection to one neighbouring server.
@@ -324,6 +351,18 @@ fn console_request(line: &str) -> Option<AdminRequest> {
     }
 }
 
+/// Gives the session a new invitation and prints the link friends come in by.
+fn invite(simulation: &mut Simulation, way_in: &str) {
+    let line = match invite_friends(simulation, secret_number) {
+        Ok(invitation) => format!(
+            "friends come in by {}",
+            with_invitation(way_in, &invitation)
+        ),
+        Err(problem) => problem,
+    };
+    let _ = writeln!(std::io::stdout(), "{line}");
+}
+
 impl ServerLoop {
     /// Carries what this server has for its neighbours: players handed
     /// over, and what it shows them of its side of the edge. Each
@@ -398,17 +437,25 @@ impl FrameHandler for ServerLoop {
             .map(|console| console.try_iter().collect())
             .unwrap_or_default();
         for line in typed {
+            if line.trim() == "invitation"
+                && let Some(way_in) = &self.way_in
+            {
+                invite(&mut self.simulation, way_in);
+                continue;
+            }
             match console_request(&line) {
                 Some(request) => ask_server(&mut self.simulation, request),
                 None => {
                     let _ = writeln!(
                         std::io::stderr(),
                         "not understood: {line:?}. Type kick NAME, ban NAME, unban NAME, \
-                         say WORDS, moderator NAME or dismiss NAME."
+                         say WORDS, moderator NAME or dismiss NAME, or invitation on a private \
+                         server."
                     );
                 }
             }
         }
+        keep_secrets(&mut self.simulation, secret_number);
         let control = self.simulation.advance(elapsed_seconds);
         keep(&mut self.bans, &bans_of(&self.simulation));
         keep(&mut self.moderators, &moderators_of(&self.simulation));
@@ -446,6 +493,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut name = "Open World Earth".to_owned();
     let mut lag_ms = 0.0;
     let mut encrypt = false;
+    let mut private = false;
     let mut certificate = None;
     let mut key = None;
     let mut bans = None;
@@ -475,6 +523,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             "--listen" => listen = Some(value()?.clone()),
             "--name" => name = value()?.clone(),
             "--encrypt" => encrypt = true,
+            "--private" => private = true,
             "--certificate" => certificate = Some(value()?.clone()),
             "--key" => key = Some(value()?.clone()),
             "--bans" => bans = Some(value()?.clone()),
@@ -506,6 +555,15 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                     .filter(|speed| (1.0..=3_600.0).contains(speed))
                     .ok_or_else(|| format!("--speed: {text} is not between 1 and 3600"))?;
             }
+            "--list-rules" => return Ok(Mode::ListRules),
+            "--check-mod" => {
+                return Ok(Mode::CheckMod {
+                    file: value()?.clone(),
+                });
+            }
+            "--mod" => earth
+                .add_mod_named(value()?, |file| std::fs::read_to_string(file))
+                .map_err(|problem| format!("--mod: {problem}"))?,
             "--rules" => {
                 let file = value()?;
                 let text = std::fs::read_to_string(file)
@@ -580,6 +638,11 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                 plain.name, plain.address
             ));
         }
+        if private {
+            earth
+                .set("rule", "session.invited_only=1")
+                .map_err(|problem| format!("--private: {problem}"))?;
+        }
         return Ok(Mode::Host {
             earth: Box::new(earth),
             tiles,
@@ -588,6 +651,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             frames,
             lag_ms,
             encryption,
+            private,
             bans,
             moderators,
             challenges,
@@ -597,6 +661,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
         return Err(
             "--encrypt and --certificate are for a shared session: give --listen too".to_owned(),
         );
+    }
+    if private {
+        return Err("--private is for a shared session: give --listen too".to_owned());
     }
     if bans.is_some() {
         return Err("--bans is for a shared session: give --listen too".to_owned());
@@ -702,6 +769,22 @@ fn read_scenario(named: &str, earth: &mut EarthOptions) -> Result<(), String> {
         .map_err(|problem| format!("{named}: {problem}"))
 }
 
+/// Says what a mod holds and what is wrong with it.
+fn look_at_mod(file: &str) -> Result<(), String> {
+    let shipped = SHIPPED.iter().find(|(name, _)| *name == file);
+    let text = match shipped {
+        Some((_, text)) => (*text).to_owned(),
+        None => std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?,
+    };
+    let (about, problems) = check_mod(&text).map_err(|why| format!("{file}: {why}"))?;
+    let _ = writeln!(std::io::stdout(), "{about}");
+    if problems.is_empty() {
+        let _ = writeln!(std::io::stdout(), "Nothing is wrong with it.");
+        return Ok(());
+    }
+    Err(format!("{file}: {}", problems.join(&format!("\n{file}: "))))
+}
+
 /// Has the automatic player attempt a scenario and says how it went.
 fn attempt(earth: &EarthOptions, tiles: &str, record: Option<String>) -> Result<(), String> {
     let (seen, recording) = earth_composition::attempt(earth, headless(tiles), ATTEMPT_AT_MOST_S)?;
@@ -792,6 +875,7 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
         bans: None,
         moderators: None,
         challenges: None,
+        way_in: None,
     };
     Box::new(host)
         .run(Box::new(handler))
@@ -844,6 +928,7 @@ fn host(
     net: Box<dyn NetPort>,
     name: &str,
     frames: Option<u64>,
+    way_in: Option<String>,
     Lists {
         bans,
         moderators,
@@ -859,6 +944,9 @@ fn host(
     }
     if let Some(kept) = &challenges {
         set_challenges(&mut simulation, kept.list().clone());
+    }
+    if let Some(way_in) = &way_in {
+        invite(&mut simulation, way_in);
     }
     // Lines typed at the server, read on a thread of their own so that
     // waiting for one never holds the world up.
@@ -885,6 +973,7 @@ fn host(
         bans,
         moderators,
         challenges,
+        way_in,
     };
     Box::new(host)
         .run(Box::new(handler))
@@ -905,6 +994,11 @@ fn main() -> ExitCode {
             tiles,
             record,
         }) => attempt(&earth, &tiles, record),
+        Ok(Mode::ListRules) => {
+            let _ = write!(std::io::stdout(), "{}", every_rule());
+            Ok(())
+        }
+        Ok(Mode::CheckMod { file }) => look_at_mod(&file),
         Ok(Mode::Day {
             earth,
             tiles,
@@ -918,16 +1012,19 @@ fn main() -> ExitCode {
             frames,
             lag_ms,
             encryption,
+            private,
             bans,
             moderators,
             challenges,
         }) => Lists::open(bans, moderators, challenges).and_then(|lists| {
-            let (net, words) = doors::open(&listen, lag_ms / 1000.0, &encryption)?;
+            let doors = open_doors(&listen, lag_ms / 1000.0, &encryption)?;
+            let words = &doors.words;
             let _ = writeln!(
                 std::io::stdout(),
                 "earth-server \"{name}\" listening on {words}; {TICK_RATE_HZ} ticks a second"
             );
-            host(&earth, &tiles, net, &name, frames, lists)
+            let way_in = private.then_some(doors.way_in);
+            host(&earth, &tiles, doors.net, &name, frames, way_in, lists)
         }),
         Err(problem) => Err(format!("{problem}\n{USAGE}")),
     };
@@ -967,6 +1064,14 @@ mod tests {
 
     #[test]
     fn an_attempt_is_read() {
+        assert_eq!(
+            read(&["--check-mod", "a.mod"]),
+            Ok(Mode::CheckMod {
+                file: "a.mod".to_owned()
+            })
+        );
+        assert!(look_at_mod("surveyor").is_ok() && look_at_mod("/no/such.mod").is_err());
+        assert!(read(&["--mod", "/no/such.mod"]).is_err());
         let Ok(Mode::Attempt { earth, record, .. }) =
             read(&["--attempt", "pier-slalom", "--record", "a.owrp"])
         else {
@@ -1077,6 +1182,17 @@ mod tests {
         assert_eq!((frames, lag_ms), (Some(600), 150.0));
         assert_eq!(bans.as_deref(), Some("bans.txt"));
         assert!(read(&["--bans", "bans.txt"]).is_err());
+        assert!(read(&["--private"]).is_err());
+        assert_eq!(earth.rules.get("session.invited_only"), None);
+        let Ok(Mode::Host {
+            earth: among_friends,
+            private: true,
+            ..
+        }) = read(&["--listen", "0.0.0.0:7777", "--play", "beach", "--private"])
+        else {
+            panic!("a private session was not read");
+        };
+        assert_eq!(among_friends.rules.get("session.invited_only"), Some(1.0));
         let hosting = |more: &[&str]| {
             let given = ["--listen", "0.0.0.0:7777", "--play", "beach"];
             read(&[&given, more].concat()).map(|mode| match mode {
