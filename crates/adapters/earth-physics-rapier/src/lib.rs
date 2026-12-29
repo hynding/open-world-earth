@@ -702,8 +702,8 @@ mod tests {
         check_sub, check_surf, check_surge, check_swim_lead, check_thicket, check_tide,
         check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
         check_truck, check_tunnel, check_voice, check_voice_across, check_volley, check_walls,
-        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot, check_works,
-        check_yard_sale,
+        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+        check_windsurfer, check_works, check_yard_sale,
     };
 
     #[test]
@@ -1403,6 +1403,12 @@ mod tests {
     fn a_paddleboard_is_paddled_and_turned_on_rapier() {
         let report = check_paddleboard(Box::new(RapierPhysics::new())).unwrap();
         assert!(report.speed_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_windsurfing_board_goes_with_the_wind_on_rapier() {
+        let report = check_windsurfer(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.across_m_s > 2.0, "{report:?}");
     }
 
     #[test]
