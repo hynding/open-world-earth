@@ -368,8 +368,83 @@ fn paddled<'a>(way: impl Iterator<Item = &'a Buoy>) -> SeaRoute {
     }
 }
 
-/// The ways boats take over the bay by day, all out of the marina and home again, and those of
-/// people on paddleboards along the beaches. They are of our own making.
+/// Where windsurfers and kitesurfers go back and forth across the wind, each a beach they set
+/// out from and the two ends of their reaches off it: Will Rogers Beach, and Venice.
+const REACHES_OFF_WILL_ROGERS: [Buoy; 3] = [
+    (34.0262, -118.5252, 0.0),
+    (34.0165, -118.5205, 0.0),
+    (34.0268, -118.5385, 0.0),
+];
+const REACHES_OFF_VENICE: [Buoy; 3] = [
+    (33.9880, -118.4830, 0.0),
+    (33.9855, -118.4895, 0.0),
+    (33.9975, -118.5025, 0.0),
+];
+/// How often they go back and forth before they come in, how far aside of the middle of a reach
+/// they keep at most, in metres, how fast they go, in metres per second, and how often one may
+/// set out, in seconds.
+const REACHES: usize = 4;
+const REACH_ASIDE_M: f64 = 90.0;
+const WINDSURFERS_M_S: f64 = 7.5;
+const KITESURFERS_M_S: f64 = 9.0;
+const BLOWN_EVERY_S: f64 = 260.0;
+
+/// The way ships take past the bay, from Point Dume towards Long Beach, far out.
+const PAST_THE_BAY: [Buoy; 4] = [
+    (33.9500, -118.9000, 900.0),
+    (33.8700, -118.7000, 900.0),
+    (33.7700, -118.5300, 900.0),
+    (33.6600, -118.4000, 900.0),
+];
+/// Where a ship lies that brings oil to El Segundo, and where its bow points: into the swell.
+const OFF_EL_SEGUNDO: [Buoy; 2] = [(33.9060, -118.4620, 0.0), (33.9040, -118.4720, 0.0)];
+/// How fast ships go, in metres per second, and how often one may come by each way, in seconds.
+const SHIPS_M_S: f64 = 8.0;
+const SHIPS_EVERY_S: f64 = 3_600.0;
+
+/// A way for people on boards that the wind pulls: out from the beach, back and forth, and in.
+fn blown(beach: &[Buoy; 3], speed_m_s: f64, sort: SeaSort) -> SeaRoute {
+    let [ashore, one_end, other_end] = beach;
+    let place = |at: &Buoy, right_m: f64| (Geodetic::from_degrees(at.0, at.1, 0.0), right_m);
+    let halfway = (
+        (one_end.0 + other_end.0) * 0.5,
+        (one_end.1 + other_end.1) * 0.5,
+        0.0,
+    );
+    let mut points = vec![place(ashore, 0.0)];
+    for reach in 0..REACHES {
+        let end = if reach.is_multiple_of(2) {
+            one_end
+        } else {
+            other_end
+        };
+        points.push(place(end, 0.0));
+        points.push(place(&halfway, REACH_ASIDE_M));
+    }
+    points.push(place(one_end, 0.0));
+    points.push(place(ashore, 0.0));
+    SeaRoute {
+        points,
+        speed_m_s,
+        every_s: BLOWN_EVERY_S,
+        share: 0.7,
+        sort,
+    }
+}
+
+/// A way for ships, which lie where it begins if they do not go.
+fn shipped<'a>(way: impl Iterator<Item = &'a Buoy>, speed_m_s: f64) -> SeaRoute {
+    SeaRoute {
+        speed_m_s,
+        every_s: SHIPS_EVERY_S,
+        share: 0.8,
+        sort: SeaSort::Ships,
+        ..paddled(way)
+    }
+}
+
+/// The ways boats take over the bay by day, all out of the marina and home again, those of
+/// people on boards along the beaches, and those of ships far out. They are of our own making.
 pub fn sea_routes() -> Vec<SeaRoute> {
     let route = |far: &[Buoy], speed_m_s: f64, every_s: f64, sort: SeaSort| {
         let out = OUT_OF_THE_MARINA.iter();
@@ -396,6 +471,21 @@ pub fn sea_routes() -> Vec<SeaRoute> {
         paddled(ALONG_THE_NORTH_BEACH.iter().rev()),
         paddled(ALONG_THE_SOUTH_BEACH.iter()),
         paddled(ALONG_THE_SOUTH_BEACH.iter().rev()),
+        blown(
+            &REACHES_OFF_WILL_ROGERS,
+            WINDSURFERS_M_S,
+            SeaSort::Windsurfers,
+        ),
+        blown(&REACHES_OFF_VENICE, WINDSURFERS_M_S, SeaSort::Windsurfers),
+        blown(
+            &REACHES_OFF_WILL_ROGERS,
+            KITESURFERS_M_S,
+            SeaSort::Kitesurfers,
+        ),
+        blown(&REACHES_OFF_VENICE, KITESURFERS_M_S, SeaSort::Kitesurfers),
+        shipped(PAST_THE_BAY.iter(), SHIPS_M_S),
+        shipped(PAST_THE_BAY.iter().rev(), SHIPS_M_S),
+        shipped(OFF_EL_SEGUNDO.iter(), 0.0),
     ]
 }
 

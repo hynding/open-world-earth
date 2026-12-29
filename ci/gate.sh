@@ -976,6 +976,14 @@ play play-yard-sale "on foot" --play 34.031726,-118.498423,141 --weather clear \
 said play-yard-sale 'play: a yard sale is held at ' \
     'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left'
 
+step "events: a mail carrier"
+# In the morning somebody brings the mail to the houses of the street the player stands in.
+play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
+    --frame-seconds 0.1 --frames 200 --rule time.fixed_hour=10 \
+    --rule street.mail_days_a_week=7
+said play-mail 'play: a mail carrier is on their round at ' \
+    'play: a mail carrier left the mail at a house'
+
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
 # ball: the locals play on around the player.

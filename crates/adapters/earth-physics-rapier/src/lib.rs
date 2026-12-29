@@ -692,7 +692,7 @@ mod tests {
         check_gear, check_handover, check_haul, check_haulout, check_helicopter, check_home,
         check_horse, check_hydrant, check_ice_cream, check_jet_ski, check_jump, check_junctions,
         check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark,
-        check_laps, check_law, check_lift, check_market, check_medics, check_off_road,
+        check_laps, check_law, check_lift, check_mail, check_market, check_medics, check_off_road,
         check_onlookers, check_paddleboard, check_pass, check_pet, check_phone, check_play,
         check_pool, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
         check_refresh, check_rescue, check_rewind, check_riders, check_rip, check_round,
@@ -1445,6 +1445,12 @@ mod tests {
     fn a_car_on_the_pavement_knocks_things_down() {
         let down = check_street_things(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(down >= 2, "{down}");
+    }
+
+    #[test]
+    fn mail_is_brought_from_house_to_house_on_rapier() {
+        let report = check_mail(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.houses >= 2, "{report:?}");
     }
 
     #[test]
