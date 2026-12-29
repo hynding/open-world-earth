@@ -675,7 +675,7 @@ share_as() {
 }
 serve_challenges "$out/shared-first.log"
 share_as Ann 9022 1900 \
-    '200:+w 430:-w 460:u 480:1 500:1 520:+w 900:-w 930:u 950:1 980:u 1000:7 1080:+w 1700:-w 1720:u 1740:9 1760:1'
+    '200:+w 430:-w 460:u 480:1 500:1 520:+w 900:-w 930:u 950:1 980:u 1000:3 1080:+w 1700:-w 1720:u 1740:5 1760:1'
 stop_serving
 grep -q 'Ann shares the challenge' "$out/shared-first.log" && grep -q '^shared 1 ' "$shared" \
     || { echo "challenges: Ann's was not shared and kept" >&2; exit 1; }
@@ -800,7 +800,7 @@ passing() {
         --challenges "$out/passed-on" --play 34.01413,-118.49999,315 --frame-seconds 0.1 \
         --frames "$2" --script "$3" > "$out/challenge-$1.log" 2>&1
 }
-passing maker 380 '40:+w 75:-w 80:u 82:1 84:1 90:+w 150:-w 155:u 157:1 165:u 167:7 180:+w 330:-w 340:u 342:9 344:1'
+passing maker 380 '40:+w 75:-w 80:u 82:1 84:1 90:+w 150:-w 155:u 157:1 165:u 167:3 180:+w 330:-w 340:u 342:5 344:1'
 grep -q 'challenges: You can share it now' "$out/challenge-maker.log" \
     && grep -q 'challenges: my-challenge.scenario is in ' "$out/challenge-maker.log" \
     && [ -s "$out/passed-on/my-challenge.scenario" ] ||
