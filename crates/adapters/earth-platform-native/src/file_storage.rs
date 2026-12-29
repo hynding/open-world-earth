@@ -4,7 +4,7 @@ use ow_port_storage::{
     StorageCapabilities, StorageError, StoragePort, StorageRequestId, StorageResponse, is_safe_path,
 };
 use std::collections::HashSet;
-use std::io::{ErrorKind, Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -191,7 +191,12 @@ fn carry_out(root: &Path, path: &str, work: Work) -> Result<Vec<u8>, StorageErro
             // half a file and a crash never leaves one.
             let mut partial = file.clone().into_os_string();
             partial.push(".part");
-            std::fs::write(&partial, bytes).map_err(failed)?;
+            let mut opened = std::fs::File::create(&partial).map_err(failed)?;
+            opened.write_all(&bytes).map_err(failed)?;
+            // On the disk before it takes the old file's name, or losing power
+            // could leave neither.
+            opened.sync_all().map_err(failed)?;
+            drop(opened);
             std::fs::rename(&partial, &file).map_err(failed)?;
             Ok(Vec::new())
         }

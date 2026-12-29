@@ -64,3 +64,6 @@ and the runtime are in open-world's `docs/adr/`.
 | [0200](0200-rides-with-people-and-things-that-break.md) | The pier's rides have people on them, the drop tower moves, and steel and wooden landmarks break |
 | [0250](0250-challenges-as-files.md) | Challenges go through a folder on the desktop and downloads in a browser, and a server keeps shared ones in a file |
 | [0270](0270-natural-earth-atlas.md) | The names and borders of the world come from Natural Earth |
+| [0320](0320-a-page-that-stops-says-so.md) | A page that stops says so, and saves as it goes |
+| [0321](0321-the-apps-go-back-by-themselves.md) | The apps go back to a server they lost |
+| [0322](0322-saves-reach-the-disk.md) | A saved game reaches the disk before it takes the old one's place |

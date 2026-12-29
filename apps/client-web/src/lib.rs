@@ -19,6 +19,10 @@
 pub const CANVAS_SELECTOR: &str = "#world";
 /// The id of the page element that shows a message when the world cannot start.
 pub const MESSAGE_ELEMENT_ID: &str = "message";
+/// The id of the page's button that begins the page again after the world stopped.
+pub const CARRY_ON_ELEMENT_ID: &str = "carry-on";
+/// The parameter of the page's address that carries on from the newest saved game.
+pub const CONTINUE_PARAMETER: &str = "continue";
 /// Where tiles are fetched from, relative to the page, unless the page
 /// address says otherwise with `?tiles=`.
 pub const DEFAULT_TILES_URL: &str = "tiles";
@@ -52,21 +56,22 @@ pub const OPTION_NAMES: [&str; 17] = [
 #[cfg(target_arch = "wasm32")]
 mod start {
     use super::{
-        CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, MOST_HELPERS, OPTION_NAMES,
-        SCRIPT_URL,
+        CANVAS_SELECTOR, CARRY_ON_ELEMENT_ID, CONTINUE_PARAMETER, DEFAULT_TILES_URL,
+        MESSAGE_ELEMENT_ID, MOST_HELPERS, OPTION_NAMES, SCRIPT_URL,
     };
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
         AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
-        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, read_aloud, remote_earth,
-        single_player_earth, single_player_test_scene, speak, suit,
+        Reached, SaveAtHand, ServerBoard, StoragePort, keep_saves_at_hand, nowhere, parse_servers,
+        read_aloud, remote_earth, single_player_earth, single_player_test_scene, speak, suit,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
         ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebFiles, WebMicrophone,
         WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, is_in_a_page,
         page_fragment, page_is_to_be_calm, page_is_to_stand_out, page_language, probe,
-        query_parameter, report_panics_to_console, require_webgpu, show_message,
+        query_parameter, report_panics_to_console, require_webgpu, show_message, show_way_on,
+        when_it_panics, when_the_page_leaves,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -108,6 +113,27 @@ mod start {
         Some(address)
     }
 
+    /// Stores the save that is at hand, if there is one.
+    fn store_what_is_at_hand(hand: &SaveAtHand) {
+        let mut store = KeptStorage::new();
+        for (name, bytes) in hand.take() {
+            store.write(&name, bytes);
+        }
+    }
+
+    /// Says on the page that the world stopped, and offers to begin again where there
+    /// is something to go back to.
+    fn say_it_stopped(words: &str, hand: &SaveAtHand) {
+        show_message(MESSAGE_ELEMENT_ID, words);
+        // Whoever plays on a server is put back in their place by it.
+        let parameter = if hand.was_filled() {
+            CONTINUE_PARAMETER
+        } else {
+            ""
+        };
+        show_way_on(CARRY_ON_ELEMENT_ID, parameter);
+    }
+
     /// Called in a helper of the page for each errand it is sent.
     #[wasm_bindgen]
     pub fn run_errand(name: &str, input: &[u8]) -> Option<Vec<u8>> {
@@ -135,8 +161,10 @@ mod start {
         let cores = browser.worker_threads;
         let mut config = BevyHostConfig::new("Open World Earth", browser);
         config.canvas_selector = Some(CANVAS_SELECTOR.to_owned());
-        let (host, render, platform, ui) = bevy_adapters(config);
+        let (mut host, render, platform, ui) = bevy_adapters(config);
         let mut following = false;
+        // What is saved when the page is closed: nothing where a server keeps the game.
+        let mut at_hand = SaveAtHand::default();
         // The servers the player is to choose from, if they are to.
         let mut servers = None;
         let mut simulation = if query_parameter("scene").as_deref() == Some("test") {
@@ -201,7 +229,7 @@ mod start {
                 following = true;
                 remote_earth(adapters, net, &options, &name, device_token())
             } else {
-                if query_parameter("continue").is_some() {
+                if query_parameter(CONTINUE_PARAMETER).is_some() {
                     match options.set_newest_save(&mut KeptStorage::new()) {
                         Ok(words) => adapters.telemetry.log(
                             Severity::Info,
@@ -217,7 +245,7 @@ mod start {
                 // Whoever looks at the world may step into it later.
                 let mut simulation = single_player_earth(adapters, &options);
                 let store = Box::new(KeptStorage::new());
-                keep_saves(&mut simulation, store, AUTOSAVE_EVERY_S);
+                at_hand = keep_saves_at_hand(&mut simulation, store, AUTOSAVE_EVERY_S);
                 simulation
             }
         };
@@ -242,22 +270,41 @@ mod start {
         let session: Box<dyn FrameHandler> = if following {
             // The player may walk into another server's part of the map.
             let going_on: Connect = Box::new(connect);
-            Box::new(
-                match servers.filter(|_| query_parameter("connect").is_none()) {
-                    Some(servers) => {
-                        // A browser never waits for a connection.
-                        let reach: Reach = Box::new(|address| match connect(address) {
-                            Ok(net) => Reached::Here(net),
-                            Err(problem) => Reached::Down(problem),
-                        });
-                        Following::choosing(simulation, ServerBoard::new(servers, reach), going_on)
-                    }
-                    None => Following::new(simulation, going_on),
-                },
-            )
+            // A browser never waits for a connection.
+            fn reach(address: &str) -> Reached {
+                match connect(address) {
+                    Ok(net) => Reached::Here(net),
+                    Err(problem) => Reached::Down(problem),
+                }
+            }
+            let address = asked_for();
+            let following = match servers.filter(|_| address.is_none()) {
+                Some(servers) => {
+                    let board = ServerBoard::new(servers, Box::new(reach));
+                    Following::choosing(simulation, board, going_on)
+                }
+                None => Following::new(simulation, going_on),
+            };
+            Box::new(following.coming_back(address.as_deref(), Box::new(reach)))
         } else {
             Box::new(simulation)
         };
+        let hand = at_hand.clone();
+        when_the_page_leaves(Box::new(move || store_what_is_at_hand(&hand)));
+        let hand = at_hand.clone();
+        host.when_drawing_stops(Box::new(move |_| {
+            store_what_is_at_hand(&hand);
+            say_it_stopped(
+                "The browser stopped drawing the world. This can happen when the graphics \
+                 card is short of memory or was started again.",
+                &hand,
+            );
+        }));
+        when_it_panics(Box::new(move || {
+            // Whatever went wrong may be in this save, so an older one is carried on from.
+            at_hand.take();
+            say_it_stopped("Open World Earth stopped at a fault of its own.", &at_hand);
+        }));
         if let Err(problem) = Box::new(host).run(session) {
             show_message(MESSAGE_ELEMENT_ID, &problem.to_string());
         }

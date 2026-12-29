@@ -16,9 +16,9 @@ mod tape;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, Connect, EarthOptions, Following, NetPort, ServerBoard, keep_saves, nowhere,
-    read_aloud, recording_of, remote_earth, save_of, single_player_earth, single_player_test_scene,
-    speak,
+    ClientAdapters, Connect, EarthOptions, Following, NetPort, Reach, ServerBoard, keep_saves,
+    nowhere, read_aloud, recording_of, remote_earth, save_of, single_player_earth,
+    single_player_test_scene, speak,
 };
 use earth_geodata_pack::open_tiles;
 use earth_microphone_cpal::DeviceMicrophone;
@@ -42,6 +42,8 @@ use ow_runtime::Simulation;
 use script::ScriptedPlatform;
 use std::io::Write;
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use still::{StillPlatform, save_png};
 use tape::Taped;
 
@@ -389,25 +391,36 @@ fn main() -> ExitCode {
             })
         } else if elsewhere {
             // The player may walk into another server's part of the map.
-            let mut over_udp = options
-                .connect
-                .as_deref()
-                .is_some_and(|address| address.starts_with(earth_net_udp::SCHEME));
+            let over_udp =
+                Arc::new(AtomicBool::new(options.connect.as_deref().is_some_and(
+                    |address| address.starts_with(earth_net_udp::SCHEME),
+                )));
+            // The same way back to a server whose connection was lost.
+            let (mut reach, came_over_udp) = (servers::reach(weather), Arc::clone(&over_udp));
+            let back: Reach = Box::new(move |address| {
+                reach(&servers::onward(
+                    address,
+                    came_over_udp.load(Ordering::Relaxed),
+                ))
+            });
             let connect: Connect = Box::new(move |address| {
-                over_udp |= address.starts_with(earth_net_udp::SCHEME);
-                let address = servers::onward(address, over_udp);
+                if address.starts_with(earth_net_udp::SCHEME) {
+                    over_udp.store(true, Ordering::Relaxed);
+                }
+                let address = servers::onward(address, over_udp.load(Ordering::Relaxed));
                 let _ = writeln!(std::io::stderr(), "moving to the server at {address}");
                 servers::connect(&address, weather).inspect_err(|problem| {
                     let _ = writeln!(std::io::stderr(), "{problem}");
                 })
             });
-            Box::new(match options.servers {
+            let following = match options.servers {
                 Some(servers) => {
                     let board = ServerBoard::new(servers, servers::reach(weather));
                     Following::choosing(simulation, board, connect)
                 }
                 None => Following::new(simulation, connect),
-            })
+            };
+            Box::new(following.coming_back(options.connect.as_deref(), back))
         } else {
             Box::new(simulation)
         };

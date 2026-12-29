@@ -9,6 +9,7 @@ use ow_port_platform::{
 };
 use ow_port_storage::{StorageError, StorageRequestId, StorageResponse};
 use ow_port_telemetry::Severity;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -96,6 +97,55 @@ pub(crate) fn report_panics_to_console() {
     }));
 }
 
+pub(crate) fn when_it_panics(act: Box<dyn Fn() + Send + Sync>) {
+    std::panic::set_hook(Box::new(move |info| {
+        web_sys::console::error_1(&JsValue::from_str(&info.to_string()));
+        act();
+    }));
+}
+
+pub(crate) fn show_way_on(element_id: &str, parameter: &str) {
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
+    // The game may hold the pointer, which is needed for the button now.
+    document.exit_pointer_lock();
+    let element = document
+        .get_element_by_id(element_id)
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok());
+    if let Some(element) = element {
+        let _ = element.dataset().set("with", parameter);
+        let _ = element.remove_attribute("hidden");
+        let _ = element.focus();
+    }
+}
+
+pub(crate) fn when_the_page_leaves(act: Box<dyn Fn()>) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let Some(document) = window.document() else {
+        return;
+    };
+    let seen = document.clone();
+    let act = Rc::new(act);
+    let hidden = Rc::clone(&act);
+    // A phone may end a page that is out of sight without another word, so that is
+    // when to act; a page that is closed at once may only be told that it goes.
+    let on_hidden = Closure::<dyn FnMut()>::new(move || {
+        if seen.visibility_state() == web_sys::VisibilityState::Hidden {
+            hidden();
+        }
+    });
+    let on_gone = Closure::<dyn FnMut()>::new(move || act());
+    let _ = document
+        .add_event_listener_with_callback("visibilitychange", on_hidden.as_ref().unchecked_ref());
+    let _ = window.add_event_listener_with_callback("pagehide", on_gone.as_ref().unchecked_ref());
+    // The page keeps them for as long as it is there.
+    on_hidden.forget();
+    on_gone.forget();
+}
+
 /// The tag of the language the browser is set to.
 pub(crate) fn page_language() -> Option<String> {
     web_sys::window()?.navigator().language()
@@ -129,6 +179,11 @@ const STATUS_OK: u16 = 200;
 const STATUS_PARTIAL: u16 = 206;
 /// HTTP status for a path with nothing at it.
 const STATUS_NOT_FOUND: u16 = 404;
+/// HTTP status for a path that is gone for good.
+const STATUS_GONE: u16 = 410;
+/// HTTP status for a path that may not be read. A store that does not list its files
+/// answers this for one that is not there.
+const STATUS_FORBIDDEN: u16 = 403;
 
 fn finish(
     shared: &Arc<Mutex<Shared>>,
@@ -202,7 +257,9 @@ pub(crate) fn fetch(
                 }
                 _ => Err(StorageError::Io(format!("{loaded_path}: empty response"))),
             },
-            STATUS_NOT_FOUND => Err(StorageError::NotFound(loaded_path.clone())),
+            STATUS_NOT_FOUND | STATUS_GONE | STATUS_FORBIDDEN => {
+                Err(StorageError::NotFound(loaded_path.clone()))
+            }
             other => Err(StorageError::Io(format!(
                 "{loaded_path}: HTTP status {other}"
             ))),

@@ -17,9 +17,10 @@ use crate::smoothing::SmoothingPlugin;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
 use crate::water::WaterPlugin;
 use crate::wind::WindPlugin;
-use bevy::app::AppExit;
+use bevy::app::{AppExit, PanicHandlerPlugin};
 use bevy::pbr::decal::clustered::clustered_decals_are_usable;
 use bevy::prelude::*;
+use bevy::render::error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice};
 use bevy::render::settings::WgpuFeatures;
 use bevy::time::TimeUpdateStrategy;
@@ -45,6 +46,40 @@ struct FixedFrame(Option<f64>);
 pub struct BevyHost {
     config: BevyHostConfig,
     shared: SharedHandle,
+    stopped: Option<WhenDrawingStops>,
+}
+
+/// What is done when the graphics device is lost or refuses what it is given.
+type WhenDrawingStops = Box<dyn Fn(&str) + Send + Sync>;
+
+/// The same, as a Bevy resource, until it is done.
+#[derive(Resource)]
+struct DrawingStops(Option<WhenDrawingStops>);
+
+impl BevyHost {
+    /// Has `act` done, with the reason in words for a log, when the graphics device is
+    /// lost or refuses what it is given. The application ends then, which in a browser
+    /// leaves the last picture standing with nothing to say why.
+    pub fn when_drawing_stops(&mut self, act: WhenDrawingStops) {
+        self.stopped = Some(act);
+    }
+}
+
+/// Ends the application at the first fault in drawing: going on would flash, and what
+/// was on a device that is lost is gone.
+fn stop_drawing(
+    error: &RenderError,
+    main_world: &mut World,
+    _render_world: &mut World,
+) -> RenderErrorPolicy {
+    let act = main_world
+        .get_resource_mut::<DrawingStops>()
+        .and_then(|mut stops| stops.0.take());
+    if let Some(act) = act {
+        act(&format!("{:?}: {}", error.ty, error.description));
+        main_world.write_message(AppExit::error());
+    }
+    RenderErrorPolicy::StopRendering
 }
 
 /// Creates the three Bevy-backed adapters, which share one window and scene.
@@ -65,7 +100,12 @@ pub fn bevy_adapters(config: BevyHostConfig) -> (BevyHost, BevyRender, BevyPlatf
     let ui = BevyUi {
         shared: shared.clone(),
     };
-    (BevyHost { config, shared }, render, platform, ui)
+    let host = BevyHost {
+        config,
+        shared,
+        stopped: None,
+    };
+    (host, render, platform, ui)
 }
 
 /// Reads what the graphics device can do, once the renderer has started.
@@ -142,7 +182,12 @@ fn run_frame(
 
 impl HostPort for BevyHost {
     fn run(self: Box<Self>, handler: Box<dyn FrameHandler>) -> Result<(), PlatformError> {
-        let Self { config, shared } = *self;
+        let Self {
+            config,
+            shared,
+            stopped,
+        } = *self;
+        let stopped = stopped.unwrap_or_else(|| Box::new(|_| {}));
         let window = Window {
             title: config.title.clone(),
             resolution: WindowResolution::new(config.width_px, config.height_px),
@@ -151,37 +196,44 @@ impl HostPort for BevyHost {
             prevent_default_event_handling: true,
             ..Window::default()
         };
-        let mut app = App::new();
-        app.add_plugins(DefaultPlugins.set(WindowPlugin {
+        let mut plugins = DefaultPlugins.set(WindowPlugin {
             primary_window: Some(window),
             ..WindowPlugin::default()
-        }))
-        .add_plugins(LetteringPlugin)
-        .add_plugins(WaterPlugin)
-        .add_plugins(SmoothingPlugin)
-        .add_plugins(GrainPlugin)
-        .add_plugins(WindPlugin)
-        .add_plugins(SkyPlugin)
-        .insert_resource(SharedResource(shared))
-        .insert_resource(Handler(Mutex::new(handler)))
-        .insert_resource(FixedFrame(config.fixed_frame_seconds))
-        .insert_resource(CaptureState::new(config.capture))
-        .init_resource::<Mirror>()
-        .init_resource::<UiPool>()
-        .add_systems(Startup, probe_renderer)
-        .add_systems(
-            Update,
-            (
-                collect_input,
-                sync_window,
-                run_frame,
-                shake_gamepads,
-                apply_commands,
-                apply_ui,
-                capture_frame,
-            )
-                .chain(),
-        );
+        });
+        if config.canvas_selector.is_some() {
+            // It would take the place of what the page does when the program panics.
+            plugins = plugins.disable::<PanicHandlerPlugin>();
+        }
+        let mut app = App::new();
+        app.add_plugins(plugins)
+            .add_plugins(LetteringPlugin)
+            .add_plugins(WaterPlugin)
+            .add_plugins(SmoothingPlugin)
+            .add_plugins(GrainPlugin)
+            .add_plugins(WindPlugin)
+            .add_plugins(SkyPlugin)
+            .insert_resource(SharedResource(shared))
+            .insert_resource(Handler(Mutex::new(handler)))
+            .insert_resource(DrawingStops(Some(stopped)))
+            .insert_resource(RenderErrorHandler(stop_drawing))
+            .insert_resource(FixedFrame(config.fixed_frame_seconds))
+            .insert_resource(CaptureState::new(config.capture))
+            .init_resource::<Mirror>()
+            .init_resource::<UiPool>()
+            .add_systems(Startup, probe_renderer)
+            .add_systems(
+                Update,
+                (
+                    collect_input,
+                    sync_window,
+                    run_frame,
+                    shake_gamepads,
+                    apply_commands,
+                    apply_ui,
+                    capture_frame,
+                )
+                    .chain(),
+            );
         if let Some(seconds) = config.fixed_frame_seconds {
             // What moves by itself keeps time with the frames too.
             let frame = Duration::try_from_secs_f64(seconds).unwrap_or_default();

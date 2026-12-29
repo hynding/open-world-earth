@@ -87,6 +87,8 @@ pub struct EarthOptions {
     /// [`EarthOptions::set_save_bytes`], which also moves the start and
     /// the clock to the save's.
     pub load: Option<SaveGame>,
+    /// What the player is to be told as the game opens, if there is anything.
+    opening_words: Option<String>,
 }
 
 /// Where a player starts.
@@ -217,6 +219,7 @@ impl Default for EarthOptions {
             server_key: 0,
             record: false,
             load: None,
+            opening_words: None,
         }
     }
 }
@@ -518,22 +521,33 @@ impl EarthOptions {
         Ok(())
     }
 
+    /// What the player is to be told as the game opens, such as that their saved
+    /// games do not read.
+    pub fn opening_words(&self) -> Option<&str> {
+        self.opening_words.as_deref()
+    }
+
     /// Carries on from the newest game in `store`, as [`Self::set_save_bytes`]
     /// does, and says in words which it was. With nothing there to carry on
     /// from, play starts where the options already say, or on the street.
     pub fn set_newest_save(&mut self, store: &mut dyn StoragePort) -> Result<String, String> {
-        let Some(found) = ow_runtime::newest_save(store) else {
+        let games = ow_runtime::saved_games(store);
+        self.opening_words = games.words();
+        let passed_over = match games.unreadable.len() {
+            0 => String::new(),
+            1 => "; one other save does not read and was passed over".to_owned(),
+            many => format!("; {many} other saves do not read and were passed over"),
+        };
+        let Some(found) = games.newest else {
             if self.starts_at().is_none() {
                 self.set("play", "street")?;
             }
-            return Ok("there is no saved game yet, so this is a new one".to_owned());
+            return Ok(match &self.opening_words {
+                Some(words) => words.clone(),
+                None => "there is no saved game yet, so this is a new one".to_owned(),
+            });
         };
         self.set_save_bytes(&found.save.encode())?;
-        let passed_over = match found.unreadable {
-            0 => String::new(),
-            1 => "; one other save was damaged and passed over".to_owned(),
-            many => format!("; {many} other saves were damaged and passed over"),
-        };
         Ok(format!("carrying on from {}{passed_over}", found.name))
     }
 
