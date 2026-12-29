@@ -4,7 +4,9 @@ use crate::fetch_storage::Shared;
 use crate::web_microphone::{self, Hearing};
 use crate::web_socket_net::Happened;
 use ow_port_net::{Delivery, ServerAddress};
-use ow_port_platform::{PlatformCapabilities, PlatformError};
+use ow_port_platform::{
+    MAX_TAKEN, MAX_TAKEN_BYTES, PlatformCapabilities, PlatformError, TakenFile,
+};
 use ow_port_storage::{StorageError, StorageRequestId, StorageResponse};
 use ow_port_telemetry::Severity;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -461,6 +463,43 @@ extern "C" {
 extern "C" {
     /// Shakes the gamepads for so many milliseconds, each motor from 0 to 1.
     pub(crate) fn shake(strong: f32, weak: f32, ms: f64);
+}
+
+#[wasm_bindgen(module = "/src/files.js")]
+extern "C" {
+    /// Has the browser download a file of this name.
+    #[wasm_bindgen(js_name = giveFile, catch)]
+    fn give_file_js(name: &str, bytes: &[u8]) -> Result<(), JsValue>;
+    /// Shows the player their files to choose from.
+    #[wasm_bindgen(js_name = askForFiles)]
+    fn ask_for_files_js(
+        ending: &str,
+        most: u32,
+        largest_bytes: u32,
+        came: &Closure<dyn FnMut(String, Vec<u8>)>,
+    );
+}
+
+/// Has the browser download a file of this name, or says why it did not.
+pub(crate) fn give_file(name: &str, bytes: &[u8]) -> Result<(), String> {
+    give_file_js(name, bytes).map_err(|error| format!("{error:?}"))
+}
+
+/// Shows the player their files to choose from; those they choose are put in
+/// `taken` once they are read.
+pub(crate) fn ask_for_files(ending: &str, taken: &Arc<Mutex<Vec<TakenFile>>>) {
+    thread_local! {
+        /// What the page calls with each file: kept, as a player may choose late.
+        static CAME: std::cell::RefCell<Option<Closure<dyn FnMut(String, Vec<u8>)>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    let taken = Arc::clone(taken);
+    let came = Closure::<dyn FnMut(String, Vec<u8>)>::new(move |name: String, bytes: Vec<u8>| {
+        let mut taken = taken.lock().unwrap_or_else(PoisonError::into_inner);
+        taken.push(TakenFile { name, bytes });
+    });
+    ask_for_files_js(ending, MAX_TAKEN as u32, MAX_TAKEN_BYTES as u32, &came);
+    CAME.set(Some(came));
 }
 
 #[wasm_bindgen(module = "/src/microphone.js")]

@@ -15,15 +15,16 @@ mod kept;
 
 use doors::{Encryption, between_servers, is_encrypted};
 use earth_composition::{
-    AdminRequest, BanList, DayOnTheStreets, EarthOptions, HeadlessAdapters, ModeratorList,
-    PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets,
-    dedicated_earth, dedicated_test_scene, handovers_from, moderators_of, players_in,
-    replay_session, said_across_from, set_bans, set_moderators, shown_across_from,
+    AdminRequest, BanList, ChallengeList, DayOnTheStreets, EarthOptions, HeadlessAdapters,
+    ModeratorList, PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server, bans_of, challenges_of,
+    day_on_the_streets, dedicated_earth, dedicated_test_scene, handovers_from, moderators_of,
+    players_in, replay_session, said_across_from, set_bans, set_challenges, set_moderators,
+    shown_across_from,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
 use earth_platform_native::{FileStorage, PacedHost, StderrTelemetry, WorkerTasks, probe};
-use kept::{Kept, PlayerList};
+use kept::{Kept, KeptList};
 use ow_port_net::{Delivery, NetEvent, NetPort};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
 use ow_port_telemetry::Severity;
@@ -49,7 +50,7 @@ const USAGE: &str = "\
 usage: earth-server [--frames N]
        earth-server --listen ADDRESS --play START [--name NAME] [--frames N]
                     [--encrypt | --certificate FILE --key FILE]
-                    [--bans FILE] [--moderators FILE]
+                    [--bans FILE] [--moderators FILE] [--challenges FILE]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
@@ -85,6 +86,10 @@ usage: earth-server [--frames N]
                    stops. The file holds the players' private numbers
   --moderators FILE
                    keep the list of moderators in this file, in the same way
+  --challenges FILE
+                   keep the challenges that players share here in this file,
+                   with the best time of each; without it they last until
+                   the server stops. It holds players' private numbers too
   --lag-ms N       hold every message back N milliseconds each way
   --area S,W,N,E   the part of the map this server looks after, in degrees,
                    when several servers share the map
@@ -164,6 +169,8 @@ enum Mode {
         bans: Option<String>,
         /// The file the moderators are kept in, if they are kept.
         moderators: Option<String>,
+        /// The file the shared challenges are kept in, if they are kept.
+        challenges: Option<String>,
     },
 }
 
@@ -179,6 +186,8 @@ struct ServerLoop {
     bans: Option<Kept<BanList>>,
     /// The file the moderators are kept in, if they are kept.
     moderators: Option<Kept<ModeratorList>>,
+    /// The file the shared challenges are kept in, if they are kept.
+    challenges: Option<Kept<ChallengeList>>,
 }
 
 /// The standing connection to one neighbouring server.
@@ -403,6 +412,9 @@ impl FrameHandler for ServerLoop {
         let control = self.simulation.advance(elapsed_seconds);
         keep(&mut self.bans, &bans_of(&self.simulation));
         keep(&mut self.moderators, &moderators_of(&self.simulation));
+        if let Some(challenges) = challenges_of(&self.simulation) {
+            keep(&mut self.challenges, challenges);
+        }
         self.carry(elapsed_seconds);
         self.since_report_seconds += elapsed_seconds;
         if self.since_report_seconds >= REPORT_INTERVAL_SECONDS {
@@ -438,6 +450,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut key = None;
     let mut bans = None;
     let mut moderators = None;
+    let mut challenges = None;
     let mut rest = arguments.iter();
     while let Some(argument) = rest.next() {
         let mut value = || {
@@ -466,6 +479,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             "--key" => key = Some(value()?.clone()),
             "--bans" => bans = Some(value()?.clone()),
             "--moderators" => moderators = Some(value()?.clone()),
+            "--challenges" => challenges = Some(value()?.clone()),
             "--play" => earth
                 .set("play", value()?)
                 .map_err(|problem| format!("--play: {problem}"))?,
@@ -576,6 +590,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             encryption,
             bans,
             moderators,
+            challenges,
         });
     }
     if encryption != Encryption::Plain {
@@ -588,6 +603,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     }
     if moderators.is_some() {
         return Err("--moderators is for a shared session: give --listen too".to_owned());
+    }
+    if challenges.is_some() {
+        return Err("--challenges is for a shared session: give --listen too".to_owned());
     }
     match (replay, day) {
         (Some(_), true) => Err("--replay and --day cannot both be given".to_owned()),
@@ -773,6 +791,7 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
         carrying: Vec::new(),
         bans: None,
         moderators: None,
+        challenges: None,
     };
     Box::new(host)
         .run(Box::new(handler))
@@ -780,7 +799,7 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
 }
 
 /// Writes a list that is kept in a file, if it has changed.
-fn keep<L: PlayerList>(kept: &mut Option<Kept<L>>, now: &L) {
+fn keep<L: KeptList>(kept: &mut Option<Kept<L>>, now: &L) {
     if let Some(kept) = kept
         && let Err(problem) = kept.keep(now)
     {
@@ -789,11 +808,33 @@ fn keep<L: PlayerList>(kept: &mut Option<Kept<L>>, now: &L) {
 }
 
 /// Opens the file an option named, if it did.
-fn open_kept<L: PlayerList>(option: &str, file: Option<String>) -> Result<Option<Kept<L>>, String> {
+fn open_kept<L: KeptList>(option: &str, file: Option<String>) -> Result<Option<Kept<L>>, String> {
     file.map(|file| {
         Kept::open(std::path::Path::new(&file)).map_err(|problem| format!("{option}: {problem}"))
     })
     .transpose()
+}
+
+/// The lists that a shared session keeps in files, those that it keeps.
+struct Lists {
+    bans: Option<Kept<BanList>>,
+    moderators: Option<Kept<ModeratorList>>,
+    challenges: Option<Kept<ChallengeList>>,
+}
+
+impl Lists {
+    /// Opens the files that were named.
+    fn open(
+        bans: Option<String>,
+        moderators: Option<String>,
+        challenges: Option<String>,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            bans: open_kept("--bans", bans)?,
+            moderators: open_kept("--moderators", moderators)?,
+            challenges: open_kept("--challenges", challenges)?,
+        })
+    }
 }
 
 /// Serves a shared session to whoever comes in by `net` until stopped.
@@ -803,7 +844,11 @@ fn host(
     net: Box<dyn NetPort>,
     name: &str,
     frames: Option<u64>,
-    (bans, moderators): (Option<Kept<BanList>>, Option<Kept<ModeratorList>>),
+    Lists {
+        bans,
+        moderators,
+        challenges,
+    }: Lists,
 ) -> Result<(), String> {
     let mut simulation = dedicated_earth(headless(tiles), net, earth, name)?;
     if let Some(kept) = &bans {
@@ -811,6 +856,9 @@ fn host(
     }
     if let Some(kept) = &moderators {
         set_moderators(&mut simulation, kept.list().clone());
+    }
+    if let Some(kept) = &challenges {
+        set_challenges(&mut simulation, kept.list().clone());
     }
     // Lines typed at the server, read on a thread of their own so that
     // waiting for one never holds the world up.
@@ -836,6 +884,7 @@ fn host(
         carrying: Vec::new(),
         bans,
         moderators,
+        challenges,
     };
     Box::new(host)
         .run(Box::new(handler))
@@ -871,16 +920,15 @@ fn main() -> ExitCode {
             encryption,
             bans,
             moderators,
-        }) => open_kept("--bans", bans)
-            .and_then(|bans| Ok((bans, open_kept("--moderators", moderators)?)))
-            .and_then(|lists| {
-                let (net, words) = doors::open(&listen, lag_ms / 1000.0, &encryption)?;
-                let _ = writeln!(
-                    std::io::stdout(),
-                    "earth-server \"{name}\" listening on {words}; {TICK_RATE_HZ} ticks a second"
-                );
-                host(&earth, &tiles, net, &name, frames, lists)
-            }),
+            challenges,
+        }) => Lists::open(bans, moderators, challenges).and_then(|lists| {
+            let (net, words) = doors::open(&listen, lag_ms / 1000.0, &encryption)?;
+            let _ = writeln!(
+                std::io::stdout(),
+                "earth-server \"{name}\" listening on {words}; {TICK_RATE_HZ} ticks a second"
+            );
+            host(&earth, &tiles, net, &name, frames, lists)
+        }),
         Err(problem) => Err(format!("{problem}\n{USAGE}")),
     };
     match done {
@@ -997,6 +1045,7 @@ mod tests {
             lag_ms,
             bans,
             moderators,
+            challenges,
             ..
         }) = read(&[
             "--listen",
@@ -1013,6 +1062,8 @@ mod tests {
             "bans.txt",
             "--moderators",
             "moderators.txt",
+            "--challenges",
+            "challenges.txt",
             "--rule",
             "session.max_players=8",
         ])
@@ -1062,6 +1113,8 @@ mod tests {
         assert!(beside(&format!("https://east.example:7778/#sha256={hash}")).is_ok());
         assert_eq!(moderators.as_deref(), Some("moderators.txt"));
         assert!(read(&["--moderators", "moderators.txt"]).is_err());
+        assert_eq!(challenges.as_deref(), Some("challenges.txt"));
+        assert!(read(&["--challenges", "challenges.txt"]).is_err());
         assert!(earth.play.is_some());
         assert_eq!(earth.rules.get("session.max_players"), Some(8.0));
         assert!(read(&["--listen", "0.0.0.0:7777"]).is_err());

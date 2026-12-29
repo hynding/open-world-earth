@@ -77,3 +77,12 @@ fn timed_telemetry_passes_the_telemetry_checks() {
         .into_result()
         .unwrap();
 }
+
+#[test]
+fn a_folder_of_files_conforms() {
+    let folder = std::env::temp_dir().join(format!("earth-files-{}", std::process::id()));
+    let mut files = earth_platform_native::FolderFiles::new(&folder);
+    let report = ow_conformance::check_files(&mut files);
+    std::fs::remove_dir_all(&folder).unwrap();
+    report.into_result().unwrap();
+}

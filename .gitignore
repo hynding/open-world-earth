@@ -36,5 +36,8 @@ rustc-ice-*.txt
 # The settings of a player who plays from here.
 /settings/
 
+# Challenges that players pass on to each other as files.
+/challenges/
+
 # Downloaded sources and built tiles; neither belongs in git.
 /data/
