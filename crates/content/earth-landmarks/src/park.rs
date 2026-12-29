@@ -2,6 +2,7 @@
 
 use crate::kit::{Kit, paint};
 use ow_assembly::{Piece, PieceShape};
+use ow_destruction::Material;
 use ow_math::{Quat, Vec3};
 use ow_runtime::LandmarkModel;
 
@@ -137,7 +138,7 @@ pub(crate) fn pergola() -> LandmarkModel {
             green,
         ));
     }
-    kit.finish("pergola")
+    kit.finish_of("pergola", Material::Wood)
 }
 
 /// The gate at the end of Idaho Avenue, of 1912: piers of rounded field

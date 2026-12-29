@@ -4,7 +4,8 @@
 
 use crate::carousel::{self, DECK_M, DECK_TOP_M, HOUSING_M};
 use crate::kit::{Kit, Opening, Wall, paint};
-use ow_assembly::{Piece, PieceShape, Ride, lettering};
+use ow_assembly::{DropLeg, DropShape, DropTower, Piece, PieceShape, Ride, lettering};
+use ow_destruction::Material;
 use ow_math::{Quat, Vec3};
 use ow_runtime::{LandmarkModel, Room, RoomLight};
 
@@ -111,7 +112,7 @@ pub(crate) fn sign() -> LandmarkModel {
             }
         }
     }
-    kit.finish("pier sign")
+    kit.finish_of("pier sign", Material::Steel)
 }
 
 /// The carousel building of 1916: a square hall two storeys high with an
@@ -447,10 +448,93 @@ fn inside(kit: &mut Kit) {
     }
 }
 
-/// The drop tower beside the wheel: a lattice mast with a ring of seats
-/// at its foot.
+/// How high the mast of the drop tower is, in metres.
+const DROP_MAST_M: f32 = 20.6;
+/// How high its seats are over the deck when they stand, in metres.
+const DROP_SEAT_M: f32 = 0.86;
+/// Where the seats of a side are along it, in metres.
+const DROP_SEATS_M: [f32; 3] = [-0.6, 0.0, 0.6];
+/// How far out from the mast one gets on, in metres.
+const DROP_DOOR_M: f32 = 2.35;
+/// The way its line of people stands, from its end to the seats, in metres:
+/// round the end of the railing that the pier has nine metres before it.
+const DROP_WAY: [[f32; 3]; 4] = [
+    [5.6, 0.0, -14.0],
+    [5.6, 0.0, -8.0],
+    [0.0, 0.0, -5.0],
+    [0.0, 0.0, -DROP_DOOR_M],
+];
+/// How long the seats stand between two rides, in seconds.
+const DROP_STANDS_S: f32 = 28.0;
+
+/// What the seats of the drop tower do in one ride: slowly up, a while to look
+/// out over the bay, and down in bounds.
+fn drop_legs() -> Vec<DropLeg> {
+    let up = |to_m: f32, most_m_s: f32, waits_s: f32| DropLeg {
+        to_m,
+        gathers_m_s2: 3.0,
+        most_m_s,
+        brakes_m_s2: 3.0,
+        waits_s,
+    };
+    // Nearly as quick as a stone.
+    let down = |to_m: f32| DropLeg {
+        to_m,
+        gathers_m_s2: 9.3,
+        most_m_s: 14.0,
+        brakes_m_s2: 14.0,
+        waits_s: 0.2,
+    };
+    vec![
+        up(16.8, 2.2, 4.0),
+        down(6.0),
+        up(11.5, 6.0, 0.6),
+        down(3.0),
+        up(7.0, 5.0, 0.4),
+        down(1.2),
+        up(0.0, 0.6, 0.0),
+    ]
+}
+
+/// One side of the ring of seats: three of them looking out, along -Z.
+fn drop_side() -> Vec<Piece> {
+    let steel = paint([210, 212, 216]);
+    let blue = paint([30, 128, 190]);
+    let yellow = paint([242, 186, 40]);
+    let dark = paint([40, 42, 46]);
+    let mut kit = Kit::default();
+    // What runs on the mast, and the arms to the back rests.
+    kit.slab([-0.55, 0.55], [0.55, 2.0], [-0.86, -0.8], steel);
+    for x in [-0.45, 0.45] {
+        kit.slab([x - 0.05, x + 0.05], [0.7, 0.8], [-1.0, -0.86], steel);
+        kit.slab([x - 0.05, x + 0.05], [1.6, 1.7], [-1.0, -0.86], steel);
+    }
+    kit.slab([-0.93, 0.93], [0.6, 2.1], [-1.1, -1.0], blue);
+    kit.slab(
+        [-0.93, 0.93],
+        [DROP_SEAT_M - 0.12, DROP_SEAT_M],
+        [-1.58, -1.1],
+        blue,
+    );
+    for x in DROP_SEATS_M {
+        kit.slab([x - 0.2, x + 0.2], [1.75, 2.05], [-1.14, -1.1], dark);
+    }
+    for x in [-0.93, -0.3, 0.3, 0.93] {
+        kit.slab(
+            [x - 0.03, x + 0.03],
+            [DROP_SEAT_M, DROP_SEAT_M + 0.3],
+            [-1.5, -1.1],
+            yellow,
+        );
+    }
+    let lamp = Piece::block(Vec3::new(0.0, 2.14, -1.05), Vec3::splat(0.1), yellow);
+    kit.add(lamp.lit());
+    kit.into_pieces()
+}
+
+/// The drop tower beside the wheel: a lattice mast, and a ring of seats that
+/// goes up it.
 pub(crate) fn drop_tower() -> LandmarkModel {
-    const HIGH_M: f32 = 20.6;
     let steel = paint([232, 234, 236]);
     let blue = paint([30, 128, 190]);
     let yellow = paint([242, 186, 40]);
@@ -459,33 +543,20 @@ pub(crate) fn drop_tower() -> LandmarkModel {
     let half = 0.6;
     let corners = [[-half, -half], [half, -half], [half, half], [-half, half]];
     let bays = 12_u8;
-    let bay = HIGH_M / f32::from(bays);
+    let bay = DROP_MAST_M / f32::from(bays);
     for (index, a) in corners.iter().enumerate() {
         let b = corners[(index + 1) % corners.len()];
         let at = |corner: [f32; 2], up: f32| Vec3::new(corner[0], up, corner[1]);
-        kit.add(Piece::bar(at(*a, 0.0), at(*a, HIGH_M), 0.18, steel));
+        kit.add(Piece::bar(at(*a, 0.0), at(*a, DROP_MAST_M), 0.18, steel));
         for level in 0..bays {
             let up = f32::from(level) * bay;
             let (from, to) = if level % 2 == 0 { (*a, b) } else { (b, *a) };
             kit.add(Piece::bar(at(from, up), at(to, up + bay), 0.09, steel));
             kit.add(Piece::bar(at(*a, up + bay), at(b, up + bay), 0.09, steel));
         }
-        // The seats, two on each side, facing out.
-        let wall = Wall::new(*a, b);
-        wall.slab(&mut kit, [-0.55, 1.75], [0.9, 1.05], [0.35, 0.95], blue);
-        wall.slab(&mut kit, [-0.55, 1.75], [1.05, 2.0], [0.35, 0.5], blue);
-        for seat in [0.0, 0.6, 1.2] {
-            wall.slab(
-                &mut kit,
-                [seat - 0.05, seat + 0.05],
-                [1.05, 1.9],
-                [0.75, 0.85],
-                yellow,
-            );
-        }
     }
-    kit.prism(8, Vec3::Y * HIGH_M, 2.4, 0.5, 1.0, blue);
-    kit.prism(8, Vec3::Y * (HIGH_M + 0.5), 2.0, 0.8, 0.0, yellow);
+    kit.prism(8, Vec3::Y * DROP_MAST_M, 2.4, 0.5, 1.0, blue);
+    kit.prism(8, Vec3::Y * (DROP_MAST_M + 0.5), 2.0, 0.8, 0.0, yellow);
     for level in 1..bays {
         let up = f32::from(level) * bay;
         for corner in corners {
@@ -493,5 +564,44 @@ pub(crate) fn drop_tower() -> LandmarkModel {
             kit.add(Piece::block(at, Vec3::splat(0.14), yellow).lit());
         }
     }
-    kit.finish("drop tower")
+    let ride = DropTower::new(DropShape {
+        middle: Vec3::ZERO,
+        sides: 4,
+        side: drop_side(),
+        // Against the back rest, with their feet over the deck.
+        seats: DROP_SEATS_M
+            .map(|x| Vec3::new(x, DROP_SEAT_M - 0.43, -1.27))
+            .to_vec(),
+        door: Vec3::Z * -DROP_DOOR_M,
+        legs: drop_legs(),
+        stands_s: DROP_STANDS_S,
+        way: DROP_WAY.iter().map(|at| Vec3::from_array(*at)).collect(),
+    });
+    LandmarkModel {
+        // A test holds that these legs make a ride.
+        rides: ride.map(Ride::Drop).into_iter().collect(),
+        ..kit.finish_of("drop tower", Material::Steel)
+    }
+}
+
+#[cfg(test)]
+mod drop_tests {
+    use super::*;
+
+    #[test]
+    fn the_seats_go_up_the_mast_and_fall() {
+        let model = drop_tower();
+        let [Ride::Drop(tower)] = &model.rides[..] else {
+            panic!("the drop tower has no ride");
+        };
+        let steps = (tower.lap_s() * 10.0) as u16;
+        let up = |step: u16| tower.height_m(tower.gone_m(f64::from(step) * 0.1));
+        let highest = (0..steps).map(up).fold(0.0, f32::max);
+        // The top of the back rests stays under that of the mast.
+        assert!((16.0..DROP_MAST_M - 2.2).contains(&highest), "{highest}");
+        let falls = (1..steps).map(|step| (up(step - 1) - up(step)) * 10.0);
+        let fastest = falls.fold(0.0, f32::max);
+        assert!((9.0..14.0).contains(&fastest), "{fastest}");
+        assert!((50.0..80.0).contains(&tower.lap_s()), "{}", tower.lap_s());
+    }
 }

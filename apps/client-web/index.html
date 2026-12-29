@@ -18,11 +18,15 @@
   </head>
   <body>
     <div id="stage"><canvas id="world" tabindex="0"></canvas></div>
-    <p id="message" role="alert" hidden></p>
+    <p id="message" role="alert">Loading Open World Earth…</p>
     <script type="module">
       import init from "./earth_client_web.js";
-      init().catch((problem) => {
-        const message = document.getElementById("message");
+      const message = document.getElementById("message");
+      const loading = message.textContent;
+      init().then(() => {
+        // The program may have put something else there that is to be read.
+        if (message.textContent === loading) message.hidden = true;
+      }).catch((problem) => {
         message.textContent = "Open World Earth could not start: " + problem;
         message.hidden = false;
       });

@@ -64,7 +64,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 11] = [
+pub const STARTS: [Start; 12] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -95,6 +95,14 @@ pub const STARTS: [Start; 11] = [
         latitude_deg: 34.008_298,
         longitude_deg: -118.497_518,
         heading_deg: 47.0,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "drop-tower",
+        description: "on Santa Monica Pier, before the drop tower beside the Pacific Wheel",
+        latitude_deg: 34.008_116,
+        longitude_deg: -118.497_980,
+        heading_deg: 99.0,
         deck_m: Some(PIER_DECK_M),
     },
     Start {
@@ -273,7 +281,47 @@ const ALONG_THE_BEACHES: [Fix; 7] = [
     (33.7600, -118.4500, 380.0),
 ];
 
-/// The ways airliners and an airship take over the region. They are near those flown there, with heights
+/// Where paragliders set out, on a ridge over the Palisades.
+const RIDGE: Fix = (34.0725, -118.5405, 410.0);
+/// Where they find rising air on their way down: the middle of their circles, with the height
+/// they come in at, how much they gain there, in metres, and how many times they go round.
+const RISING_AIR: [(Fix, f64, usize); 3] = [
+    ((34.0700, -118.5370, 440.0), 130.0, 3),
+    ((34.0610, -118.5400, 440.0), 90.0, 2),
+    ((34.0480, -118.5390, 330.0), 60.0, 2),
+];
+/// How they come in over the bluffs and land on the beach.
+const TO_THE_BEACH: [Fix; 4] = [
+    (34.0405, -118.5385, 180.0),
+    (34.0372, -118.5368, 95.0),
+    (34.0355, -118.5388, 40.0),
+    (34.0366, -118.5404, 2.5),
+];
+/// How wide the circles are that they climb in, from the middle, in degrees of latitude: 78 m.
+const CIRCLES_DEG: f64 = 0.0007;
+/// Of how many places a circle is made.
+const CIRCLE_PARTS: usize = 8;
+
+/// The way of a paraglider from the hills to the beach.
+fn soaring() -> Vec<Fix> {
+    let mut fixes = vec![RIDGE];
+    for ((north, east, from_m), gains_m, turns) in RISING_AIR {
+        let parts = turns * CIRCLE_PARTS;
+        for part in 0..=parts {
+            let turned = part as f64 / CIRCLE_PARTS as f64 * std::f64::consts::TAU;
+            let (sin, cos) = turned.sin_cos();
+            fixes.push((
+                north + CIRCLES_DEG * cos,
+                east - CIRCLES_DEG * sin / north.to_radians().cos(),
+                from_m + gains_m * part as f64 / parts as f64,
+            ));
+        }
+    }
+    fixes.extend(TO_THE_BEACH);
+    fixes
+}
+
+/// The ways airliners, an airship and paragliders take over the region. They are near those flown there, with heights
 /// and times of our own.
 pub fn air_routes() -> Vec<AirRoute> {
     let route = |fixes: &[Fix], speed_m_s: f64, every_s: f64, leaves_trails: bool| AirRoute {
@@ -296,6 +344,10 @@ pub fn air_routes() -> Vec<AirRoute> {
         AirRoute {
             sort: AirSort::Airship,
             ..route(&ALONG_THE_BEACHES, 14.0, 4_800.0, false)
+        },
+        AirRoute {
+            sort: AirSort::Paraglider,
+            ..route(&soaring(), 10.0, 210.0, false)
         },
     ]
 }
