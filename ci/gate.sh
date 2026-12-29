@@ -842,6 +842,30 @@ echo "  brightness $wet in the rain, $dry in the dry"
 echo "  $(grep -o 'it is 17:.*' "$out/native-play-rain.log" | head -n 1)"
 echo "  $(grep -o '[0-9]* cars are on the roads.*' "$out/native-play-rain.log" | tail -n 1)"
 
+step "living world: low cloud off the sea from under it and over it, and lightning"
+# A June morning on the beach is grey. Over the hills behind it, above the
+# cloud, the same moment is clear, and the brighter for the white below.
+june="--time 2024-06-10T15:30Z --weather marine-layer"
+# shellcheck disable=SC2086
+play play-under-cloud "on foot" --play 34.00985,-118.49862,330 $june \
+    --frame-seconds 0.1 --frames 100
+said play-under-cloud 'play: it is .*: low cloud off the sea'
+# shellcheck disable=SC2086
+play play-over-cloud "in freefall" --play 34.0150,-118.5450,330 --aloft 900 $june \
+    --frame-seconds 0.1 --frames 60
+under="$(brightness "$out/native-play-under-cloud.png")"
+over="$(brightness "$out/native-play-over-cloud.png")"
+if ! awk -v u="$under" -v o="$over" 'BEGIN { exit !(o > u * 1.2) }'; then
+    echo "it is no brighter over the low cloud ($over) than under it ($under)" >&2
+    exit 1
+fi
+echo "  brightness $under under the low cloud, $over over it"
+# Lightning falls at the same moments for everyone: 4.4 seconds in, 2.8 km off.
+play play-lightning "on foot" --play 34.00985,-118.49862,253 --time 2024-02-06T02:05Z \
+    --weather storm --frame-seconds 0.04 --frames 112
+said play-lightning 'earth_viewer: lightning 2\.8 km away'
+echo "  $(grep -o 'lightning .* away' "$out/native-play-lightning.log" | head -n 1)"
+
 step "living world: a scripted scenario, recorded and played back"
 # The scenario's script sets the hour, speaks to the player, pays for each
 # step and brings on a storm. The player walks, runs and waits for it.
