@@ -1,8 +1,9 @@
 //! Jobs run a little at a time between the frames of a page.
 
-use ow_port_task::{Job, SteppedJob, TaskCapabilities, TaskId, TaskOutput, TaskPort};
+use crate::helpers::Helpers;
+use ow_port_task::{Errand, Job, SteppedJob, TaskCapabilities, TaskId, TaskOutput, TaskPort};
 use std::cmp::Ordering;
-use std::collections::BinaryHeap;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The share of the time that goes by which jobs may take.
@@ -52,6 +53,13 @@ impl PartialEq for Waiting {
 
 impl Eq for Waiting {}
 
+/// An errand that a helper has.
+struct Away {
+    priority: f32,
+    asker: usize,
+    errand: Errand,
+}
+
 /// The jobs of every port that shares the page's one thread.
 #[derive(Default)]
 struct Queue {
@@ -61,14 +69,63 @@ struct Queue {
     /// How many of its jobs each port has not collected.
     pending: Vec<usize>,
     next_id: u64,
+    /// Who runs errands apart from the page, and the errands they have.
+    helpers: Option<Box<dyn Helpers>>,
+    away: BTreeMap<u64, Away>,
     /// When the last turn began and ended, in milliseconds.
     last_turn: Option<(f64, f64)>,
+    /// How long jobs rested before that turn, in milliseconds.
+    rested_ms: f64,
 }
 
 impl Queue {
+    /// Takes in a job to be done here.
+    fn put(&mut self, priority: f32, asker: usize, id: TaskId, job: SteppedJob) {
+        self.waiting.push(Waiting {
+            priority,
+            id,
+            asker,
+            job,
+        });
+    }
+
+    /// A number for a job that a port asks for.
+    fn take_in(&mut self, asker: usize) -> TaskId {
+        self.next_id += 1;
+        if let Some(pending) = self.pending.get_mut(asker) {
+            *pending += 1;
+        }
+        TaskId(self.next_id)
+    }
+
+    /// Collects the errands that have come back. What no helper could do is
+    /// done here.
+    fn take_back(&mut self) {
+        while let Some((id, output)) = self.helpers.as_mut().and_then(|helpers| helpers.take()) {
+            let Some(away) = self.away.remove(&id) else {
+                continue;
+            };
+            match output {
+                Some(output) => {
+                    if let Some(finished) = self.finished.get_mut(away.asker) {
+                        finished.push((TaskId(id), Box::new(output)));
+                    }
+                }
+                None => {
+                    let job = whole(Box::new(move || {
+                        Box::new((away.errand.run)(&away.errand.input))
+                    }));
+                    self.put(away.priority, away.asker, TaskId(id), job);
+                }
+            }
+        }
+    }
+
     /// How long jobs may take now, in milliseconds, or `None` while it is not
     /// their turn. After a turn that ran long they rest for as long again, so
-    /// that two long jobs never hold up two frames in a row.
+    /// that two long jobs never hold up two frames in a row. The time goes by
+    /// the shorter of the last two rests: where every frame is slow more is
+    /// done in each, but one slow frame does not make the next one slow.
     fn turn_ms(&self, now_ms: f64) -> Option<f64> {
         let Some((began_ms, ended_ms)) = self.last_turn else {
             return Some(LEAST_TURN_MS);
@@ -76,8 +133,14 @@ impl Queue {
         let rested_ms = now_ms - ended_ms;
         let took_ms = (ended_ms - began_ms).min(MOST_TURN_MS);
         (rested_ms >= took_ms.max(LEAST_REST_MS))
-            .then(|| (rested_ms * SHARE).clamp(LEAST_TURN_MS, MOST_TURN_MS))
+            .then(|| (rested_ms.min(self.rested_ms) * SHARE).clamp(LEAST_TURN_MS, MOST_TURN_MS))
     }
+}
+
+/// A job in one step.
+fn whole(job: Job) -> SteppedJob {
+    let mut job = Some(job);
+    Box::new(move || job.take().map(|job| job()))
 }
 
 /// The task port of a page, which has one thread for everything.
@@ -103,6 +166,22 @@ impl TabTasks {
     /// gives milliseconds from any fixed moment.
     pub fn with_clock(clock_ms: fn() -> f64) -> Self {
         Self::joining(Arc::default(), clock_ms)
+    }
+
+    /// Has errands run by so many copies of the program in web workers, for
+    /// this port and all that share its queue. `main` is where the script of
+    /// the program is, as seen from the page. A browser that starts none leaves
+    /// the errands to the page.
+    pub fn start_helpers(&self, main: &str, count: u32) {
+        #[cfg(target_arch = "wasm32")]
+        self.help(Box::new(crate::helpers::WorkerHelpers::start(main, count)));
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (main, count);
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    fn help(&self, helpers: Box<dyn Helpers>) {
+        self.with_queue(|queue| queue.helpers = Some(helpers));
     }
 
     /// Another port that shares this one's queue and turns. Each collects the
@@ -160,7 +239,10 @@ impl TabTasks {
             }
         }
         let ended_ms = (self.clock_ms)();
-        self.with_queue(|queue| queue.last_turn = Some((began_ms, ended_ms)));
+        self.with_queue(|queue| {
+            let before = queue.last_turn.replace((began_ms, ended_ms));
+            queue.rested_ms = before.map_or(0.0, |(_, ended_ms)| began_ms - ended_ms);
+        });
     }
 }
 
@@ -180,29 +262,46 @@ impl TaskPort for TabTasks {
     }
 
     fn spawn(&mut self, priority: f32, job: Job) -> TaskId {
-        let mut job = Some(job);
-        self.spawn_stepped(priority, Box::new(move || job.take().map(|job| job())))
+        self.spawn_stepped(priority, whole(job))
+    }
+
+    fn runs_errands_apart(&self) -> bool {
+        self.with_queue(|queue| queue.helpers.as_ref().is_some_and(|it| it.are_there()))
+    }
+
+    fn spawn_errand(&mut self, priority: f32, errand: Errand) -> TaskId {
+        if !self.runs_errands_apart() {
+            let job = move || -> TaskOutput { Box::new((errand.run)(&errand.input)) };
+            return self.spawn(priority, Box::new(job));
+        }
+        let asker = self.place;
+        self.with_queue(|queue| {
+            let id = queue.take_in(asker);
+            if let Some(helpers) = queue.helpers.as_mut() {
+                // It is kept, should no helper be able to do it.
+                helpers.send(id.0, priority, errand.name, errand.input.clone());
+            }
+            let away = Away {
+                priority,
+                asker,
+                errand,
+            };
+            queue.away.insert(id.0, away);
+            id
+        })
     }
 
     fn spawn_stepped(&mut self, priority: f32, job: SteppedJob) -> TaskId {
         let asker = self.place;
         self.with_queue(|queue| {
-            queue.next_id += 1;
-            let id = TaskId(queue.next_id);
-            queue.waiting.push(Waiting {
-                priority,
-                id,
-                asker,
-                job,
-            });
-            if let Some(pending) = queue.pending.get_mut(asker) {
-                *pending += 1;
-            }
+            let id = queue.take_in(asker);
+            queue.put(priority, asker, id, job);
             id
         })
     }
 
     fn poll(&mut self) -> Vec<(TaskId, TaskOutput)> {
+        self.with_queue(Queue::take_back);
         self.take_turn();
         self.with_queue(|queue| {
             let done = queue
@@ -228,6 +327,7 @@ impl Drop for TabTasks {
         let place = self.place;
         self.with_queue(|queue| {
             queue.waiting.retain(|waiting| waiting.asker != place);
+            queue.away.retain(|_, away| away.asker != place);
             if let Some(finished) = queue.finished.get_mut(place) {
                 finished.clear();
             }
@@ -311,9 +411,12 @@ mod tests {
     #[test]
     fn a_slow_page_does_more_in_each_of_its_frames() {
         let mut tasks = TabTasks::with_clock(now_ms);
-        for name in 0..60 {
+        for name in 0..80 {
             tasks.spawn(0.0, job(name, 1.0));
         }
+        assert_eq!(tasks.poll().len(), 3);
+        // One slow frame is not followed by another.
+        pass(200.0);
         assert_eq!(tasks.poll().len(), 3);
         pass(200.0);
         assert_eq!(tasks.poll().len(), 50);
@@ -334,9 +437,59 @@ mod tests {
         tasks.spawn(0.0, job(99, 1.0));
         assert!(tasks.poll().is_empty());
         assert_eq!(tasks.pending(), 2);
-        // Where a frame takes long, one turn does all the rest.
+        // Where frames take long, one turn does all the rest.
+        pass(100.0);
+        assert!(tasks.poll().is_empty());
         pass(100.0);
         assert_eq!(names(tasks.poll()), [10, 99]);
+    }
+
+    /// Helpers that do an errand when they are asked for it, all but those
+    /// called "hard".
+    #[derive(Default)]
+    struct Willing(Vec<(u64, Option<Vec<u8>>)>);
+
+    impl Helpers for Willing {
+        fn are_there(&self) -> bool {
+            true
+        }
+
+        fn send(&mut self, id: u64, _priority: f32, name: &str, input: Vec<u8>) {
+            self.0.push((id, (name != "hard").then_some(input)));
+        }
+
+        fn take(&mut self) -> Option<(u64, Option<Vec<u8>>)> {
+            self.0.pop()
+        }
+    }
+
+    #[test]
+    fn helpers_run_errands_and_the_page_what_they_cannot() {
+        let errand = |name| Errand {
+            name,
+            input: vec![7],
+            run: Box::new(|input| {
+                pass(5.0);
+                vec![input[0] + 1]
+            }),
+        };
+        let mut first = TabTasks::with_clock(now_ms);
+        assert!(!first.runs_errands_apart());
+        first.help(Box::new(Willing::default()));
+        let mut second = first.beside();
+        assert!(second.runs_errands_apart());
+        let away = first.spawn_errand(0.0, errand("easy"));
+        let back = second.spawn_errand(0.0, errand("hard"));
+        let bytes = |done: Vec<(TaskId, TaskOutput)>| {
+            let mut done = done.into_iter();
+            let (id, output) = done.next().unwrap();
+            (id, *output.downcast::<Vec<u8>>().unwrap())
+        };
+        // The helper gives back what it was sent, and the page adds 1.
+        assert_eq!(bytes(second.poll()), (back, vec![8]));
+        assert_eq!(now_ms(), 5.0);
+        assert_eq!(bytes(first.poll()), (away, vec![7]));
+        assert_eq!((first.pending(), second.pending()), (0, 0));
     }
 
     #[test]
