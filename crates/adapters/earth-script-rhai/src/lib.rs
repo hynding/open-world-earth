@@ -28,10 +28,14 @@ use std::collections::BTreeMap;
 const MOST_CALL_LEVELS: usize = 32;
 /// The deepest nesting of an expression, outside and inside a function.
 const MOST_EXPRESSION_DEPTH: (usize, usize) = (64, 32);
-/// The longest text a script may build, in bytes.
-const LONGEST_TEXT_BYTES: usize = 65_536;
+/// The longest text a script may build, in bytes. An operation may copy a
+/// whole text or a whole list, so these two bound how long a call can take
+/// and how much memory it can hold.
+const LONGEST_TEXT_BYTES: usize = 4_096;
 /// The longest list or map a script may build, in items.
-const LONGEST_LIST_ITEMS: usize = 10_000;
+const LONGEST_LIST_ITEMS: usize = 100;
+/// The most variables there may be at once in one function.
+const MOST_VARIABLES: usize = 256;
 /// The most functions one script may define.
 const MOST_FUNCTIONS: usize = 512;
 
@@ -128,6 +132,7 @@ fn engine() -> Engine {
     engine.set_max_array_size(LONGEST_LIST_ITEMS);
     engine.set_max_map_size(LONGEST_LIST_ITEMS);
     engine.set_max_functions(MOST_FUNCTIONS);
+    engine.set_max_variables(MOST_VARIABLES);
 
     // Rhai marks this hook as one whose shape may change between
     // releases; the version is pinned in the workspace manifest.

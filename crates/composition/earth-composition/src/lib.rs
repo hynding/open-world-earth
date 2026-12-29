@@ -9,6 +9,7 @@ mod delayed;
 mod doors;
 mod fallback;
 mod friends;
+pub mod mods;
 mod options;
 pub mod places;
 pub mod scenarios;

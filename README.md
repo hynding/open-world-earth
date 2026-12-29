@@ -20,6 +20,7 @@ standard library.
 | `apps/client-web/` | The browser client, drawn with WebGPU. |
 | `apps/server/` | The dedicated server, `earth-server`. |
 | `pipeline/earth-pipeline/` | Builds the tileset for a region from open data. |
+| `mods/` | Mods that ship, and examples for the guide in `docs/modding.md`: rules, items, models, places and scripts that people add without changing the program. |
 | `regions/` | One file per region: its bounds, snapshot date and sources. |
 | `ci/` | The checks. There are no hosted workflows. |
 | `docs/plans/` | The approved plans. Start with `architecture-and-roadmap.md`. |
@@ -57,6 +58,7 @@ cargo run -p earth-client -- --view globe        # start in space
 cargo run -p earth-client -- --view street       # stand on Wilshire Boulevard
 cargo run -p earth-client -- --map               # the map view, north up
 cargo run -p earth-client -- --tour              # fly from space to the Palisades
+cargo run -p earth-client -- --play 34.01137,-118.49839,225 --mod skate-plaza  # play with a mod
 cargo run -p earth-server                        # the world with no window
 ```
 

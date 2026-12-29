@@ -33,7 +33,7 @@ pub const SCRIPT_URL: &str = "earth_client_web.js";
 /// another number, and with 0 the page does everything itself.
 pub const MOST_HELPERS: u32 = 2;
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 17] = [
+pub const OPTION_NAMES: [&str; 18] = [
     "view",
     "time",
     "time-rate",
@@ -47,6 +47,7 @@ pub const OPTION_NAMES: [&str; 17] = [
     "no-names",
     "play",
     "scenario",
+    "mod",
     "arcade",
     "aloft",
     "carry",

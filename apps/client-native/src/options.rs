@@ -120,6 +120,10 @@ usage: earth-client [options]
                                              closes
   --scenario-file FILE                       play the scenario in a file; its
                                              script is written in Rhai
+  --mod FILE                                 lay the mod in a file, or one that
+                                             ships by its name, over the world;
+                                             may be given more than once. See
+                                             docs/modding.md
   --rules FILE                               rules of the simulation, one
                                              `name value` to a line
   --record FILE                              save a recording of the play
@@ -389,6 +393,10 @@ and, each with -- in front:";
                         .set_scenario_text(&text)
                         .map_err(|problem| format!("--scenario-file: {file}: {problem}"))?;
                 }
+                "--mod" => options
+                    .earth
+                    .add_mod_named(value()?, |file| std::fs::read_to_string(file))
+                    .map_err(|problem| format!("--mod: {problem}"))?,
                 "--rules" => {
                     let file = value()?;
                     let text = std::fs::read_to_string(file)
