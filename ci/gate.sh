@@ -937,6 +937,17 @@ play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
 said play-police 'play: a police car set out [0-9]* m from a player' \
     'play: an officer who set out [0-9]* m away reached a player after [0-9]* s'
 
+step "events: an ice cream from the truck"
+# On a warm afternoon the player waits in a street with houses. The truck
+# stops for them, they turn and walk up to its window, and buy one.
+play play-ice-cream "on foot" --play 34.030702,-118.497222,316 --weather clear \
+    --frame-seconds 0.1 --frames 426 --rule time.fixed_hour=15 \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule ice_cream.stands_s=8 \
+    --script '30:+w 110:-w 345:+right 357:-right 358:+w 370:-w 418:e'
+said play-ice-cream 'play: an ice cream truck is on its round at ' \
+    'play: a player bought an ice cream for \$4.00'
+
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
 # ball: the locals play on around the player.

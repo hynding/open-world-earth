@@ -2,11 +2,11 @@
 
 use ow_assembly::WheelShape;
 use ow_geo::Geodetic;
-use ow_runtime::AirRoute;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{CabStop, PlacedCourt, Stable};
+use ow_runtime::{AirRoute, AirSort};
 use ow_runtime::{SeaRoute, SeaSort};
 use ow_sound::Recipe;
 use std::f64::consts::FRAC_PI_2;
@@ -253,10 +253,22 @@ const HIGH_EAST: [Fix; 3] = [
     (34.200, -117.700, 11_300.0),
 ];
 
-/// The ways airliners take over the region. They are near those flown there, with heights
+/// Along the beaches from Malibu to the south, where an airship drifts by day.
+const ALONG_THE_BEACHES: [Fix; 7] = [
+    (34.0200, -118.9300, 330.0),
+    (34.0290, -118.7000, 330.0),
+    (34.0310, -118.5600, 330.0),
+    (34.0130, -118.5080, 320.0),
+    (33.9850, -118.4830, 320.0),
+    (33.9000, -118.4300, 330.0),
+    (33.7600, -118.4500, 380.0),
+];
+
+/// The ways airliners and an airship take over the region. They are near those flown there, with heights
 /// and times of our own.
 pub fn air_routes() -> Vec<AirRoute> {
     let route = |fixes: &[Fix], speed_m_s: f64, every_s: f64, leaves_trails: bool| AirRoute {
+        sort: AirSort::Airliner,
         points: fixes
             .iter()
             .map(|(north, east, up_m)| Geodetic::from_degrees(*north, *east, *up_m))
@@ -272,6 +284,10 @@ pub fn air_routes() -> Vec<AirRoute> {
         route(&OVER_THE_BAY, 135.0, 170.0, false),
         route(&HIGH_SOUTH, 235.0, 260.0, true),
         route(&HIGH_EAST, 240.0, 330.0, true),
+        AirRoute {
+            sort: AirSort::Airship,
+            ..route(&ALONG_THE_BEACHES, 14.0, 4_800.0, false)
+        },
     ]
 }
 
