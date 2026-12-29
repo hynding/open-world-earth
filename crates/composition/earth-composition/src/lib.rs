@@ -5,7 +5,10 @@
 //! the server stay the same application.
 
 mod delayed;
+#[cfg(not(target_arch = "wasm32"))]
+mod doors;
 mod fallback;
+mod friends;
 pub mod mods;
 mod options;
 pub mod places;
@@ -14,7 +17,12 @@ mod scripts;
 mod together;
 
 pub use delayed::DelayedNet;
+#[cfg(not(target_arch = "wasm32"))]
+pub use doors::{Doors, Encryption, between_servers, is_encrypted, open_doors};
 pub use fallback::{FallbackNet, OpenNet};
+pub use friends::{
+    DrawSecret, address_of, come_by, invite_friends, keep_secrets, way_in, with_invitation,
+};
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
 pub use ow_null::InlineTasks;
 pub use ow_port_net::NetPort;
@@ -22,7 +30,7 @@ pub use ow_port_storage::StoragePort;
 pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen};
-pub use ow_runtime::{AdminRequest, Reach, Reached, ServerBoard};
+pub use ow_runtime::{AdminRequest, INVITATION_GAP, Reach, Reached, ServerBoard};
 pub use ow_session::{BanList, ChallengeList, ModeratorList, parse_servers};
 pub use scripts::{Scripts, is_webassembly_text};
 pub use together::Together;
@@ -197,6 +205,38 @@ fn world_maker(options: &EarthOptions) -> WorldMaker {
 /// the camera follows the player. Otherwise there is no server until the
 /// player steps into the world from the viewer.
 pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> Simulation {
+    earth_here(adapters, options, None)
+}
+
+/// The same with others let in: whoever comes in by `net` plays in the same world.
+/// The player goes by `name` there, and `token` is their private number, as in
+/// [`remote_earth`]. They come with `invitation`, the session's own. The session
+/// ends with this program.
+pub fn hosted_earth(
+    adapters: ClientAdapters,
+    net: Box<dyn NetPort>,
+    options: &EarthOptions,
+    name: &str,
+    token: u64,
+) -> Simulation {
+    let mut simulation = earth_here(adapters, options, Some(net));
+    if let Some(server) = simulation.server_mut() {
+        let world = server.world_mut();
+        world.insert_resource(ServerName(format!("The game of {name}")));
+    }
+    if let Some(client) = simulation.client_mut() {
+        client.set_identity(name, token);
+    }
+    simulation
+}
+
+/// Both halves of a session in this process, and with `others` a way in for more
+/// players.
+fn earth_here(
+    adapters: ClientAdapters,
+    options: &EarthOptions,
+    others: Option<Box<dyn NetPort>>,
+) -> Simulation {
     let mut client_ports = ClientPorts::null();
     client_ports.render = adapters.render;
     client_ports.platform = adapters.platform;
@@ -215,17 +255,27 @@ pub fn single_player_earth(adapters: ClientAdapters, options: &EarthOptions) -> 
     server_ports.script = adapters.script;
     server_ports.geodata = adapters.server_tiles;
     server_ports.task = adapters.server_task;
-    // Whoever looks at the world can step into it and whoever plays can step out.
-    let maker = world_maker(options);
     let mut simulation = if let Some(play) = options.play_config() {
         server_ports.physics = physics_of(options, server_ports.telemetry.as_mut());
-        let mut simulation = Simulation::single_player(server_ports, client_ports, TICK_RATE_HZ);
+        let is_shared = others.is_some();
+        let mut simulation = match others {
+            None => Simulation::single_player(server_ports, client_ports, TICK_RATE_HZ),
+            Some(others) => Simulation::hosting(server_ports, client_ports, TICK_RATE_HZ, |own| {
+                Box::new(Together::new(vec![own, others]))
+            }),
+        };
         if let Some(server) = simulation.server_mut() {
             server.add_module(Box::new(PlayServer::new(play)));
         }
-        simulation.open_door(maker);
+        // Whoever plays can step out, unless others are in the world, which would end
+        // for them.
+        if !is_shared {
+            simulation.open_door(world_maker(options));
+        }
         simulation
     } else {
+        // Whoever looks at the world can step into it.
+        let maker = world_maker(options);
         Simulation::from_outside(server_ports, client_ports, TICK_RATE_HZ, maker)
     };
     if let Some(client) = simulation.client_mut() {
@@ -366,6 +416,9 @@ pub struct Following {
     board: Option<ServerBoard>,
     /// Whether a server has been joined and has not sent the player off.
     joined: bool,
+    /// Makes the link that leads to the server at an address, with a gap for an
+    /// invitation.
+    way_in: fn(&str) -> String,
 }
 
 impl Following {
@@ -378,7 +431,15 @@ impl Following {
             unreachable: None,
             board: None,
             joined: true,
+            way_in,
         }
+    }
+
+    /// Has friends of the player be given the links that `way_in` makes from the
+    /// addresses of servers, in place of those addresses with an invitation in them.
+    pub fn with_way_in(mut self, way_in: fn(&str) -> String) -> Self {
+        self.way_in = way_in;
+        self
     }
 
     /// As [`Following::new`] for a player who has yet to choose a server
@@ -412,6 +473,7 @@ impl Following {
         match (self.connect)(address) {
             Ok(net) => {
                 client.join_server(net);
+                come_by(&mut self.simulation, address, &(self.way_in)(address));
                 board.rest();
                 self.joined = true;
             }
@@ -436,6 +498,9 @@ impl ow_port_platform::FrameHandler for Following {
                 Ok(net) => {
                     self.unreachable = None;
                     follow_move(&mut self.simulation, net);
+                    if let Some(client) = self.simulation.client_mut() {
+                        client.set_way_in(&(self.way_in)(&address));
+                    }
                 }
                 Err(_) => self.unreachable = Some(address),
             }

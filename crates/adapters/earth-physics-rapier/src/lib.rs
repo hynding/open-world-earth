@@ -688,18 +688,18 @@ mod tests {
         check_company, check_concert, check_craft_lead, check_crash, check_crossing,
         check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
         check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
-        check_escalator, check_fence, check_fence_by_hand, check_fetch, check_film, check_fire,
-        check_fishing, check_garage, check_garden_wall, check_gas, check_gear, check_golf,
-        check_handover, check_haul, check_haulout, check_helicopter, check_home, check_horse,
-        check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jump, check_junctions,
-        check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark,
-        check_laps, check_law, check_lift, check_mail, check_market, check_medics, check_off_road,
-        check_onlookers, check_paddleboard, check_parts, check_pass, check_pet, check_phone,
-        check_pile, check_play, check_pool, check_power_pole, check_pursuit, check_quake,
-        check_race, check_ragdoll, check_refresh, check_rescue, check_rewind, check_riders,
-        check_rip, check_round, check_sail, check_scooter, check_seaplane, check_session,
-        check_shared, check_shove, check_skateboard, check_slide, check_snakes, check_solid,
-        check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
+        check_escalator, check_fares, check_fence, check_fence_by_hand, check_fetch, check_film,
+        check_fire, check_fishing, check_garage, check_garden_wall, check_gas, check_gear,
+        check_golf, check_handover, check_haul, check_haulout, check_helicopter, check_home,
+        check_horse, check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jump,
+        check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
+        check_landmark, check_laps, check_law, check_lift, check_mail, check_market, check_medics,
+        check_off_road, check_onlookers, check_paddleboard, check_parts, check_pass, check_pet,
+        check_phone, check_pile, check_play, check_pool, check_power_pole, check_pursuit,
+        check_quake, check_race, check_ragdoll, check_refresh, check_rescue, check_rewind,
+        check_riders, check_rip, check_round, check_sail, check_scooter, check_seaplane,
+        check_session, check_shared, check_shove, check_skateboard, check_slide, check_snakes,
+        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
         check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
         check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
         check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
@@ -991,6 +991,12 @@ mod tests {
     fn a_cab_comes_and_drives_a_player() {
         let report = check_cab(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.took_s.1 > 10.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_drives_somebody_for_money() {
+        let report = check_fares(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.paid_cents >= 310, "{report:?}");
     }
 
     #[test]
@@ -1620,6 +1626,16 @@ mod tests {
                 "{report:?}"
             );
         }
+    }
+
+    #[test]
+    fn friends_come_by_invitation_and_find_each_other_on_rapier() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
+        let report = ow_runtime::play::check::check_friends(physics).unwrap();
+        assert!(
+            report.started_within_m < 12.0 && report.cab_within_m < 12.0,
+            "{report:?}"
+        );
     }
 
     #[test]

@@ -483,6 +483,14 @@ play play-cab "riding a bus" --play 34.031433,-118.497671,199 --frame-seconds 0.
 said play-cab 'play: a cab set out [0-9]* m from a player' \
     'play: a cab stands at .*, [0-9]* m from the player who called it' \
     'play: a player got on a cab' 'play: still riding a bus at .* further on'
+# The player drives people for money: somebody near walks up to the car, and wants to go no
+# farther than round the corner.
+play play-fares "driving" --play street --frame-seconds 0.1 --frames 420 \
+    --script '60:n 64:6 100:+w 100:+d 125:-w 125:-d 128:e' --rule time.fixed_hour=11 \
+    --rule traffic.density=0 --rule fares.least_away_m=8 --rule fares.least_ride_m=5 \
+    --rule fares.most_ride_m=39
+said play-fares 'play: someone at .*, [0-9]* m from a player, wants a ride' \
+    'play: a player drove someone to .* for \$[0-9.]*'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
@@ -710,6 +718,68 @@ trap - EXIT
 grep -q 'Bo has the best time on "My challenge"' "$out/shared-second.log" && grep -q '^best .* Bo$' "$shared" \
     || { echo "challenges: Bo did not find and finish Ann's challenge" >&2; exit 1; }
 grep 'best time' "$out/shared-second.log" | sed 's/.*play: /  /'
+
+step "dedicated server: friends come in by invitation, and into a player's own game"
+# A server lets in only the invited. Ann comes by the link it prints and Bo after her: he starts
+# beside her, is told of the place she marks, and is shown the way to her. A stranger is
+# refused, and so is whoever comes by a link that was replaced. Then Dee opens a game of her own
+# and Fay joins that.
+rm -f "$out"/friends-*.log
+friend() {
+    # A player called $1 with the device $2 comes by the link $3 for $4 frames and does $5.
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames "$4" \
+        --connect "$3" --name "$1" --token "$2" --script "$5" > "$out/friends-$1.log" 2>&1 || true
+}
+link_in() { sed -n 's/^friends come in by //p' "$1" | tail -n 1; }
+mkfifo "$console"
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street --private \
+    < "$console" > "$out/friends-server.log" 2>&1 &
+serving=$!
+trap stop_serving EXIT
+exec 9> "$console"
+bans_say "$out/friends-server.log" 'friends come in by'
+link="$(link_in "$out/friends-server.log")"
+friend Eve 9040 "${link%%/\?*}" 300 '1:l' &
+stranger=$!
+friend Ann 9041 "$link" 2700 '600:+w 900:-w 1500:j 1560:+shift 1562:+w 1950:-w' &
+first=$!
+bans_say "$out/friends-server.log" 'lobby: Ann joined'
+sleep 14
+friend Bo 9042 "$link" 1700 '1080:y 1110:1 1140:1' &
+second=$!
+wait "$stranger"
+bans_say "$out/friends-server.log" 'lobby: Bo joined'
+echo invitation >&9
+sleep 2
+friend Cy 9043 "$link" 300 '1:l'
+wait "$first" "$second"
+stop_serving
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 2000 --play beach \
+    --host 127.0.0.1:0 --name Dee --token 9044 > "$out/friends-Dee.log" 2>&1 &
+serving=$!
+bans_say "$out/friends-Dee.log" 'play: now on foot'
+friend Fay 9045 "$(link_in "$out/friends-Dee.log")" 900 '1:l'
+wait "$serving"
+serving=""
+trap - EXIT
+if grep '^\[\(warning\|error\)\]' "$out"/friends-*.log >&2; then
+    echo "friends: problems were reported" >&2
+    exit 1
+fi
+friend_said() {
+    grep -q "$2" "$out/friends-$1.log" \
+        || { echo "friends: the log of $1 never says: $2" >&2; exit 1; }
+}
+friend_said Eve 'session: refused: Only invited players'
+friend_said Bo 'group: You are in a group with Ann'
+friend_said Bo 'group: Ann marked a place'
+friend_said Bo 'play: the way to Ann'
+friend_said Ann 'group: You are in a group with Bo'
+friend_said Cy 'session: refused: This invitation is not good any more'
+friend_said Fay 'session: welcomed to "The game of Dee" as Fay'
+friend_said Fay 'group: You are in a group with Dee'
+friend_said Dee 'group: You are in a group with Fay'
+echo "  $(grep -o 'the way to Ann: .*' "$out/friends-Bo.log" | head -n 1)"
 
 step "dedicated server: a desktop player over UDP on a poor line"
 # Two in a hundred datagrams are lost each way and every one is 40 ms late.

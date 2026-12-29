@@ -65,3 +65,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0260](0260-arabic-letters-and-a-visitors-wishes.md) | Arabic is drawn in Noto Sans Arabic, and a page asks the browser about motion and contrast |
 | [0270](0270-natural-earth-atlas.md) | The names and borders of the world come from Natural Earth |
 | [0280](0280-mods-from-files-and-by-name.md) | Mods come from files or by name, a tool checks them, and scripts have smaller limits |
+| [0300](0300-links-friends-come-in-by.md) | Friends come in by one link, to a private server or to a game a player hosts from the desktop client |
