@@ -14,6 +14,7 @@ mod doors;
 mod kept;
 
 use doors::{Encryption, between_servers, is_encrypted};
+use earth_composition::mods::{SHIPPED, check_mod, every_rule};
 use earth_composition::{
     AdminRequest, BanList, DayOnTheStreets, EarthOptions, HeadlessAdapters, ModeratorList,
     PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server, bans_of, day_on_the_streets,
@@ -51,11 +52,14 @@ usage: earth-server [--frames N]
                     [--encrypt | --certificate FILE --key FILE]
                     [--bans FILE] [--moderators FILE]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
+                    [--mod FILE]...
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
        earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian]
        earth-server --attempt SCENARIO [--record FILE] [--tiles FOLDER]
                     [--play START] [--physics rapier|avian]
+       earth-server --check-mod FILE
+       earth-server --list-rules
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
                     [--time T] [--weather NAME] [--weather-seed N]
                     [--physics rapier|avian]
@@ -107,7 +111,13 @@ usage: earth-server [--frames N]
   --speed N        world seconds per second simulated while the day passes
                    (240)
   --tiles FOLDER   the tileset to stand on, a folder or a .owpk pack (data/tiles)
-  --rules FILE     rules of the simulation, one `name value` to a line";
+  --rules FILE     rules of the simulation, one `name value` to a line
+  --mod FILE       lay the mod in a file, or one that ships by its name, over
+                   the world. Players need nothing: what there is to see is
+                   sent to them. May be given more than once
+  --check-mod FILE say what a mod holds and may do, and what is wrong with it.
+                   docs/modding.md says how to write one
+  --list-rules     write every rule there is with its value";
 
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -125,6 +135,13 @@ enum Mode {
         tiles: String,
         /// The engine to play it on, if not the one it was recorded with.
         physics: Option<PhysicsChoice>,
+    },
+    /// Write every rule there is.
+    ListRules,
+    /// Say what a mod holds and what is wrong with it.
+    CheckMod {
+        /// Its file, or the name of one that ships.
+        file: String,
     },
     /// Have the automatic player attempt a scenario.
     Attempt {
@@ -492,6 +509,15 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                     .filter(|speed| (1.0..=3_600.0).contains(speed))
                     .ok_or_else(|| format!("--speed: {text} is not between 1 and 3600"))?;
             }
+            "--list-rules" => return Ok(Mode::ListRules),
+            "--check-mod" => {
+                return Ok(Mode::CheckMod {
+                    file: value()?.clone(),
+                });
+            }
+            "--mod" => earth
+                .add_mod_named(value()?, |file| std::fs::read_to_string(file))
+                .map_err(|problem| format!("--mod: {problem}"))?,
             "--rules" => {
                 let file = value()?;
                 let text = std::fs::read_to_string(file)
@@ -684,6 +710,22 @@ fn read_scenario(named: &str, earth: &mut EarthOptions) -> Result<(), String> {
         .map_err(|problem| format!("{named}: {problem}"))
 }
 
+/// Says what a mod holds and what is wrong with it.
+fn look_at_mod(file: &str) -> Result<(), String> {
+    let shipped = SHIPPED.iter().find(|(name, _)| *name == file);
+    let text = match shipped {
+        Some((_, text)) => (*text).to_owned(),
+        None => std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?,
+    };
+    let (about, problems) = check_mod(&text).map_err(|why| format!("{file}: {why}"))?;
+    let _ = writeln!(std::io::stdout(), "{about}");
+    if problems.is_empty() {
+        let _ = writeln!(std::io::stdout(), "Nothing is wrong with it.");
+        return Ok(());
+    }
+    Err(format!("{file}: {}", problems.join(&format!("\n{file}: "))))
+}
+
 /// Has the automatic player attempt a scenario and says how it went.
 fn attempt(earth: &EarthOptions, tiles: &str, record: Option<String>) -> Result<(), String> {
     let (seen, recording) = earth_composition::attempt(earth, headless(tiles), ATTEMPT_AT_MOST_S)?;
@@ -856,6 +898,11 @@ fn main() -> ExitCode {
             tiles,
             record,
         }) => attempt(&earth, &tiles, record),
+        Ok(Mode::ListRules) => {
+            let _ = write!(std::io::stdout(), "{}", every_rule());
+            Ok(())
+        }
+        Ok(Mode::CheckMod { file }) => look_at_mod(&file),
         Ok(Mode::Day {
             earth,
             tiles,
@@ -919,6 +966,14 @@ mod tests {
 
     #[test]
     fn an_attempt_is_read() {
+        assert_eq!(
+            read(&["--check-mod", "a.mod"]),
+            Ok(Mode::CheckMod {
+                file: "a.mod".to_owned()
+            })
+        );
+        assert!(look_at_mod("surveyor").is_ok() && look_at_mod("/no/such.mod").is_err());
+        assert!(read(&["--mod", "/no/such.mod"]).is_err());
         let Ok(Mode::Attempt { earth, record, .. }) =
             read(&["--attempt", "pier-slalom", "--record", "a.owrp"])
         else {

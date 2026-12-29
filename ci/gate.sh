@@ -741,6 +741,26 @@ fi
 grep -q 'the replay matched the recording' "$out/server-replay.log"
 sed 's/^/  /' "$out/server-replay.log"
 
+step "living world: a mod, used, shared from a server and played back"
+# The skate plaza that ships: its stand lends the player a board, a client
+# that joins a server with it is told of it, and a recording that holds it
+# comes to the same world. A mod with a fault is found before it is played.
+rm -f "$out/mod.owrp"
+target/debug/earth-server --check-mod mods/skate-plaza.mod > "$out/check-mod.log"
+printf 'mod bad\ntitle Bad\nversion 1\nfor 1\nrules\ntrafic.density 1\nend rules\n' > "$out/bad.mod"
+if target/debug/earth-server --check-mod "$out/bad.mod" > /dev/null 2> "$out/bad-mod.log"; then
+    echo "a mod with a rule that is not there passed" >&2
+    exit 1
+fi
+grep -q 'there is no rule trafic.density' "$out/bad-mod.log"
+play play-mod "on foot" --play 34.0113666,-118.4983865,225 --mod skate-plaza --mod quiet-streets \
+    --record "$out/mod.owrp" --frame-seconds 0.1 --frames 200 --script '150:e'
+said play-mod 'mods: skate-plaza 1.0.0 is in use' 'session: Mods in this world: Skate plaza, Quiet streets' \
+    'mods: skate-plaza: a board is lent'
+target/debug/earth-server --replay "$out/mod.owrp" --tiles "$tiles" > "$out/server-mod-replay.log" \
+    2> "$out/server-mod-replay.err"
+echo "  $(tail -1 "$out/server-mod-replay.log")"
+
 step "living world: every timed scenario can be finished"
 ci/scenarios.sh "$out/scenarios"
 
