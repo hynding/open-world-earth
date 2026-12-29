@@ -34,6 +34,7 @@
 #      part of it, more cars at the rush than at night and people out by
 #      day. And the whole run of the phase 4 gate: from the aeroplane at
 #      the airport to freefall, wingsuit, parachute and the sea.
+#      A mod is used, and its recording played back.
 #      A challenge is run, and a second client finds the run and shows it.
 #   8. Damage: a player drives a car into a young tree in Ocean Park and
 #      brings it down, and the game is saved on the way out. A second run
@@ -469,10 +470,27 @@ play play-find-pad "on foot" --play shop --frame-seconds 0.1 --frames 197 \
         164:pad.south 166:pad.up 168:pad.left 170:pad.south 172:pad.start'
 said play-find-pad 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 # The player takes out the phone, looks at the weather and calls a cab to the
-# beach.
+# beach, where cabs are not seen to drive.
 play play-phone "on foot" --play shop --frame-seconds 0.1 --frames 300 \
-    --script '110:n 114:1 118:9 122:3 126:2' --rule economy.starting_money=60
+    --script '110:n 114:1 118:9 122:3 126:2' --rule economy.starting_money=60 \
+    --rule cab.drives=0
 said play-phone 'play: a cab took a player to Santa Monica Beach for \$[0-9.]*'
+# A cab comes along the streets, the player walks up to it and gets in, and it drives off
+# with them.
+play play-cab "riding a bus" --play 34.031433,-118.497671,199 --frame-seconds 0.1 --frames 1000 \
+    --script '110:n 122:3 126:2 600:+w 650:-w 660:e' --rule economy.starting_money=90 \
+    --rule time.fixed_hour=11 --rule traffic.parked_share=0
+said play-cab 'play: a cab set out [0-9]* m from a player' \
+    'play: a cab stands at .*, [0-9]* m from the player who called it' \
+    'play: a player got on a cab' 'play: still riding a bus at .* further on'
+# The player drives people for money: somebody near walks up to the car, and wants to go no
+# farther than round the corner.
+play play-fares "driving" --play street --frame-seconds 0.1 --frames 420 \
+    --script '60:n 64:6 100:+w 100:+d 125:-w 125:-d 128:e' --rule time.fixed_hour=11 \
+    --rule traffic.density=0 --rule fares.least_away_m=8 --rule fares.least_ride_m=5 \
+    --rule fares.most_ride_m=39
+said play-fares 'play: someone at .*, [0-9]* m from a player, wants a ride' \
+    'play: a player drove someone to .* for \$[0-9.]*'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
@@ -701,6 +719,68 @@ grep -q 'Bo has the best time on "My challenge"' "$out/shared-second.log" && gre
     || { echo "challenges: Bo did not find and finish Ann's challenge" >&2; exit 1; }
 grep 'best time' "$out/shared-second.log" | sed 's/.*play: /  /'
 
+step "dedicated server: friends come in by invitation, and into a player's own game"
+# A server lets in only the invited. Ann comes by the link it prints and Bo after her: he starts
+# beside her, is told of the place she marks, and is shown the way to her. A stranger is
+# refused, and so is whoever comes by a link that was replaced. Then Dee opens a game of her own
+# and Fay joins that.
+rm -f "$out"/friends-*.log
+friend() {
+    # A player called $1 with the device $2 comes by the link $3 for $4 frames and does $5.
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames "$4" \
+        --connect "$3" --name "$1" --token "$2" --script "$5" > "$out/friends-$1.log" 2>&1 || true
+}
+link_in() { sed -n 's/^friends come in by //p' "$1" | tail -n 1; }
+mkfifo "$console"
+target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street --private \
+    < "$console" > "$out/friends-server.log" 2>&1 &
+serving=$!
+trap stop_serving EXIT
+exec 9> "$console"
+bans_say "$out/friends-server.log" 'friends come in by'
+link="$(link_in "$out/friends-server.log")"
+friend Eve 9040 "${link%%/\?*}" 300 '1:l' &
+stranger=$!
+friend Ann 9041 "$link" 2700 '600:+w 900:-w 1500:j 1560:+shift 1562:+w 1950:-w' &
+first=$!
+bans_say "$out/friends-server.log" 'lobby: Ann joined'
+sleep 14
+friend Bo 9042 "$link" 1700 '1080:y 1110:1 1140:1' &
+second=$!
+wait "$stranger"
+bans_say "$out/friends-server.log" 'lobby: Bo joined'
+echo invitation >&9
+sleep 2
+friend Cy 9043 "$link" 300 '1:l'
+wait "$first" "$second"
+stop_serving
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames 2000 --play beach \
+    --host 127.0.0.1:0 --name Dee --token 9044 > "$out/friends-Dee.log" 2>&1 &
+serving=$!
+bans_say "$out/friends-Dee.log" 'play: now on foot'
+friend Fay 9045 "$(link_in "$out/friends-Dee.log")" 900 '1:l'
+wait "$serving"
+serving=""
+trap - EXIT
+if grep '^\[\(warning\|error\)\]' "$out"/friends-*.log >&2; then
+    echo "friends: problems were reported" >&2
+    exit 1
+fi
+friend_said() {
+    grep -q "$2" "$out/friends-$1.log" \
+        || { echo "friends: the log of $1 never says: $2" >&2; exit 1; }
+}
+friend_said Eve 'session: refused: Only invited players'
+friend_said Bo 'group: You are in a group with Ann'
+friend_said Bo 'group: Ann marked a place'
+friend_said Bo 'play: the way to Ann'
+friend_said Ann 'group: You are in a group with Bo'
+friend_said Cy 'session: refused: This invitation is not good any more'
+friend_said Fay 'session: welcomed to "The game of Dee" as Fay'
+friend_said Fay 'group: You are in a group with Dee'
+friend_said Dee 'group: You are in a group with Fay'
+echo "  $(grep -o 'the way to Ann: .*' "$out/friends-Bo.log" | head -n 1)"
+
 step "dedicated server: a desktop player over UDP on a poor line"
 # Two in a hundred datagrams are lost each way and every one is 40 ms late.
 # What the player presses must still reach the server, whose log says that
@@ -809,6 +889,26 @@ if grep -q '^\[\(warning\|error\)\]' "$out/server-replay.err"; then
 fi
 grep -q 'the replay matched the recording' "$out/server-replay.log"
 sed 's/^/  /' "$out/server-replay.log"
+
+step "living world: a mod is used, recorded and played back"
+# The skate plaza that ships: its stand lends the player a board, and a
+# recording that holds the mod comes to the same world without its file. A mod
+# with a fault is found before it is played.
+rm -f "$out/mod.owrp"
+target/debug/earth-server --check-mod mods/skate-plaza.mod > "$out/check-mod.log"
+printf 'mod bad\ntitle Bad\nversion 1\nfor 1\nrules\ntrafic.density 1\nend rules\n' > "$out/bad.mod"
+if target/debug/earth-server --check-mod "$out/bad.mod" > /dev/null 2> "$out/bad-mod.log"; then
+    echo "a mod with a rule that is not there passed" >&2
+    exit 1
+fi
+grep -q 'there is no rule trafic.density' "$out/bad-mod.log"
+play play-mod "on foot" --play 34.0113666,-118.4983865,225 --mod skate-plaza --mod quiet-streets \
+    --record "$out/mod.owrp" --frame-seconds 0.1 --frames 200 --script '150:e'
+said play-mod 'mods: skate-plaza 1.0.0 is in use' 'session: Mods in this world: Skate plaza, Quiet streets' \
+    'mods: skate-plaza: a board is lent'
+target/debug/earth-server --replay "$out/mod.owrp" --tiles "$tiles" > "$out/server-mod-replay.log" \
+    2> "$out/server-mod-replay.err"
+echo "  $(tail -1 "$out/server-mod-replay.log")"
 
 step "living world: every timed scenario can be finished"
 ci/scenarios.sh "$out/scenarios"
@@ -1121,6 +1221,21 @@ play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
     --rule street.mail_days_a_week=7
 said play-mail 'play: a mail carrier is on their round at ' \
     'play: a mail carrier left the mail at a house'
+
+step "events: people shop and stop to talk"
+# At noon on the Third Street Promenade the player walks up to people who know each other.
+play play-shoppers "on foot" --play 34.01628,-118.49685,135 --weather clear \
+    --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=12.6 \
+    --rule street.markets=0 --script '30:+w 118:-w'
+said play-shoppers 'play: somebody goes into a shop, at ' \
+    'play: two people stop to talk, at '
+
+step "events: somebody leaves their house"
+# In the morning somebody comes out of the front door before the player, and down the path.
+play play-leaves-home "on foot" --play 34.032435,-118.497395,218 --weather clear \
+    --frame-seconds 0.1 --frames 88 --rule time.fixed_hour=8 \
+    --rule daily.sets_out_every_s=3
+said play-leaves-home 'play: somebody comes out of their house, at '
 
 step "events: a street sweeper"
 # Two working days after the bins a sweeper goes along the streets with houses.

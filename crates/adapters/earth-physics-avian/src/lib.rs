@@ -928,28 +928,28 @@ mod tests {
     use ow_runtime::play::check::{
         CROWD, check_along, check_animals, check_bench, check_berth, check_blackout, check_blast,
         check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
-        check_brigade, check_broken_landmark, check_bucket, check_bus, check_buskers,
+        check_brigade, check_broken_landmark, check_bucket, check_bus, check_buskers, check_cab,
         check_carousel, check_charging, check_climb, check_collection, check_collide,
         check_company, check_concert, check_craft_lead, check_crash, check_crossing,
-        check_crowd_timed, check_cycle, check_damage, check_day, check_deck, check_dig, check_dock,
-        check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_fence,
-        check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing, check_garage,
-        check_garden_wall, check_gas, check_gear, check_golf, check_handover, check_haul,
-        check_haulout, check_helicopter, check_home, check_horse, check_hydrant, check_ice_cream,
-        check_indoors, check_jet_ski, check_jump, check_junctions, check_kerb, check_knock,
-        check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps, check_law,
-        check_lift, check_mail, check_market, check_medics, check_off_road, check_onlookers,
-        check_paddleboard, check_pass, check_pet, check_phone, check_pile, check_play, check_pool,
-        check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll, check_refresh,
-        check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
-        check_scooter, check_seaplane, check_session, check_shared, check_shove, check_skateboard,
-        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
-        check_sport, check_stands, check_street_things, check_strike, check_sub, check_surf,
-        check_surge, check_swim_lead, check_thicket, check_tide, check_together, check_tow,
-        check_town, check_train, check_tram, check_tram_riders, check_truck, check_tunnel,
-        check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
-        check_waves, check_wheel, check_window_shot, check_windsurfer, check_works,
-        check_yard_sale,
+        check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
+        check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
+        check_escalator, check_fares, check_fence, check_fence_by_hand, check_fetch, check_film,
+        check_fire, check_fishing, check_garage, check_garden_wall, check_gas, check_gear,
+        check_golf, check_handover, check_haul, check_haulout, check_helicopter, check_home,
+        check_horse, check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jump,
+        check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
+        check_landmark, check_laps, check_law, check_lift, check_mail, check_market, check_medics,
+        check_off_road, check_onlookers, check_paddleboard, check_parts, check_pass, check_pet,
+        check_phone, check_pile, check_play, check_pool, check_power_pole, check_pursuit,
+        check_quake, check_race, check_ragdoll, check_refresh, check_rescue, check_rewind,
+        check_riders, check_rip, check_round, check_sail, check_scooter, check_seaplane,
+        check_session, check_shared, check_shove, check_skateboard, check_slide, check_snakes,
+        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
+        check_street_things, check_strike, check_sub, check_surf, check_surge, check_swim_lead,
+        check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
+        check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
+        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
+        check_window_shot, check_windsurfer, check_works, check_yard_sale,
     };
 
     #[test]
@@ -1196,6 +1196,12 @@ mod tests {
     }
 
     #[test]
+    fn people_shop_come_home_and_meet() {
+        let report = check_daily(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.inside >= 1 && report.hid >= 1, "{report:?}");
+    }
+
+    #[test]
     fn people_stop_and_film_a_fire() {
         let report = check_onlookers(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.most >= 2 && report.filming >= 1, "{report:?}");
@@ -1227,6 +1233,18 @@ mod tests {
     }
 
     #[test]
+    fn a_cab_comes_and_drives_a_player() {
+        let report = check_cab(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.took_s.1 > 10.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_drives_somebody_for_money() {
+        let report = check_fares(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.paid_cents >= 310, "{report:?}");
+    }
+
+    #[test]
     fn a_phone_tells_the_weather_and_calls_a_cab() {
         let report = check_phone(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.fare_cents > 310, "{report:?}");
@@ -1248,6 +1266,16 @@ mod tests {
     fn a_car_breaks_down_and_a_player_gets_it_going() {
         let report = check_breakdown(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.rounded >= 2 && report.paid_cents > 0, "{report:?}");
+    }
+
+    #[test]
+    fn vehicles_lose_parts_and_go_without_them_until_they_are_mended() {
+        let report = check_parts(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.off_cars >= 2, "{report:?}");
+        assert!(
+            report.off_motorcycle.is_some_and(|off| off >= 1),
+            "{report:?}"
+        );
     }
 
     #[test]
@@ -1843,6 +1871,16 @@ mod tests {
                 "{report:?}"
             );
         }
+    }
+
+    #[test]
+    fn friends_come_by_invitation_and_find_each_other_on_avian() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(AvianPhysics::new()) };
+        let report = ow_runtime::play::check::check_friends(physics).unwrap();
+        assert!(
+            report.started_within_m < 12.0 && report.cab_within_m < 12.0,
+            "{report:?}"
+        );
     }
 
     #[test]
