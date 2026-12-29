@@ -674,6 +674,7 @@ impl EarthOptions {
         config.cab_stops = crate::places::cab_stops();
         config.stables = crate::places::stables();
         config.sea_routes = crate::places::sea_routes();
+        config.telescopes = crate::places::telescopes();
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();
         if (self.time_rate - 1.0).abs() > f64::EPSILON {

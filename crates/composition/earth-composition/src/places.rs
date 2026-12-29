@@ -5,7 +5,7 @@ use ow_geo::Geodetic;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
-use ow_runtime::play::{CabStop, PlacedCourt, Stable};
+use ow_runtime::play::{CabStop, PlacedCourt, PlacedTelescope, Stable};
 use ow_runtime::{AirRoute, AirSort};
 use ow_runtime::{SeaRoute, SeaSort};
 use ow_sound::Recipe;
@@ -64,7 +64,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 10] = [
+pub const STARTS: [Start; 11] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -103,6 +103,15 @@ pub const STARTS: [Start; 10] = [
         latitude_deg: 34.010_204,
         longitude_deg: -118.496_289,
         heading_deg: 135.0,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "telescope",
+        description: "at the far end of Santa Monica Pier, behind a coin telescope that looks out \
+                      to sea",
+        latitude_deg: 34.007_597,
+        longitude_deg: -118.500_159,
+        heading_deg: 270.0,
         deck_m: Some(PIER_DECK_M),
     },
     Start {
@@ -487,6 +496,35 @@ pub fn sea_routes() -> Vec<SeaRoute> {
         shipped(PAST_THE_BAY.iter().rev(), SHIPS_M_S),
         shipped(OFF_EL_SEGUNDO.iter(), 0.0),
     ]
+}
+
+/// Where coin telescopes stand and which way each looks when nobody has turned it, in degrees
+/// north and east and by the compass: along the rails of the pier, and at the edge of the bluff
+/// in Palisades Park. They are of our own making.
+const TELESCOPES_ON_THE_PIER: [(f64, f64, f64); 3] = [
+    (34.007595, -118.500172, 270.0),
+    (34.007840, -118.499700, 340.0),
+    (34.007933, -118.499063, 135.0),
+];
+const TELESCOPES_IN_THE_PARK: [(f64, f64, f64); 2] = [
+    (34.015724, -118.500435, 225.0),
+    (34.016007, -118.500736, 225.0),
+];
+
+/// The coin telescopes.
+pub fn telescopes() -> Vec<PlacedTelescope> {
+    let on_the_pier = TELESCOPES_ON_THE_PIER
+        .iter()
+        .map(|at| (at, Some(PIER_DECK_M)));
+    let in_the_park = TELESCOPES_IN_THE_PARK.iter().map(|at| (at, None));
+    on_the_pier
+        .chain(in_the_park)
+        .map(|((north, east, faces_deg), deck_m)| PlacedTelescope {
+            at: Geodetic::from_degrees(*north, *east, 0.0),
+            faces_rad: faces_deg.to_radians(),
+            deck_m,
+        })
+        .collect()
 }
 
 /// Where the carousel's organ stands, in degrees north and east: in the

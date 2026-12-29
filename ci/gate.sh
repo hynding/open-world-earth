@@ -979,10 +979,31 @@ said play-yard-sale 'play: a yard sale is held at ' \
 step "events: a mail carrier"
 # In the morning somebody brings the mail to the houses of the street the player stands in.
 play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
-    --frame-seconds 0.1 --frames 200 --rule time.fixed_hour=10 \
+    --frame-seconds 0.1 --frames 155 --rule time.fixed_hour=10 \
     --rule street.mail_days_a_week=7
 said play-mail 'play: a mail carrier is on their round at ' \
     'play: a mail carrier left the mail at a house'
+
+step "events: a street sweeper"
+# Two working days after the bins a sweeper goes along the streets with houses.
+play play-sweeper "on foot" --play 34.031400,-118.497820,300 --weather clear \
+    --frame-seconds 0.1 --frames 60 --rule time.fixed_hour=10 \
+    --rule collection.days_a_week=0 --rule collection.swept_days_a_week=7
+said play-sweeper 'play: a street sweeper is on its round at '
+
+step "events: window cleaners"
+# On a working day two people hang before the wall of a tall building.
+play play-cleaners "on foot" --play 34.016010,-118.496980,226 --weather clear \
+    --frame-seconds 0.1 --frames 190 --rule time.fixed_hour=10 \
+    --rule street.cleaners_days_a_week=7 --rule street.cleaners_share=1 \
+    --script '60:p 62:+e 102:+w 130:-e 172:-w'
+said play-cleaners 'play: window cleaners are at work at '
+
+step "events: a coin telescope"
+# At the end of the pier a dollar opens the telescope, and moving steps back from it.
+play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0.1 \
+    --frames 170 --rule time.fixed_hour=14 --script '80:e'
+said play-telescope 'play: a player looks through a telescope for \$1.00'
 
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
