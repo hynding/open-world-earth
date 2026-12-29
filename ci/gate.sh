@@ -1122,6 +1122,14 @@ said play-house 'play: a player bought a house for ' \
     "play: the front door of a player's house stands open" \
     'play: something thrown broke a window'
 
+step "events: a drive from a tee of the golf course"
+# 330 m to the flag: with nearly all the power the driver leaves less than half of it.
+play play-golf "on foot" --play 34.079669,-118.442828,343 --weather clear \
+    --frame-seconds 0.1 --frames 226 --rule time.fixed_hour=10 \
+    --script '90:e 100:q 101:-q 112:q 113:-q'
+said play-golf 'play: a player tees off on a hole of 3[0-9]* m, par 4' \
+    'play: golf: On the [a-z]*, 1[0-9]* m from the flag'
+
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
 # ball: the locals play on around the player.
