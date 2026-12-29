@@ -966,6 +966,16 @@ said play-ice-cream 'play: an ice cream truck is on its round at ' \
     'play: people line up at an ice cream truck, at ' \
     'play: a player bought an ice cream for \$4.00'
 
+step "events: a yard sale"
+# On a morning of sales the player walks along the street to a table on the
+# grass before a house, and buys the first thing on it.
+play play-yard-sale "on foot" --play 34.031726,-118.498423,141 --weather clear \
+    --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=10 \
+    --rule traffic.density=0 --rule street.yard_sale_days_a_week=7 \
+    --rule street.yard_sale_share=1 --script '30:+w 90:-w 100:e 110:1'
+said play-yard-sale 'play: a yard sale is held at ' \
+    'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left'
+
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
 # ball: the locals play on around the player.

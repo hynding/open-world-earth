@@ -703,6 +703,7 @@ mod tests {
         check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
         check_truck, check_tunnel, check_voice, check_voice_across, check_volley, check_walls,
         check_warmth, check_water_main, check_waves, check_wheel, check_window_shot, check_works,
+        check_yard_sale,
     };
 
     #[test]
@@ -1444,6 +1445,12 @@ mod tests {
     fn a_car_on_the_pavement_knocks_things_down() {
         let down = check_street_things(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(down >= 2, "{down}");
+    }
+
+    #[test]
+    fn a_yard_sale_sells_and_its_table_is_solid_on_rapier() {
+        let report = check_yard_sale(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.stopped_m > 1.2, "{report:?}");
     }
 
     #[test]

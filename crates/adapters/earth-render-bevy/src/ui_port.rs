@@ -105,7 +105,7 @@ fn build_picture(width_px: u32, height_px: u32, rgba: &[u8]) -> Image {
 /// What a widget shows as text, with its size and colour. What says no size is
 /// drawn larger than usual by the share `enlarged`.
 fn shown(widget: &Widget, enlarged: f32) -> (String, f32, [f32; 4]) {
-    let control_px = CONTROL_TEXT_PX * (1.0 + enlarged.max(0.0));
+    let control_px = CONTROL_TEXT_PX * (1.0 + enlarged.max(-0.5));
     match widget {
         Widget::Text {
             text,
@@ -182,7 +182,7 @@ fn node_for_text(placed: &PlacedWidget) -> Node {
 /// The two parts of a bar under its words, what lies behind it and what fills it: where each
 /// goes and its colour.
 fn bar(placed: &PlacedWidget, fraction: f32, enlarged: f32) -> [(Node, BackgroundColor); 2] {
-    let larger = 1.0 + enlarged.max(0.0);
+    let larger = 1.0 + enlarged.max(-0.5);
     let (long, thick) = (BAR_PX.0 * larger, BAR_PX.1 * larger);
     let full = fraction.clamp(0.0, 1.0);
     let down = match placed.anchor {
