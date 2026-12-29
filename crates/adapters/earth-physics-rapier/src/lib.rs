@@ -1613,6 +1613,16 @@ mod tests {
     }
 
     #[test]
+    fn friends_come_by_invitation_and_find_each_other_on_rapier() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
+        let report = ow_runtime::play::check::check_friends(physics).unwrap();
+        assert!(
+            report.started_within_m < 12.0 && report.cab_within_m < 12.0,
+            "{report:?}"
+        );
+    }
+
+    #[test]
     fn players_join_talk_leave_and_come_back_on_rapier() {
         let report = check_session(|| Box::new(RapierPhysics::new())).unwrap();
         assert_eq!(report.second_name, "Ada 2", "{report:?}");
