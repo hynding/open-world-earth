@@ -34,6 +34,7 @@
 #      part of it, more cars at the rush than at night and people out by
 #      day. And the whole run of the phase 4 gate: from the aeroplane at
 #      the airport to freefall, wingsuit, parachute and the sea.
+#      A mod is used, and its recording played back.
 #      A challenge is run, and a second client finds the run and shows it.
 #   8. Damage: a player drives a car into a young tree in Ocean Park and
 #      brings it down, and the game is saved on the way out. A second run
@@ -777,10 +778,10 @@ fi
 grep -q 'the replay matched the recording' "$out/server-replay.log"
 sed 's/^/  /' "$out/server-replay.log"
 
-step "living world: a mod, used, shared from a server and played back"
-# The skate plaza that ships: its stand lends the player a board, a client
-# that joins a server with it is told of it, and a recording that holds it
-# comes to the same world. A mod with a fault is found before it is played.
+step "living world: a mod is used, recorded and played back"
+# The skate plaza that ships: its stand lends the player a board, and a
+# recording that holds the mod comes to the same world without its file. A mod
+# with a fault is found before it is played.
 rm -f "$out/mod.owrp"
 target/debug/earth-server --check-mod mods/skate-plaza.mod > "$out/check-mod.log"
 printf 'mod bad\ntitle Bad\nversion 1\nfor 1\nrules\ntrafic.density 1\nend rules\n' > "$out/bad.mod"
