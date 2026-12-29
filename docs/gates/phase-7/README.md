@@ -364,6 +364,18 @@ In that run's `play-find` a dark block hides most of the picture: the camera sto
 a shop's awning. The camera has since been kept out of there, and has not been drawn by
 the gate again.
 
+## The pier's rides with people on them
+
+Pictures from 2026-12-29, on software rendering. Townspeople line up for the coaster, the carousel
+and the drop tower, ride them and walk off. The drop tower moves and a player can sit in it. Cars
+break landmarks of steel and wood piece by piece, and boats break the pier's piles.
+
+| | |
+| --- | --- |
+| ![On the drop tower, over the bay](native-play-drop-tower.jpg) | ![The coaster's train and the line for it](native-pier-coaster-line.jpg) |
+| ![Changing riders at the drop tower](native-pier-drop-tower-line.jpg) | ![The carousel with people on its horses](native-pier-carousel-riders.jpg) |
+| ![A lifeguard tower that lost a leg and its ramp to a car](native-play-landmark.jpg) | ![A pile of the pier broken by a boat](native-play-pile.jpg) |
+
 ## What was not shown
 
 - **The paid geodata adapter the roadmap names is not built.** It needs
