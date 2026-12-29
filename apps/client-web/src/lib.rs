@@ -29,7 +29,7 @@ pub const SCRIPT_URL: &str = "earth_client_web.js";
 /// another number, and with 0 the page does everything itself.
 pub const MOST_HELPERS: u32 = 2;
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 17] = [
+pub const OPTION_NAMES: [&str; 18] = [
     "view",
     "time",
     "time-rate",
@@ -43,6 +43,7 @@ pub const OPTION_NAMES: [&str; 17] = [
     "no-names",
     "play",
     "scenario",
+    "mod",
     "arcade",
     "aloft",
     "carry",
@@ -57,15 +58,16 @@ mod start {
     };
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
-        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
-        Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, read_aloud, remote_earth,
-        single_player_earth, single_player_test_scene, speak, suit,
+        AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following,
+        INVITATION_GAP, NetPort, Reach, Reached, ServerBoard, address_of, come_by, keep_saves,
+        nowhere, parse_servers, read_aloud, remote_earth, single_player_earth,
+        single_player_test_scene, speak, suit,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
         ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebFiles, WebMicrophone,
-        WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, is_in_a_page,
-        page_fragment, page_is_to_be_calm, page_is_to_stand_out, page_language, probe,
+        WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, escaped, is_in_a_page,
+        page_fragment, page_is_to_be_calm, page_is_to_stand_out, page_language, page_link, probe,
         query_parameter, report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
@@ -76,7 +78,8 @@ mod start {
 
     /// Connects to a server: over WebTransport where the address asks for
     /// it, and over WebSocket otherwise.
-    fn connect(address: &str) -> Result<Box<dyn NetPort>, String> {
+    fn connect(link: &str) -> Result<Box<dyn NetPort>, String> {
+        let address = &address_of(link);
         let server = ServerAddress::parse(address)?;
         if server.scheme != "https" {
             return Ok(Box::new(WebSocketNet::connect(address)));
@@ -106,6 +109,33 @@ mod start {
             address.push_str(&fragment);
         }
         Some(address)
+    }
+
+    /// What of this page's address is the player's own and not for a friend.
+    const OWN_PARAMETERS: [&str; 7] = [
+        "connect",
+        "servers",
+        "invitation",
+        "name",
+        "language",
+        "read-aloud",
+        "continue",
+    ];
+
+    /// The link that opens this page for a friend and has them join the server at an
+    /// address, with a gap for the invitation. What follows the last `#` stays with
+    /// the browser of whoever opens it.
+    fn way_in(address: &str) -> String {
+        let server = address_of(address);
+        let (server, hash) = server.split_once('#').unwrap_or((&server, ""));
+        let server = escaped(server.trim_end_matches('/'));
+        let joins = format!("connect={server}&invitation={INVITATION_GAP}");
+        let mut link = page_link(&OWN_PARAMETERS, &joins).unwrap_or_default();
+        if !hash.is_empty() {
+            link.push('#');
+            link.push_str(hash);
+        }
+        link
     }
 
     /// Called in a helper of the page for each errand it is sent.
@@ -199,7 +229,17 @@ mod start {
                     None => nowhere(),
                 };
                 following = true;
-                remote_earth(adapters, net, &options, &name, device_token())
+                let mut simulation = remote_earth(adapters, net, &options, &name, device_token());
+                if let Some(address) = &address {
+                    come_by(&mut simulation, address, &way_in(address));
+                    // The invitation may be the page's and not the address's.
+                    if let (Some(invitation), Some(client)) =
+                        (query_parameter("invitation"), simulation.client_mut())
+                    {
+                        client.set_invitation(&invitation);
+                    }
+                }
+                simulation
             } else {
                 if query_parameter("continue").is_some() {
                     match options.set_newest_save(&mut KeptStorage::new()) {
@@ -253,7 +293,8 @@ mod start {
                         Following::choosing(simulation, ServerBoard::new(servers, reach), going_on)
                     }
                     None => Following::new(simulation, going_on),
-                },
+                }
+                .with_way_in(way_in),
             )
         } else {
             Box::new(simulation)

@@ -89,6 +89,10 @@ impl PlatformPort for WebRumble {
         self.mix.add(rumble, crate::clock_ms());
     }
 
+    fn copy_text(&mut self, text: &str) -> Result<(), String> {
+        crate::copy_text(text)
+    }
+
     fn request_exit(&mut self) {
         self.inner.request_exit();
     }

@@ -1,6 +1,6 @@
 //! Reaching the servers on a list without holding the window up.
 
-use earth_composition::{DelayedNet, FallbackNet, NetPort, Reach, Reached};
+use earth_composition::{DelayedNet, FallbackNet, NetPort, Reach, Reached, address_of};
 use earth_net_tungstenite::{ENCRYPTED_SCHEME, WsClient};
 use earth_net_udp::{SCHEME, UdpClient, Weather};
 use earth_net_webtransport::WtClient;
@@ -11,9 +11,10 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 
 /// Connects to a server: over UDP or WebTransport where the address asks for
-/// it, and over WebSocket otherwise. `weather` is what the link is to be like
+/// it, and over WebSocket otherwise. An invitation in `link` is left out. `weather` is what the link is to be like
 /// on top of what it is; only over UDP can it lose anything.
-pub(crate) fn connect(address: &str, weather: Weather) -> Result<Box<dyn NetPort>, String> {
+pub(crate) fn connect(link: &str, weather: Weather) -> Result<Box<dyn NetPort>, String> {
+    let address = &address_of(link);
     if address.starts_with(SCHEME) {
         return Ok(Box::new(UdpClient::connect(address, weather)?));
     }

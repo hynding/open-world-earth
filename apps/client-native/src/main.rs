@@ -16,15 +16,16 @@ mod tape;
 
 use earth_audio_kira::KiraAudio;
 use earth_composition::{
-    ClientAdapters, Connect, EarthOptions, Following, NetPort, ServerBoard, keep_saves, nowhere,
+    ClientAdapters, Connect, Doors, EarthOptions, Encryption, Following, NetPort, ServerBoard,
+    come_by, hosted_earth, invite_friends, keep_saves, keep_secrets, nowhere, open_doors,
     read_aloud, recording_of, remote_earth, save_of, single_player_earth, single_player_test_scene,
-    speak,
+    speak, way_in, with_invitation,
 };
 use earth_geodata_pack::open_tiles;
 use earth_microphone_cpal::DeviceMicrophone;
 use earth_platform_native::{
     FileStorage, FolderFiles, PacedHost, StderrTelemetry, SystemNarrator, TimedTelemetry, Timings,
-    ToneMicrophone, WorkerTasks, device_token, print_timings, probe,
+    ToneMicrophone, WorkerTasks, device_token, print_timings, probe, secret_number,
 };
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use earth_render_wgpu::{WgpuHostConfig, wgpu_adapters};
@@ -148,6 +149,38 @@ impl Drop for Recorded {
     }
 }
 
+/// A game its player lets others into.
+struct Hosted {
+    /// The session.
+    simulation: Simulation,
+}
+
+impl FrameHandler for Hosted {
+    fn frame(&mut self, elapsed_seconds: f64) -> FrameControl {
+        keep_secrets(&mut self.simulation, secret_number);
+        self.simulation.frame(elapsed_seconds)
+    }
+}
+
+/// Starts a game that others are let into, and prints the link they come in by.
+fn host_game(
+    adapters: ClientAdapters,
+    doors: Doors,
+    earth: &EarthOptions,
+    (name, token): (&str, u64),
+) -> Result<Simulation, String> {
+    let mut simulation = hosted_earth(adapters, doors.net, earth, name, token);
+    keep_secrets(&mut simulation, secret_number);
+    let invitation = invite_friends(&mut simulation, secret_number)?;
+    let link = with_invitation(&doors.way_in, &invitation);
+    let _ = writeln!(std::io::stderr(), "friends come in by {link}");
+    come_by(&mut simulation, &link, &doors.way_in);
+    if let Some(client) = simulation.client_mut() {
+        client.tell("Your game is open: the list of friends has the invitation");
+    }
+    Ok(simulation)
+}
+
 /// What draws, listens to the keys and makes sound: Bevy and Kira in a
 /// window, or nothing at all.
 struct Front {
@@ -193,9 +226,10 @@ fn main() -> ExitCode {
     }
     let weather = options.weather();
     let elsewhere = options.plays_elsewhere();
+    let is_shared = elsewhere || options.host.is_some();
     // A picture is taken after so many frames of a set length each.
     let in_step =
-        !elsewhere && (options.headless || options.thin_renderer || options.capture_path.is_some());
+        !is_shared && (options.headless || options.thin_renderer || options.capture_path.is_some());
     let settings = options.settings_folder();
     let Front {
         host,
@@ -206,7 +240,7 @@ fn main() -> ExitCode {
     } = if options.headless {
         // By itself a headless client runs as fast as it will go. With
         // a server it keeps the server's time.
-        let host: Box<dyn HostPort> = if elsewhere {
+        let host: Box<dyn HostPort> = if is_shared {
             Box::new(
                 PacedHost::new(earth_composition::TICK_RATE_HZ)
                     .with_max_frames(u64::from(options.frames)),
@@ -286,7 +320,7 @@ fn main() -> ExitCode {
         platform
     } else {
         let scripted = ScriptedPlatform::new(platform, options.script);
-        Box::new(if options.headless && elsewhere {
+        Box::new(if options.headless && is_shared {
             scripted.keeping_time(earth_composition::TICK_RATE_HZ)
         } else {
             scripted
@@ -332,13 +366,17 @@ fn main() -> ExitCode {
             server_telemetry: telemetry(false, "", &mut measured),
             script: Box::new(ow_null::NullScript::new()),
         };
-        remote_earth(
+        let mut simulation = remote_earth(
             adapters,
             net,
             &options.earth,
             &options.name,
             options.token.unwrap_or_else(device_token),
-        )
+        );
+        if let Some(address) = &options.connect {
+            come_by(&mut simulation, address, &way_in(address));
+        }
+        simulation
     } else {
         let adapters = ClientAdapters {
             render,
@@ -355,7 +393,22 @@ fn main() -> ExitCode {
             server_telemetry: telemetry(options.timings, "the server's half", &mut measured),
             script: Box::new(earth_composition::Scripts::new()),
         };
-        single_player_earth(adapters, &options.earth)
+        if let Some(address) = &options.host {
+            let token = options.token.unwrap_or_else(device_token);
+            let hosted =
+                open_doors(address, weather.delay_seconds, &Encryption::Made).and_then(|doors| {
+                    host_game(adapters, doors, &options.earth, (&options.name, token))
+                });
+            match hosted {
+                Ok(simulation) => simulation,
+                Err(problem) => {
+                    let _ = writeln!(std::io::stderr(), "--host: {problem}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        } else {
+            single_player_earth(adapters, &options.earth)
+        }
     };
     // The language of the computer, unless the player chose one before or does now.
     if let Some(client) = simulation.client_mut() {
@@ -408,6 +461,8 @@ fn main() -> ExitCode {
                 }
                 None => Following::new(simulation, connect),
             })
+        } else if options.host.is_some() {
+            Box::new(Hosted { simulation })
         } else {
             Box::new(simulation)
         };

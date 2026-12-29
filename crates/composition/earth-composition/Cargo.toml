@@ -21,6 +21,7 @@ ow-sky.workspace = true
 ow-geo.workspace = true
 ow-port-audio.workspace = true
 ow-scenario.workspace = true
+ow-mods.workspace = true
 ow-rules.workspace = true
 ow-session.workspace = true
 ow-sound.workspace = true
@@ -42,6 +43,9 @@ earth-script-wasm.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 earth-physics-avian.workspace = true
+earth-net-tungstenite.workspace = true
+earth-net-udp.workspace = true
+earth-net-webtransport.workspace = true
 
 [dev-dependencies]
 ow-tile-store.workspace = true
