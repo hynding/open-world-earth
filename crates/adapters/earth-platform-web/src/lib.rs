@@ -17,6 +17,7 @@ use ow_port_platform::{PlatformCapabilities, PlatformError, Rumble};
 mod browser;
 mod console_telemetry;
 mod fetch_storage;
+mod helpers;
 mod kept_storage;
 mod tab_tasks;
 mod web_files;
@@ -145,6 +146,18 @@ pub fn probe() -> PlatformCapabilities {
             touch: false,
             browser: false,
         }
+    }
+}
+
+/// Whether the program runs in a page, and not in a web worker of one.
+pub fn is_in_a_page() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window().is_some()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
     }
 }
 

@@ -5,6 +5,7 @@
 //! looking out from the front.
 
 use ow_assembly::{Assembly, Connection, Part, Piece, PieceShape};
+use ow_destruction::Material;
 use ow_math::{Quat, Vec3};
 use ow_runtime::{LandmarkModel, Room, RoomLight};
 use std::f32::consts::FRAC_PI_2;
@@ -177,7 +178,7 @@ impl Kit {
         self.pieces
     }
 
-    /// The model, as one part that does not move.
+    /// The model, as one part that does not move and cannot be broken.
     pub(crate) fn finish(self, name: &str) -> LandmarkModel {
         LandmarkModel {
             // One part that stands on the ground cannot be out of order.
@@ -192,6 +193,15 @@ impl Kit {
             rides: Vec::new(),
             rooms: Vec::new(),
             flags: Vec::new(),
+            made_of: None,
+        }
+    }
+
+    /// The same of a material that can be broken.
+    pub(crate) fn finish_of(self, name: &str, material: Material) -> LandmarkModel {
+        LandmarkModel {
+            made_of: Some(material),
+            ..self.finish(name)
         }
     }
 }

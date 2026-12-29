@@ -46,8 +46,11 @@ use still::{StillPlatform, save_png};
 use tape::Taped;
 
 /// The tiles at a location: a folder of them, or a pack file.
-fn tiles_at(location: &str) -> Box<dyn GeodataPort> {
-    open_tiles(location, |folder| Box::new(FileStorage::read_only(folder)))
+fn tiles_at(location: &str, in_step: bool) -> Box<dyn GeodataPort> {
+    open_tiles(location, |folder| {
+        let files = FileStorage::read_only(folder);
+        Box::new(if in_step { files.in_step() } else { files })
+    })
 }
 
 /// Where one half of the session's log lines go, and with `timed` what
@@ -66,14 +69,24 @@ fn telemetry(
     Box::new(telemetry)
 }
 
-/// What makes the tiles: threads beside the frame, or the frame itself in
-/// a run that draws nothing, or one picture at its end: its frames would be
-/// over before the threads were done.
-fn tasks(in_frame: bool, workers: fn() -> WorkerTasks) -> Box<dyn TaskPort> {
-    if in_frame {
-        Box::new(InlineTasks::new())
-    } else {
-        Box::new(workers())
+/// Where the tiles of a run are made.
+#[derive(Clone, Copy)]
+enum Making {
+    /// On threads beside the frames, which do not wait for them.
+    Beside,
+    /// On threads, with each frame waiting for what was asked for before it.
+    InStep,
+    /// In the frame itself.
+    InFrame,
+}
+
+/// What makes the tiles. A run that draws nothing, or one picture at its end,
+/// makes them in the frame: its frames would be over before threads were done.
+fn tasks(making: Making, workers: fn() -> WorkerTasks) -> Box<dyn TaskPort> {
+    match making {
+        Making::Beside => Box::new(workers()),
+        Making::InStep => Box::new(workers().in_step()),
+        Making::InFrame => Box::new(InlineTasks::new()),
     }
 }
 
@@ -180,6 +193,9 @@ fn main() -> ExitCode {
     }
     let weather = options.weather();
     let elsewhere = options.plays_elsewhere();
+    // A picture is taken after so many frames of a set length each.
+    let in_step =
+        !elsewhere && (options.headless || options.thin_renderer || options.capture_path.is_some());
     let settings = options.settings_folder();
     let Front {
         host,
@@ -237,7 +253,7 @@ fn main() -> ExitCode {
         config.pictures = Some(options.pictures.into());
         if let Some(path) = options.capture_path {
             // With a server, frames last as long as they really take.
-            if !elsewhere {
+            if in_step {
                 config.fixed_frame_seconds = Some(options.frame_seconds);
             }
             config.capture = Some(Capture {
@@ -276,9 +292,15 @@ fn main() -> ExitCode {
             scripted
         })
     };
-    // A run that draws nothing, or one picture at its end, makes its tiles in
-    // the frame.
-    let in_frame = options.headless || options.thin_renderer;
+    // Where each frame is given its length, what the world holds in it is the
+    // same on every machine: nothing of it hangs on how fast tiles are made.
+    let making = if options.headless || options.thin_renderer {
+        Making::InFrame
+    } else if in_step {
+        Making::InStep
+    } else {
+        Making::Beside
+    };
     let mut measured = Vec::new();
     let mut simulation = if options.test_scene {
         single_player_test_scene(render, platform)
@@ -301,9 +323,9 @@ fn main() -> ExitCode {
             audio,
             microphone,
             narrator: Box::new(SystemNarrator::new()),
-            tiles: tiles_at(&options.tiles),
-            server_tiles: tiles_at(&options.tiles),
-            task: tasks(in_frame, WorkerTasks::for_this_machine),
+            tiles: tiles_at(&options.tiles, in_step),
+            server_tiles: tiles_at(&options.tiles, in_step),
+            task: tasks(making, WorkerTasks::for_this_machine),
             server_task: Box::new(InlineTasks::new()),
             telemetry: telemetry(options.timings, "the client's half", &mut measured),
             // The server is somewhere else.
@@ -325,10 +347,10 @@ fn main() -> ExitCode {
             audio,
             microphone,
             narrator: Box::new(SystemNarrator::new()),
-            tiles: tiles_at(&options.tiles),
-            server_tiles: tiles_at(&options.tiles),
-            task: tasks(in_frame, WorkerTasks::for_this_machine),
-            server_task: tasks(in_frame, ground_tasks),
+            tiles: tiles_at(&options.tiles, in_step),
+            server_tiles: tiles_at(&options.tiles, in_step),
+            task: tasks(making, WorkerTasks::for_this_machine),
+            server_task: tasks(making, ground_tasks),
             telemetry: telemetry(options.timings, "the client's half", &mut measured),
             server_telemetry: telemetry(options.timings, "the server's half", &mut measured),
             script: Box::new(earth_composition::Scripts::new()),

@@ -392,7 +392,7 @@ went_through play-wheel "on foot"
 # The roller coaster beside it: once the pier is drawn, the player climbs the
 # steps to the platform, waits for the train, which is in from 57 to 92
 # seconds of play, and is carried up the lift.
-play play-coaster "riding the roller coaster" --play coaster --frame-seconds 0.133 --frames 790 \
+play play-coaster "on a fairground ride" --play coaster --frame-seconds 0.133 --frames 790 \
     --time 2024-09-04T22:30Z --script '250:+w 283:-w 480:e'
 went_through play-coaster "on foot"
 # The hall of the carousel on the same pier: in through the front door, up on
@@ -400,6 +400,11 @@ went_through play-coaster "on foot"
 play play-carousel "riding the carousel" --play carousel --frame-seconds 0.133 --frames 640 \
     --time 2024-09-04T22:30Z --script '510:+w 538:-w 560:e'
 went_through play-carousel "on foot"
+# The drop tower: the player walks to it, waits until its seats are down, sits
+# in one beside townspeople, and is drawn near the top.
+play play-drop-tower "on a fairground ride" --play drop-tower --frame-seconds 0.133 --frames 470 \
+    --time 2024-09-04T22:30Z --weather clear --script '20:+w 32:-w 200:e'
+went_through play-drop-tower "on foot"
 play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
 play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
     --script '110:f'
@@ -875,6 +880,34 @@ if grep -q 'brought down' "$out/native-play-fell-again.log"; then
 fi
 echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-fell-again.log")"
 
+step "damage: a car takes a leg off a lifeguard tower"
+cat > "$out/tower.scenario" <<'END'
+scenario tower
+title Into the tower
+start 34.012703 -118.501940 315
+place car 34.012717 -118.501922 315
+step enter | Get in.
+step drive 60 | Go.
+END
+play play-landmark "driving" --scenario-file "$out/tower.scenario" --frame-seconds 0.133 \
+    --time 2024-09-04T22:30Z --weather clear --frames 146 --script '60:e 70:+w 128:-w 131:+s'
+said play-landmark 'play: a car at [0-9]* m/s broke a piece of the Lifeguard tower'
+
+step "damage: a boat breaks a pile of the pier"
+# Half as strong as usual, as a boat only weakens a sound one at first.
+cat > "$out/pile.scenario" <<'END'
+scenario pile
+title Into the pile
+start 34.007585 -118.498521 45
+place boat 34.007571 -118.498505 45
+step enter | Get in.
+step drive 60 | Go.
+END
+play play-pile "boating" --scenario-file "$out/pile.scenario" --frame-seconds 0.133 \
+    --rule destruction.strength_scale=0.5 --time 2024-09-04T22:30Z --weather clear \
+    --frames 122 --script '60:e 70:+w'
+said play-pile 'play: a boat at [0-9]* m/s struck a pier pile, which has 0% of its strength left'
+
 step "damage: a car at speed knocks a hole in the wall of a timber shop"
 # A low pitched-roof shop by the beach with a clear run of 125 m to its
 # wall. The car reaches it at about 27 m/s, more than a timber wall takes.
@@ -1076,6 +1109,18 @@ step "events: a coin telescope"
 play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0.1 \
     --frames 170 --rule time.fixed_hour=14 --script '80:e'
 said play-telescope 'play: a player looks through a telescope for \$1.00'
+
+step "events: a house is bought and a window of it broken"
+# At the front door of a house the player buys it, steps back, and fires a slingshot at a
+# window beside the door, a little higher each time.
+play play-house "on foot" --play 34.018974,-118.499775,38 --weather clear \
+    --frame-seconds 0.1 --frames 225 --rule time.fixed_hour=13 \
+    --rule traffic.density=0 --rule economy.starting_money=3000 \
+    --rule economy.starter_gear=0 --carry slingshot,rubber-balls:8 \
+    --script '110:e 120:1 130:0 140:+s 158:-s 165:+right 168:-right 170:+up 172:-up 180:r 184:+up 185:-up 190:r 194:+up 195:-up 200:r 204:+up 205:-up 210:r'
+said play-house 'play: a player bought a house for ' \
+    "play: the front door of a player's house stands open" \
+    'play: something thrown broke a window'
 
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
