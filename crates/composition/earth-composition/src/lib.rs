@@ -117,6 +117,17 @@ pub fn speak(client: &mut Client, tag: &str) -> bool {
     true
 }
 
+/// Has a client begin as the player's computer says they like it: `calm`, without
+/// flashing lights and with a camera that keeps still, and with a dark ground behind
+/// letters that are to `stand_out`. What they do not ask for is left as it is.
+pub fn suit(client: &mut Client, calm: bool, stand_out: bool) {
+    let mut settings = client.settings().clone();
+    settings.calm_lights |= calm;
+    settings.steady |= calm;
+    settings.contrast |= stand_out;
+    client.set_settings(settings);
+}
+
 /// The adapters a headless play session needs: one played back from a
 /// recording, or one watched for a day.
 pub struct HeadlessAdapters {

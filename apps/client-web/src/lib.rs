@@ -59,14 +59,11 @@ mod start {
     use earth_composition::{
         AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
         Reach, Reached, ServerBoard, keep_saves, nowhere, parse_servers, read_aloud, remote_earth,
-        single_player_earth, single_player_test_scene, speak,
+        single_player_earth, single_player_test_scene, speak, suit,
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
-        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebFiles, WebMicrophone,
-        WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, is_in_a_page,
-        page_fragment, page_language, probe, query_parameter, report_panics_to_console,
-        require_webgpu, show_message,
+        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebFiles, WebMicrophone, WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, is_in_a_page, page_fragment, page_is_to_be_calm, page_is_to_stand_out, page_language, probe, query_parameter, report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -222,6 +219,8 @@ mod start {
             }
         };
         if let Some(client) = simulation.client_mut() {
+            // As the browser says the player likes it, unless they chose before.
+            suit(client, page_is_to_be_calm(), page_is_to_stand_out());
             // The language of the browser, unless the player chose one before or
             // the page's address names one.
             if let Some(tag) = page_language() {
