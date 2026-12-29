@@ -6,7 +6,7 @@ use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
-use ow_port_render::{MAX_RIPPLES, MAX_SWELL, MaterialDesc, SeaDesc};
+use ow_port_render::{Foam, MAX_RIPPLES, MAX_SWELL, MaterialDesc, SeaDesc};
 use std::f32::consts::TAU;
 
 /// Where the shader is among the files built into the program.
@@ -28,6 +28,34 @@ struct WavesUniform {
     /// metres; the height of all its crests together, in metres; and how
     /// far from the camera it starts to fade and is gone, in metres.
     room: Vec4,
+    /// How many times its usual spread the sea must be high for a crest to break; the share
+    /// of it that is white; how much of the foam of the sea lies on the surface; and how
+    /// much of the shallows is foam, 0 to 1.
+    foam: Vec4,
+    /// How many bubbles of the foam in the shallows go into one unit of u and of v, large
+    /// ones and then small ones: whole fours, so that they and what is four times as large
+    /// join over the edges of tiles.
+    bubbles: Vec4,
+    /// How deep the sea is where a vertex says 0 and where it says 1, with the tide, in
+    /// metres.
+    depths: Vec4,
+}
+
+/// How far apart such bubbles are, large and small, in metres.
+const BUBBLES_M: [f32; 2] = [1.25, 0.42];
+
+/// How high the swell is, in metres, when the shallows have all the foam they can have.
+const FULL_SURF_M: f32 = 1.4;
+/// The least of the shallows that is foam where there is any swell, as a share of that.
+const LEAST_SURF: f32 = 0.35;
+
+/// How many times its spread a number is that is spread as such things mostly are, and that
+/// only this share of them is over: from 26.2.23 of Abramowitz and Stegun.
+fn over_which(share: f32) -> f32 {
+    let far = (-2.0 * share.clamp(1e-6, 0.5).ln()).sqrt();
+    let up = 2.515_517 + far * (0.802_853 + far * 0.010_328);
+    let down = 1.0 + far * (1.432_788 + far * (0.189_269 + far * 0.001_308));
+    far - up / down
 }
 
 /// How one train goes, for working out where it is at any moment.
@@ -59,6 +87,8 @@ pub(crate) struct Waves {
     now: WavesUniform,
     ripples: Vec<Train>,
     swell: Vec<Train>,
+    /// How much of the foam of the sea lies on it, 0 to 1.
+    foam: f32,
 }
 
 /// Whether a material has waves of either kind.
@@ -75,6 +105,15 @@ impl Waves {
                 ripples: [Vec4::ZERO; MAX_RIPPLES],
                 swell: [Vec4::ZERO; MAX_SWELL],
                 room: Vec4::new(desc.swell_room_m, 0.0, from, to),
+                foam: Vec4::ZERO,
+                depths: Vec4::ZERO,
+                bubbles: desc.foam.map_or(Vec4::ONE, |foam| {
+                    let [large, small] = BUBBLES_M.map(|size_m| {
+                        foam.metres_per_uv
+                            .map(|m| ((m / size_m / 4.0).round() * 4.0).max(4.0))
+                    });
+                    Vec4::new(large[0], large[1], small[0], small[1])
+                }),
             },
             ripples: desc
                 .ripples
@@ -96,6 +135,7 @@ impl Waves {
                     phase_rad: swell.phase_rad,
                 })
                 .collect(),
+            foam: desc.foam.map_or(0.0, |foam| foam.share),
         };
         waves.set(sea);
         waves
@@ -112,6 +152,15 @@ impl Waves {
             *now = train.at(sea.seconds, height_m);
         }
         self.now.room.y = self.swell.iter().map(|train| train.size * height_m).sum();
+        let [least, most] = Foam::DEPTHS_M.map(|depth_m| depth_m + sea.tide_m);
+        self.now.depths = Vec4::new(least, most, 0.0, 0.0);
+        let white = sea.white.clamp(0.0, 1.0);
+        let surf = if height_m > 0.0 {
+            (height_m / FULL_SURF_M).clamp(LEAST_SURF, 1.0)
+        } else {
+            0.0
+        };
+        self.now.foam = Vec4::new(over_which(white), white, self.foam, surf);
     }
 }
 
@@ -166,6 +215,10 @@ mod tests {
                 phase_rad: 0.0,
             }],
             swell_room_m: 6.0,
+            foam: Some(Foam {
+                share: 0.5,
+                metres_per_uv: [230.0, 460.0],
+            }),
             ..MaterialDesc::default()
         };
         assert!(has_waves(&desc) && !has_waves(&MaterialDesc::default()));
@@ -175,6 +228,8 @@ mod tests {
             seconds: 8.0 * 4_000_000.0 + 6.0,
             swell_m: 2.0,
             ripple_scale: 1.5,
+            white: 0.05,
+            tide_m: 0.5,
             ..SeaDesc::default()
         };
         let now = Waves::new(&desc, &sea).now;
@@ -182,5 +237,9 @@ mod tests {
         assert_eq!(now.ripples[5], Vec4::ZERO);
         assert_eq!(now.swell[0], Vec4::new(4.0, 1.0, 0.5, 0.25));
         assert_eq!(now.room, Vec4::new(6.0, 0.5, 1_000.0, 2_000.0));
+        // One in twenty is more than 1.645 times the spread over the middle.
+        assert!(now.foam.distance(Vec4::new(1.645, 0.05, 0.5, 1.0)) < 1e-3);
+        assert_eq!(now.bubbles, Vec4::new(184.0, 368.0, 548.0, 1_096.0));
+        assert_eq!(now.depths, Vec4::new(-1.5, 12.5, 0.0, 0.0));
     }
 }

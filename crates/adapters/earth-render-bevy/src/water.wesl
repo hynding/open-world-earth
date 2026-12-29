@@ -32,6 +32,26 @@ const FINER: f32 = 5.0;
 const FINEST_SHARE: f32 = 0.6;
 // How steeply what the surface mirrors climbs at the least, as a share of its way.
 const LEAST_CLIMB: f32 = 0.15;
+// Foam: its colour, how rough it is, how many trains a crest is made of, how much a short
+// one counts against the one before, and over how much of its height a crest turns white.
+const FOAM: vec3<f32> = vec3<f32>(0.82, 0.87, 0.88);
+const FOAM_ROUGHNESS: f32 = 0.9;
+const CRESTS: u32 = 7u;
+const SHORTER: f32 = 0.86;
+const ALL_WHITE: f32 = 0.45;
+// How much of what is under it a crest hides that breaks.
+const CREST_HIDES: f32 = 0.85;
+// How deep the sea is where it has most drifting foam and where it has none, in metres, how
+// wide its lines are there, and the most it hides.
+const SHALLOW: vec2<f32> = vec2<f32>(0.5, 2.8);
+const LACE: f32 = 0.19;
+const LACE_HIDES: f32 = 0.5;
+// Over how many metres of depth the sea hides most of what it ever does, and the least.
+const CLEAR_M: f32 = 0.32;
+const HIDES_LEAST: f32 = 0.1;
+// The most waves stand over the still sea, as a share of how deep it is with the tide: their
+// troughs would bare the bed.
+const HIGH_BY_DEPTH: f32 = 0.5;
 
 struct Waves {
     // Turns per unit of u and of v, the steepest slope, and where the
@@ -43,6 +63,14 @@ struct Waves {
     // The room for swell where a vertex says 1 and the height of all the
     // crests, in metres, and where the swell starts to fade and is gone.
     room: vec4<f32>,
+    // How many times its spread the sea is high where a crest breaks, the share of it that
+    // is white, how much of the foam lies here, and how much of the shallows is foam.
+    foam: vec4<f32>,
+    // How many bubbles of the foam in the shallows go into a unit of u and of v, large ones
+    // and small ones.
+    bubbles: vec4<f32>,
+    // How deep it is where a vertex says 0 and where it says 1, in metres.
+    depths: vec4<f32>,
 };
 
 @group(3) @binding(100) var<uniform> waves: Waves;
@@ -52,6 +80,8 @@ struct Rippled {
     slope: vec3<f32>,
     // The mean square slope of the waves too small to see.
     lost: f32,
+    // How much of the surface is foam, 0 to 1.
+    foam: f32,
 };
 
 // How a wave's turns grow: over the surface with u and with v, in metres, and over the
@@ -77,8 +107,86 @@ fn with_wave(before: Rippled, way: vec2<f32>, turns: f32, steepness: f32, grows:
     return out;
 }
 
-// `kept` is the share of its height the swell has here.
-fn ripple(position: vec3<f32>, uv: vec2<f32>, normal: vec3<f32>, kept: f32) -> Rippled {
+// Two numbers from 0 to 1 for each whole place, the same every time.
+fn lots(place: vec2<f32>) -> vec2<f32> {
+    let bits = vec2<u32>(vec2<i32>(place));
+    var n = bits.x * 374761393u + bits.y * 668265263u;
+    n = (n ^ (n >> 13u)) * 1274126177u;
+    n = n ^ (n >> 16u);
+    return vec2<f32>(f32(n & 0xffffu), f32((n * 48271u) >> 16u)) / 65535.0;
+}
+
+// How much nearer the middle of the nearest bubble is than that of the next, 0 on the rim
+// between them, where `across` bubbles repeat.
+fn off_rim(place: vec2<f32>, across: vec2<f32>) -> f32 {
+    let cell = floor(place);
+    let within = place - cell;
+    var nearest = 9.0;
+    var next = 9.0;
+    for (var near = 0; near < 9; near++) {
+        let aside = vec2<f32>(f32(near % 3 - 1), f32(near / 3 - 1));
+        let one = cell + aside;
+        let away = distance(aside + lots(one - across * floor(one / across)), within);
+        next = min(next, max(away, nearest));
+        nearest = min(nearest, away);
+    }
+    return next - nearest;
+}
+
+// How much of the surface is foam where the trains are `at`, in turns, and as much of each is
+// `seen`, 0 to 1. The sea breaks where many crests come together, and what is left of the
+// surf drifts about the shallows in a net of lines, where it is not `deep`, in metres.
+fn foam_of(at: array<f32, 8>, seen: array<f32, 8>, uv: vec2<f32>, deep: f32) -> f32 {
+    var trains = at;
+    var shown = seen;
+    let sea = waves.foam;
+    var high = 0.0;
+    var spread = 0.0;
+    var clear = 0.0;
+    var weight = 1.0;
+    for (var index = 0u; index < CRESTS; index++) {
+        high += weight * shown[index] * sin(trains[index] * TURN);
+        spread += 0.5 * weight * weight;
+        clear += 0.5 * weight * weight * shown[index] * shown[index];
+        weight *= SHORTER;
+    }
+    // What is too far off to see one by one is white by its share.
+    let crest = smoothstep(sea.x - ALL_WHITE, sea.x + 0.2 * ALL_WHITE, high / sqrt(spread));
+    var foam = mix(sea.y, crest, clear / spread) * CREST_HIDES * step(0.0005, sea.y);
+    let near_shore = 1.0 - smoothstep(SHALLOW.x, SHALLOW.y, deep);
+    let much = near_shore * sea.w;
+    if much > 0.0 {
+        // The waves carry it to and fro and bend it.
+        let swung = vec2<f32>(
+            sin(trains[1] * TURN) + 0.5 * sin(trains[3] * TURN) + 0.25 * sin(trains[5] * TURN),
+            cos(trains[2] * TURN) + 0.5 * cos(trains[4] * TURN) + 0.25 * cos(trains[6] * TURN),
+        );
+        let patchy = 0.5 + 0.3 * sin(trains[1] * TURN) * sin(trains[2] * TURN + 1.0)
+            + 0.2 * sin(trains[3] * TURN + 2.0);
+        let small = off_rim(uv * waves.bubbles.zw + 0.7 * swung, waves.bubbles.zw);
+        // The small ones bend and tear the rims of the large.
+        let torn = vec2<f32>(small - 0.3, 0.3 - small) * 0.45;
+        let large = off_rim(uv * waves.bubbles.xy + 0.3 * swung + torn, waves.bubbles.xy);
+        let clump = off_rim(uv * waves.bubbles.xy * 0.25 + 0.1 * swung + 0.4 * torn, waves.bubbles.xy * 0.25);
+        let thick = max(2.6 * patchy - 0.9, 0.0) * (1.25 - 1.6 * clump);
+        let width = LACE * much * max(thick, 0.02);
+        let lines = max(
+            1.0 - smoothstep(width * 0.3, width * 1.3, large + 0.25 * small),
+            1.0 - smoothstep(0.0, width * 0.9, small + 0.7 * large),
+        );
+        foam = max(foam, mix(width, lines, shown[5]) * LACE_HIDES * smoothstep(0.0, 0.3, much));
+    }
+    return foam * sea.z;
+}
+
+// `kept` is the share of its height the swell has here, where it is `deep` metres.
+fn ripple(
+    position: vec3<f32>,
+    uv: vec2<f32>,
+    normal: vec3<f32>,
+    kept: f32,
+    deep: f32,
+) -> Rippled {
     // How u and v grow over the surface, from how they grow over the screen.
     let across = dpdx(position);
     let down = dpdy(position);
@@ -87,7 +195,7 @@ fn ripple(position: vec3<f32>, uv: vec2<f32>, normal: vec3<f32>, kept: f32) -> R
     let one = cross(down, normal);
     let two = cross(normal, across);
     let area = dot(across, one);
-    var out = Rippled(vec3<f32>(0.0), 0.0);
+    var out = Rippled(vec3<f32>(0.0), 0.0, 0.0);
     if abs(area) < 1.0e-20 {
         return out;
     }
@@ -104,9 +212,12 @@ fn ripple(position: vec3<f32>, uv: vec2<f32>, normal: vec3<f32>, kept: f32) -> R
     let grows = Grows(u_grows, v_grows, uv_across, uv_down);
     // Where each train is, in turns, for those after it to follow.
     var at: array<f32, 8>;
+    var seen: array<f32, 8>;
     for (var index = 0u; index < TRAINS; index++) {
         let train = waves.ripples[index];
         at[index] = fract(dot(train.xy, uv) + train.w);
+        let covered = max(abs(dot(train.xy, uv_across)), abs(dot(train.xy, uv_down)));
+        seen[index] = 1.0 - smoothstep(LOST_FROM, LOST_BY, covered);
         var turns = at[index];
         var steepness = train.z;
         if index >= FOLLOWS {
@@ -125,6 +236,9 @@ fn ripple(position: vec3<f32>, uv: vec2<f32>, normal: vec3<f32>, kept: f32) -> R
         let bent = turns + 2.0 * BENT_TURNS * sin(at[index - FOLLOWS] * TURN);
         out = with_wave(out, FINER * train.xy - across.xy, bent, train.z * FINEST_SHARE, grows);
     }
+    if waves.foam.z > 0.0 {
+        out.foam = foam_of(at, seen, uv, deep);
+    }
     return out;
 }
 
@@ -142,13 +256,13 @@ fn mirrors_the_sky(tilted: vec3<f32>, up: vec3<f32>, to_eye: vec3<f32>) -> vec3<
 }
 
 // The share of its height the swell keeps at a vertex: less near the
-// shore, where there is `room` for it, and far off.
-fn swell_kept(position: vec3<f32>, room: f32) -> f32 {
+// shore, where there is `room_m` for it, and far off.
+fn swell_kept(position: vec3<f32>, room_m: f32) -> f32 {
     let crests = waves.room.y;
     if crests <= 0.0 {
         return 0.0;
     }
-    let shallow = min(waves.room.x * room / crests, 1.0);
+    let shallow = min(room_m / crests, 1.0);
     let away = distance(position, view.world_position);
     return shallow * (1.0 - smoothstep(waves.room.z, waves.room.w, away));
 }
@@ -167,11 +281,15 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
         vec4<f32>(vertex.position, 1.0),
     );
     out.uv = vertex.uv;
+    var room_m = waves.room.x;
     @if(VERTEX_COLORS)
-    let room = vertex.color.a;
-    @else
-    let room = 1.0;
-    let kept = swell_kept(out.world_position.xyz, room);
+    room_m *= vertex.color.a;
+    @if(VERTEX_COLORS)
+    if waves.foam.z > 0.0 {
+        let deep = mix(waves.depths.x, waves.depths.y, vertex.color.r);
+        room_m = min(room_m, max(deep, 0.0) * HIGH_BY_DEPTH);
+    }
+    let kept = swell_kept(out.world_position.xyz, room_m);
     var lift = 0.0;
     for (var index = 0u; index < SWELLS; index++) {
         let train = waves.swell[index];
@@ -179,9 +297,9 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     }
     out.world_position += vec4<f32>(out.world_normal * lift * kept, 0.0);
     out.position = position_world_to_clip(out.world_position.xyz);
-    // The colour carries how much of the swell is kept to the pixels.
+    // The colour carries how much of the swell is kept, and how deep it is, to the pixels.
     @if(VERTEX_COLORS)
-    out.color = vec4<f32>(1.0, 1.0, 1.0, kept);
+    out.color = vec4<f32>(vertex.color.r, 1.0, 1.0, kept);
     @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = vertex_in.instance_index;
     @if(VISIBILITY_RANGE_DITHER)
@@ -194,8 +312,11 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
 fn fragment(vertex_out: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var in = vertex_out;
     var kept = 0.0;
+    var deep = 1000.0;
     @if(VERTEX_COLORS)
     kept = in.color.a;
+    @if(VERTEX_COLORS)
+    deep = mix(waves.depths.x, waves.depths.y, in.color.r);
     @if(VERTEX_COLORS)
     in.color = vec4<f32>(1.0);
     var pbr_input = pbr_input_from_standard_material(in, is_front);
@@ -204,13 +325,24 @@ fn fragment(vertex_out: VertexOutput, @builtin(front_facing) is_front: bool) -> 
         pbr_input.material.alpha_cutoff,
         pbr_input.material.base_color,
     );
-    let rippled = ripple(in.world_position.xyz, in.uv, pbr_input.world_normal, kept);
+    let rippled = ripple(in.world_position.xyz, in.uv, pbr_input.world_normal, kept, deep);
     let up = pbr_input.N;
     pbr_input.N = mirrors_the_sky(normalize(up - rippled.slope), up, pbr_input.V);
     // Roughness squared is the surface's own spread of slopes, and squared
     // again is their mean square, to which the lost waves are added.
     let own = pow(pbr_input.material.perceptual_roughness, 4.0);
     pbr_input.material.perceptual_roughness = min(pow(own + rippled.lost, 0.25), 1.0);
+    if waves.foam.z > 0.0 {
+        let hides = 1.0 - (1.0 - HIDES_LEAST) * exp(-max(deep, 0.0) / CLEAR_M);
+        pbr_input.material.base_color.a *= hides;
+    }
+    if rippled.foam > 0.0 {
+        let under = pbr_input.material.base_color;
+        pbr_input.material.base_color =
+            vec4<f32>(mix(under.rgb, FOAM, rippled.foam), mix(under.a, 1.0, rippled.foam));
+        pbr_input.material.perceptual_roughness =
+            mix(pbr_input.material.perceptual_roughness, FOAM_ROUGHNESS, rippled.foam);
+    }
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
