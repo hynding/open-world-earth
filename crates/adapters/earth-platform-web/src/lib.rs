@@ -102,6 +102,61 @@ pub fn query_parameter(name: &str) -> Option<String> {
     }
 }
 
+/// The address of the page with some parameters of its query left out and others put
+/// in, those as they are, and without what follows its `#`. `None` outside a browser.
+pub fn page_link(without: &[&str], with: &str) -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::page_link(without, with)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (without, with);
+        None
+    }
+}
+
+/// The query of a page's address with some parameters left out and others put in.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn query_with(search: &str, without: &[&str], with: &str) -> String {
+    let kept = search
+        .trim_start_matches('?')
+        .split('&')
+        .filter(|pair| {
+            let name = pair.split('=').next().unwrap_or(pair);
+            !pair.is_empty() && !without.contains(&name)
+        })
+        .chain((!with.is_empty()).then_some(with));
+    kept.collect::<Vec<_>>().join("&")
+}
+
+/// Every letter and sign of a text that could mean something in an address as its
+/// bytes, each after a `%`.
+pub fn escaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Has the browser copy a text. It answers later: a refusal is told in the console.
+fn copy_text(text: &str) -> Result<(), String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::copy_text(text)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = text;
+        Err("there is no browser to copy with".to_owned())
+    }
+}
+
 /// What follows the `#` in the page's address, if anything does. Always
 /// `None` outside a browser.
 pub fn page_fragment() -> Option<String> {
@@ -229,7 +284,23 @@ pub fn report_panics_to_console() {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_query;
+    use super::{escaped, parse_query, query_with};
+
+    #[test]
+    fn a_link_to_the_page_keeps_what_is_not_the_players_own() {
+        let connect = format!("connect={}", escaped("ws://a:1/?x=y&z"));
+        let search = "?tiles=t&name=Ann&connect=ws%3A%2F%2Fb%3A2&tour";
+        let query = query_with(search, &["name", "connect"], &connect);
+        assert_eq!(
+            query,
+            "tiles=t&tour&connect=ws%3A%2F%2Fa%3A1%2F%3Fx%3Dy%26z"
+        );
+        assert_eq!(
+            parse_query(&query, "connect").as_deref(),
+            Some("ws://a:1/?x=y&z")
+        );
+        assert_eq!(query_with("", &[], ""), "");
+    }
 
     #[test]
     fn query_parameters_are_found_and_decoded() {

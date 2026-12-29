@@ -567,6 +567,65 @@ pub(crate) fn close_microphone() {
     }
 }
 
+/// The page's address with some parameters left out and others put in.
+pub(crate) fn page_link(without: &[&str], with: &str) -> Option<String> {
+    let location = web_sys::window()?.location();
+    let page = format!("{}{}", location.origin().ok()?, location.pathname().ok()?);
+    let query = crate::query_with(&location.search().ok()?, without, with);
+    Some(format!("{page}?{query}"))
+}
+
+/// Calls the method `name` of a JavaScript object.
+fn method(object: &JsValue, name: &str, arguments: &[&JsValue]) -> Option<JsValue> {
+    let function: js_sys::Function = property(object, name)?.dyn_into().ok()?;
+    let list = js_sys::Array::new();
+    for argument in arguments {
+        list.push(argument);
+    }
+    js_sys::Reflect::apply(&function, object, &list).ok()
+}
+
+/// Has the browser copy a text, by a field put on the page for a moment. That is the old
+/// way, and says at once whether it was done, but some browsers allow it only in the very
+/// handler of a key press. `None` where it was not done.
+fn copy_by_field(words: &JsValue) -> Option<()> {
+    let document = web_sys::window()?.document()?;
+    // The keys go on to whatever had them before.
+    let had_keys = property(&document, "activeElement");
+    let field: JsValue = document.create_element("textarea").ok()?.into();
+    js_sys::Reflect::set(&field, &JsValue::from_str("value"), words).ok()?;
+    let body = property(&document, "body")?;
+    method(&body, "appendChild", &[&field]);
+    method(&field, "select", &[]);
+    let copied = method(&document, "execCommand", &[&JsValue::from_str("copy")]);
+    method(&field, "remove", &[]);
+    if let Some(had_keys) = had_keys {
+        method(&had_keys, "focus", &[]);
+    }
+    copied.filter(JsValue::is_truthy).map(|_| ())
+}
+
+/// Has the browser copy a text. Where the old way is refused the new one is asked, which
+/// answers later; there is that only for a page that came over `https` or from this
+/// computer.
+pub(crate) fn copy_text(text: &str) -> Result<(), String> {
+    let words = JsValue::from_str(text);
+    if copy_by_field(&words).is_some() {
+        return Ok(());
+    }
+    let navigator = web_sys::window().map(|window| JsValue::from(window.navigator()));
+    let asked = navigator
+        .and_then(|navigator| property(&navigator, "clipboard"))
+        .and_then(|clipboard| method(&clipboard, "writeText", &[&words]))
+        .ok_or("this browser lets the page copy nothing")?;
+    let told = Closure::once_into_js(|why: JsValue| {
+        console_log(Severity::Warning, "the browser did not copy a text:");
+        web_sys::console::warn_1(&why);
+    });
+    method(&asked, "catch", &[&told]);
+    Ok(())
+}
+
 /// What follows the `#` in the page's address.
 pub(crate) fn page_fragment() -> Option<String> {
     let hash = web_sys::window()?.location().hash().ok()?;

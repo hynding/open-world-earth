@@ -122,6 +122,26 @@ or as a file. The desktop client puts such files into the folder `challenges`
 (`--challenges FOLDER`) and takes in those it finds there; a browser downloads them and asks for them.
 A server keeps what players share with `--challenges FILE`.
 
+### With friends
+
+`cargo run -p earth-client -- --play beach --host 7777 --name Ann` lets friends
+into the game you play. It prints a link; in the game Y opens the list of
+friends, which copies it. A friend joins with
+`earth-client --connect 'LINK' --name Bo` and starts beside you. The link holds
+this computer's address on its own network. For friends elsewhere, let port 7777
+through to it, TCP and UDP, and put your outside address in the link.
+
+`earth-server --listen 0.0.0.0:7777 --play beach --encrypt --private` keeps a
+world that only the invited come into; it prints the link too, and `invitation`
+typed at it makes a new one. Whoever is in can pass on an invitation of their
+own. In a browser a link is the page's address with `?connect=` and
+`&invitation=` in it, and Y copies that one there.
+
+Y also says how far friends are and what they do, shows the way to them, calls a
+cab to them, hides where you are, and leaves the group. J marks the place you
+look at for them for three minutes. In the chat, `/g` before a line keeps it
+among friends.
+
 For the browser, build the client and serve it with the tiles beside it:
 
 ```sh

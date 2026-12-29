@@ -45,6 +45,10 @@ impl PlatformPort for StillPlatform {
 
     fn rumble(&mut self, _rumble: Rumble) {}
 
+    fn copy_text(&mut self, _text: &str) -> Result<(), String> {
+        Err("there is no window to copy from".to_owned())
+    }
+
     fn request_exit(&mut self) {}
 }
 

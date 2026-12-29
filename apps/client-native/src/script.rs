@@ -328,6 +328,10 @@ impl PlatformPort for ScriptedPlatform {
         self.inner.rumble(rumble);
     }
 
+    fn copy_text(&mut self, text: &str) -> Result<(), String> {
+        self.inner.copy_text(text)
+    }
+
     fn request_exit(&mut self) {
         self.inner.request_exit();
     }

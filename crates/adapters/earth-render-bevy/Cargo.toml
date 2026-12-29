@@ -49,6 +49,8 @@ bevy = { workspace = true, features = [
     "touch",
     "bevy_gilrs",
     "gestures",
+    "bevy_clipboard",
+    "system_clipboard",
 ] }
 
 [dev-dependencies]

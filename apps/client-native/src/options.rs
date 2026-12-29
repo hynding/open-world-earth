@@ -53,6 +53,8 @@ pub(crate) struct Options {
     /// The addresses of the servers to choose from, when the player is to
     /// choose one.
     pub(crate) servers: Option<Vec<String>>,
+    /// The address to let others into this game at.
+    pub(crate) host: Option<String>,
     /// The name to go by on a server.
     pub(crate) name: String,
     /// The private number to give a server, in place of this device's own.
@@ -143,7 +145,8 @@ usage: earth-client [options]
   --load FILE                                carry on from a saved game: the
                                              place, the hour, what the player
                                              had and what was broken
-  --connect ADDRESS                          play with others on a server,
+  --connect ADDRESS                          play with others on a server, or
+                                             with a friend by their link,
                                              such as ws://example.org:7777, or
                                              udp://example.org:7777 to be held
                                              up less by a poor line, or the
@@ -151,6 +154,13 @@ usage: earth-client [options]
                                              encrypts, whole.
                                              Enter opens a line to say, and B
                                              is held to speak
+  --host PORT|ADDRESS                        let friends into this game, with
+                                             --play: whoever has the link that is
+                                             printed, which Y copies in the game,
+                                             can join while this program runs.
+                                             Everything is encrypted. From outside
+                                             this network the port has to be let
+                                             through to this computer
   --servers FILE                             choose a server to join from the
                                              list in a file, an address to a
                                              line, by pressing its number
@@ -216,6 +226,7 @@ and, each with -- in front:";
             autosave_s: earth_composition::AUTOSAVE_EVERY_S,
             connect: None,
             servers: None,
+            host: None,
             name: "Player".to_owned(),
             token: None,
             lag_ms: 0.0,
@@ -301,6 +312,13 @@ and, each with -- in front:";
                         })?;
                 }
                 "--connect" => options.connect = Some(value()?.clone()),
+                "--host" => {
+                    let text = value()?;
+                    options.host = Some(match text.parse::<u16>() {
+                        Ok(port) => format!("0.0.0.0:{port}"),
+                        Err(_) => text.clone(),
+                    });
+                }
                 "--servers" => {
                     let file = value()?;
                     let text = std::fs::read_to_string(file)
@@ -405,6 +423,25 @@ and, each with -- in front:";
         if options.connect.is_some() && options.servers.is_some() {
             return Err("--connect and --servers each say what to join".to_owned());
         }
+        if options.host.is_some() {
+            if options.plays_elsewhere() {
+                return Err("--host lets others in here; --connect and --servers go \
+                            to them"
+                    .to_owned());
+            }
+            if options.earth.starts_at().is_none() {
+                return Err("--host needs a game to let others into: give --play START".to_owned());
+            }
+            if options.record_path.is_some() || options.save_path.is_some() {
+                return Err(
+                    "--record and --save are for a game of one's own, without --host".to_owned(),
+                );
+            }
+            options
+                .earth
+                .set("rule", "session.invited_only=1")
+                .map_err(|problem| format!("--host: {problem}"))?;
+        }
         if options.plays_elsewhere() {
             if options.record_path.is_some()
                 || options.save_path.is_some()
@@ -499,6 +536,11 @@ mod tests {
         assert!(options.earth.play.is_some());
         assert!(parse(&["--connect", "a", "--save", "b"]).is_err());
         assert!(parse(&["--servers", "/no/such/file"]).is_err());
+        let hosts = parse(&["--play", "beach", "--host", "7777"]).unwrap();
+        assert_eq!(hosts.host.as_deref(), Some("0.0.0.0:7777"));
+        assert_eq!(hosts.earth.rules.get("session.invited_only"), Some(1.0));
+        assert!(parse(&["--host", "7777"]).is_err());
+        assert!(parse(&["--host", "7777", "--connect", "a"]).is_err());
         assert!(parse(&["--token", "0"]).is_err());
         assert!(parse(&["--lag-ms", "many"]).is_err());
         assert!(parse(&["--loss-percent", "100"]).is_err());
