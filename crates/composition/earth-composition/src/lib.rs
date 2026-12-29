@@ -88,6 +88,12 @@ pub struct ClientAdapters {
     pub script: Box<dyn ScriptPort>,
 }
 
+/// Runs an errand that a page sent to one of its helpers. `None` when there is
+/// none of that name or its bytes make no sense.
+pub fn run_errand(name: &str, input: &[u8]) -> Option<Vec<u8>> {
+    ow_runtime::run_errand(name, input, &ImageCodec)
+}
+
 /// Has a client read aloud from the start, at the speed the player chose
 /// before or at the usual one.
 pub fn read_aloud(client: &mut Client) {

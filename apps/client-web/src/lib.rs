@@ -22,6 +22,12 @@ pub const MESSAGE_ELEMENT_ID: &str = "message";
 /// Where tiles are fetched from, relative to the page, unless the page
 /// address says otherwise with `?tiles=`.
 pub const DEFAULT_TILES_URL: &str = "tiles";
+/// Where this program's script is, as seen from the page.
+pub const SCRIPT_URL: &str = "earth_client_web.js";
+/// The most copies of the program that run errands beside the page, each on a
+/// core of its own. Each takes some tens of megabytes. `?helpers=` asks for
+/// another number, and with 0 the page does everything itself.
+pub const MOST_HELPERS: u32 = 2;
 /// The options the page address may carry.
 pub const OPTION_NAMES: [&str; 16] = [
     "view",
@@ -44,7 +50,10 @@ pub const OPTION_NAMES: [&str; 16] = [
 
 #[cfg(target_arch = "wasm32")]
 mod start {
-    use super::{CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, OPTION_NAMES};
+    use super::{
+        CANVAS_SELECTOR, DEFAULT_TILES_URL, MESSAGE_ELEMENT_ID, MOST_HELPERS, OPTION_NAMES,
+        SCRIPT_URL,
+    };
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
         AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following, NetPort,
@@ -54,9 +63,9 @@ mod start {
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
         ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebMicrophone, WebNarrator,
-        WebRumble, WebSocketNet, WebTransportNet, device_token, page_fragment, page_is_to_be_calm,
-        page_is_to_stand_out, page_language, probe, query_parameter, report_panics_to_console,
-        require_webgpu, show_message,
+        WebRumble, WebSocketNet, WebTransportNet, device_token, is_in_a_page, page_fragment,
+        page_is_to_be_calm, page_is_to_stand_out, page_language, probe, query_parameter,
+        report_panics_to_console, require_webgpu, show_message,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -98,10 +107,20 @@ mod start {
         Some(address)
     }
 
-    /// Called by the browser when the module has loaded.
+    /// Called in a helper of the page for each errand it is sent.
+    #[wasm_bindgen]
+    pub fn run_errand(name: &str, input: &[u8]) -> Option<Vec<u8>> {
+        earth_composition::run_errand(name, input)
+    }
+
+    /// Called by the browser when the module has loaded, in the page and in
+    /// each of its helpers.
     #[wasm_bindgen(start)]
     pub fn start() {
         report_panics_to_console();
+        if !is_in_a_page() {
+            return;
+        }
         if let Err(problem) = require_webgpu() {
             show_message(
                 MESSAGE_ELEMENT_ID,
@@ -111,7 +130,9 @@ mod start {
             );
             return;
         }
-        let mut config = BevyHostConfig::new("Open World Earth", probe());
+        let browser = probe();
+        let cores = browser.worker_threads;
+        let mut config = BevyHostConfig::new("Open World Earth", browser);
         config.canvas_selector = Some(CANVAS_SELECTOR.to_owned());
         let (host, render, platform, ui) = bevy_adapters(config);
         let mut following = false;
@@ -132,6 +153,11 @@ mod start {
             }
             let tiles = query_parameter("tiles").unwrap_or_else(|| DEFAULT_TILES_URL.to_owned());
             let tasks = TabTasks::new();
+            // The page and what draws it are on the other cores.
+            let helpers = query_parameter("helpers")
+                .and_then(|number| number.parse().ok())
+                .unwrap_or_else(|| (cores / 2).clamp(1, MOST_HELPERS));
+            tasks.start_helpers(SCRIPT_URL, helpers);
             let mut adapters = ClientAdapters {
                 render: Box::new(render),
                 platform: Box::new(WebRumble::new(Box::new(platform))),

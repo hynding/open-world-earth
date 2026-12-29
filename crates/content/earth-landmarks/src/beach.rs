@@ -2,6 +2,7 @@
 
 use crate::kit::{Hollow, Kit, Wall, paint};
 use ow_assembly::{Piece, lettering};
+use ow_destruction::Material;
 use ow_math::{Quat, Vec3};
 use ow_runtime::{Flag, FlagKind, LandmarkModel};
 
@@ -232,6 +233,6 @@ pub(crate) fn lifeguard_tower() -> LandmarkModel {
             high_m: 0.6,
             kind: FlagKind::Surf,
         }],
-        ..kit.finish("lifeguard tower")
+        ..kit.finish_of("lifeguard tower", Material::Wood)
     }
 }
