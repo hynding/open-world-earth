@@ -1021,6 +1021,18 @@ play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0
     --frames 170 --rule time.fixed_hour=14 --script '80:e'
 said play-telescope 'play: a player looks through a telescope for \$1.00'
 
+step "events: a house is bought and a window of it broken"
+# At the front door of a house the player buys it, steps back, and fires a slingshot at a
+# window beside the door, a little higher each time.
+play play-house "on foot" --play 34.018974,-118.499775,38 --weather clear \
+    --frame-seconds 0.1 --frames 225 --rule time.fixed_hour=13 \
+    --rule traffic.density=0 --rule economy.starting_money=3000 \
+    --rule economy.starter_gear=0 --carry slingshot,rubber-balls:8 \
+    --script '110:e 120:1 130:0 140:+s 158:-s 165:+right 168:-right 170:+up 172:-up 180:r 184:+up 185:-up 190:r 194:+up 195:-up 200:r 204:+up 205:-up 210:r'
+said play-house 'play: a player bought a house for ' \
+    "play: the front door of a player's house stands open" \
+    'play: something thrown broke a window'
+
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
 # ball: the locals play on around the player.
