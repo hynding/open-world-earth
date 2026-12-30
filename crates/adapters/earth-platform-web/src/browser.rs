@@ -163,6 +163,16 @@ pub(crate) fn holds_pointer() -> bool {
         .is_some_and(|document| document.pointer_lock_element().is_some())
 }
 
+/// Whether the player has pressed something so lately that the browser lets the page hold the
+/// pointer. A browser that does not say is asked anyway.
+pub(crate) fn has_gesture() -> bool {
+    web_sys::window()
+        .and_then(|window| property(&JsValue::from(window.navigator()), "userActivation"))
+        .and_then(|activation| property(&activation, "isActive"))
+        .and_then(|is_active| is_active.as_bool())
+        .unwrap_or(true)
+}
+
 /// Whether the browser says yes to a media query.
 pub(crate) fn page_matches(query: &str) -> bool {
     web_sys::window()

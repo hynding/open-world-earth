@@ -115,6 +115,19 @@ fn page_matches(query: &str) -> bool {
     }
 }
 
+/// Whether the player has pressed something so lately that a browser would let the page hold
+/// their pointer. Always true outside a browser.
+pub(crate) fn has_gesture() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::has_gesture()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        true
+    }
+}
+
 /// Whether the page holds the player's pointer just now. Always false outside a browser.
 pub(crate) fn holds_pointer() -> bool {
     #[cfg(target_arch = "wasm32")]

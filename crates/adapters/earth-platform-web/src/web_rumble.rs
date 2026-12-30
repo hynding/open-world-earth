@@ -89,8 +89,10 @@ impl PlatformPort for WebRumble {
     }
 
     fn set_pointer_captured(&mut self, captured: bool) {
-        self.pointer.ask(captured, crate::clock_ms());
-        self.inner.set_pointer_captured(captured);
+        let has_gesture = crate::has_gesture();
+        if self.pointer.ask(captured, has_gesture, crate::clock_ms()) {
+            self.inner.set_pointer_captured(captured);
+        }
     }
 
     fn rumble(&mut self, rumble: Rumble) {
