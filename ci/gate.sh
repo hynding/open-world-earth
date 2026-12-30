@@ -432,6 +432,10 @@ said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
 play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1 \
     --frames 160 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
+# Down from the edge of a roof in the Palisades by the hands.
+play play-hang "climbing" --play 34.04575,-118.52560,225 --aloft 25 --frame-seconds 0.05 \
+    --frames 365 --script '150:+w 215:+c' --rule character.safe_landing_speed_m_s=60 \
+    --rule conflict.fall_knock_m_s=60 --rule time.fixed_hour=11 --weather clear
 # Onto the foot of an escalator at Expo/Bundy station, which carries them up.
 play play-escalator "on foot" --play 34.031585,-118.453489,76 --frame-seconds 0.1 \
     --frames 190 --script '100:+w 125:-w' --rule time.fixed_hour=11 --weather clear
