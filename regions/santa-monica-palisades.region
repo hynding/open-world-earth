@@ -27,5 +27,27 @@ global-elevation terrarium
 # releases; this one is read from the archive on Source Cooperative.
 built overture 2024-12-18-0
 
+# How often houses and larger buildings are in each style: first where, as west, south, east
+# and north in degrees, and then each style with its share. The first line that holds counts,
+# and one without a place holds everywhere. The shares are our own estimates of what a walk
+# through each neighbourhood shows, not a survey.
+#
+# Pacific Palisades: the village and the streets round it, the Riviera, the hills behind.
+house-styles -118.537 34.043 -118.516 34.057 traditional 32 spanish 22 contemporary 18 ranch 14 craftsman 8 cottage 6
+house-styles -118.516 34.040 -118.490 34.062 spanish 40 traditional 26 contemporary 20 ranch 14
+house-styles -118.600 34.034 -118.537 34.130 ranch 30 spanish 28 contemporary 26 traditional 16
+house-styles -118.537 34.057 -118.490 34.130 ranch 34 contemporary 24 spanish 22 traditional 20
+# Santa Monica: Ocean Park and Venice, Sunset Park, the middle of the town, north of Montana.
+house-styles -118.500 33.980 -118.468 34.0125 cottage 34 craftsman 26 contemporary 24 spanish 12 ranch 4
+house-styles -118.468 33.980 -118.440 34.024 ranch 32 cottage 22 traditional 16 spanish 14 contemporary 12 craftsman 4
+house-styles -118.500 34.0125 -118.468 34.028 craftsman 26 spanish 24 cottage 20 contemporary 16 ranch 14
+house-styles -118.520 34.028 -118.468 34.052 spanish 34 traditional 30 contemporary 16 craftsman 10 ranch 10
+house-styles spanish 26 ranch 24 traditional 20 contemporary 16 cottage 8 craftsman 6
+
+# Flats and shops: downtown and the beach, Main Street, and elsewhere.
+block-styles -118.503 34.008 -118.484 34.024 deco 26 plain 26 spanish 20 contemporary 16 mid-century 12
+block-styles -118.500 33.985 -118.476 34.008 plain 26 mid-century 24 contemporary 22 spanish 16 deco 12
+block-styles mid-century 36 plain 24 spanish 20 contemporary 14 deco 6
+
 # Names and borders of the whole world, from release 5.1.2 of Natural Earth.
 world natural-earth v5.1.2

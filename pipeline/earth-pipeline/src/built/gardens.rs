@@ -35,7 +35,7 @@ const STREET_WITHIN_M: f64 = 45.0;
 /// How far from the middle between two houses a pool may begin and be in the way, in metres.
 const WATERS_WITHIN_M: f64 = 60.0;
 /// How far it keeps from the edge of a street, a path and any other road, in metres.
-const FROM_STREETS_M: f64 = 4.5;
+const FROM_STREETS_M: f64 = 5.4;
 const FROM_PATHS_M: f64 = 1.0;
 const FROM_ROADS_M: f64 = 0.8;
 /// How finely the line is looked along for what is in the way, and the shortest piece that is
