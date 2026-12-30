@@ -8,7 +8,7 @@ use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{
     COURT_KEPT_CLEAR_M, CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope,
-    Refuge, Stable,
+    Refuge, RescueStations, Stable,
 };
 use ow_runtime::{AirRoute, AirSort};
 use ow_runtime::{SeaRoute, SeaSort};
@@ -710,6 +710,27 @@ const POLICE_STATIONS: [(&str, f64, f64, f64); 1] = [(
     225.0,
 )];
 
+/// The fire stations, which fire engines and ambulances set out from, as listed in Overture
+/// Maps' places of December 2024.
+const FIRE_STATIONS: [(&str, f64, f64, f64); 12] = [
+    ("Fire Station 1", 34.019282, -118.492851, 0.0),
+    ("Fire Station 2", 34.006636, -118.483774, 0.0),
+    ("Fire Station 3", 34.028942, -118.482462, 0.0),
+    ("Fire Station 5", 34.014469, -118.456741, 0.0),
+    ("Fire Station 19", 34.058370, -118.479451, 0.0),
+    ("Fire Station 23", 34.042251, -118.554317, 0.0),
+    ("Fire Station 37", 34.059729, -118.449080, 0.0),
+    ("Fire Station 59", 34.036687, -118.444473, 0.0),
+    ("Fire Station 62", 34.005883, -118.428346, 0.0),
+    ("Fire Station 63", 33.991203, -118.459323, 0.0),
+    ("Fire Station 69", 34.044921, -118.522589, 0.0),
+    ("Fire Station 92", 34.044023, -118.420333, 0.0),
+];
+/// Where rescue helicopters stand: the airport of the valley, over the mountains.
+const AIR_BASES: [(&str, f64, f64, f64); 1] = [("Van Nuys", 34.2130, -118.4970, 0.0)];
+/// Where rescue boats lie.
+const BOAT_BASES: [(&str, f64, f64, f64); 1] = [("Marina del Rey", 33.970005, -118.446323, 0.0)];
+
 /// How far before their tower a lifeguard stands, in metres.
 const BEFORE_TOWER_M: f64 = 4.5;
 
@@ -731,6 +752,15 @@ pub fn hospitals() -> Vec<Refuge> {
 /// The police stations players are taken to.
 pub fn police_stations() -> Vec<Refuge> {
     refuges(&POLICE_STATIONS)
+}
+
+/// Where fire engines, ambulances, rescue helicopters and rescue boats have their stations.
+pub fn rescue_stations() -> RescueStations {
+    RescueStations {
+        fire: refuges(&FIRE_STATIONS),
+        air: refuges(&AIR_BASES),
+        boats: refuges(&BOAT_BASES),
+    }
 }
 
 /// Where lifeguards keep watch: on the sand before each tower, facing the sea.

@@ -845,6 +845,7 @@ impl EarthOptions {
         config.cab_stops = crate::places::cab_stops();
         config.hospitals = crate::places::hospitals();
         config.police_stations = crate::places::police_stations();
+        config.stations = crate::places::rescue_stations();
         if self.city {
             config.lifeguard_posts = crate::places::lifeguard_posts();
         }

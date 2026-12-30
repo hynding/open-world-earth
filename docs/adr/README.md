@@ -83,3 +83,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0510](0510-hospitals-police-and-lifeguard-posts.md) | Where the hospitals, the police station and the lifeguards are |
 | [0470](0470-a-server-keeps-its-world-in-a-folder.md) | A server keeps its world in a folder, and ends in good order when it is asked to stop |
 | [0520](0520-which-trees-stand-where.md) | The region file says which trees stand on which street, and which in gardens and parks |
+| [0650](0650-real-stations.md) | Fire stations, the helicopter base and the harbour are the real ones |
