@@ -693,19 +693,19 @@ mod tests {
         check_golf, check_handover, check_haul, check_haulout, check_helicopter, check_home,
         check_horse, check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jump,
         check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
-        check_landmark, check_laps, check_law, check_lift, check_mail, check_market, check_medics,
-        check_off_road, check_onlookers, check_paddleboard, check_parts, check_pass, check_pet,
-        check_phone, check_pile, check_play, check_pool, check_power_pole, check_pursuit,
-        check_quake, check_race, check_ragdoll, check_refresh, check_rescue, check_rewind,
-        check_riders, check_rip, check_round, check_sail, check_scooter, check_seaplane,
-        check_session, check_shared, check_shove, check_skateboard, check_skunks, check_slide,
-        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
-        check_stands, check_street_things, check_strike, check_sub, check_surf, check_surge,
-        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
-        check_town, check_train, check_tram, check_tram_riders, check_truck, check_tunnel,
-        check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
-        check_waves, check_wheel, check_window_shot, check_windsurfer, check_works,
-        check_yard_sale,
+        check_landmark, check_laps, check_law, check_lift, check_low, check_mail, check_market,
+        check_medics, check_off_road, check_onlookers, check_paddleboard, check_parts, check_pass,
+        check_pet, check_phone, check_pile, check_play, check_pool, check_power_pole,
+        check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_rescue,
+        check_rewind, check_riders, check_rip, check_round, check_sail, check_scooter,
+        check_seaplane, check_session, check_shared, check_shove, check_skateboard, check_skunks,
+        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_sport, check_stands, check_street_things, check_strike, check_sub, check_surf,
+        check_surge, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
+        check_tow, check_town, check_train, check_tram, check_tram_riders, check_truck,
+        check_tunnel, check_voice, check_voice_across, check_volley, check_walls, check_warmth,
+        check_water_main, check_waves, check_wheel, check_window_shot, check_windsurfer,
+        check_works, check_yard_sale,
     };
 
     #[test]
@@ -907,6 +907,13 @@ mod tests {
     fn whoever_falls_into_a_pool_swims_and_climbs_out() {
         let report = check_pool(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.climbed_out, "{report:?}");
+    }
+
+    #[test]
+    fn someone_who_keeps_low_slides_goes_under_things_hangs_and_rolls() {
+        let report = check_low(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!((1.8..2.4).contains(&report.hung_m), "{report:?}");
+        assert!(report.health.0 > report.health.1, "{report:?}");
     }
 
     #[test]
