@@ -474,6 +474,20 @@ said play-shop 'play: around the players [1-9][0-9]* shops have their doors open
     'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left' \
     'play: money is now \$'
 echo "  $(grep -o 'a player bought .*' "$out/native-play-shop.log" | tail -n 1)"
+# The third page of the counter: orders for people's front doors, customers to
+# serve, and the shop itself.
+play play-orders "on foot" --play shop --frame-seconds 0.1 --frames 175 \
+    --rule time.fixed_hour=12.6 --script '110:+w 127:-w 135:e 145:9 152:9 158:1'
+said play-orders 'play: a player set out with [1-9] orders* over [0-9]* m'
+play play-own-shop "on foot" --play shop --frame-seconds 0.1 --frames 185 \
+    --rule time.fixed_hour=12.6 --rule economy.starting_money=5000 \
+    --script '110:+w 127:-w 135:e 145:9 152:9 160:3'
+said play-own-shop 'play: a player bought a shop for \$[0-9.]*'
+# Each customer asks for one thing of the one there is to reach for, whatever the shop sells.
+play play-serve "on foot" --play shop --frame-seconds 0.1 --frames 285 \
+    --rule time.fixed_hour=12.6 --rule till.within_reach=1 --rule till.most_of_each=1 \
+    --script '110:+w 127:-w 135:e 145:9 152:9 158:2 240:1 250:1'
+said play-serve 'play: money is now \$25[1-9]'
 # The player turns round, types the name of a kind of place and is shown
 # the way to the nearest one.
 play play-find "on foot" --play shop --frame-seconds 0.1 --frames 165 \
@@ -488,6 +502,10 @@ play play-find-pad "on foot" --play shop --frame-seconds 0.1 --frames 197 \
         152:pad.left 154:pad.left 156:pad.south 158:pad.right 160:pad.right 162:pad.right
         164:pad.south 166:pad.up 168:pad.left 170:pad.south 172:pad.start'
 said play-find-pad 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
+# Goes through the menu to how the player looks, and chooses other hair, a top and a hat.
+play play-look "on foot" --play 34.01628,-118.49685,135 --weather clear --frame-seconds 0.1 \
+    --rule time.fixed_hour=12.6 --rule street.markets=0 --frames 110 \
+    --script '40:escape 44:9 48:1 52:4 56:8 60:9 64:1 68:2'
 # The player takes out the phone, looks at the weather and calls a cab to the
 # beach, where cabs are not seen to drive.
 play play-phone "on foot" --play shop --frame-seconds 0.1 --frames 300 \
@@ -549,6 +567,10 @@ play play-build "on foot" --play beach --frame-seconds 0.1 --frames 190 --weathe
     --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry lumber:9 \
     --script '100:r 110:q 115:r 120:+left 128:-left 135:r 140:+right 156:-right 162:r 170:+down 176:-down'
 said play-build 'play: a player put up a floor at' 'play: a player put up a wall at'
+# The player tosses a coin into the fountain in the middle of the university.
+play play-wish "on foot" --play 34.072150,-118.442550,0 --frame-seconds 0.1 --frames 105 \
+    --weather clear --rule time.fixed_hour=11 --script '100:e'
+said play-wish 'play: a player tossed a coin into a fountain at'
 # The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
 play play-sandcastle "on foot" --play beach --frame-seconds 0.1 --frames 236 --weather clear \
     --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry sand-bucket \
@@ -1087,12 +1109,12 @@ awk '
 fi
 
 if wanted damage; then
-step "damage: a car brings a tree down in Santa Monica, and the game is saved"
-# A young tree in Clover Park stands 75 m ahead of the start, and the way to it is clear.
+step "damage: a car brings a tree down in a street of houses, and the game is saved"
+# A young yew pine beside a street stands 75 m ahead of the start, and the way to it is clear.
 # The player gets into the car, drives at it, brakes, backs up to where
 # it fell and gets out.
 rm -f "$out/felled.owsv"
-play play-fell "on foot" --play 34.014682,-118.45604,358 --frame-seconds 0.1 --frames 360 \
+play play-fell "on foot" --play 34.056231,-118.499993,282 --frame-seconds 0.1 --frames 360 \
     --save "$out/felled.owsv" \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 215:-w 215:+s 262:-s 262:+space 300:-space 310:e'
 said play-fell 'play: a car at [0-9]* m/s brought down a [0-9]* m tree; 1 down in this session' \

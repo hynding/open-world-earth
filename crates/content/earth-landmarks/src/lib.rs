@@ -174,6 +174,19 @@ const LIFEGUARD_TOWERS: [(f64, f64, f64, f64); 11] = [
 /// The most square metres the block the map has for one covers.
 const TOWER_MOST_M2: f64 = 30.0;
 
+/// The foot of each lifeguard tower, and the compass direction of the sea from it, in
+/// radians.
+pub fn lifeguard_towers() -> impl Iterator<Item = (Geodetic, f64)> {
+    LIFEGUARD_TOWERS
+        .iter()
+        .map(|(north, east, sand_m, sea_deg)| {
+            (
+                Geodetic::from_degrees(*north, *east, *sand_m),
+                sea_deg.to_radians(),
+            )
+        })
+}
+
 /// The landmarks of the world, for the viewer to draw and the server to
 /// make solid.
 pub fn landmarks() -> Vec<PlacedLandmark> {

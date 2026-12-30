@@ -7,7 +7,8 @@
 use super::{
     CellSet, City, KEEP_CLEAR_CELL_M, METRES_PER_DEGREE, Position, Way, chance, inside, point,
 };
-use ow_built::{BuiltTile, PavedArea, PavedKind, RoadKind, RoadPoint, Tree, TreeKind};
+use crate::region::Planted;
+use ow_built::{BuiltTile, PavedArea, PavedKind, RoadKind, RoadPoint, Tree};
 use ow_geo::TileId;
 use std::collections::{BTreeMap, HashMap};
 
@@ -31,7 +32,6 @@ const TREES_FROM_ENDS_M: f64 = 14.0;
 /// How wide the grass is where trees stand on it, in metres, so that no car that strays a little
 /// meets one.
 const TREES_WIDE_M: f64 = 6.0;
-const TREE_M: [(f64, f64); 2] = [(6.0, 2.5), (2.8, 1.4)];
 const MISSING: f64 = 0.12;
 /// The size of the cells roads are looked up in, in metres.
 const CELL_M: f64 = 40.0;
@@ -248,12 +248,13 @@ impl City<'_> {
                 continue;
             }
             let place = self.metric.position(at);
+            let species = self.species_at(&Planted::Medians, place, chance(seed, 54));
             self.median_trees.push(Tree {
                 point: point(place),
                 base_m: self.ground_m(place) - 0.2,
-                height_m: (TREE_M[0].0 + TREE_M[0].1 * chance(seed, 52)) as f32,
-                crown_radius_m: (TREE_M[1].0 + TREE_M[1].1 * chance(seed, 53)) as f32,
-                kind: TreeKind::Broadleaf,
+                height_m: species.height_m(chance(seed, 52)) as f32,
+                crown_radius_m: species.crown_m(chance(seed, 53)) as f32,
+                species,
             });
         }
         self.medians = found;
@@ -338,6 +339,7 @@ mod tests {
                 kind: RoadKind::Minor,
                 width_m: 8.0,
                 points,
+                name: None,
                 on_pier: false,
                 one_way,
                 bridges: Vec::new(),

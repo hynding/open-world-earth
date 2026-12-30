@@ -6,7 +6,7 @@
 
 use super::yards::from_side_m;
 use super::{City, Way, chance, point};
-use ow_built::{FittingKind, RoadKind, Standing, Tree, TreeKind};
+use ow_built::{FittingKind, RoadKind, Standing, Tree, TreeSpecies};
 
 /// How far apart a line is looked at, in metres.
 const STEP_M: f64 = 3.0;
@@ -301,6 +301,7 @@ impl City<'_> {
                         kind: RoadKind::Path,
                         width_m: STRIP_M as f32,
                         points: line.iter().map(|p| self.metric.position(*p)).collect(),
+                        name: None,
                         on_pier: false,
                         one_way: false,
                         bridges: Vec::new(),
@@ -347,17 +348,17 @@ impl City<'_> {
             return;
         }
         let seed = (at.0 * 10.0) as i64 as u64 ^ ((at.1 * 10.0) as i64 as u64) << 24;
-        let (kind, height_m, crown_m) = if chance(seed, 51) < PALM_SHARE {
-            (TreeKind::Palm, 11.0 + 5.0 * chance(seed, 52), 1.9)
+        let (species, height_m, crown_m) = if chance(seed, 51) < PALM_SHARE {
+            (TreeSpecies::FanPalm, 11.0 + 5.0 * chance(seed, 52), 1.9)
         } else {
-            (TreeKind::Broadleaf, 6.0 + 2.5 * chance(seed, 52), 2.3)
+            (TreeSpecies::Jacaranda, 6.0 + 2.5 * chance(seed, 52), 2.3)
         };
         self.mall_trees.push(Tree {
             point: point(place),
             base_m: base_m - 0.2,
             height_m: height_m as f32,
             crown_radius_m: crown_m,
-            kind,
+            species,
         });
     }
 

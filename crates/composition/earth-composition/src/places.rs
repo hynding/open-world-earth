@@ -8,7 +8,7 @@ use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{
     COURT_KEPT_CLEAR_M, CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope,
-    Stable,
+    Refuge, Stable,
 };
 use ow_runtime::{AirRoute, AirSort};
 use ow_runtime::{SeaRoute, SeaSort};
@@ -685,6 +685,64 @@ pub fn cab_stops() -> Vec<CabStop> {
             name: (*name).to_owned(),
             place: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
             heading_rad: heading_deg.to_radians(),
+        })
+        .collect()
+}
+
+/// The hospitals that are nearest to the town: what each is called, where somebody who
+/// leaves it stands, in degrees north and east, and the way they face, in degrees.
+const HOSPITALS: [(&str, f64, f64, f64); 3] = [
+    ("the hospital on 16th Street", 34.027_10, -118.486_60, 225.0),
+    (
+        "the hospital on Santa Monica Boulevard",
+        34.030_20,
+        -118.479_40,
+        135.0,
+    ),
+    ("the hospital in Westwood", 34.066_74, -118.446_74, 225.0),
+];
+
+/// The police station of Santa Monica, by the city hall, in the same way.
+const POLICE_STATIONS: [(&str, f64, f64, f64); 1] = [(
+    "the police station on Olympic Drive",
+    34.011_30,
+    -118.490_50,
+    225.0,
+)];
+
+/// How far before their tower a lifeguard stands, in metres.
+const BEFORE_TOWER_M: f64 = 4.5;
+
+fn refuges(list: &[(&str, f64, f64, f64)]) -> Vec<Refuge> {
+    list.iter()
+        .map(|(name, latitude_deg, longitude_deg, heading_deg)| Refuge {
+            name: (*name).to_owned(),
+            place: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
+            heading_rad: heading_deg.to_radians(),
+        })
+        .collect()
+}
+
+/// The hospitals players who are badly hurt are brought to.
+pub fn hospitals() -> Vec<Refuge> {
+    refuges(&HOSPITALS)
+}
+
+/// The police stations players are taken to.
+pub fn police_stations() -> Vec<Refuge> {
+    refuges(&POLICE_STATIONS)
+}
+
+/// Where lifeguards keep watch: on the sand before each tower, facing the sea.
+pub fn lifeguard_posts() -> Vec<Refuge> {
+    earth_landmarks::lifeguard_towers()
+        .map(|(foot, sea_rad)| {
+            let ahead = DVec3::new(sea_rad.sin(), 0.0, -sea_rad.cos()) * BEFORE_TOWER_M;
+            Refuge {
+                name: "a lifeguard tower".to_owned(),
+                place: Geodetic::from_ecef(LocalFrame::at(foot).to_world(ahead)),
+                heading_rad: sea_rad,
+            }
         })
         .collect()
 }
