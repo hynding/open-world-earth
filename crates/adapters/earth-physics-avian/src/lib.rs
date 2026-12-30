@@ -929,8 +929,8 @@ mod tests {
         CROWD, check_along, check_animals, check_bench, check_berth, check_blackout, check_blast,
         check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
         check_brigade, check_broken_landmark, check_bucket, check_bus, check_buskers, check_cab,
-        check_carousel, check_charging, check_climb, check_collection, check_collide,
-        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        check_car_kinds, check_carousel, check_charging, check_climb, check_collection,
+        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
         check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
         check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
         check_escalator, check_fares, check_fence, check_fence_by_hand, check_fetch, check_film,
@@ -1372,6 +1372,12 @@ mod tests {
     fn a_car_finds_earth_and_sand_harder_than_a_road_on_avian() {
         let report = check_off_road(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.sand.speed_m_s > 4.0, "{report:?}");
+    }
+
+    #[test]
+    fn each_kind_of_car_drives_its_own_way() {
+        let report = check_car_kinds(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.drives.len(), 4, "{report:?}");
     }
 
     #[test]

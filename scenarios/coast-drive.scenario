@@ -56,15 +56,15 @@ step reach 34.02993 -118.51805 10 | Down the hill.
 step reach 34.02925 -118.51891 10 | Down the hill.
 step reach 34.02850 -118.51935 10 | Left, on to the coast road.
 step reach 34.02830 -118.51944 10 | Left, on to the coast road.
-step reach 34.02812 -118.51930 10 | Left, on to the coast road.
-step reach 34.02776 -118.51877 10 | Left, on to the coast road.
-step reach 34.02758 -118.51864 10 | Left, on to the coast road.
-step reach 34.02731 -118.51817 10 | Left, on to the coast road.
-step reach 34.02609 -118.51564 10 | Along the foot of the bluffs.
-step reach 34.02472 -118.51287 10 | Along the foot of the bluffs.
-step reach 34.02436 -118.51223 10 | Along the foot of the bluffs.
-step reach 34.02358 -118.51104 10 | Along the foot of the bluffs.
-step reach 34.02314 -118.51044 10 | Along the foot of the bluffs.
-step reach 34.01774 -118.50353 10 | On to Santa Monica.
-step reach 34.01762 -118.50348 10 | On to Santa Monica.
-step reach 34.01600 -118.50142 10 | Into Santa Monica.
+step reach 34.02798 -118.51930 8 | Left, on to the coast road.
+step reach 34.02771 -118.51882 10 | Left, on to the coast road.
+step reach 34.02760 -118.51862 10 | Left, on to the coast road.
+step reach 34.02733 -118.51816 10 | Left, on to the coast road.
+step reach 34.02611 -118.51563 10 | Along the foot of the bluffs.
+step reach 34.02474 -118.51286 10 | Along the foot of the bluffs.
+step reach 34.02438 -118.51221 10 | Along the foot of the bluffs.
+step reach 34.02360 -118.51102 10 | Along the foot of the bluffs.
+step reach 34.02316 -118.51042 10 | Along the foot of the bluffs.
+step reach 34.01776 -118.50351 10 | On to Santa Monica.
+step reach 34.01764 -118.50346 10 | On to Santa Monica.
+step reach 34.01602 -118.50140 10 | Into Santa Monica.
