@@ -86,3 +86,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0530](0530-bus-lines-of-santa-monica.md) | The bus lines are near enough to the real ones, and ours |
 | [0540](0540-a-plain-start-welcomes-and-saves.md) | A plain start welcomes the player and keeps their game |
 | [0550](0550-which-buildings-are-walked-into.md) | Which buildings are walked into comes from what the map says they are, with shops first |
+| [0590](0590-timing-the-desktop-and-the-server-as-they-are-played.md) | The desktop game and the server can be timed as they are played, without a window |

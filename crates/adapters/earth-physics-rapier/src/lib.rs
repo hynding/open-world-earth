@@ -390,12 +390,20 @@ impl PhysicsPort for RapierPhysics {
             ));
         }
         let shape = Self::shape(&collider.shape)?;
+        // The ground and what stands on it never move, and to weigh a mesh of many
+        // triangles takes longer than a frame.
+        let is_fixed = self.world.bodies.get(handle).is_some_and(|b| b.is_fixed());
+        let density_kg_m3 = if is_fixed && shape.as_trimesh().is_some() {
+            0.0
+        } else {
+            collider.density_kg_m3.max(0.0)
+        };
         let built = ColliderBuilder::new(shape)
             .position(Pose::from_parts(
                 vector(collider.offset_m),
                 rotation(collider.rotation),
             ))
-            .density(collider.density_kg_m3.max(0.0))
+            .density(density_kg_m3)
             .friction(self.surfaces.friction(collider.friction))
             .restitution(self.surfaces.restitution(collider.restitution))
             .user_data(as_made(collider.friction, collider.restitution))
