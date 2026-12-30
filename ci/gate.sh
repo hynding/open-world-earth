@@ -1123,7 +1123,7 @@ play play-quake "on foot" --play 34.015460,-118.496450,301 --frame-seconds 0.1 -
     --scenario-file scenarios/what-if-earthquake.scenario --save "$out/shaken.owsv" \
     --script '230:+d 264:-d 264:+a 298:-a'
 said play-quake 'play: an earthquake of magnitude 6.7 began 10 km below the players' \
-    'play: the earthquake is over: [1-9][0-9]* wall sections have come down in this session' \
+    'play: the earthquake is over: [1-9][0-9]* wall sections and [0-9]* whole buildings have come down in this session' \
     'earth_viewer: [1-9][0-9]* things in the world are not as built' \
     'play: saved the game to '
 echo "  $(grep -o 'an earthquake of magnitude .*' "$out/native-play-quake.log")"
