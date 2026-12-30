@@ -246,8 +246,11 @@ fn main() -> ExitCode {
     let elsewhere = options.plays_elsewhere();
     let is_shared = elsewhere || options.host.is_some();
     // A picture is taken after so many frames of a set length each.
-    let in_step =
-        !is_shared && (options.headless || options.thin_renderer || options.capture_path.is_some());
+    // With nothing drawn, a session with others keeps their time, and so does one that is timed
+    // as a player would meet it.
+    let keeps_time = is_shared || (options.headless && options.real_time);
+    let in_step = !keeps_time
+        && (options.headless || options.thin_renderer || options.capture_path.is_some());
     let settings = options.settings_folder();
     let Front {
         host,
@@ -258,7 +261,7 @@ fn main() -> ExitCode {
     } = if options.headless {
         // By itself a headless client runs as fast as it will go. With
         // a server it keeps the server's time.
-        let host: Box<dyn HostPort> = if is_shared {
+        let host: Box<dyn HostPort> = if keeps_time {
             Box::new(
                 PacedHost::new(earth_composition::TICK_RATE_HZ)
                     .with_max_frames(u64::from(options.frames)),
@@ -338,7 +341,7 @@ fn main() -> ExitCode {
         platform
     } else {
         let scripted = ScriptedPlatform::new(platform, options.script);
-        Box::new(if options.headless && is_shared {
+        Box::new(if options.headless && keeps_time {
             scripted.keeping_time(earth_composition::TICK_RATE_HZ)
         } else {
             scripted
@@ -346,7 +349,9 @@ fn main() -> ExitCode {
     };
     // Where each frame is given its length, what the world holds in it is the
     // same on every machine: nothing of it hangs on how fast tiles are made.
-    let making = if options.headless || options.thin_renderer {
+    let making = if options.headless && !is_shared && keeps_time {
+        Making::Beside
+    } else if options.headless || options.thin_renderer {
         Making::InFrame
     } else if in_step {
         Making::InStep

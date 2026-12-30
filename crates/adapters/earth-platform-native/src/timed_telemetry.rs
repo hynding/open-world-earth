@@ -22,6 +22,8 @@ struct Spread {
     count: u64,
     sum: f64,
     most: f64,
+    /// When the largest was seen, in seconds since measuring began.
+    most_at_s: f64,
 }
 
 impl Spread {
@@ -31,10 +33,11 @@ impl Spread {
             count: 0,
             sum: 0.0,
             most: 0.0,
+            most_at_s: 0.0,
         }
     }
 
-    fn add(&mut self, value: f64) {
+    fn add(&mut self, value: f64, at_s: f64) {
         if !value.is_finite() {
             return;
         }
@@ -45,7 +48,10 @@ impl Spread {
         }
         self.count += 1;
         self.sum += value;
-        self.most = self.most.max(value);
+        if value > self.most {
+            self.most = value;
+            self.most_at_s = at_s;
+        }
     }
 
     fn mean(&self) -> f64 {
@@ -80,8 +86,8 @@ struct Measured {
 impl Measured {
     fn table(&self, title: &str) -> String {
         let mut text = format!(
-            "{title:<34}{:>9}{:>10}{:>10}{:>10}{:>10}{:>10}\n",
-            "times", "mean", "half", "95%", "99%", "most"
+            "{title:<34}{:>9}{:>10}{:>10}{:>10}{:>10}{:>10}{:>8}\n",
+            "times", "mean", "half", "95%", "99%", "most", "at s"
         );
         let spans = self
             .spans
@@ -90,14 +96,15 @@ impl Measured {
         let gauges = self.gauges.iter().map(|(name, spread)| (name, "", spread));
         for (name, unit, spread) in spans.chain(gauges) {
             text.push_str(&format!(
-                "{:<34}{:>9}{:>10.3}{:>10.3}{:>10.3}{:>10.3}{:>10.3}\n",
+                "{:<34}{:>9}{:>10.3}{:>10.3}{:>10.3}{:>10.3}{:>10.3}{:>8.1}\n",
                 format!("  {name}{unit}"),
                 spread.count,
                 spread.mean(),
                 spread.at_share(0.5),
                 spread.at_share(0.95),
                 spread.at_share(0.99),
-                spread.most
+                spread.most,
+                spread.most_at_s
             ));
         }
         for (name, total) in &self.totals {
@@ -114,7 +121,8 @@ pub struct Timings(Arc<Mutex<Measured>>);
 impl Timings {
     /// What has been measured so far as a table: for every span and gauge
     /// how many times it was seen, its mean, the values that half, 95 % and
-    /// 99 % of the times were no larger than, and the largest.
+    /// 99 % of the times were no larger than, the largest, and how many
+    /// seconds after measuring began the largest was seen.
     pub fn table(&self, title: &str) -> String {
         self.0
             .lock()
@@ -130,6 +138,7 @@ pub struct TimedTelemetry {
     measured: Timings,
     open: Vec<(SpanId, String, Instant)>,
     next_span: u64,
+    began: Instant,
 }
 
 impl TimedTelemetry {
@@ -140,6 +149,7 @@ impl TimedTelemetry {
             measured: Timings(Arc::new(Mutex::new(Measured::default()))),
             open: Vec::new(),
             next_span: 0,
+            began: Instant::now(),
         }
     }
 
@@ -159,12 +169,12 @@ impl TimedTelemetry {
     }
 }
 
-fn add_to(spreads: &mut BTreeMap<String, Spread>, name: &str, value: f64) {
+fn add_to(spreads: &mut BTreeMap<String, Spread>, name: &str, value: f64, at_s: f64) {
     match spreads.get_mut(name) {
-        Some(spread) => spread.add(value),
+        Some(spread) => spread.add(value, at_s),
         None => {
             let mut spread = Spread::new();
-            spread.add(value);
+            spread.add(value, at_s);
             spreads.insert(name.to_owned(), spread);
         }
     }
@@ -176,7 +186,8 @@ impl TelemetryPort for TimedTelemetry {
     }
 
     fn gauge(&mut self, name: &str, value: f64) {
-        self.measure(|measured| add_to(&mut measured.gauges, name, value));
+        let at_s = self.began.elapsed().as_secs_f64();
+        self.measure(|measured| add_to(&mut measured.gauges, name, value, at_s));
     }
 
     fn count(&mut self, name: &str, amount: u64) {
@@ -202,7 +213,8 @@ impl TelemetryPort for TimedTelemetry {
         };
         let (_, name, since) = self.open.remove(at);
         let milliseconds = since.elapsed().as_secs_f64() * 1_000.0;
-        self.measure(|measured| add_to(&mut measured.spans, &name, milliseconds));
+        let at_s = since.duration_since(self.began).as_secs_f64();
+        self.measure(|measured| add_to(&mut measured.spans, &name, milliseconds, at_s));
     }
 
     fn frame_mark(&mut self) {
@@ -225,9 +237,10 @@ mod tests {
     fn a_spread_gives_its_mean_its_shares_and_its_most() {
         let mut spread = Spread::new();
         for value in 1..=1_000 {
-            spread.add(f64::from(value));
+            spread.add(f64::from(value), f64::from(value) * 0.5);
         }
-        spread.add(f64::NAN);
+        spread.add(f64::NAN, 0.0);
+        assert_eq!(spread.most_at_s, 500.0);
         assert_eq!(spread.count, 1_000);
         assert!((spread.mean() - 500.5).abs() < 1e-9);
         for (share, value) in [(0.5, 500.0), (0.95, 950.0), (0.99, 990.0)] {

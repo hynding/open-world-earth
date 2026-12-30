@@ -24,7 +24,8 @@ use earth_composition::{
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
 use earth_platform_native::{
-    FileStorage, PacedHost, StderrTelemetry, StopAsked, WorkerTasks, probe, secret_number,
+    FileStorage, PacedHost, StderrTelemetry, StopAsked, TimedTelemetry, WorkerTasks, print_timings,
+    probe, secret_number,
 };
 use kept::{Kept, KeptList};
 use ow_port_net::{Delivery, NetEvent, NetPort};
@@ -64,7 +65,7 @@ usage: earth-server [--frames N]
                     [--world FOLDER]
                     [--bans FILE] [--moderators FILE] [--challenges FILE]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
-                    [--mod FILE]...
+                    [--mod FILE]... [--timings]
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
        earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian]
@@ -97,6 +98,8 @@ usage: earth-server [--frames N]
                    moderators, the shared challenges and the invitation are
                    kept there too, unless other files are named for them.
                    Without it all of that lasts until the server stops
+  --timings        say how long the parts of the ticks took when the server
+                   stops
   --name NAME      what the server calls itself to those who join
   --encrypt        encrypt everything, with a certificate made for this run.
                    Players need the whole https:// address that is printed,
@@ -211,6 +214,8 @@ enum Mode {
         encryption: Encryption,
         /// Whether only the invited are let in.
         private: bool,
+        /// Say how long the parts of the ticks took when it stops.
+        timings: bool,
         /// The folder the world is kept in, if it is kept.
         world: Option<String>,
         /// The file the bans are kept in, if they are kept.
@@ -559,6 +564,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut lag_ms = 0.0;
     let mut encrypt = false;
     let mut private = false;
+    let mut timings = false;
     let mut certificate = None;
     let mut key = None;
     let mut world = None;
@@ -591,6 +597,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             "--name" => name = value()?.clone(),
             "--encrypt" => encrypt = true,
             "--private" => private = true,
+            "--timings" => timings = true,
             "--certificate" => certificate = Some(value()?.clone()),
             "--key" => key = Some(value()?.clone()),
             "--world" => world = Some(value()?.clone()),
@@ -732,6 +739,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             lag_ms,
             encryption,
             private,
+            timings,
             world,
             bans,
             moderators,
@@ -742,6 +750,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
         return Err(
             "--encrypt and --certificate are for a shared session: give --listen too".to_owned(),
         );
+    }
+    if timings {
+        return Err("--timings is for a shared session: give --listen too".to_owned());
     }
     if private {
         return Err("--private is for a shared session: give --listen too".to_owned());
@@ -1053,13 +1064,14 @@ impl Lists {
     }
 }
 
-/// Serves a shared session to whoever comes in by `net` until stopped.
+/// Serves a shared session to whoever comes in by `net` until stopped, or for so many `frames`,
+/// and says with `timings` how long the parts of the ticks took.
 fn host(
     earth: &EarthOptions,
     tiles: &str,
     net: Box<dyn NetPort>,
     name: &str,
-    frames: Option<u64>,
+    (frames, timings): (Option<u64>, bool),
     way_in: Option<String>,
     Lists {
         bans,
@@ -1075,7 +1087,14 @@ fn host(
             .map_err(|problem| format!("--world: {}: {problem}", folder.display()))?;
         let _ = writeln!(std::io::stdout(), "{words}");
     }
-    let mut simulation = dedicated_earth(headless(tiles), net, &earth, name)?;
+    let mut adapters = headless(tiles);
+    let mut measured = None;
+    if timings {
+        let telemetry = TimedTelemetry::new(adapters.telemetry);
+        measured = Some(telemetry.timings());
+        adapters.telemetry = Box::new(telemetry);
+    }
+    let mut simulation = dedicated_earth(adapters, net, &earth, name)?;
     if let Some(folder) = &world {
         let store = Box::new(FileStorage::new(folder));
         keep_saves(&mut simulation, store, WORLD_SAVED_EVERY_S);
@@ -1123,9 +1142,11 @@ fn host(
         invitation,
         stop,
     };
-    Box::new(host)
-        .run(Box::new(handler))
-        .map_err(|problem| problem.to_string())
+    let ended = Box::new(host).run(Box::new(handler));
+    if let Some(measured) = measured {
+        print_timings(&measured, "the server");
+    }
+    ended.map_err(|problem| problem.to_string())
 }
 
 fn main() -> ExitCode {
@@ -1168,6 +1189,7 @@ fn main() -> ExitCode {
             lag_ms,
             encryption,
             private,
+            timings,
             world,
             bans,
             moderators,
@@ -1180,7 +1202,8 @@ fn main() -> ExitCode {
                 "earth-server \"{name}\" listening on {words}; {TICK_RATE_HZ} ticks a second"
             );
             let way_in = private.then_some(doors.way_in);
-            host(&earth, &tiles, doors.net, &name, frames, way_in, lists)
+            let lasts = (frames, timings);
+            host(&earth, &tiles, doors.net, &name, lasts, way_in, lists)
         }),
         Err(problem) => Err(format!("{problem}\n{USAGE}")),
     };
@@ -1349,6 +1372,7 @@ mod tests {
         assert!(read(&["--bans", "bans.txt"]).is_err());
         assert!(read(&["--world", "bay"]).is_err());
         assert!(read(&["--private"]).is_err());
+        assert!(read(&["--timings"]).is_err());
         assert_eq!(earth.rules.get("session.invited_only"), None);
         let Ok(Mode::Host {
             earth: among_friends,
