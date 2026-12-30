@@ -19,9 +19,9 @@ const LINED: f64 = 0.8;
 const MISSING: f64 = 0.14;
 /// How far beyond the edge of the road the trunks stand, in metres: in the
 /// line of the street lights. Along residential streets there is a lane of
-/// parked cars between.
+/// parked cars between, and they stand in the middle of the planted strip.
 const BESIDE_AVENUE_M: f64 = 1.8;
-const BESIDE_RESIDENTIAL_M: f64 = 3.3;
+const BESIDE_RESIDENTIAL_M: f64 = 2.9;
 /// How far the trunks keep from the edge of any other road, and from their own
 /// where it bends, in metres.
 const FROM_ROADS_M: f64 = 6.0;
@@ -163,7 +163,12 @@ impl City<'_> {
                 ((at.1 - corner.1) * METRES_PER_DEGREE / size_m).floor() as i64,
             )
         };
+        let medians = self.medians_by_cell();
         let has_room = |at: (f64, f64), number: usize, crown_m: f64| {
+            // Those have a row of their own.
+            if self.is_on_median(&medians, at) {
+                return false;
+            }
             let (x, y) = cell_of(at);
             let clear_of_roads = (-1..=1)
                 .flat_map(|dy| (-1..=1).map(move |dx| (x + dx, y + dy)))
