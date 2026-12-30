@@ -42,8 +42,21 @@ wasm-bindgen --target web --no-typescript --out-dir "$out" \
 if [ "$mode" = "release" ]; then
     optimiser_version="$(wasm-opt --version 2>/dev/null | awk '{print $3}' || true)"
     if [ "${optimiser_version:-0}" -ge 120 ]; then
-        wasm-opt -Os --strip-debug --strip-producers \
-            -o "$out/earth_client_web_bg.wasm" "$out/earth_client_web_bg.wasm"
+        # It takes up to 40 minutes, so its result is kept, under a name made of what went in:
+        # the module, the options and the optimiser's version. Only the newest is kept.
+        module="$out/earth_client_web_bg.wasm"
+        options=(-Os --strip-debug --strip-producers)
+        came_from="$({ echo "$optimiser_version ${options[*]}"; cat "$module"; } | sha256sum | cut -c1-64)"
+        kept="target/web-optimised"
+        if [ -s "$kept/$came_from.wasm" ]; then
+            echo "The module is the one optimised before; using that."
+        else
+            mkdir -p "$kept"
+            wasm-opt "${options[@]}" -o "$kept/unfinished" "$module"
+            find "$kept" -name '*.wasm' -delete
+            mv "$kept/unfinished" "$kept/$came_from.wasm"
+        fi
+        cp "$kept/$came_from.wasm" "$module"
     else
         echo "wasm-opt 120 or newer not found (npm install -g binaryen); the module is left unoptimised." >&2
     fi
