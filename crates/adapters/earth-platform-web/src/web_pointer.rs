@@ -7,6 +7,8 @@ use ow_port_platform::InputEvent;
 
 /// How long a browser has to begin holding the pointer once asked, in milliseconds.
 const ANSWERS_WITHIN_MS: f64 = 1_000.0;
+/// And how many frames, for a page that is slow to draw is slow to ask as well.
+const ANSWERS_WITHIN_LOOKS: u32 = 10;
 
 /// What became of the last time the pointer was asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -14,8 +16,8 @@ enum State {
     /// The game does not want it.
     #[default]
     Free,
-    /// It was asked for at a time in milliseconds, and is not held yet.
-    Asked(f64),
+    /// It was asked for at a time in milliseconds, and is not held yet after so many looks.
+    Asked(f64, u32),
     /// It is held.
     Held,
 }
@@ -31,7 +33,7 @@ impl PointerWatch {
     pub(crate) fn ask(&mut self, captured: bool, now_ms: f64) {
         self.state = match (captured, self.state) {
             (false, _) => State::Free,
-            (true, State::Free) => State::Asked(now_ms),
+            (true, State::Free) => State::Asked(now_ms, 0),
             (true, going_on) => going_on,
         };
     }
@@ -45,8 +47,13 @@ impl PointerWatch {
                 self.state = State::Held;
                 return None;
             }
-            State::Asked(asked_ms) if now_ms - asked_ms < ANSWERS_WITHIN_MS => return None,
-            State::Asked(_) => false,
+            State::Asked(asked_ms, looks)
+                if now_ms - asked_ms < ANSWERS_WITHIN_MS || looks < ANSWERS_WITHIN_LOOKS =>
+            {
+                self.state = State::Asked(asked_ms, looks + 1);
+                return None;
+            }
+            State::Asked(..) => false,
             State::Held => true,
         };
         self.state = State::Free;
@@ -80,8 +87,20 @@ mod tests {
         watch.ask(false, 20.0);
         assert_eq!(watch.look(false, 30.0), None);
         watch.ask(true, 40.0);
-        assert_eq!(watch.look(false, 900.0), None);
+        for _ in 0..20 {
+            assert_eq!(watch.look(false, 900.0), None);
+        }
         assert_eq!(watch.look(false, 1_100.0), FREED(false));
         assert_eq!(watch.look(false, 9_000.0), None);
+    }
+
+    #[test]
+    fn a_page_that_is_slow_to_draw_has_time_to_ask() {
+        let mut watch = PointerWatch::default();
+        watch.ask(true, 0.0);
+        assert_eq!(watch.look(false, 2_000.0), None);
+        assert_eq!(watch.look(false, 4_000.0), None);
+        assert_eq!(watch.look(true, 6_000.0), None);
+        assert_eq!(watch.look(false, 8_000.0), FREED(true));
     }
 }

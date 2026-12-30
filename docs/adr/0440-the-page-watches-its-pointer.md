@@ -12,7 +12,8 @@ refuse the pointer: it does for about a second after Escape.
 ## Decision
 
 - `PointerWatch` looks every frame whether the page holds the pointer. Lost after it was held is
-  the player's doing, and opens the menu. Asked for and not given within a second is a refusal,
+  the player's doing, and opens the menu. Asked for and not given within a second and ten
+  frames is a refusal,
   after which the next click asks again.
 - It looks rather than listens: the browser's events would need closures kept for as long as the
   page, for something that is one question a frame.
