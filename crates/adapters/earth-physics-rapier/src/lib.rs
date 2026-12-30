@@ -733,7 +733,7 @@ mod tests {
         check_theft, check_thicket, check_tide, check_together, check_tow, check_town, check_train,
         check_tram, check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
         check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
-        check_window_shot, check_windsurfer, check_works, check_yard_sale,
+        check_window_shot, check_windsurfer, check_wishes, check_works, check_yard_sale,
     };
 
     #[test]
@@ -1212,6 +1212,12 @@ mod tests {
     fn a_sandcastle_is_built_trodden_down_and_taken_by_the_sea() {
         let report = check_sandcastle(|| Box::new(RapierPhysics::new())).unwrap();
         assert_eq!(report.castles.finished, 1, "{report:?}");
+    }
+
+    #[test]
+    fn coins_go_into_fountains() {
+        let report = check_wishes(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.wishes.sunk, 4, "{report:?}");
     }
 
     #[test]
