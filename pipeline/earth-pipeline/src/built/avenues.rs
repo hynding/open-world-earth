@@ -10,7 +10,8 @@ use super::{
     CellSet, City, KEEP_CLEAR_CELL_M, METRES_PER_DEGREE, Position, TREE_MIN_GROUND_M, Way, chance,
     point,
 };
-use ow_built::{BuiltTile, GeoPoint, RoadKind, Tree, TreeKind, street_lights};
+use crate::region::{Planted, TreeMix};
+use ow_built::{BuiltTile, GeoPoint, RoadKind, Tree, TreeSpecies, street_lights};
 use std::collections::{HashMap, HashSet};
 
 /// The share of streets that are lined with trees, and of the places along one
@@ -34,44 +35,64 @@ const FROM_ENDS_M: f64 = 16.0;
 /// How far they keep from lamps, poles and what else stands on the pavement,
 /// in metres.
 const FROM_POSTS_M: f64 = 3.0;
-/// Streets of one part of the town, so many metres across, that run the same
-/// way are lined with trees of the same kind.
-const QUARTER_M: f64 = 400.0;
+/// Streets of one part of the town, so many metres across, that have the same name, or none and
+/// run the same way, are lined with trees of the same kind.
+const QUARTER_M: f64 = 1_200.0;
+/// The narrowest a crown is cut back to where there is no room for a whole one, in metres, and
+/// how much of it is left with each cut.
+const LEAST_CROWN_M: f64 = 1.6;
+const CUT_TO: f64 = 0.75;
 /// The size of the cells roads are looked up in, in metres.
 const ROAD_CELL_M: f64 = 40.0;
 
+/// What streets, wide medians and gardens have where a region does not say.
+const STREET_TREES: [TreeSpecies; 6] = [
+    TreeSpecies::FanPalm,
+    TreeSpecies::LaurelFig,
+    TreeSpecies::Magnolia,
+    TreeSpecies::Jacaranda,
+    TreeSpecies::Camphor,
+    TreeSpecies::QueenPalm,
+];
+const GARDEN_TREES: [TreeSpecies; 7] = [
+    TreeSpecies::Broadleaf,
+    TreeSpecies::Broadleaf,
+    TreeSpecies::Broadleaf,
+    TreeSpecies::FanPalm,
+    TreeSpecies::Conifer,
+    TreeSpecies::Citrus,
+    TreeSpecies::Olive,
+];
+
 /// The trees one street is lined with.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Lining {
-    kind: TreeKind,
-    /// How far apart they stand, in metres.
-    every_m: f64,
-    /// The least height and how much higher the highest is, in metres.
-    height_m: (f64, f64),
-    /// The least radius of a crown and how much wider the widest is, in metres.
-    crown_m: (f64, f64),
+#[derive(Debug, Clone, Copy)]
+enum Lining<'a> {
+    /// All of one kind.
+    With(TreeSpecies),
+    /// Each drawn by itself.
+    Mixed(&'a TreeMix),
 }
 
-/// The tall fan palms of the avenues, the feather palms, and the figs and
-/// jacarandas that shade the others.
-const PALMS: Lining = Lining {
-    kind: TreeKind::Palm,
-    every_m: 13.0,
-    height_m: (13.0, 8.0),
-    crown_m: (1.8, 0.5),
-};
-const LOW_PALMS: Lining = Lining {
-    kind: TreeKind::Palm,
-    every_m: 11.0,
-    height_m: (7.5, 3.0),
-    crown_m: (2.2, 0.5),
-};
-const SHADE: Lining = Lining {
-    kind: TreeKind::Broadleaf,
-    every_m: 10.5,
-    height_m: (6.5, 3.0),
-    crown_m: (2.0, 0.9),
-};
+impl Lining<'_> {
+    /// The tree at a place, by its draw from 0 to 1.
+    fn species(&self, draw: f64) -> TreeSpecies {
+        match self {
+            Lining::With(species) => *species,
+            Lining::Mixed(mix) => mix.drawn(draw),
+        }
+    }
+
+    /// How far apart they stand, in metres.
+    fn every_m(&self) -> f64 {
+        match self {
+            Lining::With(species) => species.every_m(),
+            Lining::Mixed(mix) => {
+                let each = mix.shares.iter().map(|(species, _)| species.every_m());
+                each.fold(0.0, f64::max)
+            }
+        }
+    }
+}
 
 /// A part of a road, from one point to the next in metres, half its width, and
 /// the number of its way.
@@ -104,28 +125,60 @@ fn beside_m(kind: RoadKind) -> Option<f64> {
 }
 
 impl City<'_> {
-    /// What a street is lined with, if it is: the same for all streets about
-    /// that run the same way.
-    fn lining(&self, way: &Way) -> Option<Lining> {
-        let first = self.metric.metres(*way.points.first()?);
+    /// Says which trees are planted where.
+    pub fn plant_with(&mut self, trees: &[TreeMix]) {
+        self.tree_mixes = trees.to_vec();
+    }
+
+    /// What is planted at a place that is no street with trees of its own, by a draw from 0
+    /// to 1.
+    pub(super) fn species_at(&self, planted: &Planted, at: Position, draw: f64) -> TreeSpecies {
+        let mut mixes = self.tree_mixes.iter();
+        if let Some(mix) = mixes.find(|mix| mix.planted == *planted && mix.holds_at(at)) {
+            return mix.drawn(draw);
+        }
+        let usual: &[TreeSpecies] = match planted {
+            Planted::Medians => &[TreeSpecies::CoralTree],
+            Planted::Gardens => &GARDEN_TREES,
+            Planted::On(_) | Planted::Streets => &STREET_TREES,
+        };
+        let number = (draw * usual.len() as f64) as usize;
+        usual.get(number).copied().unwrap_or_default()
+    }
+
+    /// What a street is lined with, if it is: the same all along it and, where it has no name,
+    /// for all such streets about that run the same way.
+    fn lining(&self, way: &Way) -> Option<Lining<'_>> {
+        let start = *way.points.first()?;
+        let first = self.metric.metres(start);
         let last = self.metric.metres(*way.points.last()?);
-        let (east, north) = (last.0 - first.0, last.1 - first.1);
-        // Which of the two ways of a grid of streets it runs.
-        let turn = (north.atan2(east).to_degrees().rem_euclid(180.0) / 90.0).floor() as u64;
+        if let Some(name) = &way.name {
+            let own = self.tree_mixes.iter().find(|mix| {
+                matches!(&mix.planted, Planted::On(street) if **street == **name)
+                    && mix.holds_at(start)
+            });
+            if let Some(mix) = own {
+                return Some(Lining::Mixed(mix));
+            }
+        }
         let quarter = |metres: f64| (metres / QUARTER_M).floor() as i64 as u64 & 0xFFFF;
-        let seed = quarter(first.0) << 24 | quarter(first.1) << 8 | turn << 4 | way.kind as u64;
+        let place = quarter(first.0) << 24 | quarter(first.1) << 8;
+        let seed = match &way.name {
+            Some(name) => name.bytes().fold(place, |seed, byte| {
+                seed.rotate_left(7).wrapping_mul(0x100_0193) ^ u64::from(byte)
+            }),
+            None => {
+                let (east, north) = (last.0 - first.0, last.1 - first.1);
+                // Which of the two ways of a grid of streets it runs.
+                let turn = (north.atan2(east).to_degrees().rem_euclid(180.0) / 90.0).floor();
+                place | (turn as u64) << 4 | way.kind as u64
+            }
+        };
         if chance(seed, 31) > LINED {
             return None;
         }
-        let draw = chance(seed, 32);
-        Some(match way.kind {
-            RoadKind::Residential if draw < 0.25 => PALMS,
-            RoadKind::Residential if draw < 0.35 => LOW_PALMS,
-            RoadKind::Residential => SHADE,
-            _ if draw < 0.45 => PALMS,
-            _ if draw < 0.6 => LOW_PALMS,
-            _ => SHADE,
-        })
+        let species = self.species_at(&Planted::Streets, start, chance(seed, 32));
+        Some(Lining::With(species))
     }
 
     /// Plants trees along the streets. `built_on` holds the cells of
@@ -215,7 +268,7 @@ impl City<'_> {
                     let share = (next_m - gone_m) / length_m;
                     let along = ((b.0 - a.0) / length_m, (b.1 - a.1) / length_m);
                     let at_m = next_m;
-                    next_m += lining.every_m;
+                    next_m += lining.every_m();
                     if at_m > whole_m - FROM_ENDS_M || way.is_bridge(index) {
                         continue;
                     }
@@ -226,10 +279,19 @@ impl City<'_> {
                         );
                         let seed =
                             (at.0 * 10.0) as i64 as u64 ^ ((at.1 * 10.0) as i64 as u64) << 24;
-                        let crown_m = lining.crown_m.0 + lining.crown_m.1 * chance(seed, 43);
-                        if chance(seed, 41) < MISSING || !has_room(at, number, crown_m) {
+                        if chance(seed, 41) < MISSING {
                             continue;
                         }
+                        let species = lining.species(chance(seed, 44));
+                        // Where a wall is near, the crown is cut back until it fits.
+                        let whole_m = species.crown_m(chance(seed, 43));
+                        let cuts = std::iter::successors(Some(whole_m), |m| Some(m * CUT_TO));
+                        let mut fits = cuts
+                            .take_while(|m| *m == whole_m || *m >= LEAST_CROWN_M)
+                            .filter(|crown_m| has_room(at, number, *crown_m));
+                        let Some(crown_m) = fits.next() else {
+                            continue;
+                        };
                         let place = self.metric.position(at);
                         let ground = self.ground_m(place);
                         if ground < TREE_MIN_GROUND_M {
@@ -238,10 +300,9 @@ impl City<'_> {
                         planted.push(Tree {
                             point: point(place),
                             base_m: ground - 0.2,
-                            height_m: (lining.height_m.0 + lining.height_m.1 * chance(seed, 42))
-                                as f32,
+                            height_m: species.height_m(chance(seed, 42)) as f32,
                             crown_radius_m: crown_m as f32,
-                            kind: lining.kind,
+                            species,
                         });
                     }
                 }
@@ -308,6 +369,7 @@ mod tests {
                 kind,
                 width_m: 8.0,
                 points,
+                name: None,
                 on_pier: false,
                 one_way: false,
                 bridges: Vec::new(),
@@ -355,7 +417,7 @@ mod tests {
             assert!((tree.base_m - 39.8).abs() < 1e-3);
         }
         // One street has one kind, and not all have the same.
-        let kinds: HashSet<TreeKind> = trees.iter().map(|(_, tree)| tree.kind).collect();
+        let kinds: HashSet<TreeSpecies> = trees.iter().map(|(_, tree)| tree.species).collect();
         assert!(kinds.len() > 1);
         assert_eq!(trees, lined(RoadKind::Residential, None));
         assert!(lined(RoadKind::Service, None).is_empty());

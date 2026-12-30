@@ -1,6 +1,6 @@
 //! The region file: everything the pipeline needs to know about a region.
 
-use ow_built::Style;
+use ow_built::{Style, TreeSpecies};
 use ow_geo::GeoRect;
 use std::fmt;
 
@@ -28,33 +28,112 @@ impl StyleMix {
     /// Reads what follows the key: four numbers that say where, if it is not everywhere, and
     /// then each style and its share.
     fn parse(of_houses: bool, rest: &str) -> Result<Self, String> {
-        let words: Vec<&str> = rest.split_whitespace().collect();
-        let sides: Vec<f64> = words.iter().map_while(|word| word.parse().ok()).collect();
-        let within = match sides[..] {
-            [] => None,
-            [west, south, east, north] if west < east && south < north => {
-                Some(GeoRect::from_degrees(west, south, east, north))
-            }
-            _ => return Err("where a mix holds is four numbers: west south east north".into()),
-        };
-        let mut shares = Vec::new();
-        for pair in words.get(sides.len()..).unwrap_or_default().chunks(2) {
-            let [name, share] = pair else {
-                return Err("each style needs a share".into());
-            };
-            let style = Style::named(name).ok_or(format!("there is no style {name}"))?;
-            let share = share.parse().ok().filter(|share| *share > 0.0_f64);
-            shares.push((style, share.ok_or("a share is a number over 0")?));
-        }
-        if shares.is_empty() {
-            return Err("a mix needs at least one style".into());
-        }
+        let (within, shares) = shares_of(rest, &Style::named)?;
         Ok(Self {
             of_houses,
             within,
             shares,
         })
     }
+}
+
+/// Which trees a mix is of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Planted {
+    /// Those along the street of this name, which has all of them side by side.
+    On(String),
+    /// Those along the streets that have no line of their own: each has one of them.
+    Streets,
+    /// Those between the two halves of wide streets.
+    Medians,
+    /// Those in gardens and parks.
+    Gardens,
+}
+
+/// How often trees are of each species somewhere.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TreeMix {
+    /// Which trees it is of.
+    pub planted: Planted,
+    /// Where it holds, or `None` for all of the region.
+    pub within: Option<GeoRect>,
+    /// The species, each with its share. They need not add up to anything.
+    pub shares: Vec<(TreeSpecies, f64)>,
+}
+
+impl TreeMix {
+    /// Reads what follows one of the keys `trees-on`, `street-trees`, `median-trees` and
+    /// `garden-trees`. The first has the name of a street and a colon before the rest.
+    fn parse(key: &str, rest: &str) -> Result<Self, String> {
+        let (planted, rest) = match key {
+            "trees-on" => {
+                let (name, rest) = rest
+                    .split_once(':')
+                    .ok_or("trees-on needs the name of a street and a colon")?;
+                (Planted::On(name.trim().to_owned()), rest)
+            }
+            "street-trees" => (Planted::Streets, rest),
+            "median-trees" => (Planted::Medians, rest),
+            _ => (Planted::Gardens, rest),
+        };
+        let (within, shares) = shares_of(rest, &TreeSpecies::named)?;
+        Ok(Self {
+            planted,
+            within,
+            shares,
+        })
+    }
+
+    /// Whether it holds at a place, as longitude and latitude in degrees.
+    pub fn holds_at(&self, (longitude_deg, latitude_deg): (f64, f64)) -> bool {
+        let (east, north) = (longitude_deg.to_radians(), latitude_deg.to_radians());
+        self.within.is_none_or(|area| area.contains(north, east))
+    }
+
+    /// The species that a draw from 0 to 1 falls on.
+    pub fn drawn(&self, draw: f64) -> TreeSpecies {
+        let all: f64 = self.shares.iter().map(|(_, share)| share).sum();
+        let mut left = draw * all;
+        for (species, share) in &self.shares {
+            left -= share;
+            if left < 0.0 {
+                return *species;
+            }
+        }
+        self.shares
+            .last()
+            .map_or_else(Default::default, |last| last.0)
+    }
+}
+
+/// Where a mix holds, and what it is of with the share of each.
+type Shares<T> = (Option<GeoRect>, Vec<(T, f64)>);
+
+/// Reads four numbers that say where a mix holds, if it is not everywhere, and then the name of
+/// each thing in it and its share.
+fn shares_of<T>(rest: &str, named: &dyn Fn(&str) -> Option<T>) -> Result<Shares<T>, String> {
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let sides: Vec<f64> = words.iter().map_while(|word| word.parse().ok()).collect();
+    let within = match sides[..] {
+        [] => None,
+        [west, south, east, north] if west < east && south < north => {
+            Some(GeoRect::from_degrees(west, south, east, north))
+        }
+        _ => return Err("where a mix holds is four numbers: west south east north".into()),
+    };
+    let mut shares = Vec::new();
+    for pair in words.get(sides.len()..).unwrap_or_default().chunks(2) {
+        let [name, share] = pair else {
+            return Err("each name needs a share".into());
+        };
+        let what = named(name).ok_or(format!("{name} is not known"))?;
+        let share = share.parse().ok().filter(|share| *share > 0.0_f64);
+        shares.push((what, share.ok_or("a share is a number over 0")?));
+    }
+    if shares.is_empty() {
+        return Err("a mix needs at least one name".into());
+    }
+    Ok((within, shares))
 }
 
 /// A region to build.
@@ -84,6 +163,8 @@ pub struct Region {
     /// How often houses and larger buildings are in each style. The first that holds where a
     /// building is counts. Without any, all are plain.
     pub styles: Vec<StyleMix>,
+    /// Which trees are planted where. The first that holds counts.
+    pub trees: Vec<TreeMix>,
 }
 
 /// Why a region file could not be read.
@@ -109,7 +190,7 @@ impl Region {
         let (mut name, mut title, mut bounds, mut snapshot_before) = (None, None, None, None);
         let (mut elevation, mut imagery, mut global_elevation, mut built, mut world) =
             (None, Vec::new(), None, None, None);
-        let mut styles = Vec::new();
+        let (mut styles, mut trees) = (Vec::new(), Vec::new());
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -173,6 +254,10 @@ impl Region {
                     let mix = StyleMix::parse(key == "house-styles", rest);
                     styles.push(mix.map_err(|message| fail(&message))?);
                 }
+                "trees-on" | "street-trees" | "median-trees" | "garden-trees" => {
+                    let mix = TreeMix::parse(key, rest);
+                    trees.push(mix.map_err(|message| fail(&message))?);
+                }
                 "world" => world = Some(source()?),
                 _ => return Err(fail("unknown key")),
             }
@@ -196,6 +281,7 @@ impl Region {
             built,
             world,
             styles,
+            trees,
         })
     }
 }
@@ -258,6 +344,29 @@ mod tests {
                 1,
                 "{bad}"
             );
+        }
+    }
+
+    #[test]
+    fn a_region_says_which_trees_are_planted_where() {
+        let region = Region::parse(FILE).unwrap();
+        for planted in [Planted::Streets, Planted::Medians, Planted::Gardens] {
+            let mut mixes = region.trees.iter().filter(|mix| mix.planted == planted);
+            // One of each holds everywhere.
+            assert!(mixes.any(|mix| mix.within.is_none()), "{planted:?}");
+        }
+        let read = |line: &str| Region::parse(&format!("{line}\n{FILE}"));
+        let first = read("trees-on Ocean Avenue: canary-island-date-palm 3 jacaranda 1").unwrap();
+        let mix = &first.trees[0];
+        assert_eq!(mix.planted, Planted::On("Ocean Avenue".to_owned()));
+        assert_eq!(mix.drawn(0.7), TreeSpecies::DatePalm);
+        assert_eq!(mix.drawn(0.8), TreeSpecies::Jacaranda);
+        assert_eq!(mix.drawn(1.0), TreeSpecies::Jacaranda);
+        let boxed = read("garden-trees -118.5 34.0 -118.4 34.1 olive 1").unwrap();
+        assert!(boxed.trees[0].holds_at((-118.45, 34.05)));
+        assert!(!boxed.trees[0].holds_at((-118.55, 34.05)));
+        for bad in ["trees-on Ocean Avenue olive 1", "street-trees oak 1"] {
+            assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
         }
     }
 
