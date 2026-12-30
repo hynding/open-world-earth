@@ -394,6 +394,12 @@ play play-horse "riding" --play stables --rule time.fixed_hour=11 --weather clea
     --frame-seconds 0.1 --frames 216 \
     --script '118:+w 158:-w 160:e 170:+a 184:-a 186:+w 200:+shift'
 said play-horse 'play: a player got on a horse'
+
+# A golf cart taken from its yard, and a dirt bike ridden up the trail.
+play play-golf "driving" --play golf --rule traffic.density=0 --rule time.fixed_hour=10 \
+    --weather clear --frame-seconds 0.1 --frames 185 --script '100:+w 138:-w 142:e 150:+w'
+play play-trail "riding" --play trail --rule traffic.density=0 --rule time.fixed_hour=10 \
+    --weather clear --frame-seconds 0.1 --frames 165 --script '100:+w 124:-w 128:e 134:+w'
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"

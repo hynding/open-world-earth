@@ -84,3 +84,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0510](0510-hospitals-police-and-lifeguard-posts.md) | Where the hospitals, the police station and the lifeguards are |
 | [0520](0520-which-trees-stand-where.md) | The region file says which trees stand on which street, and which in gardens and parks |
 | [0530](0530-bus-lines-of-santa-monica.md) | The bus lines are near enough to the real ones, and ours |
+| [0600](0600-where-the-yards-are.md) | Where dirt bikes, golf carts and kayaks wait |
