@@ -6,6 +6,8 @@ use earth_net_udp::Weather;
 
 /// Where the settings of whoever plays are kept unless they say otherwise.
 const SETTINGS_FOLDER: &str = "settings";
+/// Where the game of whoever just starts it is saved unless they say otherwise.
+const SAVES_FOLDER: &str = "saves";
 
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,13 +83,17 @@ pub(crate) struct Options {
 }
 
 impl Options {
+    /// Whether somebody sits at it: neither a script nor a picture says what happens.
+    fn is_played(&self) -> bool {
+        self.script.is_empty() && self.capture_path.is_none() && !self.headless
+    }
+
     /// The folder to keep the player's settings in. A run that nobody plays
     /// neither reads nor changes them, unless it was told where they are.
     pub(crate) fn settings_folder(&self) -> Option<String> {
-        let played = self.script.is_empty() && self.capture_path.is_none() && !self.headless;
         self.settings
             .clone()
-            .or_else(|| played.then(|| SETTINGS_FOLDER.to_owned()))
+            .or_else(|| self.is_played().then(|| SETTINGS_FOLDER.to_owned()))
     }
 
     /// How to call the program.
@@ -138,7 +144,9 @@ usage: earth-client [options]
                                              closes
   --saves FOLDER                             save the game here while it is
                                              played: when F9 is pressed, every
-                                             two minutes and at the end
+                                             two minutes and at the end (saves,
+                                             when the game opens with the ways
+                                             to begin; else it is not saved)
   --pictures FOLDER                          keep the pictures taken in photo
                                              mode here (pictures)
   --challenges FOLDER                        put challenges that are shared as
@@ -148,7 +156,7 @@ usage: earth-client [options]
                                              (settings; a run with a script or
                                              a capture keeps none unless told)
   --continue                                 carry on from the newest game in
-                                             the --saves folder
+                                             the --saves folder (saves)
   --autosave-seconds N                       how often the game saves itself
                                              there (120; 0 for never)
   --load FILE                                carry on from a saved game: the
@@ -429,8 +437,16 @@ and, each with -- in front:";
                 }
             }
         }
-        if options.carry_on && options.saves.is_none() {
-            return Err("--continue needs --saves, the folder the games are in".to_owned());
+        if options.is_played() && !options.test_scene {
+            options.earth.receive_newcomers();
+        }
+        // Whoever starts the game with nothing in particular in mind finds it as they left it.
+        let is_plain = options.is_played()
+            && options.earth.welcome == Some(true)
+            && !options.plays_elsewhere()
+            && options.record_path.is_none();
+        if options.saves.is_none() && (is_plain || options.carry_on) {
+            options.saves = Some(SAVES_FOLDER.to_owned());
         }
         if options.carry_on && options.earth.load.is_some() {
             return Err("--continue and --load each name a game to carry on from".to_owned());
@@ -518,9 +534,31 @@ mod tests {
         assert!(options.carry_on && options.autosave_s > 0.0);
         let never = parse(&["--saves", "games", "--autosave-seconds", "0"]).unwrap();
         assert_eq!(never.autosave_s, 0.0);
-        assert!(parse(&["--continue"]).is_err());
+        let usual = parse(&["--continue"]).unwrap();
+        assert_eq!(usual.saves.as_deref(), Some(SAVES_FOLDER));
         assert!(parse(&["--saves", "games", "--connect", "a"]).is_err());
         assert!(parse(&["--autosave-seconds", "-1"]).is_err());
+    }
+
+    #[test]
+    fn whoever_just_starts_the_game_is_welcomed_and_finds_it_again() {
+        let plain = parse(&[]).unwrap();
+        assert_eq!(plain.earth.welcome, Some(true));
+        assert_eq!(plain.saves.as_deref(), Some(SAVES_FOLDER));
+        let at = parse(&["--saves", "games", "--quality", "low"]).unwrap();
+        assert_eq!(at.earth.welcome, Some(true));
+        assert_eq!(at.saves.as_deref(), Some("games"));
+        // Whoever asks for something gets that, and what nobody plays welcomes nobody.
+        for asked in [&["--play", "beach"][..], &["--welcome", "off"]] {
+            let options = parse(asked).unwrap();
+            assert_eq!((options.earth.welcome, options.saves), (Some(false), None));
+        }
+        assert_eq!(parse(&["--headless"]).unwrap().earth.welcome, None);
+        let scripted = parse(&["--headless", "--welcome", "on"]).unwrap();
+        assert_eq!((scripted.earth.welcome, scripted.saves), (Some(true), None));
+        // On a server they are asked there, and the server keeps the game.
+        let joins = parse(&["--connect", "ws://a"]).unwrap();
+        assert_eq!((joins.earth.welcome, joins.saves), (Some(true), None));
     }
 
     #[test]
@@ -572,7 +610,9 @@ mod tests {
         assert_eq!(options.tiles, "data/tiles");
         assert!(!options.test_scene && !options.timings);
         assert!(parse(&["--timings"]).unwrap().timings);
-        assert_eq!(options.earth, EarthOptions::default());
+        let mut plain = EarthOptions::default();
+        plain.receive_newcomers();
+        assert_eq!(options.earth, plain);
     }
 
     #[test]

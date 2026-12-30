@@ -85,3 +85,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0520](0520-which-trees-stand-where.md) | The region file says which trees stand on which street, and which in gardens and parks |
 | [0530](0530-bus-lines-of-santa-monica.md) | The bus lines are near enough to the real ones, and ours |
 | [0550](0550-which-buildings-are-walked-into.md) | Which buildings are walked into comes from what the map says they are, with shops first |
+| [0540](0540-a-plain-start-welcomes-and-saves.md) | A plain start welcomes the player and keeps their game |
