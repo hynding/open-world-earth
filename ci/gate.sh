@@ -519,6 +519,11 @@ play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00
     --rule skunk.sprays_within_m=60 --weather clear --frame-seconds 0.1 --frames 100
 said play-skunk 'play: a skunk is about [0-9]* m from a player' \
     'play: a skunk sprayed a player'
+# Pelicans fly in a line over the bay and fall on fish beside the pier.
+play play-pelicans "swimming" --play 34.00750,-118.50000,230 --time 2024-07-15T20:00Z \
+    --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
+    --weather clear --frame-seconds 0.1 --frames 180
+said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
