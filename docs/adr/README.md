@@ -81,3 +81,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0470](0470-a-server-keeps-its-world-in-a-folder.md) | A server keeps its world in a folder, and ends in good order when it is asked to stop |
 | [0460](0460-waves-and-leaves-carry-on-by-the-shaders-clock.md) | Waves and leaves carry on by the shader's clock |
 | [0461](0461-the-page-is-built-for-speed.md) | The page is built for speed, apart from what only starts it |
+| [0550](0550-which-buildings-are-walked-into.md) | Which buildings are walked into comes from what the map says they are, with shops first |

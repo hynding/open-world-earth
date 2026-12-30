@@ -109,6 +109,10 @@ colour that is yours to choose:
   `vending-machine`, `information-board`, `picnic-table`
 - From homes: `bed`, `wardrobe`, `kitchen`, `dining-table`, `couch`,
   `bookcase`
+- From offices, clinics and other public rooms: `pew`, `workplace`,
+  `school-desk`, `table-for-two`, `hospital-bed`, `treadmill`, `weight-rack`,
+  `armchair`, `waiting-bench`, `potted-plant`, `painting`, `blackboard`,
+  `altar`, `barber-chair`, `mirror`, `reception`
 - To sell from and play for coins: `shop-counter`, `stall-table`, `guitar-case`
 
 The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
