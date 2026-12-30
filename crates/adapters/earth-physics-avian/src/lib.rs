@@ -13,7 +13,7 @@ use avian3d::collider_tree::update_moved_collider_aabbs;
 use avian3d::prelude::{
     AngularDamping, AngularVelocity, Collider, ColliderDensity, CollisionEventsEnabled,
     CollisionStart, ComputedAngularInertia, ComputedCenterOfMass, ComputedMass, ContactGraph,
-    Forces, Friction, Gravity, GravityScale, JointCollisionDisabled, LinearDamping, LinearVelocity,
+    Forces, Friction, Gravity, GravityScale, JointCollisionDisabled, LinearDamping, LinearVelocity, MaxAngularSpeed, MaxLinearSpeed,
     LockedAxes, MassPropertyHelper, PhysicsPlugins, Position, Restitution, RevoluteJoint,
     RigidBody, Rotation, Sensor, ShapeCastConfig, Sleeping, SpatialQuery, SpatialQueryFilter,
     SphericalJoint, SweptCcd, TrimeshFlags, WriteRigidBodyForces,
@@ -42,6 +42,11 @@ use std::time::Duration;
 /// The longest step taken at once, in seconds. A longer one is cut to
 /// this, so a stalled frame cannot throw bodies through walls.
 const MAX_STEP_SECONDS: f32 = 0.1;
+/// The fastest a body goes, in metres per second, and turns, in radians per second. Light
+/// bodies that are joined can be wound up without end; one that covers thousands of kilometres
+/// in a step is looked for along all of them, and the step does not come to an end.
+const MOST_M_S: f32 = 2000.0;
+const MOST_RAD_S: f32 = 500.0;
 
 /// The schedule the private store runs for one step.
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
@@ -431,6 +436,8 @@ impl PhysicsPort for AvianPhysics {
             LinearDamping(desc.linear_damping.max(0.0)),
             AngularDamping(desc.angular_damping.max(0.0)),
             GravityScale(desc.gravity_scale),
+            MaxLinearSpeed(MOST_M_S),
+            MaxAngularSpeed(MOST_RAD_S),
         ));
         if desc.continuous_collision {
             spawned.insert(SweptCcd::default());
