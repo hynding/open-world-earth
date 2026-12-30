@@ -1022,7 +1022,7 @@ step "damage: a car brings a tree down in Santa Monica, and the game is saved"
 # The player gets into the car, drives at it, brakes, backs up to where
 # it fell and gets out.
 rm -f "$out/felled.owsv"
-play play-fell "on foot" --play 34.014682,-118.456027,0 --frame-seconds 0.1 --frames 360 \
+play play-fell "on foot" --play 34.014682,-118.45604,358 --frame-seconds 0.1 --frames 360 \
     --save "$out/felled.owsv" \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 215:-w 215:+s 262:-s 262:+space 300:-space 310:e'
 said play-fell 'play: a car at [0-9]* m/s brought down a [0-9]* m tree; 1 down in this session' \
@@ -1071,7 +1071,7 @@ said play-pile 'play: a boat at [0-9]* m/s struck a pier pile, which has 0% of i
 step "damage: a car at speed knocks a hole in the wall of a timber shop"
 # A low pitched-roof shop by the beach with a clear run of 125 m to its
 # wall. The car reaches it at about 27 m/s, more than a timber wall takes.
-play play-breach "driving" --play 34.014385,-118.502061,28 --frame-seconds 0.1 --frames 300 \
+play play-breach "driving" --play 34.014385,-118.502061,29 --frame-seconds 0.1 --frames 300 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 250:-w'
 said play-breach 'play: a car at [0-9]* m/s broke through the timber wall of a building; 1 holes' \
     'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again'
@@ -1099,7 +1099,7 @@ step "events: a car knocks someone down on Wilshire Boulevard"
 # The same way into the car as the other drives, then at someone on the
 # street. The frame is taken with them on the ground in front of the car.
 play play-knock "driving" --play street --rule traffic.density=0 --frame-seconds 0.1 --frames 262 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 148:+a 154:-a 164:+d 170:-d 195:-w 232:+s'
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 148:+a 152:-a 164:+d 174:-d 195:-w 232:+s'
 said play-knock 'play: a car at [0-9]* m/s knocked someone down; [0-9]* people ran; the driver was fined \$75.00' \
     'play: someone knocked down came to rest [0-9]* m on' \
     'play: someone called the police about a player, who was warned'
