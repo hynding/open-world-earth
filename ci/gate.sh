@@ -576,7 +576,7 @@ play play-orange "on foot" --play 34.023917,-118.491298,0 --time 2024-01-20T19:0
     --frame-seconds 0.1 --frames 118 --weather clear --script '100:e 110:e'
 said play-orange 'play: a player picked an orange'
 # After days of a storm a bank in the canyon comes down, and mud runs over the road.
-play play-mud "on foot" --play 34.04540,-118.52780,0 --frame-seconds 0.1 --frames 420 \
+play play-mud "on foot" --play 34.031969,-118.517424,159 --frame-seconds 0.1 --frames 420 \
     --rule time.fixed_hour=12 --weather storm --rule slide.an_hour=5000
 said play-mud 'play: mud runs out over the road at'
 # The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
