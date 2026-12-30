@@ -5,7 +5,7 @@
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     mesh_functions,
-    mesh_view_bindings::view,
+    mesh_view_bindings::{globals, view},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
     view_transformations::position_world_to_clip,
@@ -55,11 +55,13 @@ const HIGH_BY_DEPTH: f32 = 0.5;
 
 struct Waves {
     // Turns per unit of u and of v, the steepest slope, and where the
-    // train is now, in turns.
+    // train was when the clock was read, in turns.
     ripples: array<vec4<f32>, 8>,
     // Turns per unit of u and of v, the height of a crest in metres, and
-    // where the train is now, in turns.
+    // where the train was when the clock was read, in turns.
     swell: array<vec4<f32>, 4>,
+    // How many turns each train goes by in a second: the ripples, and then the swell.
+    rates: array<vec4<f32>, 3>,
     // The room for swell where a vertex says 1 and the height of all the
     // crests, in metres, and where the swell starts to fade and is gone.
     room: vec4<f32>,
@@ -69,11 +71,18 @@ struct Waves {
     // How many bubbles of the foam in the shallows go into a unit of u and of v, large ones
     // and small ones.
     bubbles: vec4<f32>,
-    // How deep it is where a vertex says 0 and where it says 1, in metres.
+    // How deep it is where a vertex says 0 and where it says 1, in metres, and what the clock
+    // showed when it was read, in seconds.
     depths: vec4<f32>,
 };
 
 @group(3) @binding(100) var<uniform> waves: Waves;
+
+// Where a train is now that was at `then` when the clock was read, in turns. The swell comes
+// after the ripples.
+fn turned(then: f32, train: u32) -> f32 {
+    return then - (globals.time - waves.depths.z) * waves.rates[train / 4u][train % 4u];
+}
 
 struct Rippled {
     // The way the surface climbs, times how steeply.
@@ -205,7 +214,7 @@ fn ripple(
         for (var index = 0u; index < SWELLS; index++) {
             let train = waves.swell[index];
             let way = train.x * u_grows + train.y * v_grows;
-            let turns = fract(dot(train.xy, uv) + train.w);
+            let turns = fract(dot(train.xy, uv) + turned(train.w, TRAINS + index));
             out.slope += way * TURN * train.z * kept * cos(turns * TURN);
         }
     }
@@ -215,7 +224,7 @@ fn ripple(
     var seen: array<f32, 8>;
     for (var index = 0u; index < TRAINS; index++) {
         let train = waves.ripples[index];
-        at[index] = fract(dot(train.xy, uv) + train.w);
+        at[index] = fract(dot(train.xy, uv) + turned(train.w, index));
         let covered = max(abs(dot(train.xy, uv_across)), abs(dot(train.xy, uv_down)));
         seen[index] = 1.0 - smoothstep(LOST_FROM, LOST_BY, covered);
         var turns = at[index];
@@ -293,7 +302,7 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     var lift = 0.0;
     for (var index = 0u; index < SWELLS; index++) {
         let train = waves.swell[index];
-        lift += train.z * sin(fract(dot(train.xy, vertex.uv) + train.w) * TURN);
+        lift += train.z * sin(fract(dot(train.xy, vertex.uv) + turned(train.w, TRAINS + index)) * TURN);
     }
     out.world_position += vec4<f32>(out.world_normal * lift * kept, 0.0);
     out.position = position_world_to_clip(out.world_position.xyz);

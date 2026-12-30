@@ -1,12 +1,13 @@
 //! Bevy's lit material with waves on it: ripples that tilt it and swell
 //! that moves it.
 
+use crate::sea_clock::SeaClock;
 use bevy::asset::embedded_asset;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
-use ow_port_render::{Foam, MAX_RIPPLES, MAX_SWELL, MaterialDesc, SeaDesc};
+use ow_port_render::{Foam, MAX_RIPPLES, MAX_SWELL, MaterialDesc};
 use std::f32::consts::TAU;
 
 /// Where the shader is among the files built into the program.
@@ -19,11 +20,14 @@ pub(crate) type WaterMaterial = ExtendedMaterial<StandardMaterial, Waves>;
 #[derive(Debug, Clone, Copy, ShaderType, Reflect, PartialEq)]
 struct WavesUniform {
     /// Each train of ripples: turns per unit of u and of v, the steepest
-    /// slope, and where it is now, in turns.
+    /// slope, and where it was when the clock was read, in turns.
     ripples: [Vec4; MAX_RIPPLES],
     /// Each train of swell: turns per unit of u and of v, the height of a
-    /// crest in metres, and where it is now, in turns.
+    /// crest in metres, and where it was when the clock was read, in turns.
     swell: [Vec4; MAX_SWELL],
+    /// How many turns each train goes by in a second: those of the ripples, four to a row, and
+    /// then those of the swell.
+    rates: [Vec4; RATE_ROWS],
     /// The most the swell may lift the surface where a vertex says 1, in
     /// metres; the height of all its crests together, in metres; and how
     /// far from the camera it starts to fade and is gone, in metres.
@@ -37,9 +41,13 @@ struct WavesUniform {
     /// join over the edges of tiles.
     bubbles: Vec4,
     /// How deep the sea is where a vertex says 0 and where it says 1, with the tide, in
-    /// metres.
+    /// metres; and what the clock showed when the trains were where they are said to be, in
+    /// seconds.
     depths: Vec4,
 }
+
+/// How many rows of four the rates of all trains take.
+const RATE_ROWS: usize = (MAX_RIPPLES + MAX_SWELL) / 4;
 
 /// How far apart such bubbles are, large and small, in metres.
 const BUBBLES_M: [f32; 2] = [1.25, 0.42];
@@ -98,12 +106,13 @@ pub(crate) fn has_waves(desc: &MaterialDesc) -> bool {
 
 impl Waves {
     /// The waves of a material on the sea as it is.
-    pub(crate) fn new(desc: &MaterialDesc, sea: &SeaDesc) -> Self {
+    pub(crate) fn new(desc: &MaterialDesc, sea: &SeaClock) -> Self {
         let [from, to] = desc.swell_fades_m;
         let mut waves = Self {
             now: WavesUniform {
                 ripples: [Vec4::ZERO; MAX_RIPPLES],
                 swell: [Vec4::ZERO; MAX_SWELL],
+                rates: [Vec4::ZERO; RATE_ROWS],
                 room: Vec4::new(desc.swell_room_m, 0.0, from, to),
                 foam: Vec4::ZERO,
                 depths: Vec4::ZERO,
@@ -137,12 +146,19 @@ impl Waves {
                 .collect(),
             foam: desc.foam.map_or(0.0, |foam| foam.share),
         };
+        let swell = waves.swell.iter().zip(MAX_RIPPLES..);
+        for (train, place) in waves.ripples.iter().zip(0..MAX_RIPPLES).chain(swell) {
+            if let Some(row) = waves.now.rates.get_mut(place / 4) {
+                row[place % 4] = 1.0 / train.period_s;
+            }
+        }
         waves.set(sea);
         waves
     }
 
-    /// Moves the waves to the sea as it is now.
-    pub(crate) fn set(&mut self, sea: &SeaDesc) {
+    /// Sets the waves to the sea as it is. From there the shader goes on by its own clock.
+    pub(crate) fn set(&mut self, clock: &SeaClock) {
+        let sea = clock.sea();
         let scale = sea.ripple_scale.max(0.0);
         for (now, train) in self.now.ripples.iter_mut().zip(&self.ripples) {
             *now = train.at(sea.seconds, scale);
@@ -153,7 +169,7 @@ impl Waves {
         }
         self.now.room.y = self.swell.iter().map(|train| train.size * height_m).sum();
         let [least, most] = Foam::DEPTHS_M.map(|depth_m| depth_m + sea.tide_m);
-        self.now.depths = Vec4::new(least, most, 0.0, 0.0);
+        self.now.depths = Vec4::new(least, most, clock.showed_s(), 0.0);
         let white = sea.white.clamp(0.0, 1.0);
         let surf = if height_m > 0.0 {
             (height_m / FULL_SURF_M).clamp(LEAST_SURF, 1.0)
@@ -222,7 +238,7 @@ mod tests {
             ..MaterialDesc::default()
         };
         assert!(has_waves(&desc) && !has_waves(&MaterialDesc::default()));
-        let sea = SeaDesc {
+        let sea = ow_port_render::SeaDesc {
             // A whole number of ripples and three quarters of a swell, a
             // year in.
             seconds: 8.0 * 4_000_000.0 + 6.0,
@@ -230,9 +246,9 @@ mod tests {
             ripple_scale: 1.5,
             white: 0.05,
             tide_m: 0.5,
-            ..SeaDesc::default()
+            ..ow_port_render::SeaDesc::default()
         };
-        let now = Waves::new(&desc, &sea).now;
+        let now = Waves::new(&desc, &SeaClock::set(sea, 7.0, 7.0)).now;
         assert!(now.ripples[4].distance(Vec4::new(3.0, -2.0, 0.15, 0.5)) < 1e-5);
         assert_eq!(now.ripples[5], Vec4::ZERO);
         assert_eq!(now.swell[0], Vec4::new(4.0, 1.0, 0.5, 0.25));
@@ -240,6 +256,8 @@ mod tests {
         // One in twenty is more than 1.645 times the spread over the middle.
         assert!(now.foam.distance(Vec4::new(1.645, 0.05, 0.5, 1.0)) < 1e-3);
         assert_eq!(now.bubbles, Vec4::new(184.0, 368.0, 548.0, 1_096.0));
-        assert_eq!(now.depths, Vec4::new(-1.5, 12.5, 0.0, 0.0));
+        assert_eq!(now.depths, Vec4::new(-1.5, 12.5, 7.0, 0.0));
+        assert_eq!(now.rates[1], Vec4::new(0.5, 0.0, 0.0, 0.0));
+        assert_eq!(now.rates[2], Vec4::new(0.125, 0.0, 0.0, 0.0));
     }
 }
