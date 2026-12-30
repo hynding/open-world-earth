@@ -1091,7 +1091,7 @@ step "living world: a run is kept, and watched again another day"
 rm -rf "$out/kept-runs"
 target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
     --settings "$out/kept-runs" --scenario beach-sprint --frame-seconds 0.1 --frames 640 \
-    --script "30:+w 30:+shift 288:-w 292:+left 309:-left 310:pad.rx=-0.4745 312:pad.rx=0 314:+w" \
+    --script "30:+w 30:+shift 293:-w 297:+left 314:-left 315:pad.rx=-0.4745 317:pad.rx=0 319:+w" \
     > "$out/kept-run.log" 2>&1
 grep -q 'challenge: the run of beach-sprint took .*; kept as the best and last' "$out/kept-run.log" ||
     { echo "the sprint was not finished, or its run was not kept" >&2; exit 1; }
