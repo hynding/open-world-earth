@@ -69,3 +69,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0320](0320-a-page-that-stops-says-so.md) | A page that stops says so, and saves as it goes |
 | [0321](0321-the-apps-go-back-by-themselves.md) | The apps go back to a server they lost |
 | [0322](0322-saves-reach-the-disk.md) | A saved game reaches the disk before it takes the old one's place |
+| [0340](0340-relief-in-the-surface-shader.md) | Walls get their relief in a shader that extends the lit surface, from the red channel of the roughness picture |
+| [0341](0341-the-scene-may-be-drawn-smaller.md) | The scene may be drawn into a smaller picture, enlarged under the interface |

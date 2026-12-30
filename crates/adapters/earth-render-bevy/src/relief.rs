@@ -1,0 +1,66 @@
+//! Bevy's lit material on a surface with depth: windows that lie in a wall, and bricks,
+//! boards and tiles that stand out of it.
+
+use bevy::asset::embedded_asset;
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
+use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::shader::ShaderRef;
+use ow_port_render::Relief;
+
+/// Where the shader is among the files built into the program.
+const SHADER: &str = "embedded://earth_render_bevy/relief.wesl";
+
+/// The material of walls and roofs.
+pub(crate) type WallMaterial = ExtendedMaterial<StandardMaterial, WallRelief>;
+
+/// The depth as the shader reads it.
+#[derive(Debug, Clone, Copy, ShaderType, Reflect, PartialEq)]
+struct ReliefUniform {
+    /// How far a place at 1 stands before one at 0, in metres, and what places on the surface
+    /// itself have.
+    depth: Vec4,
+    /// How far from the camera places start to be drawn without being moved aside, and from
+    /// where on none is; and the same for light as if the surface were flat, in metres.
+    fades: Vec4,
+}
+
+/// What is added to Bevy's lit material.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+pub(crate) struct WallRelief {
+    #[uniform(100)]
+    relief: ReliefUniform,
+}
+
+impl WallRelief {
+    pub(crate) fn new(relief: &Relief) -> Self {
+        let ([moves, still], [from, to]) = (relief.moves_m, relief.fades_m);
+        Self {
+            relief: ReliefUniform {
+                depth: Vec4::new(relief.deep_m, relief.level, 0.0, 0.0),
+                fades: Vec4::new(moves, still, from, to),
+            },
+        }
+    }
+}
+
+impl MaterialExtension for WallRelief {
+    fn fragment_shader() -> ShaderRef {
+        SHADER.into()
+    }
+
+    // The surface itself is flat, and so are its shadows and its depth.
+    fn enable_prepass() -> bool {
+        false
+    }
+}
+
+/// Adds the material and its shader to the application.
+pub(crate) struct ReliefPlugin;
+
+impl Plugin for ReliefPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "relief.wesl");
+        app.add_plugins(MaterialPlugin::<WallMaterial>::default());
+    }
+}
