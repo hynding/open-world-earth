@@ -115,6 +115,17 @@ kept between sessions, in the browser or in the folder `settings`
 of its own; they go to the folder `pictures` (`--pictures FOLDER`) or are
 downloaded.
 
+The phone (N) has a camera of its own, for what is before you or for yourself, and
+an album under its line 9, which the menu calls "Pictures and films". The album
+keeps 60 pictures between sessions, with your settings. It also keeps the last
+minute of play (F8, or a line of the album) as a moment, as often as twelve times.
+Cut shots from a moment while it plays: where they begin and end, whether the camera
+goes along, goes round, stands beside the way, looks through your eyes or stays
+where you put it, how fast, how much blurs and how wide the lens is. Shots become a
+film, which you watch or have written into the folder `pictures` as an AVI file
+without sound. The phone also warns of lightning, heavy rain, strong wind, fog and
+heat before they come (`--rule warnings.enabled=0` for none).
+
 Under Controls, then Help, is "Physics of a world of your own": arcade or real
 handling, the gravity and air of the Moon, Mars, Titan or Jupiter, and how
 much things grip, bounce, bear and are blown about. A choice counts as

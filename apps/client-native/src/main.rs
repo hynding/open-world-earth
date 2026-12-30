@@ -302,7 +302,7 @@ fn main() -> ExitCode {
         let mut config = BevyHostConfig::new("Open World Earth", probe());
         config.width_px = options.width_px;
         config.height_px = options.height_px;
-        config.pictures = Some(options.pictures.into());
+        config.pictures = Some(options.pictures.clone().into());
         if let Some(path) = options.capture_path {
             // With a server, frames last as long as they really take.
             if in_step {
@@ -435,9 +435,11 @@ fn main() -> ExitCode {
     if let (Some(folder), Some(client)) = (&settings, simulation.client_mut()) {
         client.keep_settings(Box::new(FileStorage::new(folder)));
         client.keep_runs(Box::new(FileStorage::new(folder)));
+        client.keep_pictures(Box::new(FileStorage::new(folder)));
     }
     if let Some(client) = simulation.client_mut() {
-        client.share_files(Box::new(FolderFiles::new(options.challenges)));
+        let files = FolderFiles::new(options.challenges).with_pictures(options.pictures);
+        client.share_files(Box::new(files));
     }
     if let (Some(tag), Some(client)) = (&options.language, simulation.client_mut()) {
         speak(client, tag);

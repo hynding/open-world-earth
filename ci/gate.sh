@@ -557,6 +557,23 @@ play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 -
     --rule rescue.enabled=0 --weather clear
 said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
     'play: the sea lions on the sand make for the water'
+# The player takes a picture of the street with the phone and one of themselves, and
+# the album is there the next time.
+rm -rf "$out/kept-pictures"
+play play-phone-camera "on foot" --play street --frame-seconds 0.1 --frames 170 \
+    --settings "$out/kept-pictures" --weather clear \
+    --script '110:n 118:9 124:1 130:space 136:v 142:space 150:p 156:n 162:9'
+said play-phone-camera 'play: The picture is in your phone'
+[ "$(grep -c '^picture' "$out/kept-pictures/studio/index")" = 2 ] \
+    || { echo "play-phone-camera: the album does not hold two pictures" >&2; exit 1; }
+# The player keeps what has just happened, cuts a second of it with the camera
+# beside the road and the street behind blurred, and has a film written.
+play play-film "on foot" --play street --frame-seconds 0.1 --frames 290 \
+    --settings "$out/kept-pictures" --pictures "$out/kept-pictures" \
+    --script '100:+w 140:-w 145:f8 150:n 157:9 163:5 169:1 178:g 182:1 184:3 186:3 188:5 192:2
+        196:7 200:0 204:0 208:6 214:3'
+said play-film 'play: The last [0-9:]* are kept' 'play: It is shot 1 of the film' \
+    'play: The film goes to .*kept-pictures'
 # The player digs a hole in the sand with a spade.
 play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
     --rule economy.starter_gear=0 --carry spade \

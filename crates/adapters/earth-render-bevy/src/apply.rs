@@ -1,6 +1,6 @@
 //! Applying queued render calls to Bevy's entities and assets.
 
-use crate::capture::save_picture;
+use crate::capture::{Wanted, keep_frame};
 use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
@@ -25,13 +25,14 @@ use bevy::mesh::{
 };
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::post_process::bloom::Bloom;
+use bevy::post_process::dof::{DepthOfField, DepthOfFieldMode};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat as GpuTextureFormat,
 };
 use ow_math::DVec3;
 use ow_port_render::{
-    CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
+    CameraDesc, EnvironmentDesc, Focus, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
     TextureData, TextureFormat, TextureHandle,
 };
 use std::collections::HashMap;
@@ -42,6 +43,10 @@ const GLARE: Bloom = Bloom {
     intensity: 0.07,
     ..Bloom::NATURAL
 };
+/// How high the film in a camera is, in metres, and how wide a blurred point may be drawn, in
+/// pixels.
+const SENSOR_M: f32 = 0.018_66;
+const MOST_BLUR_PX: f32 = 64.0;
 /// The film the picture is developed on: one with deep shade and strong colours.
 const FILM: Tonemapping = Tonemapping::AcesFitted;
 /// Its shade is too deep for a night: how much more light from all around there is then, in
@@ -414,6 +419,26 @@ fn camera_bundle(desc: &CameraDesc, origin: DVec3) -> (Transform, Projection, Ex
     )
 }
 
+/// The lens that blurs as much as is asked for.
+///
+/// Bevy works out how wide a point becomes from a focal length and an f-number, and the focal
+/// length from how much is seen. What is asked for is the width itself, far behind what is
+/// sharp, so that a long lens blurs no more than a wide one: the f-number follows from it.
+fn blur(focus: Focus, desc: &CameraDesc) -> DepthOfField {
+    let ow_port_render::Projection::Perspective { fov_y_rad, .. } = desc.projection;
+    let focal_m = SENSOR_M * 0.5 / (fov_y_rad * 0.5).tan().max(1e-3);
+    let at_m = focus.at_m.max(focal_m * 2.0).max(0.2);
+    let spot_m = (focus.spot.clamp(1e-4, 1.0) * SENSOR_M).max(1e-7);
+    DepthOfField {
+        mode: DepthOfFieldMode::Gaussian,
+        focal_distance: at_m,
+        sensor_height: SENSOR_M,
+        aperture_f_stops: focal_m * focal_m / ((at_m - focal_m) * spot_m),
+        max_circle_of_confusion_diameter: MOST_BLUR_PX,
+        ..DepthOfField::default()
+    }
+}
+
 fn insert_fog(commands: &mut Commands, camera: Entity, environment: &EnvironmentDesc) {
     match environment.fog_half_distance_m {
         Some(half) if half > 0.0 => {
@@ -473,6 +498,7 @@ pub(crate) fn apply_commands(
     time: Res<Time>,
 ) {
     let queued = std::mem::take(&mut shared.0.lock().commands);
+    let mut wanted = Vec::new();
     for command in queued {
         match command {
             RenderCommand::CreateMesh(handle, data) => {
@@ -666,6 +692,7 @@ pub(crate) fn apply_commands(
             }
             RenderCommand::SetCamera(desc) => {
                 let bundle = camera_bundle(&desc, mirror.origin);
+                let focus = desc.focus.map(|focus| blur(focus, &desc));
                 let entity = match mirror.camera {
                     Some((entity, _)) => {
                         commands.entity(entity).insert(bundle);
@@ -681,6 +708,14 @@ pub(crate) fn apply_commands(
                         entity
                     }
                 };
+                match focus {
+                    Some(focus) => {
+                        commands.entity(entity).insert(focus);
+                    }
+                    None => {
+                        commands.entity(entity).remove::<DepthOfField>();
+                    }
+                }
                 mirror.camera = Some((entity, desc));
             }
             RenderCommand::SetEnvironment(environment) => {
@@ -722,9 +757,13 @@ pub(crate) fn apply_commands(
                 mirror.origin = origin;
                 replace_all(&mut commands, &mirror);
             }
-            RenderCommand::TakePicture(file) => save_picture(&mut commands, file),
+            RenderCommand::TakePicture(file) => wanted.push(Wanted::File(file)),
+            RenderCommand::CopyPicture(number, most_px) => {
+                wanted.push(Wanted::Copy(number, most_px));
+            }
         }
     }
+    keep_frame(&mut commands, wanted);
     let Mirror {
         origin,
         camera: Some((camera, desc)),
