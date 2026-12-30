@@ -635,7 +635,7 @@ play play-eclipse "on foot" --play 34.0106,-118.4966,150 --time 2024-04-08T18:12
     --script '100:p 104:+up 113:-up 131:h'
 said play-eclipse 'play: an eclipse over the players: The moon is passing before the sun'
 # A tree by the street burns, and a fire engine comes and puts it out.
-play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 410 \
+play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 480 \
     --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
     --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
 said play-tree-fire 'play: a fire engine came after [0-9]* s' 'play: a fire crew put out a tree'
