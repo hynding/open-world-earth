@@ -568,12 +568,11 @@ said play-phone-camera 'play: The picture is in your phone'
     || { echo "play-phone-camera: the album does not hold two pictures" >&2; exit 1; }
 # The player keeps what has just happened, cuts a second of it with the camera
 # beside the road and the street behind blurred, and has a film written.
-play play-film "on foot" --play street --frame-seconds 0.1 --frames 290 \
+play play-film "on foot" --play street --frame-seconds 0.1 --frames 520 \
     --settings "$out/kept-pictures" --pictures "$out/kept-pictures" \
     --script '100:+w 140:-w 145:f8 150:n 157:9 163:5 169:1 178:g 182:1 184:3 186:3 188:5 192:2
         196:7 200:0 204:0 208:6 214:3'
-said play-film 'play: The last [0-9:]* are kept' 'play: It is shot 1 of the film' \
-    'play: The film goes to .*kept-pictures'
+said play-film 'album: [0-9.]* seconds are kept' 'film: 2[34] pictures. The film goes to .*kept-pictures'
 # The player digs a hole in the sand with a spade.
 play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
     --rule economy.starter_gear=0 --carry spade \
