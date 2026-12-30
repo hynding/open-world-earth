@@ -1,6 +1,7 @@
 //! The parts that talk to the browser.
 
 use crate::fetch_storage::Shared;
+use crate::kept_files::Part;
 use crate::web_microphone::{self, Hearing};
 use crate::web_socket_net::Happened;
 use ow_port_net::{Delivery, ServerAddress};
@@ -160,6 +161,16 @@ pub(crate) fn holds_pointer() -> bool {
     web_sys::window()
         .and_then(|window| window.document())
         .is_some_and(|document| document.pointer_lock_element().is_some())
+}
+
+/// Whether the player has pressed something so lately that the browser lets the page hold the
+/// pointer. A browser that does not say is asked anyway.
+pub(crate) fn has_gesture() -> bool {
+    web_sys::window()
+        .and_then(|window| property(&JsValue::from(window.navigator()), "userActivation"))
+        .and_then(|activation| property(&activation, "isActive"))
+        .and_then(|is_active| is_active.as_bool())
+        .unwrap_or(true)
 }
 
 /// Whether the browser says yes to a media query.
@@ -575,6 +586,61 @@ pub(crate) fn ask_for_files(ending: &str, taken: &Arc<Mutex<Vec<TakenFile>>>) {
     });
     ask_for_files_js(ending, MAX_TAKEN as u32, MAX_TAKEN_BYTES as u32, &came);
     CAME.set(Some(came));
+}
+
+#[wasm_bindgen(module = "/src/kept_files.js")]
+extern "C" {
+    /// Reads a file the browser keeps.
+    #[wasm_bindgen(js_name = readKeptFile)]
+    fn read_kept_file_js(path: &str, done: JsValue);
+    /// Has the browser keep a file.
+    #[wasm_bindgen(js_name = keepFile)]
+    fn keep_file_js(path: &str, bytes: js_sys::Uint8Array, done: JsValue);
+}
+
+/// Has the page call back once with bytes and what went wrong, either of which may be missing,
+/// and puts what `read` makes of the bytes among the answers.
+fn answered(
+    shared: &Arc<Mutex<Shared>>,
+    id: StorageRequestId,
+    path: &str,
+    read: impl FnOnce(Option<Vec<u8>>) -> Result<Vec<u8>, StorageError> + 'static,
+) -> JsValue {
+    let (shared, path) = (Arc::clone(shared), path.to_owned());
+    Closure::once_into_js(move |bytes: Option<Vec<u8>>, problem: Option<String>| {
+        let result = match problem {
+            Some(problem) => Err(StorageError::Io(format!("{path}: {problem}"))),
+            None => read(bytes),
+        };
+        finish(&shared, id, &path, result);
+    })
+}
+
+/// Reads a file the browser keeps, or a part of it.
+pub(crate) fn read_kept_file(
+    shared: &Arc<Mutex<Shared>>,
+    id: StorageRequestId,
+    path: &str,
+    part: Part,
+) -> Result<(), StorageError> {
+    let missing = StorageError::NotFound(path.to_owned());
+    let done = answered(shared, id, path, move |bytes| {
+        bytes.map(|bytes| part.of(bytes)).ok_or(missing)
+    });
+    read_kept_file_js(path, done);
+    Ok(())
+}
+
+/// Has the browser keep a file.
+pub(crate) fn keep_file(
+    shared: &Arc<Mutex<Shared>>,
+    id: StorageRequestId,
+    path: &str,
+    bytes: &[u8],
+) -> Result<(), StorageError> {
+    let done = answered(shared, id, path, |_| Ok(Vec::new()));
+    keep_file_js(path, js_sys::Uint8Array::from(bytes), done);
+    Ok(())
 }
 
 #[wasm_bindgen(module = "/src/microphone.js")]

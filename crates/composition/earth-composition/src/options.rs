@@ -287,7 +287,7 @@ impl EarthOptions {
   no-names                                   leave out place names
   play NAME|LAT,LON[,HEADING]                play on the ground instead of
                                              flying: a start (street, beach,
-                                             village, bluff, stables, airport, shop)
+                                             village, bluff, stables, trail, golf, airport, shop)
                                              or degrees
   scenario NAME                              what to play: free-play,
                                              tutorial-on-foot,
@@ -897,6 +897,7 @@ impl EarthOptions {
         config.cab_stops = crate::places::cab_stops();
         config.hospitals = crate::places::hospitals();
         config.police_stations = crate::places::police_stations();
+        config.stations = crate::places::rescue_stations();
         if self.city {
             config.lifeguard_posts = crate::places::lifeguard_posts();
         }
@@ -906,6 +907,7 @@ impl EarthOptions {
             config.missions = crate::missions::shipped_missions();
         }
         config.stables = crate::places::stables();
+        config.yards = crate::places::yards();
         config.sea_routes = crate::places::sea_routes();
         config.telescopes = crate::places::telescopes();
         config.chess_tables = crate::places::chess_tables();

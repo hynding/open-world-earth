@@ -2,7 +2,7 @@
 //!
 //! It finds out what the browser offers, checks that WebGPU is there (the
 //! project draws with WebGPU only), fetches blobs from the web server, keeps
-//! saved games in the browser, reads the page address's parameters, writes
+//! saved games and pictures in the browser, reads the page address's parameters, writes
 //! logs to the console, puts error text on the page and connects to a
 //! session's server by WebSocket or WebTransport, and listens to the
 //! player's microphone, reads aloud to them, shakes their gamepads and passes files between them and
@@ -18,6 +18,7 @@ mod browser;
 mod console_telemetry;
 mod fetch_storage;
 mod helpers;
+mod kept_files;
 mod kept_storage;
 mod tab_tasks;
 mod web_files;
@@ -30,6 +31,7 @@ mod web_transport_net;
 
 pub use console_telemetry::ConsoleTelemetry;
 pub use fetch_storage::FetchStorage;
+pub use kept_files::KeptFiles;
 pub use kept_storage::KeptStorage;
 pub use tab_tasks::TabTasks;
 pub use web_files::WebFiles;
@@ -110,6 +112,19 @@ fn page_matches(query: &str) -> bool {
     {
         let _ = query;
         false
+    }
+}
+
+/// Whether the player has pressed something so lately that a browser would let the page hold
+/// their pointer. Always true outside a browser.
+pub(crate) fn has_gesture() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::has_gesture()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        true
     }
 }
 

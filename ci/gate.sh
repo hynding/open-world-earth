@@ -394,6 +394,12 @@ play play-horse "riding" --play stables --rule time.fixed_hour=11 --weather clea
     --frame-seconds 0.1 --frames 216 \
     --script '118:+w 158:-w 160:e 170:+a 184:-a 186:+w 200:+shift'
 said play-horse 'play: a player got on a horse'
+
+# A golf cart taken from its yard, and a dirt bike ridden up the trail.
+play play-cart "driving" --play golf --rule traffic.density=0 --rule time.fixed_hour=10 \
+    --weather clear --frame-seconds 0.1 --frames 185 --script '100:+w 138:-w 142:e 150:+w'
+play play-trail "riding" --play trail --rule traffic.density=0 --rule time.fixed_hour=10 \
+    --weather clear --frame-seconds 0.1 --frames 165 --script '100:+w 124:-w 128:e 134:+w'
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
@@ -460,6 +466,17 @@ play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1
 play play-hang "climbing" --play 34.04575,-118.52560,225 --aloft 25 --frame-seconds 0.05 \
     --frames 365 --script '150:+w 215:+c' --rule character.safe_landing_speed_m_s=60 \
     --rule conflict.fall_knock_m_s=60 --rule time.fixed_hour=11 --weather clear
+# Down from the edge of a roof in Santa Monica, hand over hand along it and round the
+# corner of the building with one key held, and off its other side.
+play play-corner "on foot" --play 34.014882,-118.483716,225 --aloft 25 --frame-seconds 0.05 \
+    --frames 760 --script '150:+c 151:+w 330:-w 335:-c 345:+s 680:-s 685:c' \
+    --rule character.safe_landing_speed_m_s=60 --rule conflict.fall_knock_m_s=60 \
+    --rule time.fixed_hour=11 --weather clear
+went_through play-corner climbing
+said play-corner 'play: now falling at 34.0148[67], -118.4836[345]'
+# Behind the wall of a house, along it and out round its end for a look.
+play play-cover "on foot" --play 34.01485,-118.48361,315 --frame-seconds 0.05 --frames 210 \
+    --script '100:+w 130:-w 132:+c 150:+d' --rule time.fixed_hour=11 --weather clear
 # Onto the foot of an escalator at Expo/Bundy station, which carries them up.
 play play-escalator "on foot" --play 34.031585,-118.453489,76 --frame-seconds 0.1 \
     --frames 190 --script '100:+w 125:-w' --rule time.fixed_hour=11 --weather clear
@@ -567,6 +584,22 @@ play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 -
     --rule rescue.enabled=0 --weather clear
 said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
     'play: the sea lions on the sand make for the water'
+# The player takes a picture of the street with the phone and one of themselves, and
+# the album is there the next time.
+rm -rf "$out/kept-pictures"
+play play-phone-camera "on foot" --play street --frame-seconds 0.1 --frames 170 \
+    --settings "$out/kept-pictures" --weather clear \
+    --script '110:n 118:9 124:1 130:space 136:v 142:space 150:p 156:n 162:9'
+said play-phone-camera 'play: The picture is in your phone'
+[ "$(grep -c '^picture' "$out/kept-pictures/studio/index")" = 2 ] \
+    || { echo "play-phone-camera: the album does not hold two pictures" >&2; exit 1; }
+# The player keeps what has just happened, cuts a second of it with the camera
+# beside the road and the street behind blurred, and has a film written.
+play play-cut-film "on foot" --play street --frame-seconds 0.1 --frames 520 \
+    --settings "$out/kept-pictures" --pictures "$out/kept-pictures" \
+    --script '100:+w 140:-w 145:f8 150:n 157:9 163:5 169:1 178:g 182:1 184:3 186:3 188:5 192:2
+        196:7 200:0 204:0 208:6 214:3'
+said play-cut-film 'album: [0-9.]* seconds are kept' 'film: 2[34] pictures. The film goes to .*kept-pictures'
 # The player digs a hole in the sand with a spade.
 play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
     --rule economy.starter_gear=0 --carry spade \
@@ -613,7 +646,7 @@ play play-eclipse "on foot" --play 34.0106,-118.4966,150 --time 2024-04-08T18:12
     --script '100:p 104:+up 113:-up 131:h'
 said play-eclipse 'play: an eclipse over the players: The moon is passing before the sun'
 # A tree by the street burns, and a fire engine comes and puts it out.
-play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 410 \
+play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 640 \
     --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
     --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
 said play-tree-fire 'play: a fire engine came after [0-9]* s' 'play: a fire crew put out a tree'
@@ -1369,6 +1402,18 @@ play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
 said play-police 'play: a police car set out [0-9]* m from a player' \
     'play: an officer who set out [0-9]* m away reached a player after [0-9]* s'
 
+step "events: the police close the road ahead of a player who drives on"
+# Every car in traffic is a police car that sees far, and little is too fast, so the player is
+# seen on Wilshire Boulevard and drives on, until they pull up before a road block.
+play play-road-block "driving" --play street --weather clear --frame-seconds 0.1 --frames 312 \
+    --rule time.fixed_hour=15 --rule traffic.density=0.2 --rule law.patrol_share=1 \
+    --rule law.patrol_sees_m=300 --rule law.too_fast_times=0.4 --rule law.too_fast_s=0.3 \
+    --rule law.speeding_heat=9 --rule law.block_from=1 --rule law.block_after_s=1 \
+    --rule law.block_ahead_m=60 \
+    --script '110:+w 110:+d 125:-d 132:-w 160:e 165:+w 272:-w 272:+space'
+said play-road-block 'play: a police car on patrol saw a player driving too fast' \
+    'play: the police closed the road [0-9]* m ahead of a player with [2-4] cars'
+
 step "events: an ice cream from the truck"
 # On a warm afternoon the truck stops in a street with houses, and people come out and stand
 # in line. The player walks along the street to its window, and buys one.
@@ -1539,6 +1584,35 @@ said play-house 'play: a player bought a house for ' \
     "play: the front door of a player's house stands open" \
     'play: something thrown broke a window'
 
+step "events: a player opens the garage of a house of theirs"
+# At the front door of a house with a garage the player buys it, goes along the wall to the
+# garage door, opens it and steps back.
+play play-garage "on foot" --play 34.0307343,-118.4763787,48 --weather clear \
+    --frame-seconds 0.1 --frames 230 --rule time.fixed_hour=13 \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule economy.starting_money=3000 \
+    --script '110:e 120:1 130:0 150:+a 166:-a 180:e 184:+s 200:-s'
+said play-garage "play: the front door of a player's house stands open" \
+    'play: a player worked a garage door'
+
+step "events: a player sleeps the night at home"
+# In the same house, late in the evening: whoever is alone in the world sleeps until eight.
+play play-sleep "on foot" --play 34.0307343,-118.4763787,48 --weather clear \
+    --frame-seconds 0.1 --frames 220 --time 2024-06-06T06:00Z \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule economy.starting_money=3000 --script '110:e 120:1 135:5'
+said play-sleep 'play: now asleep at' 'play: everybody slept for 9.9 hours, until 08:00'
+
+step "events: a shop is broken into at night"
+# Up to the wall of a shop that is shut, and through it with a sledgehammer.
+play play-alarm "on foot" --play 34.015460,-118.496450,285 --weather clear \
+    --frame-seconds 0.1 --frames 148 --rule time.fixed_hour=3 \
+    --rule traffic.density=0 --rule traffic.parked_share=0 --rule bells.shop_share=1 \
+    --rule economy.starter_gear=0 --carry sledgehammer \
+    --script '90:+w 115:-w 118:i 122:1 126:i 128:+s 141:-s'
+said play-alarm 'play: a player knocked through a wall' \
+    'play: the burglar alarm of a building went off'
+
 step "events: a drive from a tee of the golf course"
 # 330 m to the flag: with nearly all the power the driver leaves less than half of it.
 play play-golf "on foot" --play 34.079669,-118.442828,343 --weather clear \
@@ -1546,6 +1620,17 @@ play play-golf "on foot" --play 34.079669,-118.442828,343 --weather clear \
     --script '90:e 100:q 101:-q 112:q 113:-q'
 said play-golf 'play: a player tees off on a hole of 3[0-9]* m, par 4' \
     'play: golf: On the [a-z]*, 1[0-9]* m from the flag'
+
+step "events: a player fetched off the bluff by a helicopter"
+# On the face of the bluff the phone's seventh line calls for a crew, which here comes from
+# near by. The picture is of the player on its line.
+play play-fetched "being rescued" --play 34.016771,-118.501834,150 --weather clear \
+    --frame-seconds 0.1 --frames 352 --rule time.fixed_hour=12 \
+    --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
+    --rule far_rescue.flies_from_m=160 --rule far_rescue.player_sets_out_after_s=1 \
+    --script '110:n 114:7'
+said play-fetched 'play: A rescue helicopter is on its way from Van Nuys' \
+    'play: a rescue crew has them after '
 
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a

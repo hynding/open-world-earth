@@ -80,11 +80,16 @@ and the runtime are in open-world's `docs/adr/`.
 | [0440](0440-the-page-watches-its-pointer.md) | The page looks whether the browser still holds the pointer, and says so when it does not |
 | [0460](0460-waves-and-leaves-carry-on-by-the-shaders-clock.md) | Waves and leaves carry on by the shader's clock |
 | [0461](0461-the-page-is-built-for-speed.md) | The page is built for speed, apart from what only starts it |
-| [0510](0510-hospitals-police-and-lifeguard-posts.md) | Where the hospitals, the police station and the lifeguards are |
 | [0470](0470-a-server-keeps-its-world-in-a-folder.md) | A server keeps its world in a folder, and ends in good order when it is asked to stop |
+| [0510](0510-hospitals-police-and-lifeguard-posts.md) | Where the hospitals, the police station and the lifeguards are |
 | [0520](0520-which-trees-stand-where.md) | The region file says which trees stand on which street, and which in gardens and parks |
 | [0530](0530-bus-lines-of-santa-monica.md) | The bus lines are near enough to the real ones, and ours |
-| [0550](0550-which-buildings-are-walked-into.md) | Which buildings are walked into comes from what the map says they are, with shops first |
 | [0540](0540-a-plain-start-welcomes-and-saves.md) | A plain start welcomes the player and keeps their game |
+| [0550](0550-which-buildings-are-walked-into.md) | Which buildings are walked into comes from what the map says they are, with shops first |
 | [0560](0560-shaders-move-what-lies-on-something.md) | The shaders move what lies on something toward the camera, not the graphics card |
+| [0590](0590-timing-the-desktop-and-the-server-as-they-are-played.md) | The desktop game and the server can be timed as they are played, without a window |
+| [0600](0600-where-the-yards-are.md) | Where dirt bikes, golf carts and kayaks wait |
 | [0610](0610-the-net-of-light-is-in-the-ground-shader.md) | The net of light on the sea floor is worked out in the ground's shader |
+| [0620](0620-pictures-are-read-back-once-a-frame.md) | A frame is read back once, and becomes a JPEG in the adapter |
+| [0621](0621-the-browser-keeps-pictures-in-a-database.md) | The browser keeps pictures and moments in its own database |
+| [0650](0650-real-stations.md) | Fire stations, the helicopter base and the harbour are the real ones |

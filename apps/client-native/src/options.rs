@@ -70,6 +70,8 @@ pub(crate) struct Options {
     pub(crate) loss_percent: f64,
     /// Say how long the parts of the frames took when the client closes.
     pub(crate) timings: bool,
+    /// With nothing drawn, keep real time and make tiles beside the frames.
+    pub(crate) real_time: bool,
     /// Hear a tone where the microphone would be, to try voices with.
     pub(crate) tone_microphone: bool,
     /// Start with lists and news read aloud.
@@ -126,6 +128,10 @@ usage: earth-client [options]
   --timings                                  say how long the parts of the
                                              frames took when the client
                                              closes
+  --real-time                                with --headless: keep the time of a
+                                             clock and make tiles beside the
+                                             frames, as when drawn, so that
+                                             --timings says what a player meets
   --scenario-file FILE                       play the scenario in a file; its
                                              script is written in Rhai
   --mod FILE                                 lay the mod in a file, or one that
@@ -250,6 +256,7 @@ and, each with -- in front:";
             lag_ms: 0.0,
             loss_percent: 0.0,
             timings: false,
+            real_time: false,
             tone_microphone: false,
             read_aloud: false,
             language: None,
@@ -310,6 +317,7 @@ and, each with -- in front:";
                 }
                 "--headless" => options.headless = true,
                 "--timings" => options.timings = true,
+                "--real-time" => options.real_time = true,
                 "--record" => {
                     options.record_path = Some(value()?.clone());
                     options.earth.record = true;
@@ -610,6 +618,7 @@ mod tests {
         assert_eq!(options.tiles, "data/tiles");
         assert!(!options.test_scene && !options.timings);
         assert!(parse(&["--timings"]).unwrap().timings);
+        assert!(!options.real_time && parse(&["--real-time"]).unwrap().real_time);
         let mut plain = EarthOptions::default();
         plain.receive_newcomers();
         assert_eq!(options.earth, plain);

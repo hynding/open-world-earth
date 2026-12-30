@@ -12,6 +12,7 @@ ow-math.workspace = true
 ow-port-render.workspace = true
 ow-port-platform.workspace = true
 ow-port-ui.workspace = true
+earth-codec-image.workspace = true
 bevy = { workspace = true, features = [
     "std",
     "async_executor",
