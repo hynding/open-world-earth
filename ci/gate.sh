@@ -327,6 +327,13 @@ play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
     --script '100:+w 100:+shift'
 play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+# The game is kept apart from the menu, the player walks off, and goes back to it.
+rm -rf "$out/kept-games"
+play play-saved-games "on foot" --play street --frame-seconds 0.1 --frames 260 \
+    --saves "$out/kept-games" \
+    --script '110:escape 115:9 117:3 120:1 125:+w 160:-w 165:escape 168:9 171:3 174:2 177:1'
+said play-saved-games 'saves: play: Kept apart'
+said play-saved-games 'saves: play: You are back in the game as it was saved'
 # A steering wheel with pedals that rest at one end is shown to the game in the
 # settings, and then drives the car.
 play play-steering-wheel "driving" --play street --frame-seconds 0.1 --frames 200 \
@@ -769,7 +776,7 @@ world_as_ann() {
         --connect "$address" --name Ann --token 9031 --script "$2" > "$3" 2>&1 || true
 }
 serve_world "$out/world-first.log"
-world_as_ann 1500 "200:+w 200:+d 350:-w 350:-d 370:e 420:+w 620:-w 620:+space 800:-space 850:e" "$out/world-Ann.log"
+world_as_ann 1100 "200:+w 200:+d 350:-w 350:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
 kill -TERM "$serving"
 bans_say "$out/world-first.log" '^stopping'
 stop_serving
