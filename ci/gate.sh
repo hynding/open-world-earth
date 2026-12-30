@@ -1274,6 +1274,20 @@ play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0
     --frames 170 --rule time.fixed_hour=14 --script '80:e'
 said play-telescope 'play: a player looks through a telescope for \$1.00'
 
+step "events: a game of chess"
+# On the beach by the pier the player walks up to a table and sits down where somebody waits for a game, moves the
+# king's pawn two squares, and is answered.
+play play-chess "on foot" --play chess --weather clear --frame-seconds 0.1 --frames 200 \
+    --rule time.fixed_hour=14 --rule chess.play_share=0 --rule chess.waits_share=1 \
+    --script '86:+w 122:-w 126:e 130:5 134:2 138:5 142:4'
+said play-chess 'play: a player sat down to a game of chess'
+
+step "events: along the rings of Muscle Beach"
+# The player takes hold of the first ring and swings on from ring to ring.
+play play-rings "on the rings" --play rings --weather clear --frame-seconds 0.1 --frames 210 \
+    --rule time.fixed_hour=14 --rule rings.used_share=0 --script '80:e 84:+w'
+said play-rings 'play: a player took hold of a ring'
+
 step "events: a house is bought and a window of it broken"
 # At the front door of a house the player buys it, steps back, and fires a slingshot at a
 # window beside the door, a little higher each time.
