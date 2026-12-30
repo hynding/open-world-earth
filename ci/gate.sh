@@ -1224,9 +1224,9 @@ said play-breach 'play: a car at [0-9]* m/s broke through the timber wall of a b
 echo "  $(grep -o 'a car at .* broke through.*' "$out/native-play-breach.log")"
 
 step "damage: a car knocks a hydrant off, and water shoots up out of the pipe"
-# A hydrant on the kerb of California Avenue. The car goes over it, stops and backs up
+# A hydrant on the kerb of a street in the Palisades, with no parked cars before it. The car goes over it, stops and backs up
 # until the water is before it.
-play play-hydrant "driving" --play 34.021736,-118.498279,36 --frame-seconds 0.1 --frames 222 \
+play play-hydrant "driving" --play 34.038461,-118.537214,10 --rule traffic.parked_share=0 --frame-seconds 0.1 --frames 222 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 175:-w 175:+s 210:-s 210:+space'
 said play-hydrant 'play: a car at [0-9]* m/s brought down a [0-9]* m hydrant' \
     'play: water shoots out of a broken hydrant'
