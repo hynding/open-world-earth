@@ -194,6 +194,7 @@ impl Kit {
             rooms: Vec::new(),
             flags: Vec::new(),
             made_of: None,
+            ..LandmarkModel::default()
         }
     }
 

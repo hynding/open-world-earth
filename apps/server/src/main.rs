@@ -12,7 +12,7 @@
 
 mod kept;
 
-use earth_composition::mods::{SHIPPED, check_mod, every_rule};
+use earth_composition::mods::{every_rule, tell_of_mod};
 use earth_composition::{
     AdminRequest, BanList, ChallengeList, DayOnTheStreets, EarthOptions, Encryption,
     HeadlessAdapters, ModeratorList, PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server,
@@ -127,7 +127,8 @@ usage: earth-server [--frames N]
                    the world. Players need nothing: what there is to see is
                    sent to them. May be given more than once
   --check-mod FILE say what a mod holds and may do, and what is wrong with it.
-                   docs/modding.md says how to write one
+                   docs/modding.md says how to write one. earth-client has it
+                   too, and opens the sounds as well
   --list-rules     write every rule there is with its value";
 
 /// What the command line asked for.
@@ -562,7 +563,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                 });
             }
             "--mod" => earth
-                .add_mod_named(value()?, |file| std::fs::read_to_string(file))
+                .add_mod_named(value()?, |file| std::fs::read(file))
                 .map_err(|problem| format!("--mod: {problem}"))?,
             "--rules" => {
                 let file = value()?;
@@ -771,18 +772,10 @@ fn read_scenario(named: &str, earth: &mut EarthOptions) -> Result<(), String> {
 
 /// Says what a mod holds and what is wrong with it.
 fn look_at_mod(file: &str) -> Result<(), String> {
-    let shipped = SHIPPED.iter().find(|(name, _)| *name == file);
-    let text = match shipped {
-        Some((_, text)) => (*text).to_owned(),
-        None => std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?,
-    };
-    let (about, problems) = check_mod(&text).map_err(|why| format!("{file}: {why}"))?;
+    // A server plays nothing, so it has nothing to open a sound with.
+    let (about, outcome) = tell_of_mod(file, |file| std::fs::read(file), None);
     let _ = writeln!(std::io::stdout(), "{about}");
-    if problems.is_empty() {
-        let _ = writeln!(std::io::stdout(), "Nothing is wrong with it.");
-        return Ok(());
-    }
-    Err(format!("{file}: {}", problems.join(&format!("\n{file}: "))))
+    outcome
 }
 
 /// Has the automatic player attempt a scenario and says how it went.

@@ -37,6 +37,7 @@ pub use together::Together;
 
 use earth_codec_image::ImageCodec;
 use earth_echo_sonora::SonoraEcho;
+use earth_models_gltf::GltfModels;
 use earth_voice_opus::OpusVoice;
 use ow_port_audio::AudioPort;
 use ow_port_geodata::GeodataPort;
@@ -249,6 +250,7 @@ fn earth_here(
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
     client_ports.codec = Arc::new(ImageCodec);
+    client_ports.models = Arc::new(GltfModels::new(Arc::new(ImageCodec)));
     client_ports.task = adapters.task;
     let mut server_ports = ServerPorts::null();
     server_ports.telemetry = adapters.server_telemetry;
@@ -650,6 +652,7 @@ pub fn remote_earth(
     client_ports.telemetry = adapters.telemetry;
     client_ports.geodata = adapters.tiles;
     client_ports.codec = Arc::new(ImageCodec);
+    client_ports.models = Arc::new(GltfModels::new(Arc::new(ImageCodec)));
     client_ports.task = adapters.task;
     client_ports.net = net;
     let mut simulation = Simulation::remote_client(client_ports);

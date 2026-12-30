@@ -10,6 +10,7 @@
 //! plays onto a tape in place of a device, to hear or measure a session
 //! afterwards. No Kira type appears in this crate's interface.
 
+mod decode;
 mod ears;
 mod limit;
 mod muffle;
@@ -33,7 +34,6 @@ use ow_port_audio::{
     VoiceHandle,
 };
 use std::collections::BTreeMap;
-use std::io::Cursor;
 use std::time::Duration;
 use stream::{LiveSound, Tap};
 use tape::Tape;
@@ -374,15 +374,14 @@ where
         }
     }
 
-    fn load_sound(&mut self, bytes: &[u8]) -> Result<SoundHandle, AudioError> {
+    fn load_sound_within(&mut self, bytes: &[u8], most_s: f64) -> Result<SoundHandle, AudioError> {
         if bytes.len() > MAX_SOUND_BYTES {
             return Err(AudioError::Malformed(format!(
                 "the sound is {} bytes; the most accepted is {MAX_SOUND_BYTES}",
                 bytes.len()
             )));
         }
-        let data = StaticSoundData::from_cursor(Cursor::new(bytes.to_vec()))
-            .map_err(|error| AudioError::Malformed(error.to_string()))?;
+        let data = decode::decode(bytes, most_s)?;
         let id = self.next_id;
         self.next_id += 1;
         self.sounds.insert(id, data);
@@ -579,8 +578,8 @@ impl AudioPort for KiraAudio {
     fn capabilities(&self) -> AudioCapabilities {
         self.0.capabilities()
     }
-    fn load_sound(&mut self, bytes: &[u8]) -> Result<SoundHandle, AudioError> {
-        self.0.load_sound(bytes)
+    fn load_sound_within(&mut self, bytes: &[u8], most_s: f64) -> Result<SoundHandle, AudioError> {
+        self.0.load_sound_within(bytes, most_s)
     }
     fn unload_sound(&mut self, sound: SoundHandle) -> Result<(), AudioError> {
         self.0.unload_sound(sound)

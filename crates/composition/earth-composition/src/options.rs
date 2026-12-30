@@ -1,7 +1,7 @@
 //! The choices a person can make when starting a client, shared by the
 //! command line and the page address.
 
-use crate::mods::{SHIPPED as SHIPPED_MODS, shipped_mod};
+use crate::mods::{SHIPPED as SHIPPED_MODS, mod_named, shipped_mod};
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::{Geodetic, great_circle_distance_m};
@@ -20,6 +20,7 @@ use ow_sound::EarRules;
 use ow_viewer::MapStyle;
 use ow_weather::WeatherKind;
 use ow_world::QualityTier;
+use std::path::Path;
 
 /// How a client starts: where it looks from, when, and how finely.
 #[derive(Debug, Clone, PartialEq)]
@@ -545,28 +546,14 @@ impl EarthOptions {
         Ok(())
     }
 
-    /// Lays the mod written in `text`, in the mod file format, over those
-    /// there are already.
-    pub fn add_mod_text(&mut self, text: &str) -> Result<(), String> {
-        let it = Mod::parse(text).map_err(|error| format!("the mod does not read: {error}"))?;
-        self.add_mod(it)
-    }
-
     /// Lays the mod that ships under a name, or the one in the file `read`
-    /// reads, over those there are already.
+    /// reads with what lies beside it, over those there are already.
     pub fn add_mod_named(
         &mut self,
         named: &str,
-        read: impl FnOnce(&str) -> std::io::Result<String>,
+        read: impl FnMut(&Path) -> std::io::Result<Vec<u8>>,
     ) -> Result<(), String> {
-        if let Some(it) = shipped_mod(named) {
-            return self.add_mod(it);
-        }
-        let text = read(named).map_err(|error| {
-            format!("{named} is neither a mod that ships nor a file that reads: {error}")
-        })?;
-        self.add_mod_text(&text)
-            .map_err(|problem| format!("{named}: {problem}"))
+        self.add_mod(mod_named(named, read)?)
     }
 
     /// Plays the scenario written in `text`, in the scenario file format;
