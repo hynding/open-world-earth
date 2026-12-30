@@ -516,7 +516,8 @@ said play-detector 'play: a metal detector tells a player of something in the gr
 # By night skunks are about in town, and one sprays whoever is near.
 play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00Z \
     --rule time.fixed_hour=19.2 --rule wildlife.density=50 --rule wildlife.skunk_share=1 \
-    --rule skunk.sprays_within_m=60 --weather clear --frame-seconds 0.1 --frames 100
+    --rule skunk.sprays_within_m=60 --rule wildlife.most_animals=120 \
+    --weather clear --frame-seconds 0.1 --frames 100
 said play-skunk 'play: a skunk is about [0-9]* m from a player' \
     'play: a skunk sprayed a player'
 # Pelicans fly in a line over the bay and fall on fish beside the pier.
@@ -1293,7 +1294,7 @@ said play-wallet 'play: somebody drops a wallet at ' \
 step "events: a mail carrier"
 # In the morning somebody brings the mail to the houses of the street the player stands in.
 play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
-    --frame-seconds 0.1 --frames 155 --rule time.fixed_hour=10 \
+    --frame-seconds 0.1 --frames 220 --rule time.fixed_hour=10 \
     --rule street.mail_days_a_week=7
 said play-mail 'play: a mail carrier is on their round at ' \
     'play: a mail carrier left the mail at a house'
@@ -1359,11 +1360,11 @@ said play-mission 'play: a player takes on the mission "The ring in the sand"'
 step "events: a house is bought and a window of it broken"
 # At the front door of a house the player buys it, steps back, and fires a slingshot at a
 # window beside the door, a little higher each time.
-play play-house "on foot" --play 34.018974,-118.499775,38 --weather clear \
-    --frame-seconds 0.1 --frames 225 --rule time.fixed_hour=13 \
+play play-house "on foot" --play 34.018974,-118.499775,35 --weather clear \
+    --frame-seconds 0.1 --frames 262 --rule time.fixed_hour=13 \
     --rule traffic.density=0 --rule economy.starting_money=3000 \
     --rule economy.starter_gear=0 --carry slingshot,rubber-balls:8 \
-    --script '110:e 120:1 130:0 140:+s 158:-s 165:+right 168:-right 170:+up 172:-up 180:r 184:+up 185:-up 190:r 194:+up 195:-up 200:r 204:+up 205:-up 210:r'
+    --script '110:e 120:1 130:0 140:+s 158:-s 165:+right 167:-right 170:+up 171:-up 180:r 184:+up 185:-up 190:r 194:+up 195:-up 200:r 204:+up 205:-up 210:r 214:+up 215:-up 220:r 224:+up 225:-up 230:r 234:+up 235:-up 240:r 244:+up 245:-up 250:r'
 said play-house 'play: a player bought a house for ' \
     "play: the front door of a player's house stands open" \
     'play: something thrown broke a window'
