@@ -22,6 +22,14 @@ impl RenderPort for BevyRender {
     }
 
     fn create_mesh(&mut self, mesh: MeshData) -> Result<MeshHandle, RenderError> {
+        self.create_rough_mesh(mesh, 0.0)
+    }
+
+    fn create_rough_mesh(
+        &mut self,
+        mesh: MeshData,
+        within_m: f32,
+    ) -> Result<MeshHandle, RenderError> {
         mesh.validate()?;
         let mut shared = self.shared.lock();
         let handle = shared.ledger.allocate();
@@ -31,7 +39,7 @@ impl RenderPort for BevyRender {
             .insert(handle, mesh.triangle_count() as u64);
         shared
             .commands
-            .push(RenderCommand::CreateMesh(handle, mesh));
+            .push(RenderCommand::CreateMesh(handle, mesh, within_m));
         Ok(MeshHandle(handle))
     }
 
@@ -45,6 +53,7 @@ impl RenderPort for BevyRender {
     fn create_texture(&mut self, texture: TextureData) -> Result<TextureHandle, RenderError> {
         texture.validate()?;
         let mut shared = self.shared.lock();
+        texture.is_taken_by(&shared.render_capabilities)?;
         let handle = shared.ledger.allocate();
         shared
             .ledger
