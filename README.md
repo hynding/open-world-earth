@@ -99,6 +99,10 @@ control, and does what is chosen. Every list is chosen from by number, with the
 arrows and Enter, or with the mouse, whose second button goes back. A click in
 the world takes the mouse up to look around; then its buttons strike and guard.
 
+"Your look" in that menu, under its last line, has your face, hair, clothes and build.
+The camera turns to you while you choose, everybody you play with sees it, and it is
+kept with your settings.
+
 O opens the settings: the size of text and a dark ground behind it, how much
 is seen, volumes, captions, how fast the view turns, and every key. They are
 kept between sessions, in the browser or in the folder `settings`
