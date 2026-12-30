@@ -441,7 +441,8 @@ and, each with -- in front:";
             options.earth.receive_newcomers();
         }
         // Whoever starts the game with nothing in particular in mind finds it as they left it.
-        let is_plain = options.earth.welcome == Some(true)
+        let is_plain = options.is_played()
+            && options.earth.welcome == Some(true)
             && !options.plays_elsewhere()
             && options.record_path.is_none();
         if options.saves.is_none() && (is_plain || options.carry_on) {
@@ -553,6 +554,8 @@ mod tests {
             assert_eq!((options.earth.welcome, options.saves), (Some(false), None));
         }
         assert_eq!(parse(&["--headless"]).unwrap().earth.welcome, None);
+        let scripted = parse(&["--headless", "--welcome", "on"]).unwrap();
+        assert_eq!((scripted.earth.welcome, scripted.saves), (Some(true), None));
         // On a server they are asked there, and the server keeps the game.
         let joins = parse(&["--connect", "ws://a"]).unwrap();
         assert_eq!((joins.earth.welcome, joins.saves), (Some(true), None));

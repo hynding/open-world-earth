@@ -331,7 +331,7 @@ play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
 rm -rf "$out/kept-games"
 play play-saved-games "on foot" --play street --frame-seconds 0.1 --frames 260 \
     --saves "$out/kept-games" \
-    --script '110:escape 115:9 117:3 120:1 125:+w 160:-w 165:escape 168:9 171:3 174:2 177:1'
+    --script '110:escape 115:9 117:4 120:1 125:+w 160:-w 165:escape 168:9 171:4 174:2 177:1'
 said play-saved-games 'saves: play: Kept apart'
 said play-saved-games 'saves: play: You are back in the game as it was saved'
 # A steering wheel with pedals that rest at one end is shown to the game in the
