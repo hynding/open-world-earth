@@ -709,23 +709,23 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout,
-        check_blast, check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
-        check_brigade, check_broken_landmark, check_bucket, check_bus, check_bus_line,
-        check_buskers, check_cab, check_car_kinds, check_carousel, check_carpentry, check_charging,
-        check_climb, check_collapse, check_collection, check_collide, check_company, check_concert,
-        check_craft_lead, check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily,
-        check_damage, check_day, check_deck, check_detector, check_dig, check_dock,
-        check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_fares,
-        check_felling, check_fence, check_fence_by_hand, check_fetch, check_film, check_fire,
-        check_fishing, check_garage, check_garden_wall, check_gas, check_gear, check_golf,
-        check_halls, check_handover, check_haul, check_haulout, check_helicopter, check_hitch,
-        check_home, check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors,
-        check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock,
-        check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps, check_law,
-        check_lift, check_lines, check_low, check_mail, check_manners, check_market, check_medics,
-        check_missions, check_nature, check_occasions, check_off_road, check_onlookers,
-        check_orchard, check_paddleboard, check_parking, check_parts, check_pass, check_patrol,
-        check_pet, check_phone, check_pile, check_play, check_pool, check_power_pole,
+        check_blast, check_block, check_boat_deck, check_body_lead, check_breach, check_breakdown,
+        check_bridge, check_brigade, check_broken_landmark, check_bucket, check_bus,
+        check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel, check_carpentry,
+        check_charging, check_climb, check_collapse, check_collection, check_collide,
+        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
+        check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
+        check_escalator, check_fares, check_felling, check_fence, check_fence_by_hand, check_fetch,
+        check_film, check_fire, check_fishing, check_garage, check_garden_wall, check_gas,
+        check_gear, check_golf, check_halls, check_handover, check_haul, check_haulout,
+        check_helicopter, check_hitch, check_home, check_horse, check_hurt, check_hydrant,
+        check_ice_cream, check_indoors, check_jet_ski, check_jobs, check_jump, check_junctions,
+        check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark,
+        check_laps, check_law, check_lift, check_lines, check_low, check_mail, check_manners,
+        check_market, check_medics, check_missions, check_nature, check_occasions, check_off_road,
+        check_onlookers, check_orchard, check_paddleboard, check_parking, check_parts, check_pass,
+        check_patrol, check_pet, check_phone, check_pile, check_play, check_pool, check_power_pole,
         check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_rejoin,
         check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
         check_sandcastle, check_scooter, check_seaplane, check_search, check_session, check_shared,
@@ -1190,6 +1190,14 @@ mod tests {
     fn an_ambulance_comes_to_someone_taken_ill() {
         let report = check_medics(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.at_the_side >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn the_police_close_the_road_ahead_of_who_drives_on() {
+        let report = check_block(|| Box::new(RapierPhysics::new())).unwrap();
+        println!("rapier: {report:?}");
+        // The cars are solid: nobody drives through them.
+        assert!(report.past_m < 6.0, "{report:?}");
     }
 
     #[test]
