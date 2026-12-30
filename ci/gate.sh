@@ -483,8 +483,10 @@ play play-own-shop "on foot" --play shop --frame-seconds 0.1 --frames 185 \
     --rule time.fixed_hour=12.6 --rule economy.starting_money=5000 \
     --script '110:+w 127:-w 135:e 145:9 152:9 160:3'
 said play-own-shop 'play: a player bought a shop for \$[0-9.]*'
+# Each customer asks for one thing of the one there is to reach for, whatever the shop sells.
 play play-serve "on foot" --play shop --frame-seconds 0.1 --frames 285 \
-    --rule time.fixed_hour=12.6 --script '110:+w 127:-w 135:e 145:9 152:9 158:2 240:1 250:1'
+    --rule time.fixed_hour=12.6 --rule till.within_reach=1 --rule till.most_of_each=1 \
+    --script '110:+w 127:-w 135:e 145:9 152:9 158:2 240:1 250:1'
 said play-serve 'play: money is now \$25[1-9]'
 # The player turns round, types the name of a kind of place and is shown
 # the way to the nearest one.
