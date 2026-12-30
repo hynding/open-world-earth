@@ -487,25 +487,10 @@ impl EarthOptions {
                     .map_err(|_| format!("weather-seed needs a whole number, not {value:?}"))?;
             }
             "rule" => {
-                let problem = || format!("rule looks like traffic.density=2, not {value:?}");
-                let (name, number) = value.split_once('=').ok_or_else(problem)?;
-                let name = name.trim();
-                if name.is_empty()
-                    || !name.chars().all(|c| {
-                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_'
-                    })
-                {
-                    return Err(problem());
+                // Several apart by commas, since a page's address names an option once.
+                for rule in value.split(',') {
+                    self.set_rule(rule)?;
                 }
-                let number = number
-                    .trim()
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|number| number.is_finite())
-                    .ok_or_else(problem)?;
-                self.rules
-                    .set(name, number)
-                    .map_err(|error| format!("rule {value:?}: {error}"))?;
             }
             "mod" => {
                 for name in value.split(',') {
@@ -520,6 +505,27 @@ impl EarthOptions {
             other => return Err(format!("unknown option {other:?}")),
         }
         Ok(())
+    }
+
+    /// Sets one number of a rule set, written `traffic.density=2`.
+    fn set_rule(&mut self, rule: &str) -> Result<(), String> {
+        let problem = || format!("rule looks like traffic.density=2, not {rule:?}");
+        let (name, number) = rule.split_once('=').ok_or_else(problem)?;
+        let name = name.trim();
+        let is_a_name =
+            |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_';
+        if name.is_empty() || !name.chars().all(is_a_name) {
+            return Err(problem());
+        }
+        let number = number
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|number| number.is_finite())
+            .ok_or_else(problem)?;
+        self.rules
+            .set(name, number)
+            .map_err(|error| format!("rule {rule:?}: {error}"))
     }
 
     /// True for options that are switches and take no value.
@@ -1043,7 +1049,9 @@ mod tests {
         options
             .add_rules_text("traffic.density 3\nweather.fixed 0\n")
             .unwrap();
-        options.set("rule", "traffic.density = 2").unwrap();
+        options
+            .set("rule", "traffic.density = 2,holiday.house_share=0")
+            .unwrap();
         options.record = true;
         let play = options.play_config().unwrap();
         assert_eq!(play.start_time, WorldTime::from_utc(2024, 2, 5, 1, 54, 0.0));
@@ -1051,6 +1059,7 @@ mod tests {
         assert!(play.record);
         assert_eq!(play.rules.get("time.speed"), Some(240.0));
         assert_eq!(play.rules.get("traffic.density"), Some(2.0));
+        assert_eq!(play.rules.get("holiday.house_share"), Some(0.0));
         assert_eq!(
             play.rules.get("weather.fixed"),
             Some(f64::from(WeatherKind::Storm.number())),

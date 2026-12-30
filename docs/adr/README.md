@@ -75,3 +75,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0381](0381-sounds-are-decoded-packet-by-packet.md) | Sounds are decoded a packet at a time, and Ogg Vorbis is one of them |
 | [0382](0382-a-mod-with-files-is-a-folder.md) | A mod with files is read from its folder, and one ships |
 | [0400](0400-missions-of-the-first-region.md) | Four missions ship, with invented people at real public places |
+| [0460](0460-waves-and-leaves-carry-on-by-the-shaders-clock.md) | Waves and leaves carry on by the shader's clock |
+| [0461](0461-the-page-is-built-for-speed.md) | The page is built for speed, apart from what only starts it |

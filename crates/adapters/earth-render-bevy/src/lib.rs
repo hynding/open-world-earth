@@ -24,6 +24,7 @@ mod platform_port;
 mod relief;
 mod render_port;
 mod rumble;
+mod sea_clock;
 mod shared;
 mod sharpness;
 mod sky;
