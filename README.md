@@ -111,6 +111,13 @@ kept between sessions, in the browser or in the folder `settings`
 of its own; they go to the folder `pictures` (`--pictures FOLDER`) or are
 downloaded.
 
+Under Controls, then Help, is "Physics of a world of your own": arcade or real
+handling, the gravity and air of the Moon, Mars, Titan or Jupiter, and how
+much things grip, bounce, bear and are blown about. A choice counts as
+soon as the settings are closed, wherever you play alone or host the game. The same can be given at the start
+as rules, for example `--rule world.gravity_m_s2=1.62`,
+`--rule world.air_density_kg_m3=0` or `--rule world.grip=0.05`.
+
 To play, add `--play START`, where START is `street`, `beach`, `wheel` (on
 the pier, at the foot of the big wheel), `village`, `bluff`, `stables`, `shop`,
 `airport` or `LAT,LON[,HEADING]`. E uses whatever is near: a car, a boat, a

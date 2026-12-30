@@ -9,7 +9,7 @@ use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_physics::{
     BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
     JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
-    ReadyShape, Shape, ShapeHit, ShapeMaker,
+    ReadyShape, Shape, ShapeHit, ShapeMaker, Surfaces,
 };
 use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::{
@@ -115,6 +115,18 @@ impl EventHandler for Started {
     fn handle_soft_body_tear_event(&self, _soft_bodies: &SoftBodySet, _event: &SoftBodyTearEvent) {}
 }
 
+/// The friction and the restitution a collider was made with, as the number Rapier keeps with
+/// it.
+fn as_made(friction: f32, restitution: f32) -> u128 {
+    u128::from(friction.to_bits()) | u128::from(restitution.to_bits()) << 32
+}
+
+/// The friction and the restitution in what [`as_made`] made.
+fn made_with(user_data: u128) -> (f32, f32) {
+    let bits = |from: u32| f32::from_bits((user_data >> from) as u32);
+    (bits(0), bits(32))
+}
+
 /// A physics world simulated by Rapier.
 pub struct RapierPhysics {
     world: PhysicsWorld,
@@ -123,6 +135,7 @@ pub struct RapierPhysics {
     bodies: BTreeMap<u64, RigidBodyHandle>,
     colliders: BTreeMap<u64, ColliderHandle>,
     joints: BTreeMap<u64, ImpulseJointHandle>,
+    surfaces: Surfaces,
     next_id: u64,
     /// Bodies given a force or a turning force since the last step.
     pushed: BTreeSet<u64>,
@@ -145,6 +158,7 @@ impl RapierPhysics {
             origin: DVec3::ZERO,
             bodies: BTreeMap::new(),
             colliders: BTreeMap::new(),
+            surfaces: Surfaces::default(),
             joints: BTreeMap::new(),
             next_id: 1,
             pushed: BTreeSet::new(),
@@ -286,6 +300,18 @@ impl PhysicsPort for RapierPhysics {
         }
     }
 
+    fn set_surfaces(&mut self, surfaces: Surfaces) {
+        let Some(surfaces) = surfaces.usable().filter(|new| *new != self.surfaces) else {
+            return;
+        };
+        self.surfaces = surfaces;
+        for (_, collider) in self.world.colliders.iter_mut() {
+            let (friction, restitution) = made_with(collider.user_data);
+            collider.set_friction(surfaces.friction(friction));
+            collider.set_restitution(surfaces.restitution(restitution));
+        }
+    }
+
     fn create_body(&mut self, desc: BodyDesc) -> Result<BodyId, PhysicsError> {
         let t = &desc.transform;
         let numbers_ok = t.translation.x.is_finite()
@@ -370,8 +396,9 @@ impl PhysicsPort for RapierPhysics {
                 rotation(collider.rotation),
             ))
             .density(collider.density_kg_m3.max(0.0))
-            .friction(collider.friction.max(0.0))
-            .restitution(collider.restitution.clamp(0.0, 1.0))
+            .friction(self.surfaces.friction(collider.friction))
+            .restitution(self.surfaces.restitution(collider.restitution))
+            .user_data(as_made(collider.friction, collider.restitution))
             .sensor(collider.sensor)
             .active_events(ActiveEvents::COLLISION_EVENTS);
         let added = self.world.insert_collider(built, Some(handle));
@@ -684,29 +711,29 @@ mod tests {
         CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout,
         check_blast, check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
         check_brigade, check_broken_landmark, check_bucket, check_bus, check_buskers, check_cab,
-        check_carousel, check_charging, check_climb, check_collapse, check_collection,
-        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
-        check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
-        check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
-        check_escalator, check_fares, check_fence, check_fence_by_hand, check_fetch, check_film,
-        check_fire, check_fishing, check_garage, check_garden_wall, check_gas, check_gear,
-        check_golf, check_handover, check_haul, check_haulout, check_helicopter, check_home,
-        check_horse, check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jump,
-        check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
-        check_landmark, check_laps, check_law, check_lift, check_low, check_mail, check_market,
-        check_medics, check_missions, check_occasions, check_off_road, check_onlookers,
-        check_paddleboard, check_parts, check_pass, check_pet, check_phone, check_pile, check_play,
-        check_pool, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
-        check_refresh, check_rejoin, check_rescue, check_rewind, check_riders, check_rip,
-        check_round, check_sail, check_scooter, check_seaplane, check_session, check_shared,
-        check_shove, check_skateboard, check_skunks, check_slide, check_snakes, check_solid,
-        check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
-        check_street_things, check_strike, check_stuck, check_sub, check_surf, check_surge,
-        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
-        check_town, check_train, check_tram, check_tram_riders, check_truck, check_tunnel,
-        check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
-        check_waves, check_wheel, check_window_shot, check_windsurfer, check_works,
-        check_yard_sale,
+        check_car_kinds, check_carousel, check_charging, check_climb, check_collapse,
+        check_collection, check_collide, check_company, check_concert, check_craft_lead,
+        check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily, check_damage,
+        check_day, check_deck, check_detector, check_dig, check_dock, check_drive_lead,
+        check_drop_tower, check_equipment, check_escalator, check_fares, check_fence,
+        check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing, check_garage,
+        check_garden_wall, check_gas, check_gear, check_golf, check_handover, check_haul,
+        check_haulout, check_helicopter, check_home, check_horse, check_hydrant, check_ice_cream,
+        check_indoors, check_jet_ski, check_jump, check_junctions, check_kerb, check_knock,
+        check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps, check_law,
+        check_lift, check_low, check_mail, check_market, check_medics, check_missions,
+        check_nature, check_occasions, check_off_road, check_onlookers, check_paddleboard,
+        check_parts, check_pass, check_pet, check_phone, check_pile, check_play, check_pool,
+        check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll, check_refresh,
+        check_rejoin, check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
+        check_scooter, check_seaplane, check_session, check_shared, check_shove, check_skateboard,
+        check_skunks, check_slide, check_snakes, check_solid, check_sound, check_spikes,
+        check_spikes_in_traffic, check_sport, check_stands, check_street_things, check_strike,
+        check_stuck, check_sub, check_surf, check_surge, check_swim_lead, check_theft,
+        check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
+        check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
+        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
+        check_window_shot, check_windsurfer, check_works, check_yard_sale,
     };
 
     #[test]
@@ -851,6 +878,14 @@ mod tests {
     fn loose_things_are_lifted_thrown_and_towed_on_rapier() {
         let report = check_haul(Box::new(RapierPhysics::new())).unwrap().unwrap();
         assert!(report.threw_m > 4.0 && report.towed_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_world_is_made_the_moon_and_what_is_loose_floats_in_its_sea() {
+        let report = check_nature(|| Box::new(RapierPhysics::new())).unwrap();
+        println!("{report:?}");
+        let afloat = report.afloat.unwrap();
+        assert!(afloat.things >= 5, "{report:?}");
     }
 
     #[test]
@@ -1153,6 +1188,12 @@ mod tests {
     fn a_car_finds_earth_and_sand_harder_than_a_road() {
         let report = check_off_road(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.sand.speed_m_s > 4.0, "{report:?}");
+    }
+
+    #[test]
+    fn each_kind_of_car_drives_its_own_way() {
+        let report = check_car_kinds(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.drives.len(), 4, "{report:?}");
     }
 
     #[test]
