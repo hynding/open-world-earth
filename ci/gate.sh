@@ -1410,6 +1410,13 @@ play play-cleaners "on foot" --play 34.016010,-118.496980,226 --weather clear \
     --script '60:p 62:+e 102:+w 130:-e 172:-w'
 said play-cleaners 'play: window cleaners are at work at '
 
+step "events: a gym people walk into"
+# The door is open, somebody works at the desk, and an hour on the machines costs twelve dollars.
+play play-gym "on foot" --play 34.017887,-118.490265,-45 --weather clear --frame-seconds 0.1 \
+    --frames 190 --rule time.fixed_hour=12 --rule traffic.density=0 \
+    --script '100:+w 118:-w 125:+d 132:-d 145:e 155:1'
+said play-gym 'play: a player paid \$12.00 at a gym'
+
 step "events: a coin telescope"
 # At the end of the pier a dollar opens the telescope, and moving steps back from it.
 play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0.1 \
