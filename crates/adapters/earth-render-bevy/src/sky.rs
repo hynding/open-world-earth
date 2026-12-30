@@ -17,9 +17,12 @@ const SHADER: &str = "embedded://earth_render_bevy/sky.wesl";
 /// The material of the sky and what stands in it.
 pub(crate) type SkyMaterial = ExtendedMaterial<StandardMaterial, AsGiven>;
 
-/// What is changed in Bevy's lit material. It needs nothing to go by.
+/// What is changed in Bevy's lit material.
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
-pub(crate) struct AsGiven {}
+pub(crate) struct AsGiven {
+    #[uniform(101)]
+    pub(crate) nearer: Vec4,
+}
 
 /// Whether a material is drawn in just the colours it was given: one with
 /// neither light, fog nor a picture on it.
@@ -28,6 +31,10 @@ pub(crate) fn is_as_given(desc: &MaterialDesc) -> bool {
 }
 
 impl MaterialExtension for AsGiven {
+    fn vertex_shader() -> ShaderRef {
+        crate::nearer::SHADER.into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }
@@ -35,6 +42,8 @@ impl MaterialExtension for AsGiven {
     fn enable_prepass() -> bool {
         false
     }
+
+    crate::nearer::moved_by_shader_alone!();
 }
 
 /// Adds the material and its shader to the application.

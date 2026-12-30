@@ -7,6 +7,7 @@ use crate::config::BevyHostConfig;
 use crate::grain::GrainPlugin;
 use crate::input::collect_input;
 use crate::lettering::LetteringPlugin;
+use crate::nearer::NearerPlugin;
 use crate::pictures::Album;
 use crate::platform_port::BevyPlatform;
 use crate::relief::ReliefPlugin;
@@ -214,6 +215,7 @@ impl HostPort for BevyHost {
             .add_plugins(SmoothingPlugin)
             .add_plugins(GrainPlugin)
             .add_plugins(WindPlugin)
+            .add_plugins(NearerPlugin)
             .add_plugins(ReliefPlugin)
             .add_plugins(SkyPlugin)
             .insert_resource(SharedResource(shared))

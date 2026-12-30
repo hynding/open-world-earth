@@ -4,6 +4,7 @@ use crate::capture::save_picture;
 use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
+use crate::nearer::{Laid, LaidMaterial, nearer, share};
 use crate::relief::{WallMaterial, WallRelief};
 use crate::sea_clock::SeaClock;
 use crate::shared::RenderCommand;
@@ -32,7 +33,7 @@ use bevy::render::render_resource::{
 use ow_math::DVec3;
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
-    TextureData, TextureFormat, TextureHandle,
+    SeaDesc, TextureData, TextureFormat, TextureHandle,
 };
 use std::collections::HashMap;
 
@@ -59,16 +60,14 @@ const SHARPEST_SHADOWS_TO_M: f32 = 14.0;
 /// stretched direction. Ground seen towards the horizon needs this to stay
 /// sharp; 8 is within what every WebGPU device offers.
 const ANISOTROPY: u16 = 8;
-/// How many of the depth buffer's smallest steps make up a surface's whole
-/// distance. Depth is stored as a 32-bit float that shrinks with distance,
-/// and the graphics card measures a bias in steps of the float's last
-/// place, so a bias of this many steps times a fraction moves a surface by
-/// that fraction of its distance, however far away it is.
-const DEPTH_STEPS: f32 = 8_388_608.0;
-/// The largest depth bias honoured, as a fraction of distance.
-const MAX_DEPTH_BIAS_FRACTION: f32 = 0.1;
+/// How much farther to the front what blends is put in order for the whole of its distance
+/// that it counts as nearer, in metres: past everything that does not. Its depth is moved by
+/// the shaders, see [`crate::nearer`].
+const TO_THE_FRONT_M: f32 = 8_388_608.0;
 /// The fraction of light fog lets through at its half distance.
 const FOG_HALF: f32 = 0.5;
+/// How far the tide goes before the ground under the sea is told, in metres.
+const TIDE_STEP_M: f32 = 0.04;
 
 /// A material as Bevy holds it.
 #[derive(Clone)]
@@ -83,6 +82,8 @@ enum Surface {
     Leaf(Handle<LeafMaterial>),
     /// The same with windows and bricks that have depth.
     Wall(Handle<WallMaterial>),
+    /// The same, lying on something else.
+    Laid(Handle<LaidMaterial>),
     /// In just the colours it was given.
     Sky(Handle<SkyMaterial>),
 }
@@ -100,7 +101,14 @@ pub(crate) struct Mirror {
     camera: Option<(Entity, CameraDesc)>,
     environment: Option<EnvironmentDesc>,
     clock: SeaClock,
+    /// How the sea was when the ground under it was last told.
+    under: SeaDesc,
     sky: SkyMirror,
+}
+
+/// Whether the light on the floor of the sea is much the same in both.
+fn lights_alike(was: &SeaDesc, is: &SeaDesc) -> bool {
+    (was.tide_m - is.tide_m).abs() < TIDE_STEP_M && (was.dapples - is.dapples).abs() < 0.01
 }
 
 /// Narrows a world transform to Bevy's 32-bit transform, relative to the origin.
@@ -296,7 +304,7 @@ fn build_material(desc: &MaterialDesc, textures: &HashMap<u64, Handle<Image>>) -
         } else {
             AlphaMode::Opaque
         },
-        depth_bias: desc.depth_bias_fraction.clamp(0.0, MAX_DEPTH_BIAS_FRACTION) * DEPTH_STEPS,
+        depth_bias: share(desc) * TO_THE_FRONT_M,
         ..StandardMaterial::default()
     }
 }
@@ -466,6 +474,7 @@ pub(crate) fn apply_commands(
     mut grounds: ResMut<Assets<GroundMaterial>>,
     mut leaves: ResMut<Assets<LeafMaterial>>,
     mut walls: ResMut<Assets<WallMaterial>>,
+    mut laids: ResMut<Assets<LaidMaterial>>,
     mut skies: ResMut<Assets<SkyMaterial>>,
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
@@ -503,7 +512,7 @@ pub(crate) fn apply_commands(
                 } else if let Some(grain) = &desc.grain {
                     Surface::Ground(grounds.add(GroundMaterial {
                         base: material,
-                        extension: GroundGrain::new(grain),
+                        extension: GroundGrain::new(grain, &mirror.under, nearer(&desc)),
                     }))
                 } else if has_sway(&desc) {
                     Surface::Leaf(leaves.add(LeafMaterial {
@@ -513,12 +522,19 @@ pub(crate) fn apply_commands(
                 } else if let Some(relief) = &desc.relief {
                     Surface::Wall(walls.add(WallMaterial {
                         base: material,
-                        extension: WallRelief::new(relief),
+                        extension: WallRelief::new(relief, nearer(&desc)),
                     }))
                 } else if is_as_given(&desc) {
                     Surface::Sky(skies.add(SkyMaterial {
                         base: material,
-                        extension: AsGiven {},
+                        extension: AsGiven {
+                            nearer: nearer(&desc),
+                        },
+                    }))
+                } else if share(&desc) > 0.0 {
+                    Surface::Laid(laids.add(LaidMaterial {
+                        base: material,
+                        extension: Laid::new(&desc),
                     }))
                 } else {
                     Surface::Plain(materials.add(material))
@@ -556,6 +572,11 @@ pub(crate) fn apply_commands(
                             look(&mut one.base);
                         }
                     }
+                    Some(Surface::Laid(id)) => {
+                        if let Some(mut one) = laids.get_mut(id) {
+                            look(&mut one.base);
+                        }
+                    }
                     Some(Surface::Sky(id)) => {
                         if let Some(mut one) = skies.get_mut(id) {
                             look(&mut one.base);
@@ -579,6 +600,9 @@ pub(crate) fn apply_commands(
                 }
                 Some(Surface::Wall(material)) => {
                     walls.remove(&material);
+                }
+                Some(Surface::Laid(material)) => {
+                    laids.remove(&material);
                 }
                 Some(Surface::Sky(material)) => {
                     skies.remove(&material);
@@ -615,6 +639,7 @@ pub(crate) fn apply_commands(
                     Surface::Ground(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Leaf(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Wall(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::Laid(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Sky(material) => entity.insert(MeshMaterial3d(material.clone())),
                 };
                 if !casts_shadows {
@@ -693,6 +718,19 @@ pub(crate) fn apply_commands(
                 mirror.environment = Some(environment);
             }
             RenderCommand::SetSea(sea) => {
+                if !lights_alike(&mirror.under, &sea) {
+                    mirror.under = sea;
+                    for surface in mirror.materials.values() {
+                        if let Surface::Ground(ground) = surface
+                            && grounds
+                                .get(ground)
+                                .is_some_and(|one| one.extension.is_under())
+                            && let Some(mut ground) = grounds.get_mut(ground)
+                        {
+                            ground.extension.set(&sea);
+                        }
+                    }
+                }
                 let (now_s, shows_s) = (time.elapsed_secs_f64(), time.elapsed_secs_wrapped());
                 if !mirror.clock.holds(&sea, now_s, shows_s) {
                     let clock = SeaClock::set(sea, now_s, shows_s);
@@ -702,6 +740,7 @@ pub(crate) fn apply_commands(
                             Surface::Plain(_)
                             | Surface::Ground(_)
                             | Surface::Wall(_)
+                            | Surface::Laid(_)
                             | Surface::Sky(_) => {}
                             Surface::Water(water) => {
                                 if let Some(mut water) = waters.get_mut(water) {

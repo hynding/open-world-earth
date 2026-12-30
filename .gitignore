@@ -33,8 +33,9 @@ rustc-ice-*.txt
 # Pictures taken in photo mode by a client run from here.
 /pictures/
 
-# The settings of a player who plays from here.
+# The settings and the saved games of a player who plays from here.
 /settings/
+/saves/
 
 # Challenges that players pass on to each other as files.
 /challenges/

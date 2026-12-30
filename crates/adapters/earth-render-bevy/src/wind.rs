@@ -1,5 +1,6 @@
 //! Bevy's lit material on something that sways in the wind.
 
+use crate::nearer::share;
 use crate::sea_clock::SeaClock;
 use bevy::asset::embedded_asset;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
@@ -26,8 +27,8 @@ struct SwayUniform {
     /// world's axes; and what the clock showed when the swings were where they are said to
     /// be, in seconds.
     push: Vec4,
-    /// Where each swing was then, in turns, and how near the camera nothing is
-    /// drawn, in metres.
+    /// Where each swing was then, in turns; how near the camera nothing is drawn, in
+    /// metres; and by what share of its distance the surface counts as nearer than it is.
     swings: Vec4,
 }
 
@@ -38,6 +39,8 @@ pub(crate) struct Sway {
     now: SwayUniform,
     sway_m: f32,
     clear_m: f32,
+    /// By what share of its distance it counts as nearer than it is.
+    nearer: f32,
 }
 
 /// Whether the wind moves a material or it is left out right before the
@@ -56,6 +59,7 @@ impl Sway {
             },
             sway_m: desc.sway_m,
             clear_m: desc.clear_within_m,
+            nearer: share(desc),
         };
         sway.set(sea);
         sway
@@ -70,7 +74,7 @@ impl Sway {
         // not.
         let [gust, flutter] =
             SWINGS_S.map(|swing_s| (sea.seconds / swing_s).rem_euclid(1.0) as f32);
-        self.now.swings = Vec4::new(gust, flutter, self.clear_m, 0.0);
+        self.now.swings = Vec4::new(gust, flutter, self.clear_m, self.nearer);
     }
 }
 
@@ -88,6 +92,8 @@ impl MaterialExtension for Sway {
     fn enable_prepass() -> bool {
         false
     }
+
+    crate::nearer::moved_by_shader_alone!();
 }
 
 /// Adds the material and its shader to the application.

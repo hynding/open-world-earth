@@ -9,7 +9,7 @@ use ow_mods::{MOST_MODS, Mod};
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
-use ow_runtime::earth::{CameraPose, EarthViewerConfig};
+use ow_runtime::earth::{CameraPose, EarthViewerConfig, Newcomers};
 use ow_runtime::play::{Hearing, VoiceMode};
 use ow_runtime::play::{Lasting, PlayConfig};
 use ow_runtime::{Entry, PlacedLandmark, PlacedWheel};
@@ -95,9 +95,28 @@ pub struct EarthOptions {
     /// Whether the player comes into that save from outside, at another place than where it
     /// left them.
     pub(crate) arrives: bool,
+    /// Whether the game opens with the ways to begin, for somebody who has just come, if
+    /// that was said. [`EarthOptions::receive_newcomers`] settles it where it was not.
+    pub welcome: Option<bool>,
+    /// Whether somebody asked for something in particular: a place, a scenario, a saved
+    /// game, a map or detail that stays as it is.
+    is_particular: bool,
     /// What the player is to be told as the game opens, if there is anything.
     opening_words: Option<String>,
 }
+
+/// The options whose use says that somebody knows what they came for.
+const PARTICULAR: [&str; 9] = [
+    "view",
+    "map",
+    "tour",
+    "state",
+    "play",
+    "scenario",
+    "aloft",
+    "carry",
+    "fixed-detail",
+];
 
 /// Where a player starts.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -226,6 +245,8 @@ impl Default for EarthOptions {
             record: false,
             load: None,
             arrives: false,
+            welcome: None,
+            is_particular: false,
             opening_words: None,
         }
     }
@@ -305,6 +326,12 @@ impl EarthOptions {
                                              besides the usual, by what the
                                              catalogue calls it; what can be
                                              held or worn is
+  welcome on|off                             open with the ways to begin, for
+                                             somebody new, or not. Unless said,
+                                             the game does so when it is played
+                                             and none of view, map, tour, state,
+                                             play, scenario, aloft, carry and
+                                             fixed-detail is given
   weather-seed N                             which run of weather the days
                                              follow (default: 0)
   rule NAME=VALUE                            set one rule of the simulation,
@@ -322,6 +349,13 @@ impl EarthOptions {
     pub fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
         let value = value.trim();
         match name {
+            "welcome" => {
+                self.welcome = Some(match value {
+                    "on" | "" => true,
+                    "off" => false,
+                    _ => return Err(format!("welcome is on or off, not {value:?}")),
+                });
+            }
             "view" => self.view = parse_view(value)?,
             "time" => self.time = parse_time(value)?,
             "time-rate" => {
@@ -505,7 +539,16 @@ impl EarthOptions {
             }
             other => return Err(format!("unknown option {other:?}")),
         }
+        self.is_particular |= PARTICULAR.contains(&name);
         Ok(())
+    }
+
+    /// Has the game open with the ways to begin if somebody plays who asked for nothing in
+    /// particular, unless the `welcome` option says how it is to be. An app calls this when
+    /// it has read all it was asked for.
+    pub fn receive_newcomers(&mut self) {
+        let is_plain = !self.is_particular && self.load.is_none();
+        self.welcome = Some(self.welcome.unwrap_or(is_plain));
     }
 
     /// Sets one number of a rule set, written `traffic.density=2`.
@@ -572,6 +615,7 @@ impl EarthOptions {
     pub fn set_scenario_text(&mut self, text: &str) -> Result<(), String> {
         self.scenario = Scenario::parse(text)
             .map_err(|error| format!("the scenario does not read: {error}"))?;
+        self.is_particular = true;
         Ok(())
     }
 
@@ -793,6 +837,14 @@ impl EarthOptions {
             } else {
                 Vec::new()
             },
+            newcomers: Newcomers {
+                welcome: self.welcome == Some(true),
+                ..if self.city {
+                    crate::places::newcomers()
+                } else {
+                    Newcomers::default()
+                }
+            },
             fireworks_from: self.city.then(crate::places::fireworks_from),
             air_routes: if self.city {
                 crate::places::air_routes()
@@ -849,6 +901,8 @@ impl EarthOptions {
         if self.city {
             config.lifeguard_posts = crate::places::lifeguard_posts();
         }
+        config.bus_lines = crate::transit::bus_lines();
+        config.tram_stations = crate::transit::tram_stations();
         if self.city {
             config.missions = crate::missions::shipped_missions();
         }
@@ -1275,6 +1329,28 @@ mod tests {
         let back = options.entered(&back, Some(left.clone()));
         assert_eq!(back.load, Some(left));
         assert!(!back.play_config().unwrap().arrives);
+    }
+
+    #[test]
+    fn whoever_asks_for_nothing_in_particular_is_received() {
+        let mut plain = EarthOptions::default();
+        assert!(!plain.viewer_config().newcomers.welcome, "nobody plays yet");
+        plain.set("time", "2024-06-21T19:00Z").unwrap();
+        plain.receive_newcomers();
+        let newcomers = plain.viewer_config().newcomers;
+        assert!(newcomers.welcome && newcomers.start.is_some());
+        for (name, value) in [("play", "beach"), ("view", "pier"), ("welcome", "off")] {
+            let mut options = EarthOptions::default();
+            options.set(name, value).unwrap();
+            options.receive_newcomers();
+            assert!(!options.viewer_config().newcomers.welcome, "{name}");
+        }
+        let mut asked = EarthOptions::default();
+        asked.set("welcome", "on").unwrap();
+        asked.set("view", "pier").unwrap();
+        asked.receive_newcomers();
+        assert!(asked.viewer_config().newcomers.welcome);
+        assert!(asked.set("welcome", "perhaps").is_err());
     }
 
     #[test]
