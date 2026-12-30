@@ -22,7 +22,7 @@ impl CodecPort for TwoByTwo {
             width: 2,
             height: 2,
             format: TextureFormat::Rgba8Srgb,
-            pixels: vec![bytes[0]; 16],
+            pixels: vec![bytes.first().copied().unwrap_or(0); 16],
             repeat: false,
         })
     }

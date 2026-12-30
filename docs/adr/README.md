@@ -69,3 +69,6 @@ and the runtime are in open-world's `docs/adr/`.
 | [0320](0320-a-page-that-stops-says-so.md) | A page that stops says so, and saves as it goes |
 | [0321](0321-the-apps-go-back-by-themselves.md) | The apps go back to a server they lost |
 | [0322](0322-saves-reach-the-disk.md) | A saved game reaches the disk before it takes the old one's place |
+| [0380](0380-gltf-behind-the-model-port.md) | glTF is read by the gltf library, and its numbers by us |
+| [0381](0381-sounds-are-decoded-packet-by-packet.md) | Sounds are decoded a packet at a time, and Ogg Vorbis is one of them |
+| [0382](0382-a-mod-with-files-is-a-folder.md) | A mod with files is read from its folder, and one ships |

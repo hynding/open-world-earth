@@ -16,6 +16,7 @@
 mod numbers;
 
 use gltf::image::Source;
+use gltf::json::validation::Checked;
 use gltf::material::AlphaMode;
 use gltf::mesh::Mode;
 use gltf::texture::{Info, WrappingMode};
@@ -134,7 +135,8 @@ impl Reading<'_> {
         let count = positions.count();
         self.vertices = self.vertices.saturating_add(count);
         let indices = from.indices();
-        self.indices = (self.indices).saturating_add(indices.as_ref().map_or(count, |it| it.count()));
+        self.indices =
+            (self.indices).saturating_add(indices.as_ref().map_or(count, |it| it.count()));
         if self.vertices > self.limits.max_vertices || self.indices > self.limits.max_indices() {
             return Err(ModelError::TooLarge(format!(
                 "more than {} vertices",
@@ -197,7 +199,11 @@ impl Reading<'_> {
         let strength = from.emissive_strength().unwrap_or(1.0);
         let emissive = from.emissive_factor().map(|part| {
             let light = share(part) * strength;
-            if light.is_finite() { light.max(0.0) } else { 0.0 }
+            if light.is_finite() {
+                light.max(0.0)
+            } else {
+                0.0
+            }
         });
         let material = ModelMaterial {
             desc: MaterialDesc {
@@ -290,6 +296,30 @@ fn transform(node: &gltf::Node<'_>) -> Result<Transform, ModelError> {
     })
 }
 
+/// Refuses what the library takes on trust and would stop the program over:
+/// that a mesh has its positions among the numbers of the file, and that a
+/// picture is somewhere.
+fn look_over(text: &gltf::json::Root) -> Result<(), ModelError> {
+    let positions = Checked::Valid(Semantic::Positions);
+    let meshes = text.meshes.iter().flat_map(|mesh| &mesh.primitives);
+    if meshes
+        .filter_map(|mesh| mesh.attributes.get(&positions))
+        .any(|index| index.value() >= text.accessors.len())
+    {
+        return Err(malformed("a mesh has its positions nowhere"));
+    }
+    let is_somewhere = |picture: &gltf::json::Image| match picture.buffer_view {
+        Some(_) => picture.mime_type.is_some(),
+        None => picture.uri.is_some(),
+    };
+    if !text.images.iter().all(is_somewhere) {
+        return Err(malformed(
+            "it does not say where a picture is, or of what kind",
+        ));
+    }
+    Ok(())
+}
+
 impl ModelPort for GltfModels {
     fn supported_extensions(&self) -> Vec<String> {
         vec!["glb".to_owned()]
@@ -299,12 +329,12 @@ impl ModelPort for GltfModels {
         if !bytes.starts_with(b"glTF") {
             return Err(malformed("it is not binary glTF"));
         }
-        let Gltf { document, blob } = Gltf::from_slice(bytes).map_err(|error| match error {
-            gltf::Error::UnsupportedImageEncoding | gltf::Error::UnsupportedScheme => {
-                ModelError::Unsupported(error.to_string())
-            }
-            error => ModelError::Malformed(error.to_string()),
-        })?;
+        let refused = |error: gltf::Error| ModelError::Malformed(error.to_string());
+        let Gltf { document, blob } =
+            Gltf::from_slice_without_validation(bytes).map_err(refused)?;
+        let text = document.into_json();
+        look_over(&text)?;
+        let document = Document::from_json(text).map_err(refused)?;
         let mut reading = Reading {
             document: &document,
             numbers: Numbers::new(blob.as_deref().unwrap_or_default()),

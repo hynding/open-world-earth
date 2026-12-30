@@ -1,12 +1,12 @@
 # Writing a mod
 
 A mod adds to the world without changing the program: its own rules, items,
-models, places and a script, in one text file. Whoever runs the world chooses
-the mods. Those who join need to do nothing, for what there is to see is sent
-to them.
+models, places and a script, in one text file, with the models, pictures and
+sounds it brings beside it. Whoever runs the world chooses the mods. Those who
+join need to do nothing, for what there is to see and hear is sent to them.
 
 ```sh
-cargo run -p earth-server -- --check-mod my.mod          # what it holds, and what is wrong with it
+cargo run -p earth-client -- --check-mod my.mod          # what it holds, and what is wrong with it
 cargo run -p earth-client -- --play beach --mod my.mod   # play with it
 cargo run -p earth-server -- --listen 0.0.0.0:7777 --play beach --mod my.mod
 ```
@@ -18,6 +18,7 @@ good to begin from:
 | Mod | What it shows |
 | --- | --- |
 | [`skate-plaza`](../mods/skate-plaza.mod) | Models, places, something to use, and a script that remembers |
+| [`street-organ`](../mods/street-organ/street-organ.mod) | A model, a picture and sounds from files |
 | [`quiet-streets`](../mods/quiet-streets.mod) | Rules alone |
 | [`surveyor`](../mods/surveyor.mod) | An item with a script. It tells you where you stand, for your `place` lines |
 
@@ -127,6 +128,68 @@ words follow "Press E to".
 A mod has at most 32 models of 512 pieces and 64 places, and all mods of a
 world together put up at most 8,192 pieces.
 
+### Models, pictures and sounds from files
+
+A mod names each file it brings before it uses it. The files lie beside the mod
+file, in the same folder.
+
+```text
+file kiosk.glb
+file poster.png
+file hum.ogg a humming fridge
+
+model kiosk
+made-of wood
+mesh kiosk.glb 0 0 0 1 turn 180
+picture poster.png 0 1.4 -0.76 0.8 1.2 lit
+solid box 0 1.2 0 2 2.4 1.5
+end model
+
+place kiosk kiosk 34.01080 -118.49810 135
+sound kiosk hum.ogg 12
+```
+
+| Line | What it says |
+| --- | --- |
+| `file NAME WORDS` | A file. The name is lower-case letters, digits, `-` and `_`, and ends in `.glb`, `.png`, `.jpg`, `.wav` or `.ogg`. Words are for a sound: what is to be heard, for players who cannot hear it |
+| `mesh FILE X Y Z SCALE` | In a model: a model from a file, its origin there and so many times its size. `turn`, `tilt` and `lean` may follow, as after a piece |
+| `picture FILE X Y Z WIDTH HEIGHT` | In a model: a picture, its middle there, seen from the front. After it `turn`, `tilt` and `lean`, and `lit` for one that shines at night |
+| `solid SHAPE X Y Z WIDTH HEIGHT LENGTH` | In a model: a solid like a `piece`, and not seen, so without a colour |
+| `sound PLACE FILE METRES` | A place makes a sound on and on, last heard that far off, up to 300 metres. With `every SECONDS` at the end it comes again that often, for everybody at the same time |
+
+**What is seen is not what is solid.** The server opens no file, so a `mesh`
+alone is a ghost that players walk through. Put a few `solid` lines under it:
+`--check-mod` offers one for a model that has none. They also say how it breaks.
+When a solid is broken, the part of the model nearest to it goes too, so a
+model with a solid for each leg, wall and roof comes apart the way it should.
+Until a file has come to a player, or if theirs cannot show it, they see the
+solids, plain and grey.
+
+**Models** are binary glTF 2.0, the `.glb` that Blender and most other programs
+write, with everything inside the one file. Its metres are the world's metres. A
+model made to glTF's rule looks along +Z and the front here is -Z, so most want
+`turn 180`. Base colour, metal and roughness, light given off, vertex colours,
+holes and glass are shown. Lights in a model shine at night while there is
+power. Normal maps, animation and skeletons are not shown, and meshes packed
+with Draco or meshopt are refused.
+
+**Sounds** are WAV or Ogg Vorbis. Record them loud: how loud they are in the
+world follows from the metres.
+
+What there is room for:
+
+| | At most |
+| --- | --- |
+| Files | 32 in a mod, 4 MiB each, 8 MiB together; 16 MiB for all mods of a world |
+| A model from a file | 100,000 corners, 32 materials, 8 pictures |
+| A picture, also one in a model | 1,024 dots wide and high |
+| A sound | 30 seconds |
+| `mesh` and `picture` lines | 16 in a model |
+| `sound` lines | 16 in a mod |
+
+Small is kind: a player gets the files as they join, at up to 480 KiB a second,
+and keeps them until the game is closed.
+
 ### The script
 
 Between `script` and `end script` stands a script in
@@ -187,6 +250,8 @@ It may always call these:
 | `players()` | how many players are in the world |
 | `tell_all(text)` | shows every player a line for a few seconds |
 | `metres_to(place)` | metres over the ground from the player to one of the mod's places |
+| `play_sound(file)` | has the player hear one of the mod's sounds; false if there were too many in this second |
+| `play_sound_at(place, file, metres)` | the same from one of the mod's places, for everyone within that many metres |
 | `random()` | a number from 0 up to 1, another each time |
 | `keep_for_all(name, value)` | keeps a truth, a number or text for the mod as long as the world runs |
 | `kept_for_all(name)` | what was kept for the mod under a name, or nothing |
@@ -230,12 +295,12 @@ stopped, and the world goes on without it: the server's log says why.
 ## Good to know
 
 - Mods run on the server, or on your own machine when you play by yourself.
-  A player's machine is sent only models and places, in words, and reads them
-  with the same limits.
+  A player's machine is sent models and places, in words, and the files. It
+  reads them with the same limits, and runs nothing that is in them.
 - When two mods set the same rule or item, the later has its way and the log
   says so.
 - A saved game keeps things from a mod that is not there, out of sight, until
   it is there again. What a script kept is not saved.
-- A recording holds its mods, and plays back without the files.
-- A mod is text that others may read. Say who made it, and only copy what you
-  may.
+- A recording holds its mods and their files, and plays back without them.
+- A mod is open to all who play with it, its files too. Say who made it, and
+  only bring what you may give away.

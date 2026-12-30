@@ -13,7 +13,7 @@ use symphonia::core::formats::TrackType;
 use symphonia::core::io::MediaSourceStream;
 
 /// The rates a sound may be recorded at, in samples a second.
-const RATES_HZ: std::ops::RangeInclusive<u32> = 1_000..=192_000;
+const RATES_HZ: std::ops::RangeInclusive<u32> = 1_000..=96_000;
 /// The most channels one may have. Of more than two, the first two are heard.
 const MOST_CHANNELS: usize = 8;
 
@@ -23,10 +23,7 @@ fn malformed(why: impl ToString) -> AudioError {
 
 /// Decodes a sound that goes on for no longer than `most_s` seconds.
 pub(crate) fn decode(bytes: &[u8], most_s: f64) -> Result<StaticSoundData, AudioError> {
-    let stream = MediaSourceStream::new(
-        Box::new(Cursor::new(bytes.to_vec())),
-        Default::default(),
-    );
+    let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
     let mut reader = symphonia::default::get_probe()
         .probe(
             &Default::default(),
