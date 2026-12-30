@@ -7,7 +7,8 @@
 //! [`TimedTelemetry`], how long the parts of a frame take,
 //! [`WorkerTasks`], jobs run beside the frame, and [`ToneMicrophone`], a
 //! stand-in for someone speaking, and [`SystemNarrator`], which reads
-//! aloud with the voices the system has. It needs nothing beyond the standard library.
+//! aloud with the voices the system has. [`StopAsked`] says when the system asks the program
+//! to stop, for which it uses `ctrlc`; the rest needs nothing beyond the standard library.
 
 mod device_token;
 mod file_storage;
@@ -16,6 +17,7 @@ mod paced_host;
 mod probe;
 mod secret;
 mod stderr_telemetry;
+mod stop;
 mod system_narrator;
 mod timed_telemetry;
 mod tone_microphone;
@@ -28,6 +30,7 @@ pub use paced_host::PacedHost;
 pub use probe::probe;
 pub use secret::secret_number;
 pub use stderr_telemetry::StderrTelemetry;
+pub use stop::StopAsked;
 pub use system_narrator::SystemNarrator;
 pub use timed_telemetry::{TimedTelemetry, Timings, print_timings};
 pub use tone_microphone::ToneMicrophone;

@@ -33,12 +33,18 @@ pub fn keep_secrets(simulation: &mut Simulation, draw: DrawSecret) {
 pub fn invite_friends(simulation: &mut Simulation, draw: DrawSecret) -> Result<String, String> {
     let secret = draw().ok_or("this system gives no random numbers to make an invitation of")?;
     let invitation = invitation_of(secret);
+    set_invitation(simulation, &invitation)?;
+    Ok(invitation)
+}
+
+/// Gives a session the invitation it had before, so that the links to it stay good.
+pub fn set_invitation(simulation: &mut Simulation, invitation: &str) -> Result<(), String> {
     let server = simulation
         .server_mut()
         .ok_or("the session is on another machine")?;
     let world = server.world_mut();
-    world.insert_resource(HouseInvitation(invitation.clone()));
-    Ok(invitation)
+    world.insert_resource(HouseInvitation(invitation.to_owned()));
+    Ok(())
 }
 
 /// The link to the server at `address` with a gap where an invitation goes. What
