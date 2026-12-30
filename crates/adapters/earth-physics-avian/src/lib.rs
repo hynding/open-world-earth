@@ -926,8 +926,8 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout, check_blast,
-        check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
+        CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout,
+        check_blast, check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
         check_brigade, check_broken_landmark, check_bucket, check_bus, check_buskers, check_cab,
         check_carousel, check_charging, check_climb, check_collapse, check_collection,
         check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
