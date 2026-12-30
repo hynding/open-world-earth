@@ -702,6 +702,12 @@ mod tests {
         check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
         check_stands, check_street_things, check_strike, check_sub, check_surf, check_surge,
         check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
+        check_quake, check_race, check_ragdoll, check_refresh, check_rejoin, check_rescue,
+        check_rewind, check_riders, check_rip, check_round, check_sail, check_scooter,
+        check_seaplane, check_session, check_shared, check_shove, check_skateboard, check_slide,
+        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
+        check_stands, check_street_things, check_strike, check_stuck, check_sub, check_surf,
+        check_surge, check_swim_lead, check_thicket, check_tide, check_together, check_tow,
         check_town, check_train, check_tram, check_tram_riders, check_truck, check_tunnel,
         check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
         check_waves, check_wheel, check_window_shot, check_windsurfer, check_works,
@@ -931,6 +937,18 @@ mod tests {
     fn a_car_left_behind_is_brought_by_phone() {
         let report = check_fetch(|| Box::new(RapierPhysics::new())).unwrap();
         assert_eq!(report.cost_cents, 1_200, "{report:?}");
+    }
+
+    #[test]
+    fn whoever_is_stuck_gets_out_by_phone() {
+        let report = check_stuck(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.in_car_m.is_some(), "{report:?}");
+    }
+
+    #[test]
+    fn whoever_loses_the_connection_comes_back_by_themselves() {
+        let report = check_rejoin(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.silent_for_s < 5.0, "{report:?}");
     }
 
     #[test]

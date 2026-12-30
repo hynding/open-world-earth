@@ -30,7 +30,7 @@ pub use ow_port_storage::StoragePort;
 pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen};
-pub use ow_runtime::{AdminRequest, INVITATION_GAP, Reach, Reached, ServerBoard};
+pub use ow_runtime::{AdminRequest, INVITATION_GAP, Reach, Reached, SaveAtHand, ServerBoard};
 pub use ow_session::{BanList, ChallengeList, ModeratorList, parse_servers};
 pub use scripts::{Scripts, is_webassembly_text};
 pub use together::Together;
@@ -53,8 +53,8 @@ use ow_runtime::play::check::{DaySeen, attempt_scenario, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
-    AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, Server, ServerKey,
-    ServerName, ServerPorts, SharedChallenges, Simulation, WorldMaker,
+    AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, Rejoin, Server,
+    ServerKey, ServerName, ServerPorts, SharedChallenges, Simulation, WorldMaker,
 };
 use std::sync::Arc;
 
@@ -280,6 +280,9 @@ fn earth_here(
     };
     if let Some(client) = simulation.client_mut() {
         client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
+        if let Some(words) = options.opening_words() {
+            client.tell(words);
+        }
     }
     simulation
 }
@@ -416,6 +419,8 @@ pub struct Following {
     board: Option<ServerBoard>,
     /// Whether a server has been joined and has not sent the player off.
     joined: bool,
+    /// Brings the player back when the connection is lost, if it can be.
+    rejoin: Option<Rejoin>,
     /// Makes the link that leads to the server at an address, with a gap for an
     /// invitation.
     way_in: fn(&str) -> String,
@@ -431,7 +436,40 @@ impl Following {
             unreachable: None,
             board: None,
             joined: true,
+            rejoin: None,
             way_in,
+        }
+    }
+
+    /// Goes back to the server by itself when the connection to it is lost, making
+    /// connections with `reach`. `address` is the server `simulation` is connected
+    /// to, or `None` while the player has yet to choose one.
+    #[must_use]
+    pub fn coming_back(mut self, address: Option<&str>, reach: Reach) -> Self {
+        let mut rejoin = Rejoin::new(reach);
+        if let Some(address) = address {
+            rejoin.set_address(address);
+        }
+        self.rejoin = Some(rejoin);
+        self
+    }
+
+    /// Sees to a connection that was lost.
+    fn come_back(&mut self, elapsed_seconds: f64) {
+        let (Some(rejoin), Some(client)) = (&mut self.rejoin, self.simulation.client_mut()) else {
+            return;
+        };
+        let was_trying = rejoin.is_trying();
+        rejoin.poll(client, elapsed_seconds);
+        if was_trying
+            && client.is_joining_or_in()
+            && !rejoin.is_trying()
+            && let Some(board) = &mut self.board
+        {
+            // Back where they were: there is nothing to choose.
+            board.rest();
+            client.show_board(Vec::new());
+            self.joined = true;
         }
     }
 
@@ -473,6 +511,9 @@ impl Following {
         match (self.connect)(address) {
             Ok(net) => {
                 client.join_server(net);
+                if let Some(rejoin) = &mut self.rejoin {
+                    rejoin.set_address(address);
+                }
                 come_by(&mut self.simulation, address, &(self.way_in)(address));
                 board.rest();
                 self.joined = true;
@@ -490,6 +531,7 @@ pub fn nowhere() -> Box<dyn NetPort> {
 impl ow_port_platform::FrameHandler for Following {
     fn frame(&mut self, elapsed_seconds: f64) -> ow_port_platform::FrameControl {
         let control = self.simulation.frame(elapsed_seconds);
+        self.come_back(elapsed_seconds);
         self.choose(elapsed_seconds);
         if let Some(address) = told_to_move(&self.simulation)
             && self.unreachable.as_deref() != Some(address.as_str())
@@ -497,6 +539,9 @@ impl ow_port_platform::FrameHandler for Following {
             match (self.connect)(&address) {
                 Ok(net) => {
                     self.unreachable = None;
+                    if let Some(rejoin) = &mut self.rejoin {
+                        rejoin.follow_to(&address);
+                    }
                     follow_move(&mut self.simulation, net);
                     if let Some(client) = self.simulation.client_mut() {
                         client.set_way_in(&(self.way_in)(&address));
@@ -620,6 +665,19 @@ pub fn remote_earth(
 /// leaves out the second of these.
 pub fn keep_saves(simulation: &mut Simulation, store: Box<dyn StoragePort>, every_s: f64) {
     simulation.keep_saves(ow_runtime::SaveKeeper::new(store, every_s));
+}
+
+/// As [`keep_saves`], and keeps a save ready besides, a few seconds old at most, for
+/// a program that may be ended without another turn, as a browser ends a page.
+pub fn keep_saves_at_hand(
+    simulation: &mut Simulation,
+    store: Box<dyn StoragePort>,
+    every_s: f64,
+) -> SaveAtHand {
+    let mut keeper = ow_runtime::SaveKeeper::new(store, every_s);
+    let hand = keeper.keep_at_hand();
+    simulation.keep_saves(keeper);
+    hand
 }
 
 /// The session as it would be saved now, as the bytes of a save file,

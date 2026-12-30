@@ -9,25 +9,62 @@
       #stage { position: fixed; inset: 0; }
       #world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
       #message {
-        position: fixed; inset: 0; display: grid; place-items: center;
+        position: fixed; inset: 0; margin: 0; display: grid; place-items: center;
         padding: 2rem; text-align: center; color: #e8edf2;
         font: 1.125rem/1.5 system-ui, sans-serif;
       }
-      #message[hidden] { display: none; }
+      #message:has(+ #carry-on:not([hidden])) { background: rgb(11 16 22 / 0.88); padding-bottom: 7rem; }
+      #carry-on {
+        position: fixed; left: 50%; top: calc(50% + 2.5rem); transform: translateX(-50%);
+        min-height: 3rem; padding: 0 1.75rem; border: 0; border-radius: 0.5rem;
+        background: #e8edf2; color: #0b1016; font: 600 1.125rem system-ui, sans-serif; cursor: pointer;
+      }
+      #carry-on:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 3px; }
+      #message[hidden], #carry-on[hidden] { display: none; }
     </style>
   </head>
   <body>
     <div id="stage"><canvas id="world" tabindex="0" role="application" aria-label="Open World Earth, a game. Press O, then 6, to have it read aloud."></canvas></div>
     <p id="message" role="alert">Loading Open World Earth…</p>
+    <button id="carry-on" type="button" hidden>Carry on</button>
     <script type="module">
       import init from "./earth_client_web.js";
       const message = document.getElementById("message");
       const loading = message.textContent;
-      init().then(() => {
+      const carryOn = document.getElementById("carry-on");
+      // The program says in data-with what goes in the address, such as "continue".
+      carryOn.addEventListener("click", () => {
+        const address = new URL(location.href);
+        const wanted = carryOn.dataset.with;
+        if (wanted && !address.searchParams.has(wanted)) {
+          address.searchParams.set(wanted, "1");
+          location.replace(address);
+        } else {
+          location.reload();
+        }
+      });
+      // The program says so itself when it stops, unless it had no breath left for it,
+      // as when the browser gives it no more memory.
+      addEventListener("error", (event) => {
+        if (!(event.error instanceof WebAssembly.RuntimeError) || !message.hidden) return;
+        message.textContent = "Open World Earth stopped: " + event.error.message + ".";
+        message.hidden = carryOn.hidden = false;
+      });
+      // A browser may know WebGPU and still find nothing here to draw with. One that does
+      // not know it is told of by the program.
+      const findsGraphics = async () => !navigator.gpu || (await navigator.gpu.requestAdapter()) !== null;
+      findsGraphics().then((finds) => {
+        if (!finds) {
+          throw "the browser found no graphics card that it can use. Turning on hardware " +
+            "acceleration in its settings, or another browser, may help.";
+        }
+        return init();
+      }).then(() => {
         // The program may have put something else there that is to be read.
         if (message.textContent === loading) message.hidden = true;
       }).catch((problem) => {
-        message.textContent = "Open World Earth could not start: " + problem;
+        // Unless the program has said it better.
+        if (carryOn.hidden) message.textContent = "Open World Earth could not start: " + problem;
         message.hidden = false;
       });
     </script>

@@ -66,3 +66,6 @@ and the runtime are in open-world's `docs/adr/`.
 | [0270](0270-natural-earth-atlas.md) | The names and borders of the world come from Natural Earth |
 | [0280](0280-mods-from-files-and-by-name.md) | Mods come from files or by name, a tool checks them, and scripts have smaller limits |
 | [0300](0300-links-friends-come-in-by.md) | Friends come in by one link, to a private server or to a game a player hosts from the desktop client |
+| [0320](0320-a-page-that-stops-says-so.md) | A page that stops says so, and saves as it goes |
+| [0321](0321-the-apps-go-back-by-themselves.md) | The apps go back to a server they lost |
+| [0322](0322-saves-reach-the-disk.md) | A saved game reaches the disk before it takes the old one's place |
