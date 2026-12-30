@@ -1566,6 +1566,35 @@ said play-house 'play: a player bought a house for ' \
     "play: the front door of a player's house stands open" \
     'play: something thrown broke a window'
 
+step "events: a player opens the garage of a house of theirs"
+# At the front door of a house with a garage the player buys it, goes along the wall to the
+# garage door, opens it and steps back.
+play play-garage "on foot" --play 34.0307343,-118.4763787,48 --weather clear \
+    --frame-seconds 0.1 --frames 230 --rule time.fixed_hour=13 \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule economy.starting_money=3000 \
+    --script '110:e 120:1 130:0 150:+a 166:-a 180:e 184:+s 200:-s'
+said play-garage "play: the front door of a player's house stands open" \
+    'play: a player worked a garage door'
+
+step "events: a player sleeps the night at home"
+# In the same house, late in the evening: whoever is alone in the world sleeps until eight.
+play play-sleep "on foot" --play 34.0307343,-118.4763787,48 --weather clear \
+    --frame-seconds 0.1 --frames 220 --time 2024-06-06T06:00Z \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule economy.starting_money=3000 --script '110:e 120:1 135:5'
+said play-sleep 'play: now asleep at' 'play: everybody slept for 9.9 hours, until 08:00'
+
+step "events: a shop is broken into at night"
+# Up to the wall of a shop that is shut, and through it with a sledgehammer.
+play play-alarm "on foot" --play 34.015460,-118.496450,285 --weather clear \
+    --frame-seconds 0.1 --frames 148 --rule time.fixed_hour=3 \
+    --rule traffic.density=0 --rule traffic.parked_share=0 --rule bells.shop_share=1 \
+    --rule economy.starter_gear=0 --carry sledgehammer \
+    --script '90:+w 115:-w 118:i 122:1 126:i 128:+s 141:-s'
+said play-alarm 'play: a player knocked through a wall' \
+    'play: the burglar alarm of a building went off'
+
 step "events: a drive from a tee of the golf course"
 # 330 m to the flag: with nearly all the power the driver leaves less than half of it.
 play play-golf "on foot" --play 34.079669,-118.442828,343 --weather clear \

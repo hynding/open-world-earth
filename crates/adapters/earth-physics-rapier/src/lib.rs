@@ -725,11 +725,11 @@ mod tests {
         check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
         check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
         check_escalator, check_far_rescue, check_fares, check_felling, check_fence,
-        check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing, check_garage,
-        check_garden_wall, check_gas, check_gear, check_golf, check_halls, check_handover,
-        check_haul, check_haulout, check_helicopter, check_hitch, check_home, check_horse,
-        check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jobs,
-        check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
+        check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing, check_fixtures,
+        check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_halls,
+        check_handover, check_haul, check_haulout, check_helicopter, check_hitch, check_home,
+        check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet_ski,
+        check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
         check_lamp_shot, check_landmark, check_laps, check_law, check_lift, check_lines, check_low,
         check_mail, check_manners, check_market, check_medics, check_missions, check_nature,
         check_occasions, check_off_road, check_onlookers, check_orchard, check_paddleboard,
@@ -1361,6 +1361,12 @@ mod tests {
     fn spikes_let_a_cars_tyres_down_on_rapier() {
         let report = check_spikes(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.mended_m_s > report.flat_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_garage_opens_and_holds_until_it_does_on_rapier() {
+        let report = check_fixtures(|| Box::new(RapierPhysics::new())).unwrap();
+        println!("{report:?}");
     }
 
     #[test]
