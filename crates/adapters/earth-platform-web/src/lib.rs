@@ -287,6 +287,38 @@ pub(crate) fn shake(rumble: Rumble) {
     }
 }
 
+/// Has `act` done when the program stops at a fault of its own, once the fault is
+/// written to the browser console, in place of what [`report_panics_to_console`] set.
+/// Does nothing outside a browser.
+pub fn when_it_panics(act: Box<dyn Fn() + Send + Sync>) {
+    #[cfg(target_arch = "wasm32")]
+    browser::when_it_panics(act);
+    #[cfg(not(target_arch = "wasm32"))]
+    drop(act);
+}
+
+/// Shows the page's button with the given id, which begins the page again, and gives it
+/// the focus. `parameter` is what is put in the page's address, or empty for nothing: the
+/// page finds it in the button's `data-with`. Does nothing outside a browser.
+pub fn show_way_on(element_id: &str, parameter: &str) {
+    #[cfg(target_arch = "wasm32")]
+    browser::show_way_on(element_id, parameter);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (element_id, parameter);
+    }
+}
+
+/// Has `act` done each time the page is hidden or closed, when the browser may give the
+/// program no further turn. It must be short: nothing that has to be waited for will
+/// end. Does nothing outside a browser.
+pub fn when_the_page_leaves(act: Box<dyn Fn()>) {
+    #[cfg(target_arch = "wasm32")]
+    browser::when_the_page_leaves(act);
+    #[cfg(not(target_arch = "wasm32"))]
+    drop(act);
+}
+
 /// Shows a message to the person in the page element with the given id, and
 /// writes it to the browser console. Does nothing outside a browser.
 pub fn show_message(element_id: &str, text: &str) {

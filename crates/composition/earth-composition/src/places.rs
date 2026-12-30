@@ -1,11 +1,14 @@
 //! Named views of the first region, and the tour through them.
 
 use ow_assembly::WheelShape;
-use ow_geo::Geodetic;
+use ow_geo::{Geodetic, LocalFrame};
+use ow_math::DVec3;
 use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
-use ow_runtime::play::{CabStop, PlacedCourt, PlacedTelescope, Stable};
+use ow_runtime::play::{
+    CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope, Stable,
+};
 use ow_runtime::{AirRoute, AirSort};
 use ow_runtime::{SeaRoute, SeaSort};
 use ow_sound::Recipe;
@@ -64,7 +67,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 12] = [
+pub const STARTS: [Start; 14] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -121,6 +124,23 @@ pub const STARTS: [Start; 12] = [
         longitude_deg: -118.500_159,
         heading_deg: 270.0,
         deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "chess",
+        description: "before the chess tables on the beach just south of Santa Monica Pier",
+        latitude_deg: 34.009_515,
+        longitude_deg: -118.495_110,
+        heading_deg: 225.0,
+        deck_m: None,
+    },
+    Start {
+        name: "rings",
+        description: "under the first of the rings of the original Muscle Beach, southeast of \
+                      Santa Monica Pier",
+        latitude_deg: 34.008_954,
+        longitude_deg: -118.494_740,
+        heading_deg: 315.0,
+        deck_m: None,
     },
     Start {
         name: "village",
@@ -577,6 +597,56 @@ pub fn telescopes() -> Vec<PlacedTelescope> {
             deck_m,
         })
         .collect()
+}
+
+/// The middle of the chess park on the beach just south of Santa Monica Pier, in degrees north
+/// and east, as the Atlas Obscura's page on the International Chess Park has it but a few
+/// metres towards the sea, off the path.
+const CHESS_PARK_DEG: (f64, f64) = (34.009_420, -118.495_225);
+/// The compass direction its rows of tables run and how the tables stand: how many rows
+/// and how many tables there are in each, and how far apart both are, in metres. The park's
+/// own plan is in none of the sources, so this is a likely one.
+const CHESS_ROWS_FACE_DEG: f64 = 315.0;
+const CHESS_ROWS: (u32, u32) = (2, 5);
+const CHESS_APART_M: (f64, f64) = (4.4, 2.6);
+
+/// The chess tables.
+pub fn chess_tables() -> Vec<PlacedChessTable> {
+    let (north, east) = CHESS_PARK_DEG;
+    let frame = LocalFrame::at(Geodetic::from_degrees(north, east, 0.0));
+    let (sin, cos) = CHESS_ROWS_FACE_DEG.to_radians().sin_cos();
+    let (rows, in_a_row) = CHESS_ROWS;
+    let from_middle = |index: u32, count: u32| f64::from(index) - f64::from(count - 1) * 0.5;
+    (0..rows * in_a_row)
+        .map(|index| {
+            let across_m = from_middle(index / in_a_row, rows) * CHESS_APART_M.0;
+            let along_m = from_middle(index % in_a_row, in_a_row) * CHESS_APART_M.1;
+            // East is +X and north is -Z.
+            let offset = DVec3::new(
+                sin * along_m + cos * across_m,
+                0.0,
+                sin * across_m - cos * along_m,
+            );
+            PlacedChessTable {
+                at: Geodetic::from_ecef(frame.to_world(offset)),
+                faces_rad: (CHESS_ROWS_FACE_DEG - 90.0).to_radians(),
+            }
+        })
+        .collect()
+}
+
+/// The middle of the row of ten rings of the original Muscle Beach, in degrees north and
+/// east, and the compass direction it runs, in degrees. It is beside Ocean Front Walk where
+/// one comes from the pier; the place along the walk to the metre is a guess.
+const RINGS_DEG: (f64, f64, f64) = (34.009_020, -118.494_820, 315.0);
+
+/// The rows of rings to swing along.
+pub fn rings() -> Vec<PlacedRings> {
+    let (north, east, along_deg) = RINGS_DEG;
+    vec![PlacedRings {
+        at: Geodetic::from_degrees(north, east, 0.0),
+        along_rad: along_deg.to_radians(),
+    }]
 }
 
 /// Where the carousel's organ stands, in degrees north and east: in the

@@ -23,6 +23,12 @@ struct GrainUniform {
     /// metres, or 0 for none; the u that slabs start from, and boards from twice it; and how
     /// wide a board is, in metres.
     depth: Vec4,
+    /// The way up, along the world's axes, and how high the mesh's own zero is, in metres.
+    up: Vec4,
+    /// How steep the surface is where bare rock begins to show and where there is nothing
+    /// else, in metres up for each metre along, both 0 where there is none, and where u and
+    /// v start, in metres.
+    steep: Vec4,
 }
 
 /// What is added to Bevy's lit material.
@@ -39,10 +45,17 @@ impl GroundGrain {
         let (long_m, from_u, boards_m) = grain.slabs.map_or((0.0, 0.0, 0.0), |slabs| {
             (slabs.long_m, slabs.from_u, slabs.boards_m)
         });
+        let (up, foot_m, steep, start) = grain
+            .bluffs
+            .map_or(([0.0; 3], 0.0, [0.0; 2], [0.0; 2]), |bluffs| {
+                (bluffs.up, bluffs.foot_m, bluffs.steep, bluffs.from_m)
+            });
         Self {
             grain: GrainUniform {
                 metres: Vec4::new(east, north, from, to),
                 depth: Vec4::new(grain.depth, long_m, from_u, boards_m),
+                up: Vec3::from_array(up).extend(foot_m),
+                steep: Vec4::new(steep[0], steep[1], start[0], start[1]),
             },
         }
     }

@@ -3,6 +3,7 @@
 
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
+    mesh_functions,
     mesh_view_bindings::view,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
@@ -16,6 +17,12 @@ struct Grain {
     // metres or 0 for none, the u that slabs start from, and boards from twice
     // it, and how wide a board is in metres.
     depth: vec4<f32>,
+    // The way up, and in w how high the mesh's own zero is, in metres.
+    up: vec4<f32>,
+    // How steep the ground is where bare rock begins to show and where all of it is, in
+    // metres up for each metre along; both 0 for a surface without. Then where u and v
+    // start, in metres.
+    steep: vec4<f32>,
 };
 
 @group(3) @binding(100) var<uniform> grain: Grain;
@@ -30,6 +37,20 @@ const JOINT: f32 = 0.009;
 const IN_JOINT: f32 = 0.45;
 const SLAB_TONE: f32 = 0.07;
 const BOARD_TONE: f32 = 0.24;
+// Bluffs: the colours of their layers of sand, silt and gravel, how thick the layers are, in
+// metres, thick ones and thin ones, and how far they bend up and down over how many metres.
+const SAND_LAYER: vec3<f32> = vec3<f32>(0.36, 0.25, 0.15);
+const SILT_LAYER: vec3<f32> = vec3<f32>(0.23, 0.145, 0.085);
+const GRAVEL_LAYER: vec3<f32> = vec3<f32>(0.3, 0.24, 0.18);
+const LAYERS: vec2<f32> = vec2<f32>(2.7, 0.55);
+const BENDS: vec2<f32> = vec2<f32>(0.9, 24.0);
+// How much of the picture's own colour is left on them, how far apart the gullies are, in
+// metres, and how deep gullies, layers and stones are cut into them, in metres.
+const OWN_LEFT: f32 = 0.3;
+const GULLIES: vec2<f32> = vec2<f32>(3.4, 1.15);
+const CUT: vec4<f32> = vec4<f32>(1.0, 0.3, 0.12, 0.05);
+// The most a cut may tilt the surface.
+const TILTED: f32 = 1.4;
 // The share of a patch one pixel may cover before the patch starts to be lost,
 // and by which it is gone.
 const LOST_FROM: f32 = 0.3;
@@ -72,6 +93,50 @@ fn slab(along: f32, long: f32, tones: f32, pixel: f32) -> f32 {
     let share = clamp((JOINT + half - off) / (2.0 * half), 0.0, 1.0) * min(JOINT / half, 1.0);
     let tone = 1.0 + (chance(vec2<f32>(number, 3.0)) - 0.5) * tones;
     return tone * mix(1.0, IN_JOINT, share);
+}
+
+struct Bluff {
+    color: vec3<f32>,
+    // How far the rock stands out, in metres.
+    out: f32,
+};
+
+// The face of a bluff `along` metres along it and `high` metres up, where one pixel covers
+// `pixel` metres.
+fn bluff(along: f32, high: f32, pixel: f32) -> Bluff {
+    let bent = high + BENDS.x * patches(vec2<f32>(along, 7.0), vec2<f32>(BENDS.y, 9.0), pixel);
+    // Each layer has its own colour, thickness and hardness all along the bluff.
+    let thick = patches(vec2<f32>(3.0, bent), vec2<f32>(9.0, LAYERS.x), pixel);
+    let thin = patches(vec2<f32>(11.0, bent), vec2<f32>(9.0, LAYERS.y), pixel);
+    let rough = patches(vec2<f32>(along, high), vec2<f32>(0.5, 0.35), pixel);
+    let stones = patches(vec2<f32>(along, high) + 31.0, vec2<f32>(0.12, 0.09), pixel);
+    // Gullies run down, wander a little, and are narrower than the ribs between them.
+    let wander = 0.8 * patches(vec2<f32>(along, high) + 5.0, vec2<f32>(4.0, 6.0), pixel);
+    let wide = patches(vec2<f32>(along + wander, high), vec2<f32>(GULLIES.x, 17.0), pixel);
+    let fine = patches(vec2<f32>(along + wander, high), vec2<f32>(GULLIES.y, 8.0), pixel);
+    let rib = 1.0 - abs(wide) + 0.4 * fine;
+    var out: Bluff;
+    let layer = thick + 0.45 * thin;
+    out.color = mix(SILT_LAYER, SAND_LAYER, smoothstep(-0.55, 0.45, layer));
+    out.color = mix(out.color, GRAVEL_LAYER, smoothstep(0.35, 0.8, thin - 0.3 * thick));
+    out.color *= (0.66 + 0.42 * rib) * (1.0 + 0.22 * rough + 0.2 * stones);
+    out.out = CUT.x * rib + CUT.y * layer + CUT.z * rough + CUT.w * stones;
+    return out;
+}
+
+// The normal of a surface at `position` that stands `out` metres further out than it is.
+fn cut(normal: vec3<f32>, position: vec3<f32>, out: f32) -> vec3<f32> {
+    let across = dpdx(position);
+    let down = dpdy(position);
+    let one = cross(down, normal);
+    let two = cross(normal, across);
+    let area = dot(across, one);
+    if abs(area) < 1.0e-12 {
+        return normal;
+    }
+    var tilt = (dpdx(out) * one + dpdy(out) * two) / area;
+    tilt *= min(1.0, TILTED / max(length(tilt), 0.001));
+    return normalize(normal - tilt);
 }
 
 @fragment
@@ -120,6 +185,44 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             }
             pbr_input.material.base_color =
                 vec4<f32>(pbr_input.material.base_color.rgb * mix(1.0, laid, near), 1.0);
+        }
+    }
+    @if(VERTEX_UVS_A)
+    if grain.steep.y > 0.0 {
+        let up = grain.up.xyz;
+        let normal = normalize(pbr_input.world_normal);
+        let level = clamp(dot(normal, up), 0.05, 1.0);
+        let steep = sqrt(1.0 - level * level) / level;
+        // What grows on a slope holds on to it a while longer.
+        let own = pbr_input.material.base_color.rgb;
+        let green = smoothstep(0.0, 0.25, (own.g - own.r) / max(max(own.r, own.g), 0.001));
+        let ragged = 0.17 * patches(at + 3.0, vec2<f32>(3.1, 2.7), wide)
+            + 0.15 * patches(at + 13.0, vec2<f32>(0.9, 0.8), wide)
+            + 0.1 * patches(at + 23.0, vec2<f32>(0.25, 0.22), wide);
+        let bare = smoothstep(grain.steep.x, grain.steep.y, steep + ragged - 0.12 * green);
+        var foot = vec3<f32>(0.0);
+        @if(VERTEX_OUTPUT_INSTANCE_INDEX)
+        foot = mesh_functions::get_world_from_local(in.instance_index)[3].xyz;
+        let high = dot(in.world_position.xyz - foot, up) + grain.up.w;
+        // Seen from the south and north, and from the west and east.
+        let out_east = normalize(cross(vec3<f32>(0.0, 0.0, 1.0), up));
+        let out_north = cross(up, out_east);
+        let faces = abs(vec2<f32>(dot(normal, out_north), dot(normal, out_east)));
+        let share = smoothstep(0.35, 0.65, faces.y / max(faces.x + faces.y, 0.001));
+        var rock = own;
+        var stands = 0.0;
+        if bare > 0.0 {
+            let one = bluff(at.x + grain.steep.z, high, wide);
+            let two = bluff(at.y + grain.steep.w + 400.0, high, wide);
+            rock = mix(one.color, two.color, share);
+            stands = mix(one.out, two.out, share) * bare;
+        }
+        let tilted = cut(pbr_input.N, in.world_position.xyz, stands);
+        if bare > 0.0 {
+            let bright = dot(own, vec3<f32>(0.33)) / 0.2;
+            let shown = mix(rock, own, OWN_LEFT) * clamp(0.75 + 0.25 * bright, 0.7, 1.25);
+            pbr_input.material.base_color = vec4<f32>(mix(own, shown, bare), 1.0);
+            pbr_input.N = tilted;
         }
     }
     var out: FragmentOutput;
