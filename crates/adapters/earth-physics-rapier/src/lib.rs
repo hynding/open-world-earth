@@ -681,11 +681,11 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_along, check_animals, check_bench, check_berth, check_blackout, check_blast,
-        check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
+        CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout,
+        check_blast, check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
         check_brigade, check_broken_landmark, check_bucket, check_bus, check_buskers, check_cab,
-        check_carousel, check_charging, check_climb, check_collection, check_collide,
-        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        check_carousel, check_charging, check_climb, check_collapse, check_collection,
+        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
         check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
         check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
         check_escalator, check_fares, check_fence, check_fence_by_hand, check_fetch, check_film,
@@ -796,6 +796,19 @@ mod tests {
         assert!(report.pieces >= 2, "{report:?}");
         // The wall is still solid: the car does not carry on through it.
         assert!(report.after_m_s < 3.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_cabin_falls_into_a_heap_that_can_be_walked_on() {
+        let report = check_collapse(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.walked_in_m > 1.0, "{report:?}");
+        println!("{report:?}");
+    }
+
+    #[test]
+    fn a_bench_and_a_cabin_come_apart_by_hand() {
+        let report = check_apart(|| Box::new(RapierPhysics::new())).unwrap();
+        println!("{report:?}");
     }
 
     #[test]
