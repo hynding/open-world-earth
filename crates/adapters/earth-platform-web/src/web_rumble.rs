@@ -1,5 +1,7 @@
-//! A browser's gamepads, shaken for a platform that cannot.
+//! What a browser has to be asked for itself: its gamepads are shaken for a platform that
+//! cannot, and it is watched for letting go of the pointer.
 
+use crate::web_pointer::PointerWatch;
 use ow_port_platform::{InputEvent, PlatformCapabilities, PlatformPort, Rumble, Viewport};
 
 /// How much longer a gamepad is asked to go on than until the next change, in
@@ -53,6 +55,7 @@ impl Mix {
 pub struct WebRumble {
     inner: Box<dyn PlatformPort>,
     mix: Mix,
+    pointer: PointerWatch,
 }
 
 impl WebRumble {
@@ -61,6 +64,7 @@ impl WebRumble {
         Self {
             inner,
             mix: Mix::default(),
+            pointer: PointerWatch::default(),
         }
     }
 }
@@ -78,10 +82,14 @@ impl PlatformPort for WebRumble {
         if let Some(rumble) = self.mix.change(crate::clock_ms()) {
             crate::shake(rumble);
         }
-        self.inner.poll_input()
+        let mut input = self.inner.poll_input();
+        let is_held = crate::holds_pointer();
+        input.extend(self.pointer.look(is_held, crate::clock_ms()));
+        input
     }
 
     fn set_pointer_captured(&mut self, captured: bool) {
+        self.pointer.ask(captured, crate::clock_ms());
         self.inner.set_pointer_captured(captured);
     }
 
