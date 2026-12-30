@@ -17,10 +17,12 @@ mod grounds;
 pub mod harbours;
 mod helipads;
 mod malls;
+mod medians;
 mod open_roofs;
 mod picnics;
 mod platforms;
 mod purposes;
+mod styles;
 mod trams;
 pub mod tunnels;
 pub mod waters;
@@ -84,6 +86,8 @@ const KNOWN_HOUSE_M: f32 = 16.0;
 const KNOWN_HOUSE_M2: f64 = 2_400.0;
 const VILLA_ROOF_RISE_M: f32 = 3.4;
 const FLAT_VILLAS: f64 = 0.2;
+/// The lowest the walls of a house in a style are under its roof, in metres.
+const LOWEST_WALL_M: f32 = 2.7;
 
 /// Road points are no further apart than this, in metres, so that a road
 /// follows the ground.
@@ -869,6 +873,8 @@ pub struct Summary {
     pub roads: usize,
     /// Stretches of streets for people on foot laid from wall to wall.
     pub malls: usize,
+    /// Pieces of grass in the middle of wide streets.
+    pub medians: usize,
     /// Trees planted.
     pub trees: usize,
     /// Names placed.
@@ -936,6 +942,10 @@ pub struct City<'a> {
     trees: Vec<Tree>,
     /// Those along the streets.
     street_trees: Vec<Tree>,
+    /// The grass in the middle of wide streets, by the four corners of each piece in metres,
+    /// going round to the left, and the trees that stand on it.
+    medians: Vec<[(f64, f64); 4]>,
+    median_trees: Vec<Tree>,
     /// The lines of streets for people on foot, until they are laid from wall to wall.
     malls: Vec<Vec<Position>>,
     /// The trees in them.
@@ -958,6 +968,8 @@ pub struct City<'a> {
     lines: barriers::Barriers,
     labels: Vec<Label>,
     shopfronts: Vec<Shopfront>,
+    /// How often buildings are in each style, and where.
+    styles: Vec<crate::region::StyleMix>,
     summary: Summary,
 }
 
@@ -984,6 +996,8 @@ impl<'a> City<'a> {
             trams: trams::Trams::default(),
             trees: Vec::new(),
             street_trees: Vec::new(),
+            medians: Vec::new(),
+            median_trees: Vec::new(),
             malls: Vec::new(),
             mall_trees: Vec::new(),
             standing: Vec::new(),
@@ -997,6 +1011,7 @@ impl<'a> City<'a> {
             lines: barriers::Barriers::default(),
             labels: Vec::new(),
             shopfronts: Vec::new(),
+            styles: Vec::new(),
             summary: Summary::default(),
         }
     }
@@ -1126,6 +1141,7 @@ impl<'a> City<'a> {
                     wall_color: [112, 96, 80],
                     roof_color: [150, 132, 110],
                     purpose: ow_built::Purpose::Other,
+                    style: ow_built::Style::Plain,
                     ground_m: Vec::new(),
                 },
             });
@@ -1194,11 +1210,31 @@ impl<'a> City<'a> {
         let is_small = total <= HOUSE_MAX_HEIGHT_M && area <= HOUSE_MAX_AREA_M2;
         let is_house = is_small || is_known && total <= KNOWN_HOUSE_M && area <= KNOWN_HOUSE_M2;
         let simple_house = is_house && ring.len() <= HOUSE_MAX_CORNERS;
+        // What the roof looks like from above is in the picture of the ground.
+        let seen = self
+            .scene
+            .sample(middle.1.to_radians(), middle.0.to_radians(), 10.0)
+            .filter(|(_, trust)| *trust > 0.5)
+            .map(|(color, _)| color);
+        let known = styles::Known {
+            middle,
+            seed,
+            area_m2: area,
+            high_m: total,
+            is_house,
+            seen,
+        };
+        let style = self.style_of(row, &known);
+        let habit = styles::habit(style);
         let roof = match text(row, "roof_shape") {
             Some("gabled" | "gambrel" | "saltbox") => Roof::Gabled,
             Some("hipped" | "half_hipped" | "mansard") => Roof::Hipped,
             Some("pyramidal" | "dome" | "onion" | "cone") => Roof::Pyramid,
             Some(_) => Roof::Flat,
+            None if habit.is_some() => {
+                let may_be_pitched = simple_house && area >= 40.0;
+                habit.map_or(Roof::Flat, |habit| habit.roof(seed, may_be_pitched))
+            }
             None if !is_small && chance(seed, 2) < FLAT_VILLAS => Roof::Flat,
             None if simple_house && area >= 40.0 => {
                 if chance(seed, 2) < 0.55 {
@@ -1228,7 +1264,13 @@ impl<'a> City<'a> {
             };
             number(row, "roof_height")
                 .map(|rise| rise as f32)
-                .unwrap_or((short_side as f32 * 0.28).min(most_m))
+                .unwrap_or_else(|| match habit {
+                    // The walls are left high enough for a door and a window.
+                    Some(habit) => (short_side as f32 * habit.steep)
+                        .min(most_m)
+                        .min(total - LOWEST_WALL_M),
+                    None => (short_side as f32 * 0.28).min(most_m),
+                })
                 .clamp(0.3, total * 0.6)
         };
         let stands: Vec<f32> = ring.iter().map(|p| self.standing_m(*p)).collect();
@@ -1241,6 +1283,7 @@ impl<'a> City<'a> {
         let wall_color = text(row, "facade_color")
             .and_then(hex_color)
             .map(as_painted)
+            .or_else(|| habit.and_then(|habit| habit.wall_color(seed)))
             .or_else(|| {
                 let colors: &[[u8; 3]] = if is_house {
                     &HOUSE_COLORS
@@ -1252,23 +1295,25 @@ impl<'a> City<'a> {
                     .copied()
             })
             .unwrap_or([226, 216, 196]);
-        let palette = ROOF_COLORS
-            .get((chance(seed, 4) * ROOF_COLORS.len() as f64) as usize)
-            .copied()
+        let palette = habit
+            .and_then(|habit| habit.roof_color(seed))
+            .or_else(|| {
+                let drawn = (chance(seed, 4) * ROOF_COLORS.len() as f64) as usize;
+                ROOF_COLORS.get(drawn).copied()
+            })
             .unwrap_or([120, 116, 112]);
         let roof_color = text(row, "roof_color")
             .and_then(hex_color)
             .unwrap_or_else(|| {
-                // What the roof looks like from above is in the picture of the
-                // ground; lean on it more for large roofs, which fill a pixel.
-                let seen = self
-                    .scene
-                    .sample(middle.1.to_radians(), middle.0.to_radians(), 10.0)
-                    .filter(|(_, trust)| *trust > 0.5)
-                    .map(|(color, _)| color);
+                // Lean more on what is seen from above for large roofs, which fill a pixel,
+                // and less for a style whose roofs are all of one kind.
                 match seen {
                     Some(seen) => {
-                        let lean = if area >= 400.0 { 0.75 } else { 0.45 };
+                        let lean = match (style, area >= 400.0) {
+                            (ow_built::Style::Spanish, _) => 0.2,
+                            (_, true) => 0.75,
+                            (_, false) => 0.45,
+                        };
                         std::array::from_fn(|i| {
                             let own = f32::from(palette.get(i).copied().unwrap_or(120));
                             let photo = seen.get(i).copied().unwrap_or(own);
@@ -1302,6 +1347,7 @@ impl<'a> City<'a> {
                 wall_color,
                 roof_color,
                 purpose: ow_built::Purpose::Other,
+                style,
                 ground_m: if highest - base > LEVEL_GROUND_M {
                     stands.iter().map(|stand| stand - base).collect()
                 } else {
@@ -2502,7 +2548,9 @@ impl<'a> City<'a> {
                 }
             }
         }
+        self.find_medians(&taken);
         self.line_streets(&taken, &town);
+        self.street_trees.append(&mut self.median_trees);
         self.street_trees.append(&mut self.mall_trees);
         let ways = self
             .ways
@@ -2587,6 +2635,7 @@ impl<'a> City<'a> {
                 });
             }
         }
+        self.summary.medians = self.medians.len();
         self.summary.trees = self.trees.len() + self.street_trees.len();
     }
 
@@ -3424,6 +3473,7 @@ mod tests {
                 wall_color: [200; 3],
                 roof_color: [90; 3],
                 purpose: ow_built::Purpose::Other,
+                style: ow_built::Style::Plain,
                 ground_m: Vec::new(),
             };
             let door = corner(10.0, 0.0);

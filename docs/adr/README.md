@@ -74,3 +74,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0380](0380-gltf-behind-the-model-port.md) | glTF is read by the gltf library, and its numbers by us |
 | [0381](0381-sounds-are-decoded-packet-by-packet.md) | Sounds are decoded a packet at a time, and Ogg Vorbis is one of them |
 | [0382](0382-a-mod-with-files-is-a-folder.md) | A mod with files is read from its folder, and one ships |
+| [0430](0430-styles-come-from-the-neighbourhood.md) | The region file says how often each style of building is met in a neighbourhood |
+| [0431](0431-medians-between-the-halves-of-wide-streets.md) | What lies between the two halves of a wide street is grass with trees |

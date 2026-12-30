@@ -275,6 +275,7 @@ impl City<'_> {
     ) {
         if is_finest {
             self.lay_mown(tiles);
+            self.lay_medians(tiles, tile_of);
         }
         for lot in &self.car_parks {
             if !is_finest && !lot.kind.is_of_an_airfield() {

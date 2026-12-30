@@ -28,4 +28,8 @@ global-elevation terrarium
 built overture 2024-12-18-0
 
 # Names and borders of the whole world, from release 5.1.2 of Natural Earth.
+# How often buildings are in each style; see santa-monica-palisades.region.
+house-styles spanish 26 ranch 24 craftsman 20 cottage 12 traditional 10 contemporary 8
+block-styles plain 40 deco 26 spanish 12 contemporary 12 mid-century 10
+
 world natural-earth v5.1.2
