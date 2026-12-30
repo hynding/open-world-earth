@@ -549,6 +549,11 @@ play play-build "on foot" --play beach --frame-seconds 0.1 --frames 190 --weathe
     --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry lumber:9 \
     --script '100:r 110:q 115:r 120:+left 128:-left 135:r 140:+right 156:-right 162:r 170:+down 176:-down'
 said play-build 'play: a player put up a floor at' 'play: a player put up a wall at'
+# The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
+play play-sandcastle "on foot" --play beach --frame-seconds 0.1 --frames 236 --weather clear \
+    --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry sand-bucket \
+    --script '100:+down 105:-down 108:r 120:r 132:r 144:r 156:r 168:r 180:r 192:r 204:r 216:r'
+said play-sandcastle 'play: a player finished a sandcastle at'
 # The player gets into an electric car at the kerb, out again, and plugs it in at
 # the street light beside it.
 play play-charge "on foot" --play 34.007852,-118.487944,50 --rule time.fixed_hour=15 \
