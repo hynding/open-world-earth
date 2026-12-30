@@ -5424,6 +5424,7 @@ version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=b5a60ca70d2975895625114edfa991be36d82a47#b5a60ca70d2975895625114edfa991be36d82a47"
 dependencies = [
  "ow-math",
+ "ow-nature",
  "ow-ocean",
  "ow-rules",
 ]
@@ -5497,6 +5498,7 @@ version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=b5a60ca70d2975895625114edfa991be36d82a47#b5a60ca70d2975895625114edfa991be36d82a47"
 dependencies = [
  "ow-math",
+ "ow-nature",
  "ow-rules",
 ]
 
@@ -5535,6 +5537,15 @@ dependencies = [
  "ow-assembly",
  "ow-destruction",
  "ow-inventory",
+ "ow-math",
+ "ow-rules",
+]
+
+[[package]]
+name = "ow-nature"
+version = "0.1.0"
+source = "git+https://github.com/hynding/open-world?rev=a7b8c01ff1ac1f3a0b80eddd3ebd508a99974b77#a7b8c01ff1ac1f3a0b80eddd3ebd508a99974b77"
+dependencies = [
  "ow-math",
  "ow-rules",
 ]
@@ -5710,6 +5721,7 @@ dependencies = [
  "ow-inventory",
  "ow-math",
  "ow-mods",
+ "ow-nature",
  "ow-null",
  "ow-ocean",
  "ow-port-animation",
@@ -5833,6 +5845,7 @@ version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=b5a60ca70d2975895625114edfa991be36d82a47#b5a60ca70d2975895625114edfa991be36d82a47"
 dependencies = [
  "ow-math",
+ "ow-nature",
  "ow-rules",
  "ow-terrain",
 ]

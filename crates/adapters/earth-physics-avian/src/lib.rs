@@ -33,7 +33,7 @@ use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_physics::{
     BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
     JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
-    ReadyShape, Shape, ShapeHit, ShapeMaker,
+    ReadyShape, Shape, ShapeHit, ShapeMaker, Surfaces,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -79,6 +79,8 @@ struct Held {
     entity: Entity,
     /// The id of the body it is on.
     body: u64,
+    /// The friction and the restitution it was made with.
+    made: (f32, f32),
 }
 
 /// One body the adapter has made.
@@ -136,6 +138,7 @@ pub struct AvianPhysics {
     bodies: BTreeMap<u64, Body>,
     colliders: BTreeMap<u64, Held>,
     joints: BTreeMap<u64, Joined>,
+    surfaces: Surfaces,
     /// The body each collider entity is on.
     owners: EntityHashMap<u64>,
     sensors: EntityHashSet,
@@ -181,6 +184,7 @@ impl AvianPhysics {
             wanted_origin: None,
             bodies: BTreeMap::new(),
             colliders: BTreeMap::new(),
+            surfaces: Surfaces::default(),
             joints: BTreeMap::new(),
             owners: EntityHashMap::default(),
             sensors: EntityHashSet::default(),
@@ -378,6 +382,23 @@ impl PhysicsPort for AvianPhysics {
         }
     }
 
+    fn set_surfaces(&mut self, surfaces: Surfaces) {
+        let Some(surfaces) = surfaces.usable().filter(|new| *new != self.surfaces) else {
+            return;
+        };
+        self.surfaces = surfaces;
+        let world = &mut open(&mut self.store).world;
+        for held in self.colliders.values() {
+            let (friction, restitution) = held.made;
+            if let Ok(mut collider) = world.get_entity_mut(held.entity) {
+                collider.insert((
+                    Friction::new(surfaces.friction(friction)),
+                    Restitution::new(surfaces.restitution(restitution)),
+                ));
+            }
+        }
+    }
+
     fn create_body(&mut self, desc: BodyDesc) -> Result<BodyId, PhysicsError> {
         let t = &desc.transform;
         let numbers_ok = t.translation.x.is_finite()
@@ -504,8 +525,8 @@ impl PhysicsPort for AvianPhysics {
             Rotation(turned),
             shape,
             ColliderDensity(collider.density_kg_m3.max(0.0)),
-            Friction::new(collider.friction.max(0.0)),
-            Restitution::new(collider.restitution.clamp(0.0, 1.0)),
+            Friction::new(self.surfaces.friction(collider.friction)),
+            Restitution::new(self.surfaces.restitution(collider.restitution)),
             CollisionEventsEnabled,
         ));
         if collider.sensor {
@@ -529,6 +550,7 @@ impl PhysicsPort for AvianPhysics {
             Held {
                 entity,
                 body: body.0,
+                made: (collider.friction, collider.restitution),
             },
         );
         Ok(ColliderId(id))
@@ -939,18 +961,19 @@ mod tests {
         check_horse, check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jump,
         check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
         check_landmark, check_laps, check_law, check_lift, check_low, check_mail, check_market,
-        check_medics, check_occasions, check_off_road, check_onlookers, check_paddleboard,
-        check_parts, check_pass, check_pet, check_phone, check_pile, check_play, check_pool,
-        check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll, check_refresh,
-        check_rejoin, check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
-        check_scooter, check_seaplane, check_session, check_shared, check_shove, check_skateboard,
-        check_skunks, check_slide, check_snakes, check_solid, check_sound, check_spikes,
-        check_spikes_in_traffic, check_sport, check_stands, check_street_things, check_strike,
-        check_stuck, check_sub, check_surf, check_surge, check_swim_lead, check_theft,
-        check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
-        check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
-        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
-        check_window_shot, check_windsurfer, check_works, check_yard_sale,
+        check_medics, check_nature, check_occasions, check_off_road, check_onlookers,
+        check_paddleboard, check_parts, check_pass, check_pet, check_phone, check_pile, check_play,
+        check_pool, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
+        check_refresh, check_rejoin, check_rescue, check_rewind, check_riders, check_rip,
+        check_round, check_sail, check_scooter, check_seaplane, check_session, check_shared,
+        check_shove, check_skateboard, check_skunks, check_slide, check_snakes, check_solid,
+        check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
+        check_street_things, check_strike, check_stuck, check_sub, check_surf, check_surge,
+        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
+        check_town, check_train, check_tram, check_tram_riders, check_truck, check_tunnel,
+        check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
+        check_waves, check_wheel, check_window_shot, check_windsurfer, check_works,
+        check_yard_sale,
     };
 
     #[test]
@@ -1095,6 +1118,14 @@ mod tests {
     fn loose_things_are_lifted_thrown_and_towed_on_avian() {
         let report = check_haul(Box::new(AvianPhysics::new())).unwrap().unwrap();
         assert!(report.threw_m > 4.0 && report.towed_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_world_is_made_the_moon_and_what_is_loose_floats_in_its_sea() {
+        let report = check_nature(|| Box::new(AvianPhysics::new())).unwrap();
+        println!("{report:?}");
+        let afloat = report.afloat.unwrap();
+        assert!(afloat.things >= 5, "{report:?}");
     }
 
     #[test]
