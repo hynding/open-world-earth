@@ -491,6 +491,22 @@ play play-fares "driving" --play street --frame-seconds 0.1 --frames 420 \
     --rule fares.most_ride_m=39
 said play-fares 'play: someone at .*, [0-9]* m from a player, wants a ride' \
     'play: a player drove someone to .* for \$[0-9.]*'
+# Somebody snatches a bag in the street as soon as two people pass each other.
+play play-thief "on foot" --play 34.01835,-118.49927,130 --rule time.fixed_hour=11 \
+    --rule theft.every_minutes=0 --rule theft.snatches_within_m=12 --weather clear \
+    --frame-seconds 0.1 --frames 125
+said play-thief 'play: a thief snatched a bag at'
+# The player walks over the sand with a metal detector until it tells of something.
+play play-detector "on foot" --play beach --rule time.fixed_hour=11 --weather clear \
+    --rule economy.starter_gear=0 --carry metal-detector --frame-seconds 0.1 --frames 300 \
+    --script '100:+w 290:-w'
+said play-detector 'play: a metal detector tells a player of something in the ground'
+# By night skunks are about in town, and one sprays whoever is near.
+play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00Z \
+    --rule time.fixed_hour=19.2 --rule wildlife.density=50 --rule wildlife.skunk_share=1 \
+    --rule skunk.sprays_within_m=60 --weather clear --frame-seconds 0.1 --frames 100
+said play-skunk 'play: a skunk is about [0-9]* m from a player' \
+    'play: a skunk sprayed a player'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
@@ -841,6 +857,30 @@ fi
 echo "  brightness $wet in the rain, $dry in the dry"
 echo "  $(grep -o 'it is 17:.*' "$out/native-play-rain.log" | head -n 1)"
 echo "  $(grep -o '[0-9]* cars are on the roads.*' "$out/native-play-rain.log" | tail -n 1)"
+
+step "living world: low cloud off the sea from under it and over it, and lightning"
+# A June morning on the beach is grey. Over the hills behind it, above the
+# cloud, the same moment is clear, and the brighter for the white below.
+june="--time 2024-06-10T15:30Z --weather marine-layer"
+# shellcheck disable=SC2086
+play play-under-cloud "on foot" --play 34.00985,-118.49862,330 $june \
+    --frame-seconds 0.1 --frames 100
+said play-under-cloud 'play: it is .*: low cloud off the sea'
+# shellcheck disable=SC2086
+play play-over-cloud "in freefall" --play 34.0150,-118.5450,330 --aloft 900 $june \
+    --frame-seconds 0.1 --frames 60
+under="$(brightness "$out/native-play-under-cloud.png")"
+over="$(brightness "$out/native-play-over-cloud.png")"
+if ! awk -v u="$under" -v o="$over" 'BEGIN { exit !(o > u * 1.2) }'; then
+    echo "it is no brighter over the low cloud ($over) than under it ($under)" >&2
+    exit 1
+fi
+echo "  brightness $under under the low cloud, $over over it"
+# Lightning falls at the same moments for everyone: 4.4 seconds in, 2.8 km off.
+play play-lightning "on foot" --play 34.00985,-118.49862,253 --time 2024-02-06T02:05Z \
+    --weather storm --frame-seconds 0.04 --frames 112
+said play-lightning 'earth_viewer: lightning 2\.8 km away'
+echo "  $(grep -o 'lightning .* away' "$out/native-play-lightning.log" | head -n 1)"
 
 step "living world: a scripted scenario, recorded and played back"
 # The scenario's script sets the hour, speaks to the player, pays for each
