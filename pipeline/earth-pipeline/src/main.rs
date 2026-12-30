@@ -329,6 +329,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             })?;
             let mut city = City::new(region.bounds, &ground, &scene);
             city.build_in(&region.styles);
+            city.plant_with(&region.trees);
             city.lies_on_graded_ground();
             city.keep_clear_of(&waters);
             Some(build_city(

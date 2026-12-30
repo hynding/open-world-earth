@@ -75,10 +75,12 @@ and the runtime are in open-world's `docs/adr/`.
 | [0381](0381-sounds-are-decoded-packet-by-packet.md) | Sounds are decoded a packet at a time, and Ogg Vorbis is one of them |
 | [0382](0382-a-mod-with-files-is-a-folder.md) | A mod with files is read from its folder, and one ships |
 | [0400](0400-missions-of-the-first-region.md) | Four missions ship, with invented people at real public places |
-| [0440](0440-the-page-watches-its-pointer.md) | The page looks whether the browser still holds the pointer, and says so when it does not |
 | [0430](0430-styles-come-from-the-neighbourhood.md) | The region file says how often each style of building is met in a neighbourhood |
 | [0431](0431-medians-between-the-halves-of-wide-streets.md) | What lies between the two halves of a wide street is grass with trees |
-| [0470](0470-a-server-keeps-its-world-in-a-folder.md) | A server keeps its world in a folder, and ends in good order when it is asked to stop |
+| [0440](0440-the-page-watches-its-pointer.md) | The page looks whether the browser still holds the pointer, and says so when it does not |
 | [0460](0460-waves-and-leaves-carry-on-by-the-shaders-clock.md) | Waves and leaves carry on by the shader's clock |
 | [0461](0461-the-page-is-built-for-speed.md) | The page is built for speed, apart from what only starts it |
+| [0510](0510-hospitals-police-and-lifeguard-posts.md) | Where the hospitals, the police station and the lifeguards are |
+| [0470](0470-a-server-keeps-its-world-in-a-folder.md) | A server keeps its world in a folder, and ends in good order when it is asked to stop |
+| [0520](0520-which-trees-stand-where.md) | The region file says which trees stand on which street, and which in gardens and parks |
 | [0550](0550-which-buildings-are-walked-into.md) | Which buildings are walked into comes from what the map says they are, with shops first |

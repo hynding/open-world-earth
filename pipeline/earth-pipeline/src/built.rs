@@ -29,6 +29,7 @@ pub mod tunnels;
 pub mod waters;
 pub mod yards;
 
+use crate::region::Planted;
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Heights;
@@ -36,8 +37,7 @@ use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use ow_built::{
     Building, BuiltTile, Crossroads, DOOR_HEIGHT_M, FittingKind, GeoPoint, Hall, LEANS_MOST, Label,
-    LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Standing, Tree, TreeKind, room_places,
-    signed_area_m2,
+    LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Standing, Tree, room_places, signed_area_m2,
 };
 use ow_economy::ShopKind;
 use ow_geo::{GeoRect, TileId};
@@ -705,6 +705,8 @@ struct Way {
     kind: RoadKind,
     width_m: f32,
     points: Vec<Position>,
+    /// What the street is called.
+    name: Option<std::sync::Arc<str>>,
     on_pier: bool,
     /// Whether its traffic all goes the way the points run.
     one_way: bool,
@@ -984,6 +986,8 @@ pub struct City<'a> {
     halls: BTreeMap<usize, Hall>,
     /// How often buildings are in each style, and where.
     styles: Vec<crate::region::StyleMix>,
+    /// Which trees are planted where.
+    tree_mixes: Vec<crate::region::TreeMix>,
     summary: Summary,
 }
 
@@ -1028,6 +1032,7 @@ impl<'a> City<'a> {
             homes: HashSet::new(),
             halls: BTreeMap::new(),
             styles: Vec::new(),
+            tree_mixes: Vec::new(),
             summary: Summary::default(),
         }
     }
@@ -1444,6 +1449,7 @@ impl<'a> City<'a> {
                 },
                 _ => width_m,
             };
+            let street = primary_name(row).map(std::sync::Arc::<str>::from);
             let is_mall = subtype == "road" && class == "pedestrian";
             let shares = bridge_shares(row);
             let tunnels = flagged_shares(row, "is_tunnel");
@@ -1514,6 +1520,7 @@ impl<'a> City<'a> {
                     kind,
                     width_m,
                     points: line,
+                    name: street.clone(),
                     on_pier,
                     one_way,
                     bridges,
@@ -2676,25 +2683,13 @@ impl<'a> City<'a> {
                 if trust < 0.5 || greenness < 5.0 || brightness > 105.0 {
                     continue;
                 }
-                let (kind, height, crown) = match chance(seed, 13) {
-                    c if c < 0.12 => (TreeKind::Palm, 12.0 + 9.0 * chance(seed, 14), 2.0),
-                    c if c < 0.2 => (
-                        TreeKind::Conifer,
-                        9.0 + 8.0 * chance(seed, 14),
-                        2.0 + 1.2 * chance(seed, 15),
-                    ),
-                    _ => (
-                        TreeKind::Broadleaf,
-                        5.5 + 8.0 * chance(seed, 14),
-                        2.2 + 2.3 * chance(seed, 15),
-                    ),
-                };
+                let species = self.species_at(&Planted::Gardens, position, chance(seed, 13));
                 self.trees.push(Tree {
                     point: point(position),
                     base_m: ground - 0.2,
-                    height_m: height as f32,
-                    crown_radius_m: crown as f32,
-                    kind,
+                    height_m: species.height_m(chance(seed, 14)) as f32,
+                    crown_radius_m: species.crown_m(chance(seed, 15)) as f32,
+                    species,
                 });
             }
         }
@@ -3313,6 +3308,7 @@ mod tests {
             kind: RoadKind::Minor,
             width_m: 6.0,
             points: vec![(-118.5, 34.00), (-118.5, 34.10)],
+            name: None,
             on_pier: false,
             one_way: false,
             bridges: Vec::new(),
@@ -3783,6 +3779,7 @@ mod tests {
                 kind: RoadKind::Rail,
                 width_m: 3.0,
                 points: points.to_vec(),
+                name: None,
                 on_pier: false,
                 one_way: true,
                 bridges: vec![span(0, 30.0, 38.0), span(1, 38.0, 30.0)],
