@@ -130,11 +130,14 @@ fn cut(normal: vec3<f32>, position: vec3<f32>, out: f32) -> vec3<f32> {
     let down = dpdy(position);
     let one = cross(down, normal);
     let two = cross(normal, across);
+    // Browsers refuse a shader that takes a slope where some pixels have already returned, so
+    // this comes before anything is decided.
+    let slope = dpdx(out) * one + dpdy(out) * two;
     let area = dot(across, one);
     if abs(area) < 1.0e-12 {
         return normal;
     }
-    var tilt = (dpdx(out) * one + dpdy(out) * two) / area;
+    var tilt = slope / area;
     tilt *= min(1.0, TILTED / max(length(tilt), 0.001));
     return normalize(normal - tilt);
 }

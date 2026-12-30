@@ -84,3 +84,31 @@ impl Plugin for GrainPlugin {
         app.add_plugins(MaterialPlugin::<GroundMaterial>::default());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// A browser refuses a whole shader for this, and the desktop says nothing.
+    #[test]
+    fn no_shader_takes_a_slope_after_some_pixels_have_returned() {
+        let shaders = [
+            ("grain", include_str!("grain.wesl")),
+            ("water", include_str!("water.wesl")),
+        ];
+        for (name, text) in shaders {
+            let code: Vec<&str> = text
+                .lines()
+                .filter_map(|it| it.split("//").next())
+                .collect();
+            for function in code.join("\n").split("\nfn ").skip(1) {
+                let body = function.split("\n}").next().unwrap();
+                let Some((_, after)) = body.split_once("return ") else {
+                    continue;
+                };
+                for slope in ["dpdx(", "dpdy(", "fwidth("] {
+                    let named = function.lines().next().unwrap();
+                    assert!(!after.contains(slope), "{name}: {slope} in {named}");
+                }
+            }
+        }
+    }
+}
