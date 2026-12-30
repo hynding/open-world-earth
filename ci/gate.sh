@@ -922,7 +922,7 @@ if target/debug/earth-server --check-mod "$out/bad.mod" > /dev/null 2> "$out/bad
     exit 1
 fi
 grep -q 'there is no rule trafic.density' "$out/bad-mod.log"
-play play-mod "on foot" --play 34.0113666,-118.4983865,225 --mod skate-plaza --mod quiet-streets \
+play play-mod "on foot" --play 34.0113666,-118.4983865,315 --mod skate-plaza --mod quiet-streets \
     --record "$out/mod.owrp" --frame-seconds 0.1 --frames 200 --script '150:e'
 said play-mod 'mods: skate-plaza 1.0.0 is in use' 'session: Mods in this world: Skate plaza, Quiet streets' \
     'mods: skate-plaza: a board is lent'
@@ -1399,9 +1399,9 @@ play play-water-main "on foot" --play 34.015460,-118.496450,72 --frame-seconds 0
     --frames 150 --weather clear --rule time.fixed_hour=11 \
     --scenario-file scenarios/what-if-water-main.scenario
 said play-water-main 'play: a water main burst [0-9]* m from a player'
-play play-film "on foot" --play 34.016790,-118.49752,133 --frame-seconds 0.1 --frames 160 \
+play play-film "on foot" --play 34.016580,-118.49724,133 --frame-seconds 0.1 --frames 150 \
     --weather clear --rule time.fixed_hour=11 --rule street.film_days_a_week=7 \
-    --rule street.markets=0 --script '100:+w 145:-w'
+    --rule street.markets=0 --script '100:+w 125:-w'
 said play-film 'play: a film crew shoots a scene before [0-9]* people'
 
 step "events: what if a gas main leaked and caught fire"
