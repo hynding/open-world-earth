@@ -488,6 +488,10 @@ play play-find-pad "on foot" --play shop --frame-seconds 0.1 --frames 197 \
         152:pad.left 154:pad.left 156:pad.south 158:pad.right 160:pad.right 162:pad.right
         164:pad.south 166:pad.up 168:pad.left 170:pad.south 172:pad.start'
 said play-find-pad 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
+# Goes through the menu to how the player looks, and chooses other hair, a top and a hat.
+play play-look "on foot" --play 34.01628,-118.49685,135 --weather clear --frame-seconds 0.1 \
+    --rule time.fixed_hour=12.6 --rule street.markets=0 --frames 110 \
+    --script '40:escape 44:9 48:1 52:4 56:8 60:9 64:1 68:2'
 # The player takes out the phone, looks at the weather and calls a cab to the
 # beach, where cabs are not seen to drive.
 play play-phone "on foot" --play shop --frame-seconds 0.1 --frames 300 \
