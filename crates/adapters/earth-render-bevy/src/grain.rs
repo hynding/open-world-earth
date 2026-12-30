@@ -36,10 +36,12 @@ struct GrainUniform {
 pub(crate) struct GroundGrain {
     #[uniform(100)]
     grain: GrainUniform,
+    #[uniform(101)]
+    nearer: Vec4,
 }
 
 impl GroundGrain {
-    pub(crate) fn new(grain: &Grain) -> Self {
+    pub(crate) fn new(grain: &Grain, nearer: Vec4) -> Self {
         let [east, north] = grain.metres_per_uv;
         let [from, to] = grain.fades_m;
         let (long_m, from_u, boards_m) = grain.slabs.map_or((0.0, 0.0, 0.0), |slabs| {
@@ -57,11 +59,16 @@ impl GroundGrain {
                 up: Vec3::from_array(up).extend(foot_m),
                 steep: Vec4::new(steep[0], steep[1], start[0], start[1]),
             },
+            nearer,
         }
     }
 }
 
 impl MaterialExtension for GroundGrain {
+    fn vertex_shader() -> ShaderRef {
+        crate::nearer::SHADER.into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }
@@ -73,6 +80,8 @@ impl MaterialExtension for GroundGrain {
     fn enable_shadows() -> bool {
         false
     }
+
+    crate::nearer::moved_by_shader_alone!();
 }
 
 /// Adds the material and its shader to the application.

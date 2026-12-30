@@ -71,8 +71,8 @@ struct Waves {
     // How many bubbles of the foam in the shallows go into a unit of u and of v, large ones
     // and small ones.
     bubbles: vec4<f32>,
-    // How deep it is where a vertex says 0 and where it says 1, in metres, and what the clock
-    // showed when it was read, in seconds.
+    // How deep it is where a vertex says 0 and where it says 1, in metres, what the clock showed
+    // when it was read, in seconds, and by what share of its distance the surface counts as nearer.
     depths: vec4<f32>,
 };
 
@@ -306,6 +306,8 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     }
     out.world_position += vec4<f32>(out.world_normal * lift * kept, 0.0);
     out.position = position_world_to_clip(out.world_position.xyz);
+    // As in nearer.wesl.
+    out.position.z *= 1.0 + waves.depths.w;
     // The colour carries how much of the swell is kept, and how deep it is, to the pixels.
     @if(VERTEX_COLORS)
     out.color = vec4<f32>(vertex.color.r, 1.0, 1.0, kept);
