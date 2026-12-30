@@ -964,16 +964,16 @@ mod tests {
         check_damage, check_day, check_deck, check_detector, check_dig, check_dock,
         check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_fares,
         check_fence, check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing,
-        check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_handover,
-        check_haul, check_haulout, check_helicopter, check_home, check_horse, check_hurt,
-        check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jobs, check_jump,
-        check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
-        check_landmark, check_laps, check_law, check_lift, check_low, check_mail, check_manners,
-        check_market, check_medics, check_missions, check_nature, check_occasions, check_off_road,
-        check_onlookers, check_orchard, check_paddleboard, check_parking, check_parts, check_pass,
-        check_pet, check_phone, check_pile, check_play, check_pool, check_power_pole,
-        check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_rejoin,
-        check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
+        check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_halls,
+        check_handover, check_haul, check_haulout, check_helicopter, check_home, check_horse,
+        check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jobs,
+        check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
+        check_lamp_shot, check_landmark, check_laps, check_law, check_lift, check_low, check_mail,
+        check_manners, check_market, check_medics, check_missions, check_nature, check_occasions,
+        check_off_road, check_onlookers, check_orchard, check_paddleboard, check_parking,
+        check_parts, check_pass, check_pet, check_phone, check_pile, check_play, check_pool,
+        check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll, check_refresh,
+        check_rejoin, check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
         check_sandcastle, check_scooter, check_seaplane, check_search, check_session, check_shared,
         check_shove, check_skateboard, check_skunks, check_slide, check_snakes, check_solid,
         check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
@@ -1267,6 +1267,12 @@ mod tests {
     fn whoever_loses_the_connection_comes_back_by_themselves() {
         let report = check_rejoin(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.silent_for_s < 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_clinic_and_a_restaurant_are_walked_into_and_used() {
+        let report = check_halls(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.sitting > 0 && report.paid_cents > 0, "{report:?}");
     }
 
     #[test]
