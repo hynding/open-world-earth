@@ -49,5 +49,38 @@ block-styles -118.503 34.008 -118.484 34.024 deco 26 plain 26 spanish 20 contemp
 block-styles -118.500 33.985 -118.476 34.008 plain 26 mid-century 24 contemporary 22 spanish 16 deco 12
 block-styles mid-century 36 plain 24 spanish 20 contemporary 14 deco 6
 
+# Which trees stand where. Streets of their own, from the Urban Forest Master Plan of the City of
+# Santa Monica (2017) and, for Olympic Boulevard, PBS SoCal's guide to flowering trees.
+trees-on Ocean Avenue: mexican-fan-palm 45 canary-island-date-palm 35 canary-island-pine 20
+trees-on Wilshire Boulevard: mexican-fan-palm 1
+trees-on Montana Avenue: indian-laurel-fig 1
+trees-on 4th Street: indian-laurel-fig 1
+trees-on 2nd Street: indian-laurel-fig 1
+trees-on 11th Street: southern-magnolia 1
+trees-on La Mesa Drive: moreton-bay-fig 1
+trees-on Olympic Boulevard: purple-orchid-tree 1
+trees-on San Vicente Boulevard: coral-tree 1
+trees-on Northfield Street: jacaranda 1
+
+# Other streets: each has one species along it, drawn from these. What there is, and how much of
+# it, is near the count of Santa Monica's trees that the US Forest Service published in 2002
+# (cufr47); which street has which is our own draw, not a survey. First the streets by the beach,
+# then Pacific Palisades, whose trees the Palisadian-Post named, and then all others.
+street-trees -118.500 33.980 -118.478 34.0125 mexican-fan-palm 62 canary-island-date-palm 10 indian-laurel-fig 10 lemon-bottlebrush 10 yew-pine 8
+street-trees -118.600 34.030 -118.512 34.130 jacaranda 18 southern-magnolia 16 red-flowering-gum 12 sweetgum 14 western-sycamore 12 camphor-tree 12 canary-island-pine 8 mexican-fan-palm 8
+street-trees mexican-fan-palm 20 indian-laurel-fig 15 southern-magnolia 12 canary-island-date-palm 7 yew-pine 7 camphor-tree 7 jacaranda 9 canary-island-pine 5 deodar-cedar 5 red-flowering-gum 5 sweetgum 5 lemon-bottlebrush 4 queen-palm 3
+
+# Between the two halves of wide streets.
+median-trees coral-tree 1
+
+# Gardens and parks: first Palisades Park along the bluff, which has palms and eucalyptus, and
+# Rustic Canyon with its old forestry station, and then all others, which are our estimate.
+garden-trees -118.4995 34.0117 -118.4958 34.0142 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
+garden-trees -118.5040 34.0142 -118.4982 34.0183 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
+garden-trees -118.5085 34.0183 -118.5026 34.0225 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
+garden-trees -118.5160 34.0225 -118.5071 34.0285 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
+garden-trees -118.517 34.031 -118.504 34.052 blue-gum 45 western-sycamore 25 coast-live-oak 30
+garden-trees tree 24 orange-tree 13 olive 9 coast-live-oak 9 italian-cypress 9 jacaranda 6 mexican-fan-palm 6 queen-palm 6 canary-island-pine 5 southern-magnolia 4 blue-gum 4 deodar-cedar 3 western-sycamore 2
+
 # Names and borders of the whole world, from release 5.1.2 of Natural Earth.
 world natural-earth v5.1.2
