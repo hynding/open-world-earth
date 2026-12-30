@@ -4,7 +4,7 @@
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_functions,
-    mesh_view_bindings::view,
+    mesh_view_bindings::{globals, view},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
@@ -23,6 +23,13 @@ struct Grain {
     // metres up for each metre along; both 0 for a surface without. Then where u and v
     // start, in metres.
     steep: vec4<f32>,
+    // Under the sea: the way up, and in w how high the mesh's own zero is over the sea as it
+    // stands, in metres.
+    sea_up: vec4<f32>,
+    // How many metres one unit of u and of v are there, and where u and v start, in metres.
+    sea_lies: vec4<f32>,
+    // How strongly waves gather the light there: 0 where none of the ground is under the sea.
+    dapples: vec4<f32>,
 };
 
 @group(3) @binding(100) var<uniform> grain: Grain;
@@ -51,10 +58,35 @@ const GULLIES: vec2<f32> = vec2<f32>(3.4, 1.15);
 const CUT: vec4<f32> = vec4<f32>(1.0, 0.3, 0.12, 0.05);
 // The most a cut may tilt the surface.
 const TILTED: f32 = 1.4;
+// The waves that gather sunlight on the floor of the sea: how many of each go into 32 metres to
+// the east and to the south, and how steep each is.
+const RINGS: u32 = 8u;
+const RING: array<vec3<f32>, 8> = array<vec3<f32>, 8>(
+    vec3<f32>(9.0, 14.0, 0.05),
+    vec3<f32>(-17.0, 11.0, 0.055),
+    vec3<f32>(24.0, -13.0, 0.05),
+    vec3<f32>(12.0, 31.0, 0.05),
+    vec3<f32>(-38.0, 19.0, 0.045),
+    vec3<f32>(29.0, 43.0, 0.04),
+    vec3<f32>(-47.0, -36.0, 0.035),
+    vec3<f32>(66.0, 17.0, 0.03),
+);
+const RINGS_REPEAT: f32 = 32.0;
+const GRAVITY: f32 = 9.81;
+// How far water bends light for each unit of slope, and how deep it is, in metres, where the
+// light comes together: at the most, and how soon.
+const BENDS_LIGHT: f32 = 0.25;
+const GATHERS: vec2<f32> = vec2<f32>(3.6, 1.2);
+// How sharp the brightest lines are, how bright they may be, and over how many metres of depth
+// the net is lost.
+const SOFT: f32 = 0.03;
+const BRIGHTEST: f32 = 4.0;
+const NET_LOST: f32 = 11.0;
 // The share of a patch one pixel may cover before the patch starts to be lost,
 // and by which it is gone.
 const LOST_FROM: f32 = 0.3;
 const LOST_BY: f32 = 0.9;
+const TURN: f32 = 6.2831853;
 
 // A number from 0 to 1 for each whole place, the same every time.
 fn chance(place: vec2<f32>) -> f32 {
@@ -93,6 +125,39 @@ fn slab(along: f32, long: f32, tones: f32, pixel: f32) -> f32 {
     let share = clamp((JOINT + half - off) / (2.0 * half), 0.0, 1.0) * min(JOINT / half, 1.0);
     let tone = 1.0 + (chance(vec2<f32>(number, 3.0)) - 0.5) * tones;
     return tone * mix(1.0, IN_JOINT, share);
+}
+
+// How much brighter than most a place on the floor of the sea is, `at` metres east and south
+// under `deep` metres of water, where one pixel covers `pixel` metres. A ray that comes in at a
+// wave is bent by its slope, and where the waves bend many to one place it is bright.
+fn dappled(at: vec2<f32>, deep: f32, pixel: f32) -> f32 {
+    let far = BENDS_LIGHT * GATHERS.x * (1.0 - exp(-deep / GATHERS.y));
+    var turns: array<f32, 8>;
+    var aside = vec2<f32>(0.0);
+    var ring = RING;
+    for (var index = 0u; index < RINGS; index++) {
+        let way = ring[index].xy / RINGS_REPEAT;
+        let long = length(way);
+        // Short waves go more slowly. The clock begins again every hour, so each goes a whole
+        // number of times in that.
+        let rate = round(sqrt(GRAVITY * long / TURN) * 3600.0) / 3600.0;
+        turns[index] = dot(way, at) + 0.37 * f32(index * index) - fract(globals.time * rate);
+        ring[index].z *= 1.0 - smoothstep(0.15, 0.5, pixel * long);
+        aside += ring[index].z * cos(turns[index] * TURN) * way / long;
+    }
+    // From where on the surface the light here comes, nearly.
+    let from_there = far * aside;
+    var gathers = vec3<f32>(0.0);
+    for (var index = 0u; index < RINGS; index++) {
+        let way = ring[index].xy / RINGS_REPEAT;
+        let long = length(way);
+        let turn = turns[index] + dot(way, from_there);
+        let bend = ring[index].z * TURN / long * sin(turn * TURN);
+        gathers += bend * vec3<f32>(way.x * way.x, way.x * way.y, way.y * way.y);
+    }
+    let across = vec3<f32>(1.0, 0.0, 1.0) + far * gathers;
+    let area = across.x * across.z - across.y * across.y;
+    return min(1.0 / sqrt(area * area + SOFT), BRIGHTEST);
 }
 
 struct Bluff {
@@ -226,6 +291,20 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let shown = mix(rock, own, OWN_LEFT) * clamp(0.75 + 0.25 * bright, 0.7, 1.25);
             pbr_input.material.base_color = vec4<f32>(mix(own, shown, bare), 1.0);
             pbr_input.N = tilted;
+        }
+    }
+    @if(VERTEX_UVS_A)
+    if grain.dapples.x > 0.0 {
+        var foot = vec3<f32>(0.0);
+        @if(VERTEX_OUTPUT_INSTANCE_INDEX)
+        foot = mesh_functions::get_world_from_local(in.instance_index)[3].xyz;
+        let deep = -dot(in.world_position.xyz - foot, grain.sea_up.xyz) - grain.sea_up.w;
+        if deep > 0.0 {
+            let lies = in.uv * grain.sea_lies.xy + grain.sea_lies.zw;
+            let much = grain.dapples.x * exp(-deep / NET_LOST);
+            let bright = mix(1.0, dappled(lies, deep, wide), much);
+            pbr_input.material.base_color =
+                vec4<f32>(pbr_input.material.base_color.rgb * bright, 1.0);
         }
     }
     var out: FragmentOutput;
