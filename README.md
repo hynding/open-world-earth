@@ -195,6 +195,13 @@ cab to them, hides where you are, and leaves the group. J marks the place you
 look at for them for three minutes. In the chat, `/g` before a line keeps it
 among friends.
 
+Friends do things together. E beside what one of them drives gets the others in,
+as far as there are seats, and E lets them out again when it is slow. Whoever is
+near a friend who takes a mission on is on it as well, and is paid like them; the
+phone's page of jobs joins one from farther away. The same goes for orders from a
+shop, where what is paid is shared. E beside a friend hands them money or things.
+Whoever drives a friend away from the police is looked for too.
+
 For the browser, build the client and serve it with the tiles beside it:
 
 ```sh

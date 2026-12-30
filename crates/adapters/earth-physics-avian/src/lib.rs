@@ -2026,6 +2026,27 @@ mod tests {
     }
 
     #[test]
+    fn a_friend_rides_along_on_avian() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(AvianPhysics::new()) };
+        let report = ow_runtime::play::check::check_passengers(physics).unwrap();
+        assert!(report.driven_m > 25.0, "{report:?}");
+    }
+
+    #[test]
+    fn friends_do_a_mission_together_on_avian() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(AvianPhysics::new()) };
+        let report = ow_runtime::play::check::check_mission_together(physics).unwrap();
+        assert_eq!(report.paid_cents, [2_000; 2], "{report:?}");
+    }
+
+    #[test]
+    fn friends_share_things_orders_and_trouble_on_avian() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(AvianPhysics::new()) };
+        let report = ow_runtime::play::check::check_friends_share(physics).unwrap();
+        assert!(report.orders >= 3, "{report:?}");
+    }
+
+    #[test]
     fn friends_come_by_invitation_and_find_each_other_on_avian() {
         let physics = || -> Box<dyn PhysicsPort> { Box::new(AvianPhysics::new()) };
         let report = ow_runtime::play::check::check_friends(physics).unwrap();
