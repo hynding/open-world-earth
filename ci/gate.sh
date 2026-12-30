@@ -1563,6 +1563,14 @@ play play-ball "on foot" --play street $alone --carry tennis-ball --frames 300 \
     --script '100:+s 111:-s 111:+a 117:-a 120:e 130:+w 170:-w 190:r'
 said play-ball 'play: the dog brought back what its owner threw'
 
+step "events: pets of several kinds"
+# The player lets a cat, a rabbit and a parrot out of their carriers one after another and walks up the street with
+# all of them.
+play play-pets "on foot" --play street $alone --carry shelter-cat,shelter-rabbit,shelter-parrot,pet-whistle \
+    --frames 200 --script '80:i 84:1 88:1 92:1 96:i 110:+w 150:-w 180:i 184:1'
+said play-pets 'play: a player adopted a cat' 'play: a player adopted a rabbit' 'play: a player adopted a parrot' \
+    'play: a player whistled for their pets, and 3 heed it'
+
 step "events: a game of chess"
 # On the beach by the pier the player walks up to a table and sits down where somebody waits for a game, moves the
 # king's pawn two squares, and is answered.

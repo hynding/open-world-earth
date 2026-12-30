@@ -734,12 +734,12 @@ mod tests {
         check_mail, check_manners, check_market, check_medics, check_meters, check_missions,
         check_nature, check_occasions, check_off_road, check_onlookers, check_orchard,
         check_paddleboard, check_parking, check_parts, check_pass, check_patrol, check_pet,
-        check_phone, check_pile, check_play, check_pool, check_power_pole, check_pursuit,
-        check_quake, check_race, check_ragdoll, check_refresh, check_rejoin, check_rescue,
-        check_rescuers, check_rewind, check_riders, check_rip, check_round, check_sail,
-        check_sandcastle, check_scooter, check_seaplane, check_search, check_session, check_shared,
-        check_shove, check_skateboard, check_skunks, check_slide, check_snakes, check_solid,
-        check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
+        check_pets, check_phone, check_pile, check_play, check_pool, check_power_pole,
+        check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_rejoin,
+        check_rescue, check_rescuers, check_rewind, check_riders, check_rip, check_round,
+        check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
+        check_shared, check_shove, check_skateboard, check_skunks, check_slide, check_snakes,
+        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
         check_stations, check_street_things, check_strike, check_stuck, check_sub, check_surf,
         check_surge, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
         check_tow, check_town, check_train, check_tram, check_tram_riders, check_truck,
@@ -1445,6 +1445,12 @@ mod tests {
             report.people_fell >= 1 && report.moderate_ran >= 1,
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn many_pets_come_along_are_seen_to_and_are_kept_on_rapier() {
+        let report = check_pets(&|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!((report.walked, report.kept), (5, 4), "{report:?}");
     }
 
     #[test]
