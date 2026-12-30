@@ -13,10 +13,10 @@ use avian3d::collider_tree::update_moved_collider_aabbs;
 use avian3d::prelude::{
     AngularDamping, AngularVelocity, Collider, ColliderDensity, CollisionEventsEnabled,
     CollisionStart, ComputedAngularInertia, ComputedCenterOfMass, ComputedMass, ContactGraph,
-    Forces, Friction, Gravity, GravityScale, JointCollisionDisabled, LinearDamping, LinearVelocity, MaxAngularSpeed, MaxLinearSpeed,
-    LockedAxes, MassPropertyHelper, PhysicsPlugins, Position, Restitution, RevoluteJoint,
-    RigidBody, Rotation, Sensor, ShapeCastConfig, Sleeping, SpatialQuery, SpatialQueryFilter,
-    SphericalJoint, SweptCcd, TrimeshFlags, WriteRigidBodyForces,
+    Forces, Friction, Gravity, GravityScale, JointCollisionDisabled, LinearDamping, LinearVelocity,
+    LockedAxes, MassPropertyHelper, MaxAngularSpeed, MaxLinearSpeed, PhysicsPlugins, Position,
+    Restitution, RevoluteJoint, RigidBody, Rotation, Sensor, ShapeCastConfig, Sleeping,
+    SpatialQuery, SpatialQueryFilter, SphericalJoint, SweptCcd, TrimeshFlags, WriteRigidBodyForces,
 };
 use bevy::app::{App, TaskPoolPlugin};
 use bevy::ecs::entity::{Entity, EntityHashMap, EntityHashSet};
