@@ -23,6 +23,7 @@ mod tab_tasks;
 mod web_files;
 mod web_microphone;
 mod web_narrator;
+mod web_pointer;
 mod web_rumble;
 mod web_socket_net;
 mod web_transport_net;
@@ -108,6 +109,18 @@ fn page_matches(query: &str) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let _ = query;
+        false
+    }
+}
+
+/// Whether the page holds the player's pointer just now. Always false outside a browser.
+pub(crate) fn holds_pointer() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::holds_pointer()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
         false
     }
 }

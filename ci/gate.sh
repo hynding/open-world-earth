@@ -464,7 +464,8 @@ said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
 # The same with a gamepad, which spells the word with letters on the screen.
 play play-find-pad "on foot" --play shop --frame-seconds 0.1 --frames 197 \
-    --script '110:+left 127:-left 130:pad.start 132:pad.up 134:pad.up 136:pad.up
+    --script '110:+left 127:-left 128:pad.start 130:pad.down 132:pad.down 134:pad.down
+        136:pad.down
         138:pad.south 142:pad.down 144:pad.left 146:pad.left 148:pad.south 150:pad.up
         152:pad.left 154:pad.left 156:pad.south 158:pad.right 160:pad.right 162:pad.right
         164:pad.south 166:pad.up 168:pad.left 170:pad.south 172:pad.start'

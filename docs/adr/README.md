@@ -69,3 +69,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0320](0320-a-page-that-stops-says-so.md) | A page that stops says so, and saves as it goes |
 | [0321](0321-the-apps-go-back-by-themselves.md) | The apps go back to a server they lost |
 | [0322](0322-saves-reach-the-disk.md) | A saved game reaches the disk before it takes the old one's place |
+| [0440](0440-the-page-watches-its-pointer.md) | The page looks whether the browser still holds the pointer, and says so when it does not |
