@@ -726,12 +726,12 @@ mod tests {
         check_parts, check_pass, check_pet, check_phone, check_pile, check_play, check_pool,
         check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll, check_refresh,
         check_rejoin, check_rescue, check_rewind, check_riders, check_rip, check_round, check_sail,
-        check_scooter, check_seaplane, check_session, check_shared, check_shove, check_skateboard,
-        check_skunks, check_slide, check_snakes, check_solid, check_sound, check_spikes,
-        check_spikes_in_traffic, check_sport, check_stands, check_street_things, check_strike,
-        check_stuck, check_sub, check_surf, check_surge, check_swim_lead, check_theft,
-        check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
-        check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
+        check_sandcastle, check_scooter, check_seaplane, check_session, check_shared, check_shove,
+        check_skateboard, check_skunks, check_slide, check_snakes, check_solid, check_sound,
+        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_street_things,
+        check_strike, check_stuck, check_sub, check_surf, check_surge, check_swim_lead,
+        check_theft, check_thicket, check_tide, check_together, check_tow, check_town, check_train,
+        check_tram, check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
         check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
         check_window_shot, check_windsurfer, check_works, check_yard_sale,
     };
@@ -1206,6 +1206,12 @@ mod tests {
     fn panels_go_up_hold_one_another_and_break() {
         let report = check_carpentry(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.climbed_m > 0.8, "{report:?}");
+    }
+
+    #[test]
+    fn a_sandcastle_is_built_trodden_down_and_taken_by_the_sea() {
+        let report = check_sandcastle(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.castles.finished, 1, "{report:?}");
     }
 
     #[test]
@@ -1736,6 +1742,13 @@ mod tests {
                 "{report:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_world_goes_on_when_its_server_is_started_again() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
+        let report = ow_runtime::play::check::check_lasting(physics).unwrap();
+        assert!(report.dog_within_m < 6.0, "{report:?}");
     }
 
     #[test]

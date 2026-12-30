@@ -1,18 +1,19 @@
 //! Bevy's lit material on something that sways in the wind.
 
+use crate::sea_clock::SeaClock;
 use bevy::asset::embedded_asset;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
-use ow_port_render::{MaterialDesc, SeaDesc};
+use ow_port_render::MaterialDesc;
 
 /// Where the shader is among the files built into the program.
 const SHADER: &str = "embedded://earth_render_bevy/wind.wesl";
 /// The wind that bends things all the way, in metres per second.
 const STRONG_M_S: f32 = 14.0;
 /// How long a leaf takes to swing back and forth in the gusts, and in the
-/// flutter on top of them, in seconds.
+/// flutter on top of them, in seconds: the shader has them too.
 const SWINGS_S: [f64; 2] = [3.1, 1.3];
 
 /// The material of a surface that sways.
@@ -22,9 +23,10 @@ pub(crate) type LeafMaterial = ExtendedMaterial<StandardMaterial, Sway>;
 #[derive(Debug, Clone, Copy, ShaderType, Reflect, PartialEq)]
 struct SwayUniform {
     /// How far the wind pushes a vertex that says 1, in metres along the
-    /// world's axes.
+    /// world's axes; and what the clock showed when the swings were where they are said to
+    /// be, in seconds.
     push: Vec4,
-    /// Where each swing is now, in turns, and how near the camera nothing is
+    /// Where each swing was then, in turns, and how near the camera nothing is
     /// drawn, in metres.
     swings: Vec4,
 }
@@ -46,7 +48,7 @@ pub(crate) fn has_sway(desc: &MaterialDesc) -> bool {
 
 impl Sway {
     /// The sway of a material in the wind as it is.
-    pub(crate) fn new(desc: &MaterialDesc, sea: &SeaDesc) -> Self {
+    pub(crate) fn new(desc: &MaterialDesc, sea: &SeaClock) -> Self {
         let mut sway = Self {
             now: SwayUniform {
                 push: Vec4::ZERO,
@@ -59,10 +61,11 @@ impl Sway {
         sway
     }
 
-    /// Moves it to the wind as it is now.
-    pub(crate) fn set(&mut self, sea: &SeaDesc) {
+    /// Sets it to the wind as it is. From there the shader goes on by its own clock.
+    pub(crate) fn set(&mut self, clock: &SeaClock) {
+        let sea = clock.sea();
         let wind = Vec3::new(sea.wind.x, sea.wind.y, sea.wind.z) / STRONG_M_S;
-        self.now.push = (wind.clamp_length_max(1.0) * self.sway_m).extend(0.0);
+        self.now.push = (wind.clamp_length_max(1.0) * self.sway_m).extend(clock.showed_s());
         // The time is far too large for 32 bits; what is left of a turn is
         // not.
         let [gust, flutter] =
@@ -110,12 +113,12 @@ mod tests {
         };
         assert!(has_sway(&desc) && !has_sway(&MaterialDesc::default()));
         let at = |east_m_s: f32| {
-            let sea = SeaDesc {
+            let sea = ow_port_render::SeaDesc {
                 seconds: 1.0e9,
                 wind: ow_math::Vec3::new(east_m_s, 0.0, 0.0),
-                ..SeaDesc::default()
+                ..ow_port_render::SeaDesc::default()
             };
-            Sway::new(&desc, &sea).now
+            Sway::new(&desc, &SeaClock::set(sea, 0.0, 0.0)).now
         };
         assert_eq!(at(0.0).push, Vec4::ZERO);
         assert!((at(STRONG_M_S / 2.0).push.x - 0.2).abs() < 1e-6);

@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+ctrlc = { version = "3.5", features = ["termination"] }
 ow-port-platform.workspace = true
 ow-port-storage.workspace = true
 ow-port-task.workspace = true

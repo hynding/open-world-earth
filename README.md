@@ -91,6 +91,11 @@ version of the world; a state holds only the layers that differ from
 A game is saved while it is played. In the browser that needs nothing, and
 `?continue` carries on from the newest save; on the desktop add
 `--saves FOLDER`, and `--continue` to carry on. F9 saves at once.
+The game menu (Escape) lists the saved games: go back to any of them, or save
+apart in one of four places that the game never writes over by itself.
+`earth-server --world FOLDER` keeps a server's world the same way, with
+everyone who was in it, their vehicles and dogs, and the server's lists. It is
+saved every minute and when the server is stopped.
 
 While playing, Escape (Start on a gamepad, "Menu" on a touch screen) opens a menu
 that leads to everything: belongings, phone, map, challenges, friends, photos,
