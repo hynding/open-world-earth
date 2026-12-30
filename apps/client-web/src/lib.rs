@@ -63,8 +63,8 @@ mod start {
     use earth_audio_kira::KiraAudio;
     use earth_composition::{
         AUTOSAVE_EVERY_S, ClientAdapters, Connect, EarthOptions, FallbackNet, Following,
-        INVITATION_GAP, NetPort, Reach, Reached, SaveAtHand, ServerBoard, StoragePort, address_of,
-        come_by, keep_saves, keep_saves_at_hand, nowhere, parse_servers, read_aloud, remote_earth,
+        INVITATION_GAP, NetPort, Reached, SaveAtHand, ServerBoard, StoragePort, address_of,
+        come_by, keep_saves_at_hand, nowhere, parse_servers, read_aloud, remote_earth,
         single_player_earth, single_player_test_scene, speak, suit,
     };
     use earth_geodata_pack::open_tiles;
