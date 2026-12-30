@@ -349,6 +349,13 @@ play play-jetpack "on a jetpack" --play beach --frame-seconds 0.1 --frames 200 \
     --script '100:f 105:+space 150:-space 150:+w'
 play play-ride "riding" --play street --frame-seconds 0.1 --frames 220 \
     --script '100:+a 108:-a 112:e 120:+w 145:-w 165:+s 200:-s'
+# A world of the player's own is the Moon, as their settings say: a jump goes six times as
+# high, so that they are still up when the picture is taken two seconds after it.
+mkdir -p "$out/moon"
+printf 'world_gravity_percent 17\nworld_air_percent 0\n' > "$out/moon/settings.txt"
+play play-moon "falling" --play beach --settings "$out/moon" --frame-seconds 0.1 \
+    --frames 102 --script '80:+space 82:-space'
+said play-moon 'play: the laws of the world are changed: gravity 1.62 m/s2, air 0 kg/m3'
 # The boat is moored in the first water deep enough off the beach. The
 # player runs and swims out, trying the boat every three seconds; once it
 # is under way it will not let them out again.
