@@ -86,7 +86,7 @@ with the name of one the world has takes its place. At most 64.
 | `held`, `worn head 0` | It can be held in the hand, or worn |
 | `pack N` | How many are bought at once |
 | `effect eat HEALTH STAMINA` | Used up; a share of health, and seconds of sprinting |
-| `effect light METRES`, `cut`, `dig`, `skateboard`, `gear parachute`, ... | What it does. Without this line, using it only calls the script |
+| `effect light METRES`, `cut`, `dig`, `fell`, `look`, `line`, `skateboard`, `gear parachute`, ... | What it does. Without this line, using it only calls the script |
 | `swing`, `flies`, `strikes`, `fires` | For what is swung, thrown or shot |
 | `sold-by KIND...` | Which shops sell it: general, cafe, sport, hardware, clothing, yard-sale, ... |
 
@@ -97,7 +97,7 @@ colour that is yours to choose:
   `net-launcher`, `cutters`, `sledgehammer`, `wrench`, `skateboard`,
   `fishing-rod`, `surfboard`, `grapnel`, `rope-coil`, `net-bundle`,
   `spike-strip`, `toolbox`, `paint-tin`, `engine-kit`, `brake-kit`, `tyre`,
-  `jerry-can`, `carton`, `crate`
+  `jerry-can`, `carton`, `crate`, `axe`, `binoculars`, `line-launcher`
 - To wear: `sun-hat`, `cycle-helmet`, `cap`, `jacket`, `shirt`, `knee-pads`,
   `snorkel`, `scuba-tank`, `pack`, `jetpack`, `satchel`, `handbag`
 - To eat, drink and carry: `bottle`, `cup`, `sandwich`, `fruit-bag`,
