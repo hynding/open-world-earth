@@ -19,6 +19,7 @@ mod host;
 mod input;
 mod ledger;
 mod lettering;
+mod nearer;
 mod pictures;
 mod platform_port;
 mod relief;

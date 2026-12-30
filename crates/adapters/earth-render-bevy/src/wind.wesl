@@ -26,8 +26,8 @@ struct Sway {
     // How far a vertex that says 1 is pushed, in metres, and what the clock showed when it was
     // read, in seconds.
     push: vec4<f32>,
-    // Where the gusts and the flutter were then, in turns, and how near the
-    // camera nothing is drawn, in metres.
+    // Where the gusts and the flutter were then, in turns, how near the camera
+    // nothing is drawn, in metres, and by what share of its distance the surface counts as nearer.
     swings: vec4<f32>,
 };
 
@@ -56,6 +56,8 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     let bent = LEANS + GUSTS_BY * gust + FLUTTERS_BY * flutter;
     out.world_position += vec4<f32>(sway.push.xyz * share * bent, 0.0);
     out.position = position_world_to_clip(out.world_position.xyz);
+    // As in nearer.wesl.
+    out.position.z *= 1.0 + sway.swings.w;
     @if(VERTEX_UVS_A)
     out.uv = vertex.uv;
     @if(VERTEX_COLORS)

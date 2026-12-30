@@ -33,7 +33,7 @@ pub const SCRIPT_URL: &str = "earth_client_web.js";
 /// another number, and with 0 the page does everything itself.
 pub const MOST_HELPERS: u32 = 2;
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 21] = [
+pub const OPTION_NAMES: [&str; 22] = [
     "view",
     "time",
     "time-rate",
@@ -55,6 +55,7 @@ pub const OPTION_NAMES: [&str; 21] = [
     "weather",
     "weather-seed",
     "rule",
+    "welcome",
 ];
 
 #[cfg(target_arch = "wasm32")]
@@ -213,6 +214,7 @@ mod start {
                     return;
                 }
             }
+            options.receive_newcomers();
             let tiles = query_parameter("tiles").unwrap_or_else(|| DEFAULT_TILES_URL.to_owned());
             let tasks = TabTasks::new();
             // The page and what draws it are on the other cores.

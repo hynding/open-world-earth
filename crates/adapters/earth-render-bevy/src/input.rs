@@ -336,14 +336,9 @@ pub(crate) fn collect_input(
             });
         }
     }
-    for event in buttons.read() {
-        if let Some(button) = pointer_button(event.button) {
-            events.push(InputEvent::PointerButton {
-                button,
-                pressed: event.state == ButtonState::Pressed,
-            });
-        }
-    }
+    // Bevy keeps no order between the kinds of input of a frame. A pointer goes to a place and
+    // is pressed there, so where it went comes first: else a click that has the mouse look
+    // around would turn the view by the whole way to the click.
     for event in motion.read() {
         events.push(InputEvent::PointerMoved {
             dx: event.delta.x,
@@ -355,6 +350,14 @@ pub(crate) fn collect_input(
             x: event.position.x,
             y: event.position.y,
         });
+    }
+    for event in buttons.read() {
+        if let Some(button) = pointer_button(event.button) {
+            events.push(InputEvent::PointerButton {
+                button,
+                pressed: event.state == ButtonState::Pressed,
+            });
+        }
     }
     for event in wheel.read() {
         let scale = if event.unit == MouseScrollUnit::Pixel {
@@ -426,8 +429,8 @@ mod tests {
         assert_ne!(make_of("Wheel", None, None), make_of("Stick", None, None));
     }
 
-    #[test]
-    fn a_window_passes_on_fingers_and_gamepads() {
+    /// An app that does no more than gather input.
+    fn gathering() -> App {
         let mut app = App::new();
         let shared = SharedHandle::new(NullPlatform::new().capabilities(), Viewport::default());
         app.insert_resource(SharedResource(shared))
@@ -443,6 +446,41 @@ mod tests {
             .add_message::<RawGamepadAxisChangedEvent>()
             .add_message::<TouchInput>()
             .add_systems(Update, collect_input);
+        app
+    }
+
+    #[test]
+    fn a_pointer_goes_to_a_place_before_it_is_pressed_there() {
+        let mut app = gathering();
+        let window = app.world_mut().spawn_empty().id();
+        app.world_mut().write_message(MouseMotion {
+            delta: Vec2::new(480.0, 270.0),
+        });
+        app.world_mut().write_message(MouseButtonInput {
+            button: MouseButton::Left,
+            state: ButtonState::Pressed,
+            window,
+        });
+        app.update();
+        let seen = std::mem::take(&mut app.world().resource::<SharedResource>().0.lock().input);
+        assert_eq!(
+            seen,
+            vec![
+                InputEvent::PointerMoved {
+                    dx: 480.0,
+                    dy: 270.0
+                },
+                InputEvent::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: true
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_window_passes_on_fingers_and_gamepads() {
+        let mut app = gathering();
         let pad = app.world_mut().spawn_empty().id();
         app.world_mut().write_message(TouchInput {
             phase: BevyPhase::Canceled,

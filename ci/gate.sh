@@ -331,7 +331,7 @@ play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
 rm -rf "$out/kept-games"
 play play-saved-games "on foot" --play street --frame-seconds 0.1 --frames 260 \
     --saves "$out/kept-games" \
-    --script '110:escape 115:9 117:3 120:1 125:+w 160:-w 165:escape 168:9 171:3 174:2 177:1'
+    --script '110:escape 115:9 117:4 120:1 125:+w 160:-w 165:escape 168:9 171:4 174:2 177:1'
 said play-saved-games 'saves: play: Kept apart'
 said play-saved-games 'saves: play: You are back in the game as it was saved'
 # A steering wheel with pedals that rest at one end is shown to the game in the
@@ -397,6 +397,16 @@ said play-horse 'play: a player got on a horse'
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
+# Somebody new chooses to step in and be shown how to play: they look around, drive the car
+# by the beach, get out, open the menu and the map, take a picture, walk, run and jump.
+rm -rf "$out/first-steps"
+play play-first-steps "on foot" --welcome on --frame-seconds 0.1 --frames 540 \
+    --settings "$out/first-steps" \
+    --script '30:1 112:+right 121:-right 122:+left 128:-left 129:+w 153:-w 155:e 163:+w 300:-w 300:+s 316:-s 350:e 365:escape 370:escape 380:m 385:m 395:p 400:p 410:+down 412:-down 415:+s 440:+shift 470:-shift 470:-s 490:space'
+said play-first-steps 'first step done: Look' 'first step done: Walk' 'first step done: Run' \
+    'first step done: Jump'
+grep -q 'first_step picture' "$out/first-steps/settings.txt" || {
+    echo "play-first-steps: what was learnt is not kept" >&2; exit 1; }
 # The helicopter stands on the open ground behind the start: into it, up
 # with Space, and away over the car park and the beach.
 play play-helicopter "flying a helicopter" --play 34.0105,-118.4985,315 \
@@ -571,6 +581,14 @@ said play-build 'play: a player put up a floor at' 'play: a player put up a wall
 play play-wish "on foot" --play 34.072150,-118.442550,0 --frame-seconds 0.1 --frames 105 \
     --weather clear --rule time.fixed_hour=11 --script '100:e'
 said play-wish 'play: a player tossed a coin into a fountain at'
+# In January the player picks two oranges from a tree in a front garden.
+play play-orange "on foot" --play 34.023917,-118.491298,0 --time 2024-01-20T19:00Z \
+    --frame-seconds 0.1 --frames 118 --weather clear --script '100:e 110:e'
+said play-orange 'play: a player picked an orange'
+# After days of a storm a bank in the canyon comes down, and mud runs over the road.
+play play-mud "on foot" --play 34.031969,-118.517424,159 --frame-seconds 0.1 --frames 420 \
+    --rule time.fixed_hour=12 --weather storm --rule slide.an_hour=5000
+said play-mud 'play: mud runs out over the road at'
 # The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
 play play-sandcastle "on foot" --play beach --frame-seconds 0.1 --frames 236 --weather clear \
     --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry sand-bucket \
@@ -900,6 +918,41 @@ friend_said Fay 'group: You are in a group with Dee'
 friend_said Dee 'group: You are in a group with Fay'
 echo "  $(grep -o 'the way to Ann: .*' "$out/friends-Bo.log" | head -n 1)"
 
+step "dedicated server: a friend rides along, and two take on one mission"
+# Ann gets in the car on the street and Bo gets in beside her. Then, on the beach, Ann takes on
+# a mission with Bo next to her, who is told of it as she is.
+two_friends() {
+    # On $1, Ann does $2 and Bo, who comes by the same link a little later, does $3.
+    target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play "$1" --private \
+        --rule time.fixed_hour=14 < /dev/null > "$out/friends-server.log" 2>&1 &
+    serving=$!
+    trap stop_serving EXIT
+    bans_say "$out/friends-server.log" 'friends come in by'
+    link="$(link_in "$out/friends-server.log")"
+    friend Ann 9041 "$link" 2400 "$2" &
+    first=$!
+    bans_say "$out/friends-server.log" 'lobby: Ann joined'
+    sleep 6
+    friend Bo 9042 "$link" 1500 "$3" &
+    second=$!
+    wait "$first" "$second"
+    stop_serving
+    trap - EXIT
+    if grep '^\[\(warning\|error\)\]' "$out"/friends-{server,Ann,Bo}.log >&2; then
+        echo "friends: problems were reported on $1" >&2
+        exit 1
+    fi
+}
+rm -f "$out"/friends-*.log
+two_friends street '600:+w 600:+d 750:-w 750:-d 780:e' '400:+w 400:+a 450:-w 450:-a 500:e'
+friend_said Ann 'play: now driving'
+friend_said Bo 'play: now riding along'
+friend_said server 'play: a player rides along with a friend'
+two_friends 34.012628,-118.498505,225 '1000:e 1040:1' '1:l'
+friend_said server 'play: a player takes on the mission "The ring in the sand"'
+friend_said server 'play: a player joins the mission of a friend'
+echo "  $(grep -o 'a player takes on the mission.*' "$out/friends-server.log")"
+
 step "dedicated server: a desktop player over UDP on a poor line"
 # Two in a hundred datagrams are lost each way and every one is 40 ms late.
 # What the player presses must still reach the server, whose log says that
@@ -1038,7 +1091,7 @@ step "living world: a run is kept, and watched again another day"
 rm -rf "$out/kept-runs"
 target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
     --settings "$out/kept-runs" --scenario beach-sprint --frame-seconds 0.1 --frames 640 \
-    --script "30:+w 30:+shift 288:-w 292:+left 309:-left 310:pad.rx=-0.4745 312:pad.rx=0 314:+w" \
+    --script "30:+w 30:+shift 293:-w 297:+left 314:-left 315:pad.rx=-0.4745 317:pad.rx=0 319:+w" \
     > "$out/kept-run.log" 2>&1
 grep -q 'challenge: the run of beach-sprint took .*; kept as the best and last' "$out/kept-run.log" ||
     { echo "the sprint was not finished, or its run was not kept" >&2; exit 1; }
@@ -1111,12 +1164,13 @@ fi
 if wanted damage; then
 step "damage: a car brings a tree down in a street of houses, and the game is saved"
 # A young yew pine beside a street stands 75 m ahead of the start, and the way to it is clear.
+# The brakes go on as the tree is reached, well before the next one on the same line.
 # The player gets into the car, drives at it, brakes, backs up to where
 # it fell and gets out.
 rm -f "$out/felled.owsv"
 play play-fell "on foot" --play 34.056231,-118.499993,282 --frame-seconds 0.1 --frames 360 \
-    --save "$out/felled.owsv" \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 215:-w 215:+s 262:-s 262:+space 300:-space 310:e'
+    --rule traffic.parked_share=0 --save "$out/felled.owsv" \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 193:-w 193:+s 262:-s 262:+space 300:-space 310:e'
 said play-fell 'play: a car at [0-9]* m/s brought down a [0-9]* m tree; 1 down in this session' \
     'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again' \
     'play: saved the game to '
@@ -1170,9 +1224,9 @@ said play-breach 'play: a car at [0-9]* m/s broke through the timber wall of a b
 echo "  $(grep -o 'a car at .* broke through.*' "$out/native-play-breach.log")"
 
 step "damage: a car knocks a hydrant off, and water shoots up out of the pipe"
-# A hydrant on the kerb of California Avenue. The car goes over it, stops and backs up
+# A hydrant on the kerb of a street in the Palisades, with no parked cars before it. The car goes over it, stops and backs up
 # until the water is before it.
-play play-hydrant "driving" --play 34.021736,-118.498279,36 --frame-seconds 0.1 --frames 222 \
+play play-hydrant "driving" --play 34.038461,-118.537214,10 --rule traffic.parked_share=0 --frame-seconds 0.1 --frames 222 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 175:-w 175:+s 210:-s 210:+space'
 said play-hydrant 'play: a car at [0-9]* m/s brought down a [0-9]* m hydrant' \
     'play: water shoots out of a broken hydrant'
@@ -1213,7 +1267,10 @@ play play-push "on foot" --play 34.01637,-118.49694,315 --rule traffic.density=0
     --script "103:+w$pushes 300:-w"
 said play-push 'play: a player pushed someone over' \
     'play: an officer set out on foot [0-9]* m from a player' \
-    'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$250.00'
+    'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$[1-9]'
+# Being stopped costs $100 and every push before it $50 more.
+pushed=$(sed '/an officer who set out/q' "$out/native-play-push.log" | grep -c 'a player pushed someone over')
+said play-push "the penalty was \\\$$((100 + 50 * pushed)).00 for pushing people"
 echo "  $(grep -o 'an officer who set out.*' "$out/native-play-push.log")"
 
 step "events: what if there were an earthquake"
@@ -1336,14 +1393,14 @@ said play-yard-sale 'play: a yard sale is held at ' \
 step "events: a street on the last evening of October"
 # Houses are dressed up, and children in costume come along the pavement before the player.
 play play-halloween "on foot" --play 34.032050,-118.497080,108 --weather clear \
-    --frame-seconds 0.1 --frames 45 --rule holiday.every_day=2 \
+    --frame-seconds 0.1 --frames 65 --rule holiday.every_day=2 \
     --rule holiday.house_share=1 --rule holiday.treats_groups=30 \
     --rule time.fixed_hour=18.4 --rule traffic.density=0 --rule traffic.parked_share=0
 said play-halloween 'play: children go from door to door at '
 
 step "events: a street in December"
 play play-december "on foot" --play 34.032540,-118.497230,318 --weather clear \
-    --frame-seconds 0.1 --frames 50 --rule holiday.every_day=3 \
+    --frame-seconds 0.1 --frames 65 --rule holiday.every_day=3 \
     --rule holiday.house_share=1 --rule time.fixed_hour=18.8
 
 step "events: a parade"
@@ -1423,6 +1480,25 @@ play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0
     --frames 170 --rule time.fixed_hour=14 --script '80:e 90:+left 152:-left'
 said play-telescope 'play: a player looks through a telescope for \$1.00'
 
+step "events: a line launcher, an axe, binoculars and a ball for the dog"
+# One end of a line goes to the parked car and the other high up the wall across the pavement, and the winch
+# hangs the car there.
+alone="--weather clear --rule economy.starter_gear=0 --rule time.fixed_hour=14 --rule traffic.density=0
+    --rule traffic.parked_share=0 --frame-seconds 0.1"
+play play-line "on foot" --play street $alone --carry line-launcher --frames 175 \
+    --script '80:+right 83:-right 84:+up 85:-up 87:r 90:+right 92:-right 98:+up 101:-up 110:r 120:q 124:+a 142:-a'
+said play-line 'play: a player shot a line of [0-9]* m between two things'
+# A dozen blows bring a street tree down.
+play play-axe "on foot" --play 34.031433,-118.497671,236 $alone --carry axe --frames 215 \
+    --script '30:+w 40:-w 70:r 79:r 88:r 97:r 106:r 115:r 124:r 133:r 142:r 151:r 160:r 169:r 178:r 187:r 196:r'
+said play-axe 'play: a player felled a tree with an axe'
+play play-binoculars "on foot" --play beach $alone --carry binoculars --frames 100 --script '80:r'
+said play-binoculars 'play: a player looks through binoculars'
+# The player makes friends with the stray, walks up the street with it and throws a ball.
+play play-ball "on foot" --play street $alone --carry tennis-ball --frames 300 \
+    --script '100:+s 111:-s 111:+a 117:-a 120:e 130:+w 170:-w 190:r'
+said play-ball 'play: the dog brought back what its owner threw'
+
 step "events: a game of chess"
 # On the beach by the pier the player walks up to a table and sits down where somebody waits for a game, moves the
 # king's pawn two squares, and is answered.
@@ -1466,6 +1542,14 @@ play play-garage "on foot" --play 34.0307343,-118.4763787,48 --weather clear \
     --script '110:e 120:1 130:0 150:+a 166:-a 180:e 184:+s 200:-s'
 said play-garage "play: the front door of a player's house stands open" \
     'play: a player worked a garage door'
+
+step "events: a player sleeps the night at home"
+# In the same house, late in the evening: whoever is alone in the world sleeps until eight.
+play play-sleep "on foot" --play 34.0307343,-118.4763787,48 --weather clear \
+    --frame-seconds 0.1 --frames 220 --time 2024-06-06T06:00Z \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule economy.starting_money=3000 --script '110:e 120:1 135:5'
+said play-sleep 'play: now asleep at' 'play: everybody slept for 9.9 hours, until 08:00'
 
 step "events: a shop is broken into at night"
 # Up to the wall of a shop that is shut, and through it with a sledgehammer.

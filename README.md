@@ -62,6 +62,14 @@ cargo run -p earth-client -- --play 34.01137,-118.49839,225 --mod skate-plaza  #
 cargo run -p earth-server                        # the world with no window
 ```
 
+Started without asking for a place, the game opens with the ways to begin: go on
+with the saved game, step in and be shown how to play, or step in alone. The
+first steps ask for one thing at a time, from looking around to buying something,
+and show the way where one has to go somewhere. Escape and then 6, "Things to
+do", leaves one out, stops them or takes them up again, and leads to what there is
+to do near by. `welcome off` opens on the view alone, and `welcome on` with the
+list whatever else is asked for.
+
 Drag to move the ground under the pointer and turn the wheel to come nearer to
 it, from space down to a street; the second mouse button, or Shift, goes round
 what is in the middle, and a double click flies nearer. T finds a street, a
@@ -83,14 +91,15 @@ Options, as `--name value` on the desktop or `?name=value` in the browser:
 `view` (a place name: `globe`, `california`, `bay`, `street`, `village`,
 `pier`, `palisades`, `ridge`; or `LAT,LON,HEIGHT[,HEADING,PITCH]`), `time`
 (`2024-09-04T20:30Z`), `time-rate`, `quality` (`low` to `ultra`),
-`fixed-detail`, `tour`, `map`, `map-style` (`satellite`, `street` or
+`fixed-detail`, `welcome`, `tour`, `map`, `map-style` (`satellite`, `street` or
 `terrain`), `no-city`, `no-names` and `state` (a named
 version of the world; a state holds only the layers that differ from
 `base`).
 
 A game is saved while it is played. In the browser that needs nothing, and
-`?continue` carries on from the newest save; on the desktop add
-`--saves FOLDER`, and `--continue` to carry on. F9 saves at once.
+`?continue` carries on from the newest save. The desktop client keeps it in the
+folder `saves` when it is started without asking for a place, or where
+`--saves FOLDER` says, and `--continue` carries on. F9 saves at once.
 The game menu (Escape) lists the saved games: go back to any of them, or save
 apart in one of four places that the game never writes over by itself.
 `earth-server --world FOLDER` keeps a server's world the same way, with
@@ -98,7 +107,7 @@ everyone who was in it, their vehicles and dogs, and the server's lists. It is
 saved every minute and when the server is stopped.
 
 While playing, Escape (Start on a gamepad, "Menu" on a touch screen) opens a menu
-that leads to everything: belongings, phone, map, challenges, friends, photos,
+that leads to everything: belongings, phone, map, things to do, challenges, friends, photos,
 saving, settings and the way out. H lists what can be done just then and with which
 control, and does what is chosen. Every list is chosen from by number, with the
 arrows and Enter, or with the mouse, whose second button goes back. A click in
@@ -194,6 +203,13 @@ Y also says how far friends are and what they do, shows the way to them, calls a
 cab to them, hides where you are, and leaves the group. J marks the place you
 look at for them for three minutes. In the chat, `/g` before a line keeps it
 among friends.
+
+Friends do things together. E beside what one of them drives gets the others in,
+as far as there are seats, and E lets them out again when it is slow. Whoever is
+near a friend who takes a mission on is on it as well, and is paid like them; the
+phone's page of jobs joins one from farther away. The same goes for orders from a
+shop, where what is paid is shared. E beside a friend hands them money or things.
+Whoever drives a friend away from the police is looked for too.
 
 For the browser, build the client and serve it with the tiles beside it:
 
