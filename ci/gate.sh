@@ -1393,14 +1393,14 @@ said play-yard-sale 'play: a yard sale is held at ' \
 step "events: a street on the last evening of October"
 # Houses are dressed up, and children in costume come along the pavement before the player.
 play play-halloween "on foot" --play 34.032050,-118.497080,108 --weather clear \
-    --frame-seconds 0.1 --frames 45 --rule holiday.every_day=2 \
+    --frame-seconds 0.1 --frames 65 --rule holiday.every_day=2 \
     --rule holiday.house_share=1 --rule holiday.treats_groups=30 \
     --rule time.fixed_hour=18.4 --rule traffic.density=0 --rule traffic.parked_share=0
 said play-halloween 'play: children go from door to door at '
 
 step "events: a street in December"
 play play-december "on foot" --play 34.032540,-118.497230,318 --weather clear \
-    --frame-seconds 0.1 --frames 50 --rule holiday.every_day=3 \
+    --frame-seconds 0.1 --frames 65 --rule holiday.every_day=3 \
     --rule holiday.house_share=1 --rule time.fixed_hour=18.8
 
 step "events: a parade"
