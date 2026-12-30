@@ -24,8 +24,9 @@
 // software renderer. Some machines need it: with the system's Vulkan driver
 // the page runs there and its pictures come out empty.
 //
-// Exits non-zero if the page reports an error, shows its failure message, or
-// never prints the awaited line.
+// Exits non-zero if the page reports an error, the browser refuses a shader or
+// anything else of the graphics, the page shows its failure message, or never
+// prints the awaited line.
 import { createServer } from "node:http";
 import { open, readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
@@ -160,6 +161,7 @@ page.on("console", (message) => {
   if (text.includes("earth_viewer") || text.includes("terrain") || text.startsWith("play: ")) {
     lines.push(text);
   }
+  if (text.startsWith("graphics error: ")) errors.push(text);
   if (options["wait-for"] && text.includes(options["wait-for"])) awaited = true;
   if (options["and-for"] && text.includes(options["and-for"])) alsoAwaited = true;
   if (options.until && text.includes(options.until)) reached = true;
@@ -170,10 +172,49 @@ page.on("pageerror", (error) => {
   if (!String(error).includes("Using exceptions for control flow")) errors.push(String(error));
 });
 
+// What the browser says of the graphics it refuses, which it otherwise keeps to itself:
+// a shader that the desktop takes may be refused here.
+await page.addInitScript(() => {
+  if (!globalThis.GPUAdapter) return;
+  const askForDevice = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = async function (description) {
+    const device = await askForDevice.call(this, description);
+    let told = 0;
+    device.addEventListener("uncapturederror", ({ error }) => {
+      told += 1;
+      if (told <= 12) console.error(`graphics error: ${error.message}`);
+    });
+    const makeModule = device.createShaderModule.bind(device);
+    device.createShaderModule = (shader) => {
+      const module = makeModule(shader);
+      module.getCompilationInfo().then(({ messages }) => {
+        for (const { type, lineNum, message } of messages) {
+          if (type !== "error") continue;
+          const before = shader.code.split("\n").slice(Math.max(0, lineNum - 12), lineNum + 2);
+          console.error(`graphics error: shader line ${lineNum}: ${message}\n${before.join("\n")}`);
+        }
+      });
+      return module;
+    };
+    return device;
+  };
+});
+
+// What the page shows in place of the world, if it has stopped.
+const shown = () =>
+  page.evaluate(() => {
+    const element = document.getElementById("message");
+    return element && !element.hidden ? element.textContent : "";
+  });
+
 await page.goto(address);
 if (options["wait-for"] || options["and-for"]) {
   const deadline = Date.now() + waitSeconds * 1000;
-  while (!(awaited && alsoAwaited) && Date.now() < deadline) await page.waitForTimeout(250);
+  while (!(awaited && alsoAwaited) && Date.now() < deadline) {
+    await page.waitForTimeout(250);
+    // Nothing more comes of a world whose graphics were refused.
+    if (errors.length > 0) break;
+  }
   await page.waitForTimeout(settleSeconds * 1000);
 } else {
   await page.waitForTimeout(waitSeconds * 1000);
@@ -187,10 +228,7 @@ if (options["hold-key"] && awaited && alsoAwaited) {
   await page.keyboard.up(options["hold-key"]);
   await page.waitForTimeout(settleSeconds * 1000);
 }
-const message = await page.evaluate(() => {
-  const element = document.getElementById("message");
-  return element && !element.hidden ? element.textContent : "";
-});
+const message = await shown();
 // A software renderer can take many seconds over one heavy frame, and the
 // screenshot waits for a frame.
 await page.screenshot({ path: output, timeout: screenshotSeconds * 1000 });

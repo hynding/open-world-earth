@@ -97,6 +97,10 @@ pub(crate) fn report_panics_to_console() {
     }));
 }
 
+pub(crate) fn report_fault_to_console(what: &str) {
+    web_sys::console::error_1(&JsValue::from_str(what));
+}
+
 pub(crate) fn when_it_panics(act: Box<dyn Fn() + Send + Sync>) {
     std::panic::set_hook(Box::new(move |info| {
         web_sys::console::error_1(&JsValue::from_str(&info.to_string()));

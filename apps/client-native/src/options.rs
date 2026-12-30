@@ -26,6 +26,8 @@ pub(crate) struct Options {
     pub(crate) tiles: String,
     /// Show the phase 0 test scene instead of the Earth.
     pub(crate) test_scene: bool,
+    /// A mod to look over in place of playing.
+    pub(crate) check_mod: Option<String>,
     /// Draw with the thin renderer in place of Bevy: off screen, the
     /// world viewer only, to one picture.
     pub(crate) thin_renderer: bool,
@@ -124,6 +126,9 @@ usage: earth-client [options]
                                              ships by its name, over the world;
                                              may be given more than once. See
                                              docs/modding.md
+  --check-mod FILE                           say what a mod and its files hold
+                                             and what is wrong with them, then
+                                             close
   --rules FILE                               rules of the simulation, one
                                              `name value` to a line
   --record FILE                              save a recording of the play
@@ -218,6 +223,7 @@ and, each with -- in front:";
             script: Vec::new(),
             tiles: Self::DEFAULT_TILES.to_owned(),
             test_scene: false,
+            check_mod: None,
             thin_renderer: false,
             headless: false,
             record_path: None,
@@ -284,6 +290,7 @@ and, each with -- in front:";
                 }
                 "--tiles" => options.tiles = value()?.clone(),
                 "--test-scene" => options.test_scene = true,
+                "--check-mod" => options.check_mod = Some(value()?.clone()),
                 "--renderer" => {
                     options.thin_renderer = match value()?.as_str() {
                         "bevy" => false,
@@ -395,7 +402,7 @@ and, each with -- in front:";
                 }
                 "--mod" => options
                     .earth
-                    .add_mod_named(value()?, |file| std::fs::read_to_string(file))
+                    .add_mod_named(value()?, |file| std::fs::read(file))
                     .map_err(|problem| format!("--mod: {problem}"))?,
                 "--rules" => {
                     let file = value()?;

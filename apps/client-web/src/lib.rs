@@ -72,8 +72,8 @@ mod start {
         ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebFiles, WebMicrophone,
         WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, escaped, is_in_a_page,
         page_fragment, page_is_to_be_calm, page_is_to_stand_out, page_language, page_link, probe,
-        query_parameter, report_panics_to_console, require_webgpu, show_message, show_way_on,
-        when_it_panics, when_the_page_leaves,
+        query_parameter, report_fault_to_console, report_panics_to_console, require_webgpu,
+        show_message, show_way_on, when_it_panics, when_the_page_leaves,
     };
     use earth_render_bevy::{BevyHostConfig, bevy_adapters};
     use ow_port_net::ServerAddress;
@@ -333,7 +333,8 @@ mod start {
         let hand = at_hand.clone();
         when_the_page_leaves(Box::new(move || store_what_is_at_hand(&hand)));
         let hand = at_hand.clone();
-        host.when_drawing_stops(Box::new(move |_| {
+        host.when_drawing_stops(Box::new(move |why| {
+            report_fault_to_console(&format!("drawing stopped: {why}"));
             store_what_is_at_hand(&hand);
             say_it_stopped(
                 "The browser stopped drawing the world. This can happen when the graphics \

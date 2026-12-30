@@ -212,6 +212,22 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Some(file) = &options.check_mod {
+        let mut audio = KiraAudio::new();
+        let (about, outcome) = earth_composition::mods::tell_of_mod(
+            file,
+            |file| std::fs::read(file),
+            Some(&mut audio),
+        );
+        let _ = writeln!(std::io::stdout(), "{about}");
+        return match outcome {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(problem) => {
+                let _ = writeln!(std::io::stderr(), "{problem}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if let (true, Some(folder)) = (options.carry_on, &options.saves) {
         let words = options
             .earth

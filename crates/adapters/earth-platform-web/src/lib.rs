@@ -351,6 +351,14 @@ pub fn report_panics_to_console() {
     browser::report_panics_to_console();
 }
 
+/// Writes a fault to the browser's console, for whoever looks into it. Does nothing elsewhere.
+pub fn report_fault_to_console(what: &str) {
+    #[cfg(target_arch = "wasm32")]
+    browser::report_fault_to_console(what);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = what;
+}
+
 #[cfg(test)]
 mod tests {
     use super::{escaped, parse_query, query_with};

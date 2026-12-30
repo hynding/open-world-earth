@@ -32,6 +32,8 @@ pub(crate) enum RenderCommand {
     SetCamera(CameraDesc),
     SetEnvironment(EnvironmentDesc),
     SetSea(SeaDesc),
+    /// The share of the window's dots along each side that the scene is drawn with.
+    SetSharpness(f32),
     SetOrigin(DVec3),
     TakePicture(PathBuf),
 }

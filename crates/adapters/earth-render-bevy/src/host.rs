@@ -9,9 +9,11 @@ use crate::input::collect_input;
 use crate::lettering::LetteringPlugin;
 use crate::pictures::Album;
 use crate::platform_port::BevyPlatform;
+use crate::relief::ReliefPlugin;
 use crate::render_port::BevyRender;
 use crate::rumble::shake_gamepads;
 use crate::shared::SharedHandle;
+use crate::sharpness::{Sharpness, sharpen};
 use crate::sky::SkyPlugin;
 use crate::smoothing::SmoothingPlugin;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
@@ -212,6 +214,7 @@ impl HostPort for BevyHost {
             .add_plugins(SmoothingPlugin)
             .add_plugins(GrainPlugin)
             .add_plugins(WindPlugin)
+            .add_plugins(ReliefPlugin)
             .add_plugins(SkyPlugin)
             .insert_resource(SharedResource(shared))
             .insert_resource(Handler(Mutex::new(handler)))
@@ -221,6 +224,7 @@ impl HostPort for BevyHost {
             .insert_resource(CaptureState::new(config.capture))
             .init_resource::<Mirror>()
             .init_resource::<UiPool>()
+            .init_resource::<Sharpness>()
             .add_systems(Startup, probe_renderer)
             .add_systems(
                 Update,
@@ -229,7 +233,7 @@ impl HostPort for BevyHost {
                     sync_window,
                     run_frame,
                     shake_gamepads,
-                    apply_commands,
+                    (apply_commands, ApplyDeferred, sharpen).chain(),
                     apply_ui,
                     capture_frame,
                 )

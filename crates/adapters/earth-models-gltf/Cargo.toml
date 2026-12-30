@@ -1,0 +1,22 @@
+[package]
+name = "earth-models-gltf"
+description = "The model port: binary glTF 2.0 files read within limits, behind the gltf library."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-port-codec.workspace = true
+ow-port-models.workspace = true
+ow-port-render.workspace = true
+gltf.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-null.workspace = true
+
+[lints]
+workspace = true

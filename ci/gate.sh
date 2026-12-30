@@ -432,6 +432,10 @@ said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
 play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1 \
     --frames 160 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
+# Down from the edge of a roof in the Palisades by the hands.
+play play-hang "climbing" --play 34.04575,-118.52560,225 --aloft 25 --frame-seconds 0.05 \
+    --frames 365 --script '150:+w 215:+c' --rule character.safe_landing_speed_m_s=60 \
+    --rule conflict.fall_knock_m_s=60 --rule time.fixed_hour=11 --weather clear
 # Onto the foot of an escalator at Expo/Bundy station, which carries them up.
 play play-escalator "on foot" --play 34.031585,-118.453489,76 --frame-seconds 0.1 \
     --frames 190 --script '100:+w 125:-w' --rule time.fixed_hour=11 --weather clear
@@ -919,7 +923,7 @@ if target/debug/earth-server --check-mod "$out/bad.mod" > /dev/null 2> "$out/bad
     exit 1
 fi
 grep -q 'there is no rule trafic.density' "$out/bad-mod.log"
-play play-mod "on foot" --play 34.0113666,-118.4983865,225 --mod skate-plaza --mod quiet-streets \
+play play-mod "on foot" --play 34.0113666,-118.4983865,315 --mod skate-plaza --mod quiet-streets \
     --record "$out/mod.owrp" --frame-seconds 0.1 --frames 200 --script '150:e'
 said play-mod 'mods: skate-plaza 1.0.0 is in use' 'session: Mods in this world: Skate plaza, Quiet streets' \
     'mods: skate-plaza: a board is lent'
@@ -1120,7 +1124,7 @@ play play-quake "on foot" --play 34.015460,-118.496450,301 --frame-seconds 0.1 -
     --scenario-file scenarios/what-if-earthquake.scenario --save "$out/shaken.owsv" \
     --script '230:+d 264:-d 264:+a 298:-a'
 said play-quake 'play: an earthquake of magnitude 6.7 began 10 km below the players' \
-    'play: the earthquake is over: [1-9][0-9]* wall sections have come down in this session' \
+    'play: the earthquake is over: [1-9][0-9]* wall sections and [0-9]* whole buildings have come down in this session' \
     'earth_viewer: [1-9][0-9]* things in the world are not as built' \
     'play: saved the game to '
 echo "  $(grep -o 'an earthquake of magnitude .*' "$out/native-play-quake.log")"
@@ -1231,6 +1235,44 @@ play play-yard-sale "on foot" --play 34.031726,-118.498423,141 --weather clear \
 said play-yard-sale 'play: a yard sale is held at ' \
     'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left'
 
+step "events: a street on the last evening of October"
+# Houses are dressed up, and children in costume come along the pavement before the player.
+play play-halloween "on foot" --play 34.032050,-118.497080,108 --weather clear \
+    --frame-seconds 0.1 --frames 45 --rule holiday.every_day=2 \
+    --rule holiday.house_share=1 --rule holiday.treats_groups=30 \
+    --rule time.fixed_hour=18.4 --rule traffic.density=0 --rule traffic.parked_share=0
+said play-halloween 'play: children go from door to door at '
+
+step "events: a street in December"
+play play-december "on foot" --play 34.032540,-118.497230,318 --weather clear \
+    --frame-seconds 0.1 --frames 50 --rule holiday.every_day=3 \
+    --rule holiday.house_share=1 --rule time.fixed_hour=18.8
+
+step "events: a parade"
+# On 4 July flags, drums and floats go along the Third Street Promenade.
+play play-parade "on foot" --play 34.015850,-118.496300,138 --weather clear \
+    --frame-seconds 0.1 --frames 60 --rule holiday.every_day=1 --rule time.fixed_hour=11
+said play-parade 'play: a parade goes at '
+
+step "events: a beach clean-up and a wedding"
+play play-clean-up "on foot" --play 34.009830,-118.498780,255 --weather clear \
+    --frame-seconds 0.1 --frames 80 --rule time.fixed_hour=10 \
+    --rule beach.clean_up_days_a_week=7
+said play-clean-up 'play: people clean the beach at '
+play play-wedding "on foot" --play 34.010000,-118.498790,205 --weather clear \
+    --frame-seconds 0.1 --frames 60 --time 2024-09-23T22:00Z --rule time.fixed_hour=17.6 \
+    --rule beach.wedding_days_a_week=7
+said play-wedding 'play: people marry on the beach at '
+
+step "events: a wallet somebody drops"
+# The player walks up to it and picks it up, and is told whose it is.
+play play-wallet "on foot" --play 34.01628,-118.49685,5 --weather clear \
+    --frame-seconds 0.1 --frames 110 --rule time.fixed_hour=11 --rule street.markets=0 \
+    --rule finds.not_before_s=0 --rule finds.wallet_every_s=2 \
+    --script '60:+w 80:-w 100:e'
+said play-wallet 'play: somebody drops a wallet at ' \
+    'play: a player is told: The wallet of '
+
 step "events: a mail carrier"
 # In the morning somebody brings the mail to the houses of the street the player stands in.
 play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
@@ -1257,8 +1299,9 @@ said play-leaves-home 'play: somebody comes out of their house, at '
 step "events: a street sweeper"
 # Two working days after the bins a sweeper goes along the streets with houses.
 play play-sweeper "on foot" --play 34.031400,-118.497820,300 --weather clear \
-    --frame-seconds 0.1 --frames 60 --rule time.fixed_hour=10 \
-    --rule collection.days_a_week=0 --rule collection.swept_days_a_week=7
+    --frame-seconds 0.1 --frames 250 --rule time.fixed_hour=10 \
+    --rule collection.days_a_week=0 --rule collection.swept_days_a_week=7 \
+    --rule collection.sweepers_apart_m=60
 said play-sweeper 'play: a street sweeper is on its round at '
 
 step "events: window cleaners"
@@ -1272,7 +1315,7 @@ said play-cleaners 'play: window cleaners are at work at '
 step "events: a coin telescope"
 # At the end of the pier a dollar opens the telescope, and moving steps back from it.
 play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0.1 \
-    --frames 170 --rule time.fixed_hour=14 --script '80:e'
+    --frames 170 --rule time.fixed_hour=14 --script '80:e 90:+left 152:-left'
 said play-telescope 'play: a player looks through a telescope for \$1.00'
 
 step "events: a game of chess"
@@ -1357,13 +1400,13 @@ play play-water-main "on foot" --play 34.015460,-118.496450,72 --frame-seconds 0
     --frames 150 --weather clear --rule time.fixed_hour=11 \
     --scenario-file scenarios/what-if-water-main.scenario
 said play-water-main 'play: a water main burst [0-9]* m from a player'
-play play-film "on foot" --play 34.016790,-118.49752,340 --frame-seconds 0.1 --frames 125 \
+play play-film "on foot" --play 34.016580,-118.49724,133 --frame-seconds 0.1 --frames 150 \
     --weather clear --rule time.fixed_hour=11 --rule street.film_days_a_week=7 \
-    --rule street.markets=0 --script '100:+w 108:-w'
+    --rule street.markets=0 --script '100:+w 125:-w'
 said play-film 'play: a film crew shoots a scene before [0-9]* people'
 
 step "events: what if a gas main leaked and caught fire"
-play play-gas "on foot" --play 34.015460,-118.496450,72 --frame-seconds 0.1 \
+play play-gas "on foot" --play 34.015460,-118.496450,224 --frame-seconds 0.1 \
     --frames 200 --weather clear --rule time.fixed_hour=11 \
     --scenario-file scenarios/what-if-gas-leak.scenario
 said play-gas 'play: a gas main leaks at' 'play: the gas out of a main has caught fire'
