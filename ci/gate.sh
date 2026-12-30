@@ -571,6 +571,14 @@ said play-build 'play: a player put up a floor at' 'play: a player put up a wall
 play play-wish "on foot" --play 34.072150,-118.442550,0 --frame-seconds 0.1 --frames 105 \
     --weather clear --rule time.fixed_hour=11 --script '100:e'
 said play-wish 'play: a player tossed a coin into a fountain at'
+# In January the player picks two oranges from a tree in a front garden.
+play play-orange "on foot" --play 34.023917,-118.491298,0 --time 2024-01-20T19:00Z \
+    --frame-seconds 0.1 --frames 118 --weather clear --script '100:e 110:e'
+said play-orange 'play: a player picked an orange'
+# After days of a storm a bank in the canyon comes down, and mud runs over the road.
+play play-mud "on foot" --play 34.04540,-118.52780,0 --frame-seconds 0.1 --frames 420 \
+    --rule time.fixed_hour=12 --weather storm --rule slide.an_hour=5000
+said play-mud 'play: mud runs out over the road at'
 # The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
 play play-sandcastle "on foot" --play beach --frame-seconds 0.1 --frames 236 --weather clear \
     --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry sand-bucket \
