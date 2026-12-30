@@ -620,6 +620,12 @@ said play-build 'play: a player put up a floor at' 'play: a player put up a wall
 play play-wish "on foot" --play 34.072150,-118.442550,0 --frame-seconds 0.1 --frames 105 \
     --weather clear --rule time.fixed_hour=11 --script '100:e'
 said play-wish 'play: a player tossed a coin into a fountain at'
+# The player gets out of the car at a parking meter, walks round to it and pays for an hour.
+play play-meter "on foot" --play 34.017256,-118.496134,136 --frame-seconds 0.1 --frames 205 \
+    --weather clear --rule time.fixed_hour=12 --rule traffic.density=0 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 140:e
+              144:+w 157:-w 157:+d 172:-d 172:+s 185:-s 188:e'
+said play-meter 'play: a player paid $2.00 at a parking meter'
 # In January the player picks two oranges from a tree in a front garden.
 play play-orange "on foot" --play 34.023917,-118.491298,0 --time 2024-01-20T19:00Z \
     --frame-seconds 0.1 --frames 118 --weather clear --script '100:e 110:e'
