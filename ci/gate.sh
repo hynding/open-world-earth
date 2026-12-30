@@ -474,6 +474,18 @@ said play-shop 'play: around the players [1-9][0-9]* shops have their doors open
     'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left' \
     'play: money is now \$'
 echo "  $(grep -o 'a player bought .*' "$out/native-play-shop.log" | tail -n 1)"
+# The third page of the counter: orders for people's front doors, customers to
+# serve, and the shop itself.
+play play-orders "on foot" --play shop --frame-seconds 0.1 --frames 175 \
+    --rule time.fixed_hour=12.6 --script '110:+w 127:-w 135:e 145:9 152:9 158:1'
+said play-orders 'play: a player set out with [1-9] orders* over [0-9]* m'
+play play-own-shop "on foot" --play shop --frame-seconds 0.1 --frames 185 \
+    --rule time.fixed_hour=12.6 --rule economy.starting_money=5000 \
+    --script '110:+w 127:-w 135:e 145:9 152:9 160:3'
+said play-own-shop 'play: a player bought a shop for \$[0-9.]*'
+play play-serve "on foot" --play shop --frame-seconds 0.1 --frames 285 \
+    --rule time.fixed_hour=12.6 --script '110:+w 127:-w 135:e 145:9 152:9 158:2 240:1 250:1'
+said play-serve 'play: money is now \$25[1-9]'
 # The player turns round, types the name of a kind of place and is shown
 # the way to the nearest one.
 play play-find "on foot" --play shop --frame-seconds 0.1 --frames 165 \
