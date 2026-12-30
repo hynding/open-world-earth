@@ -848,6 +848,8 @@ impl EarthOptions {
         if self.city {
             config.lifeguard_posts = crate::places::lifeguard_posts();
         }
+        config.bus_lines = crate::transit::bus_lines();
+        config.tram_stations = crate::transit::tram_stations();
         if self.city {
             config.missions = crate::missions::shipped_missions();
         }
