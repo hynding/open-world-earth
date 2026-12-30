@@ -1232,7 +1232,10 @@ play play-push "on foot" --play 34.01637,-118.49694,315 --rule traffic.density=0
     --script "103:+w$pushes 300:-w"
 said play-push 'play: a player pushed someone over' \
     'play: an officer set out on foot [0-9]* m from a player' \
-    'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$250.00'
+    'play: an officer who set out [0-9]* m away reached a player after [0-9]* s; the penalty was \$[1-9]'
+# Being stopped costs $100 and every push before it $50 more.
+pushed=$(sed '/an officer who set out/q' "$out/native-play-push.log" | grep -c 'a player pushed someone over')
+said play-push "the penalty was \\\$$((100 + 50 * pushed)).00 for pushing people"
 echo "  $(grep -o 'an officer who set out.*' "$out/native-play-push.log")"
 
 step "events: what if there were an earthquake"
