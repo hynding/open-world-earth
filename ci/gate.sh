@@ -1531,6 +1531,13 @@ play play-gym "on foot" --play 34.017887,-118.490265,-45 --weather clear --frame
     --script '100:+w 118:-w 125:+d 132:-d 145:e 155:1'
 said play-gym 'play: a player paid \$12.00 at a gym'
 
+step "events: asking people things in a library"
+# Somebody who sits reading there is asked what goes on, then where the pier is in the player's own words.
+play play-asking "on foot" --play 34.014552,-118.463460,-36 --weather clear --frame-seconds 0.1 \
+    --frames 260 --rule time.fixed_hour=12 --rule traffic.density=0 \
+    --script '100:+w 125:-w 140:e 150:3 160:3 170:8 180:p 183:i 186:e 189:r 195:enter'
+said play-asking 'play: a player says something to somebody in their own words'
+
 step "events: a coin telescope"
 # At the end of the pier a dollar opens the telescope, and moving steps back from it.
 play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0.1 \

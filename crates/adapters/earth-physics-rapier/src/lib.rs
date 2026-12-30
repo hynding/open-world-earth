@@ -716,12 +716,12 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout,
-        check_blast, check_block, check_boat_deck, check_body_lead, check_breach, check_breakdown,
-        check_bridge, check_brigade, check_broken_landmark, check_bucket, check_bus,
-        check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel, check_carpentry,
-        check_charging, check_climb, check_collapse, check_collection, check_collide,
-        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        CROWD, check_along, check_animals, check_apart, check_asking, check_bench, check_berth,
+        check_blackout, check_blast, check_block, check_boat_deck, check_body_lead, check_breach,
+        check_breakdown, check_bridge, check_brigade, check_broken_landmark, check_bucket,
+        check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel,
+        check_carpentry, check_charging, check_climb, check_collapse, check_collection,
+        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
         check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
         check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
         check_escalator, check_far_rescue, check_fares, check_felling, check_fence,
@@ -1072,6 +1072,12 @@ mod tests {
     fn whoever_loses_the_connection_comes_back_by_themselves() {
         let report = check_rejoin(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.silent_for_s < 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn people_in_a_clinic_answer_what_they_are_asked() {
+        let report = check_asking(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.typed == 5 && report.answered > 12, "{report:?}");
     }
 
     #[test]
