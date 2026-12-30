@@ -1133,7 +1133,7 @@ step "damage: a car brings a tree down in a street of houses, and the game is sa
 # it fell and gets out.
 rm -f "$out/felled.owsv"
 play play-fell "on foot" --play 34.056231,-118.499993,282 --frame-seconds 0.1 --frames 360 \
-    --save "$out/felled.owsv" \
+    --rule traffic.parked_share=0 --save "$out/felled.owsv" \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 215:-w 215:+s 262:-s 262:+space 300:-space 310:e'
 said play-fell 'play: a car at [0-9]* m/s brought down a [0-9]* m tree; 1 down in this session' \
     'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again' \
