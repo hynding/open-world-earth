@@ -272,9 +272,11 @@ impl EarthOptions {
                                              tutorial-swimming,
                                              tutorial-driving, or one of
                                              those in scenarios/ by its name,
-                                             such as pier-triathlon; one that
-                                             has a start of its own needs no
-                                             play option
+                                             such as pier-triathlon, or in
+                                             missions/, such as
+                                             ring-in-the-sand; one that has a
+                                             start of its own needs no play
+                                             option
   arcade                                     quicker, more forgiving rules
   aloft METRES                               start the player this high over
                                              the ground, already falling
@@ -427,7 +429,8 @@ impl EarthOptions {
                 self.scenario = built_in(value)
                     .or_else(|| shipped_scenario(value))
                     .ok_or_else(|| {
-                        let shipped: Vec<&str> = SHIPPED.iter().map(|(name, _)| *name).collect();
+                        let shipped = SHIPPED.iter().chain(&crate::missions::MISSIONS);
+                        let shipped: Vec<&str> = shipped.map(|(name, _)| *name).collect();
                         format!(
                             "scenario is free-play, tutorial-on-foot, tutorial-swimming, \
                              tutorial-driving, {}, not {value:?}",
@@ -778,6 +781,9 @@ impl EarthOptions {
         config.landmarks = self.landmarks();
         config.courts = crate::places::volleyball_courts();
         config.cab_stops = crate::places::cab_stops();
+        if self.city {
+            config.missions = crate::missions::shipped_missions();
+        }
         config.stables = crate::places::stables();
         config.sea_routes = crate::places::sea_routes();
         config.telescopes = crate::places::telescopes();
@@ -1064,6 +1070,7 @@ mod tests {
     #[test]
     fn a_saved_game_moves_the_start_and_the_clock_to_its_own() {
         let save = SaveGame {
+            missions: Default::default(),
             in_use: Vec::new(),
             errand: None,
             regard: Vec::new(),

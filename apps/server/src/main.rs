@@ -58,8 +58,8 @@ usage: earth-server [--frames N]
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
        earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian]
-       earth-server --attempt SCENARIO [--record FILE] [--tiles FOLDER]
-                    [--play START] [--physics rapier|avian]
+       earth-server --attempt SCENARIO [--ending NAME] [--record FILE]
+                    [--tiles FOLDER] [--play START] [--physics rapier|avian]
        earth-server --check-mod FILE
        earth-server --list-rules
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
@@ -116,6 +116,7 @@ usage: earth-server [--frames N]
   --attempt SCENARIO
                    have an automatic player attempt a scenario, a file or the
                    name of one that ships, and say how long each step took
+  --ending NAME    which of its endings it goes to, for a mission
   --record FILE    keep a recording of the attempt
   --day START      let 24 hours pass around a player standing at a start
                    (street, beach, village, bluff, stables, airport, shop) or LAT,LON
@@ -163,6 +164,8 @@ enum Mode {
         tiles: String,
         /// The file the recording is written to, if it is kept.
         record: Option<String>,
+        /// Which ending of a mission it goes to.
+        ending: Option<String>,
     },
     /// Watch a day pass.
     Day {
@@ -485,6 +488,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut replay = None;
     let mut attempt = false;
     let mut record = None;
+    let mut ending = None;
     let mut physics = None;
     let mut day = false;
     let mut tiles = DEFAULT_TILES.to_owned();
@@ -521,6 +525,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                 attempt = true;
             }
             "--record" => record = Some(value()?.clone()),
+            "--ending" => ending = Some(value()?.clone()),
             "--listen" => listen = Some(value()?.clone()),
             "--name" => name = value()?.clone(),
             "--encrypt" => encrypt = true,
@@ -599,7 +604,18 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     if record.is_some() && !attempt {
         return Err("--record is for an attempt: give --attempt too".to_owned());
     }
+    if ending.is_some() && !attempt {
+        return Err("--ending is for an attempt: give --attempt too".to_owned());
+    }
     if attempt {
+        if earth.scenario.is_mission() != ending.is_some() {
+            let endings = &earth.scenario.plot.endings;
+            let endings: Vec<&str> = endings.iter().map(|it| it.id.as_str()).collect();
+            return Err(match endings.as_slice() {
+                [] => "--ending is for a mission, and that is none".to_owned(),
+                ids => format!("a mission needs --ending, one of {}", ids.join(", ")),
+            });
+        }
         if listen.is_some() || replay.is_some() || day {
             return Err("--attempt cannot be given with --listen, --replay or --day".to_owned());
         }
@@ -610,6 +626,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             earth: Box::new(earth),
             tiles,
             record,
+            ending,
         });
     }
     if let Some(listen) = listen {
@@ -808,6 +825,44 @@ fn attempt(earth: &EarthOptions, tiles: &str, record: Option<String>) -> Result<
     }
 }
 
+/// Has the automatic player go through a mission to one of its endings and
+/// says how it went.
+fn attempt_ending(
+    earth: &EarthOptions,
+    tiles: &str,
+    ending: &str,
+    record: Option<String>,
+) -> Result<(), String> {
+    let (seen, recording) =
+        earth_composition::attempt_ending(earth, headless(tiles), ending, ATTEMPT_AT_MOST_S)?;
+    let mut out = std::io::stdout();
+    for failure in &seen.failures {
+        let _ = writeln!(out, "it went wrong: {failure}");
+    }
+    for (seconds, text) in &seen.steps {
+        let _ = writeln!(out, "{seconds:>7.1} s  {text}");
+    }
+    if let Some(file) = record {
+        std::fs::write(&file, &recording).map_err(|error| format!("{file}: {error}"))?;
+        let _ = writeln!(out, "recorded in {file}: {} bytes", recording.len());
+    }
+    match seen.ended {
+        Some((seconds, came_to)) if came_to == ending => {
+            let _ = writeln!(out, "came to the ending {ending} after {seconds:.1} s");
+            Ok(())
+        }
+        Some((_, came_to)) => Err(format!("the mission ended another way: {came_to}")),
+        None => {
+            let (latitude, longitude, activity) = seen.last_seen;
+            Err(format!(
+                "the mission did not end; the player was last seen {} at \
+                 {latitude:.5},{longitude:.5}",
+                activity.words()
+            ))
+        }
+    }
+}
+
 /// The lines that tell what a day held.
 fn day_lines(seen: &DayOnTheStreets) -> Vec<String> {
     let mut lines =
@@ -986,7 +1041,14 @@ fn main() -> ExitCode {
             earth,
             tiles,
             record,
+            ending: None,
         }) => attempt(&earth, &tiles, record),
+        Ok(Mode::Attempt {
+            earth,
+            tiles,
+            record,
+            ending: Some(ending),
+        }) => attempt_ending(&earth, &tiles, &ending, record),
         Ok(Mode::ListRules) => {
             let _ = write!(std::io::stdout(), "{}", every_rule());
             Ok(())
@@ -1077,6 +1139,15 @@ mod tests {
         assert!(read(&["--attempt", "storm-run", "--play", "street"]).is_ok());
         assert!(read(&["--attempt", "pier-slalom", "--replay", "a.owrp"]).is_err());
         assert!(read(&["--record", "a.owrp"]).is_err());
+        let Ok(Mode::Attempt { ending, .. }) =
+            read(&["--attempt", "ring-in-the-sand", "--ending", "returned"])
+        else {
+            panic!("not an attempt at an ending");
+        };
+        assert_eq!(ending.as_deref(), Some("returned"));
+        assert!(read(&["--attempt", "ring-in-the-sand"]).is_err());
+        assert!(read(&["--attempt", "pier-slalom", "--ending", "returned"]).is_err());
+        assert!(read(&["--ending", "returned"]).is_err());
     }
 
     #[test]
