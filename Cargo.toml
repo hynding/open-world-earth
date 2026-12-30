@@ -17,6 +17,7 @@ ow-port-render = { git = "https://github.com/hynding/open-world", rev = "73be650
 ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "73be65074bd06a77c8b4845cb7396bdd352a5c41" }
 ow-conformance = { git = "https://github.com/hynding/open-world", rev = "73be65074bd06a77c8b4845cb7396bdd352a5c41" }
 ow-port-net = { git = "https://github.com/hynding/open-world", rev = "73be65074bd06a77c8b4845cb7396bdd352a5c41" }
+ow-port-models = { git = "https://github.com/hynding/open-world", rev = "73be65074bd06a77c8b4845cb7396bdd352a5c41" }
 ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "73be65074bd06a77c8b4845cb7396bdd352a5c41" }
 ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "73be65074bd06a77c8b4845cb7396bdd352a5c41" }
 ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "73be65074bd06a77c8b4845cb7396bdd352a5c41" }
@@ -53,6 +54,7 @@ earth-platform-native = { path = "crates/adapters/earth-platform-native" }
 earth-platform-web = { path = "crates/adapters/earth-platform-web" }
 earth-raster-tiff = { path = "crates/adapters/earth-raster-tiff" }
 earth-codec-image = { path = "crates/adapters/earth-codec-image" }
+earth-models-gltf = { path = "crates/adapters/earth-models-gltf" }
 earth-table-parquet = { path = "crates/adapters/earth-table-parquet" }
 earth-physics-rapier = { path = "crates/adapters/earth-physics-rapier" }
 earth-physics-avian = { path = "crates/adapters/earth-physics-avian" }
@@ -74,6 +76,8 @@ earth-composition = { path = "crates/composition/earth-composition" }
 bevy = { version = "=0.20.1", default-features = false }
 tiff = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Only the text of a file and its checks: no files, no network, no pictures.
+gltf = { version = "1.4.1", default-features = false, features = ["names", "KHR_materials_emissive_strength", "KHR_materials_unlit"] }
 parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
 bytes = "1"
 rapier3d = "0.36"
@@ -101,7 +105,10 @@ ropus = "0.14"
 sonora = "0.3"
 # The same release of cpal that Kira plays through.
 cpal = "0.18"
-kira = { version = "0.12", default-features = false, features = ["cpal", "wav", "pcm"] }
+kira = { version = "0.12", default-features = false, features = ["cpal", "wav", "pcm", "ogg", "vorbis"] }
+# What Kira decodes with, at the same release: named beside it so that a sound
+# can be refused once it has gone on for too long, which Kira does not do.
+symphonia = { version = "0.6", default-features = false }
 wasm-bindgen = "0.2"
 web-sys = "0.3"
 js-sys = "0.3"
