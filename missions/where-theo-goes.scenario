@@ -1,0 +1,72 @@
+scenario where-theo-goes
+title Where does Theo go?
+start 34.01845 -118.50335 315
+cast june 34.01856 -118.50352 135 | June Ashby
+cast theo 34.01898 -118.50418 315 | Theo Ashby
+hail Psst! Could you help me with my brother?
+step talk june | Talk to June.
+say That is Theo, up ahead. Every day at this hour he slips off
+say and will not say where to. Go after him for me?
+say He must not see you.
+answer I will find out.
+do send theo 34.01950 -118.50485
+do send theo 34.01990 -118.50530
+do send theo 34.02045 -118.50605
+do dance theo
+answer It is his own business.
+then leave
+stage tail
+step arrive theo 34.02045 -118.50605 5 | Go after Theo. Stay out of his sight, and do not lose him.
+way seen near theo 7 1
+way lost far theo 110
+stage there
+step talk june | He dances, all alone. Tell June, or go up to Theo.
+say Well? Where does he go?
+answer He dances up there, by himself.
+do pay 3000
+then told
+answer He only looks at the sea.
+do mark lied
+do pay 3000
+then secret
+way caught near theo 4 1
+stage caught
+step talk theo | Talk to Theo.
+say June sent you, did she? I am learning to waltz.
+say It is for her wedding day. Please do not spoil it!
+answer I have seen nothing.
+do thank theo
+then promise
+answer Come and tell her yourself.
+do follow theo
+then walk
+answer She pays me to tell her.
+do wrong theo
+then sold
+stage promise
+step talk june | Go back to June.
+say Well? Where does he go?
+answer He only looks at the sea.
+do pay 3000
+then secret
+answer He is learning to waltz for your wedding.
+do wrong theo
+do pay 3000
+then told
+stage sold
+step talk june | Go back to June.
+say Well? Where does he go?
+answer He is learning to waltz for your wedding.
+do pay 3000
+then told
+stage walk
+step arrive theo 34.01856 -118.50352 6 | Bring Theo to June.
+do thank june
+do thank theo
+then danced
+fail seen | Theo has seen you, and goes home by another way.
+fail lost | You have lost sight of Theo.
+end told | June laughs until she cries. It will be no surprise any more.
+end secret | June shrugs. On the day she will have a surprise.
+end danced | Theo bows, and they waltz across the grass, the first of many.
+do pay 1500

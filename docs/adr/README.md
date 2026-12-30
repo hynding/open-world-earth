@@ -69,3 +69,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0320](0320-a-page-that-stops-says-so.md) | A page that stops says so, and saves as it goes |
 | [0321](0321-the-apps-go-back-by-themselves.md) | The apps go back to a server they lost |
 | [0322](0322-saves-reach-the-disk.md) | A saved game reaches the disk before it takes the old one's place |
+| [0400](0400-missions-of-the-first-region.md) | Four missions ship, with invented people at real public places |

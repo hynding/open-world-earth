@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Has the automatic player finish every timed scenario that ships, on the
-# real map, and plays one of the recordings back on the other physics
-# engine. Needs data/tiles and a built earth-server; takes about a minute.
+# Has the automatic player finish every timed scenario that ships and come to
+# every ending of every mission, on the real map, and plays one of the recordings back on the other physics
+# engine. Needs data/tiles and a built earth-server; takes about two minutes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,6 +19,14 @@ attempt() {
     echo "  $1: $(tail -n 1 "$out/$1.log")"
 }
 
+# The automatic player drives badly in the thick of the traffic.
+ending() {
+    "$server" --attempt "$1" --ending "$2" --tiles "$tiles" --rule traffic.density=0.3 \
+        --record "$out/$1-$2.owrp" > "$out/$1-$2.log" 2>&1 ||
+        { echo "$1 did not come to the ending $2"; tail -n 5 "$out/$1-$2.log"; return 1; }
+    echo "  $1: $(tail -n 1 "$out/$1-$2.log")"
+}
+
 running=()
 for file in $(grep -l '^medal ' scenarios/*.scenario); do
     attempt "$(basename "$file" .scenario)" &
@@ -26,6 +34,20 @@ for file in $(grep -l '^medal ' scenarios/*.scenario); do
 done
 for one in "${running[@]}"; do wait "$one"; done
 
+running=()
+for file in missions/*.scenario; do
+    # The endings of one mission one after another, the missions side by side.
+    for name in $(sed -n 's/^end \([^ ]*\) .*/\1/p' "$file"); do
+        ending "$(basename "$file" .scenario)" "$name" || exit 1
+    done &
+    running+=("$!")
+done
+for one in "${running[@]}"; do wait "$one"; done
+
 "$server" --replay "$out/coast-drive.owrp" --tiles "$tiles" --physics avian \
     > "$out/replay.log" 2>&1 || { tail -n 5 "$out/replay.log"; exit 1; }
 echo "  $(tail -n 1 "$out/replay.log")"
+
+"$server" --replay "$out/down-from-the-ridge-walked.owrp" --tiles "$tiles" \
+    > "$out/replay-mission.log" 2>&1 || { tail -n 5 "$out/replay-mission.log"; exit 1; }
+echo "  $(tail -n 1 "$out/replay-mission.log")"

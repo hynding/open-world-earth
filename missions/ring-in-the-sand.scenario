@@ -1,0 +1,56 @@
+scenario ring-in-the-sand
+title The ring in the sand
+start 34.01285 -118.49838 225
+cast rosa 34.01262 -118.49852 45 | Rosa Delmar
+cast vern 34.01082 -118.49975 40 later | Vern Maddock
+thing ring 34.01122 -118.49912 | the ring
+hail You there! Have you got good eyes?
+step talk rosa | Talk to Rosa.
+say My grandmother's ring! It came off by the lifeguard tower,
+say and I have looked for an hour. Would you try?
+answer I will find it.
+do come vern
+answer What is it worth to you?
+do mark asked
+do come vern
+answer Not today.
+then leave
+stage search
+step take ring | Look for the ring in the sand south of here.
+stage found
+step talk rosa | Take the ring to Rosa, or see what Vern with the detector says.
+say You are back! Did you find anything?
+answer Here it is. Keep your money.
+need no asked
+do thank rosa
+then returned
+answer Here it is. That will be forty dollars.
+then paid
+answer There was nothing there.
+do wrong rosa
+then kept
+way offer near vern 5 1
+stage offer
+step talk vern | Hear what Vern has to say.
+say Found something? I beeped my way past that all morning.
+say Ninety dollars, and nobody ever asks where it came from.
+answer It is all yours.
+do wrong rosa
+then sold
+answer It belongs to somebody.
+then back
+stage back
+step talk rosa | Take the ring back to Rosa.
+say You are back! Did you find anything?
+answer Here it is. A man offered me ninety for it.
+do thank rosa
+then returned
+answer Here it is. That will be forty dollars.
+then paid
+end returned | Rosa puts it on and will not take it off again. She will know you.
+do pay 1000
+end paid | Rosa counts out the forty dollars. A deal is a deal.
+do pay 4000
+end kept | The ring is yours, and Rosa goes on looking.
+end sold | Vern holds it to the light and grins. Rosa goes on looking.
+do pay 9000

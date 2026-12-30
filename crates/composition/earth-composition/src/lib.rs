@@ -9,6 +9,7 @@ mod delayed;
 mod doors;
 mod fallback;
 mod friends;
+pub mod missions;
 pub mod mods;
 mod options;
 pub mod places;
@@ -29,7 +30,7 @@ pub use ow_port_net::NetPort;
 pub use ow_port_storage::StoragePort;
 pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
-pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen};
+pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen, MissionAttempt};
 pub use ow_runtime::{AdminRequest, INVITATION_GAP, Reach, Reached, SaveAtHand, ServerBoard};
 pub use ow_session::{BanList, ChallengeList, ModeratorList, parse_servers};
 pub use scripts::{Scripts, is_webassembly_text};
@@ -49,7 +50,7 @@ use ow_port_telemetry::{Severity, TelemetryPort};
 use ow_port_ui::UiPort;
 use ow_port_voice::{MicrophonePort, NarratorPort};
 use ow_runtime::earth::EarthViewer;
-use ow_runtime::play::check::{DaySeen, attempt_scenario, observe_day};
+use ow_runtime::play::check::{DaySeen, attempt_mission, attempt_scenario, observe_day};
 use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
@@ -722,6 +723,7 @@ pub fn replay_session(
         places::big_wheels(),
         places::volleyball_courts(),
         earth_landmarks::landmarks(),
+        missions::shipped_missions(),
     )?));
     for _ in 0..recording.ticks.len() {
         server.tick();
@@ -762,6 +764,26 @@ pub fn attempt(
     config.record = true;
     let ports = adapters.server_ports(options.physics);
     let (seen, recording) = attempt_scenario(ports, config, most_s)?;
+    let recording = recording.ok_or("the attempt was not recorded")?;
+    Ok((seen, recording.encode()))
+}
+
+/// Has the automatic player go through the options' mission to the ending
+/// known by a word, on a headless server with real tiles, for at most
+/// `most_s` seconds of play. Gives how it went and the session's recording
+/// file.
+pub fn attempt_ending(
+    options: &EarthOptions,
+    adapters: HeadlessAdapters,
+    ending: &str,
+    most_s: f64,
+) -> Result<(MissionAttempt, Vec<u8>), String> {
+    let mut config = options
+        .play_config()
+        .ok_or("the mission has no start of its own: give the play option")?;
+    config.record = true;
+    let ports = adapters.server_ports(options.physics);
+    let (seen, recording) = attempt_mission(ports, config, ending, most_s)?;
     let recording = recording.ok_or("the attempt was not recorded")?;
     Ok((seen, recording.encode()))
 }
