@@ -466,6 +466,17 @@ play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1
 play play-hang "climbing" --play 34.04575,-118.52560,225 --aloft 25 --frame-seconds 0.05 \
     --frames 365 --script '150:+w 215:+c' --rule character.safe_landing_speed_m_s=60 \
     --rule conflict.fall_knock_m_s=60 --rule time.fixed_hour=11 --weather clear
+# Down from the edge of a roof in Santa Monica, hand over hand along it and round the
+# corner of the building with one key held, and off its other side.
+play play-corner "on foot" --play 34.014882,-118.483716,225 --aloft 25 --frame-seconds 0.05 \
+    --frames 760 --script '150:+c 151:+w 330:-w 335:-c 345:+s 680:-s 685:c' \
+    --rule character.safe_landing_speed_m_s=60 --rule conflict.fall_knock_m_s=60 \
+    --rule time.fixed_hour=11 --weather clear
+went_through play-corner climbing
+said play-corner 'play: now falling at 34.0148[67], -118.4836[345]'
+# Behind the wall of a house, along it and out round its end for a look.
+play play-cover "on foot" --play 34.01485,-118.48361,315 --frame-seconds 0.05 --frames 210 \
+    --script '100:+w 130:-w 132:+c 150:+d' --rule time.fixed_hour=11 --weather clear
 # Onto the foot of an escalator at Expo/Bundy station, which carries them up.
 play play-escalator "on foot" --play 34.031585,-118.453489,76 --frame-seconds 0.1 \
     --frames 190 --script '100:+w 125:-w' --rule time.fixed_hour=11 --weather clear
