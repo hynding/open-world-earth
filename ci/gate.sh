@@ -397,6 +397,16 @@ said play-horse 'play: a player got on a horse'
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
+# Somebody new chooses to step in and be shown how to play: they look around, drive the car
+# by the beach, get out, open the menu and the map, take a picture, walk, run and jump.
+rm -rf "$out/first-steps"
+play play-first-steps "on foot" --welcome on --frame-seconds 0.1 --frames 540 \
+    --settings "$out/first-steps" \
+    --script '30:1 112:+right 121:-right 122:+left 128:-left 129:+w 153:-w 155:e 163:+w 300:-w 300:+s 316:-s 350:e 365:escape 370:escape 380:m 385:m 395:p 400:p 410:+down 412:-down 415:+s 440:+shift 470:-shift 470:-s 490:space'
+said play-first-steps 'first step done: Look' 'first step done: Walk' 'first step done: Run' \
+    'first step done: Jump'
+grep -q 'first_step picture' "$out/first-steps/settings.txt" || {
+    echo "play-first-steps: what was learnt is not kept" >&2; exit 1; }
 # The helicopter stands on the open ground behind the start: into it, up
 # with Space, and away over the car park and the beach.
 play play-helicopter "flying a helicopter" --play 34.0105,-118.4985,315 \

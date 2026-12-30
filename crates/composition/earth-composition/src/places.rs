@@ -4,7 +4,7 @@ use ow_assembly::WheelShape;
 use ow_geo::{Geodetic, LocalFrame};
 use ow_math::DVec3;
 use ow_runtime::PlacedWheel;
-use ow_runtime::earth::{CameraPose, Tour, TourStop};
+use ow_runtime::earth::{CameraPose, Newcomers, Outing, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{
     COURT_KEPT_CLEAR_M, CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope,
@@ -705,6 +705,81 @@ pub fn stables() -> Vec<Stable> {
         heading_rad: heading_deg.to_radians(),
         horses: HORSES,
     }]
+}
+
+/// Where somebody new steps into the world, in degrees north and east, and the compass
+/// direction they face, in degrees: on the open sand before Santa Monica Pier, with the
+/// sea, the wheel and the coaster in sight, a few steps from things to try and far from
+/// any traffic.
+const NEWCOMERS_START_DEG: (f64, f64, f64) = (34.010_250, -118.498_000, 190.0);
+/// Where the rides of the pier are gone to: before the wheel, on the deck.
+const RIDES_AT_DEG: (f64, f64) = (34.008_220, -118.498_030);
+/// Where one goes into the sea: the wet sand, straight down from where somebody new starts.
+const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
+/// Where somebody new is sent to buy something: before the door of a general store on the
+/// Third Street Promenade.
+const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
+/// What else there is to do, with what the lists call it and where it is, in degrees north
+/// and east. What is worth going a long way for comes first.
+const OUTINGS_DEG: [(&str, f64, f64); 10] = [
+    (
+        "Horses to ride at Will Rogers park",
+        34.056_560,
+        -118.512_420,
+    ),
+    (
+        "An aeroplane to fly at the airport",
+        34.019_010,
+        -118.446_970,
+    ),
+    (
+        "Nell, whose friend is hurt on the trail",
+        34.056_720,
+        -118.514_700,
+    ),
+    (
+        "Milo, who has to be in two places at once",
+        34.017_140,
+        -118.495_880,
+    ),
+    (
+        "June, who wonders where her brother goes",
+        34.018_560,
+        -118.503_520,
+    ),
+    (
+        "Rosa, who lost a ring in the sand",
+        34.012_620,
+        -118.498_520,
+    ),
+    ("Chess tables by the beach", 34.009_515, -118.495_110),
+    ("The rings of Muscle Beach", 34.008_954, -118.494_740),
+    ("Telescopes that look out to sea", 34.015_724, -118.500_435),
+    ("Telescopes that look out to sea", 34.007_597, -118.500_159),
+];
+
+/// How somebody new is received: where they step in, where their first steps lead, and what
+/// there is to do.
+pub fn newcomers() -> Newcomers {
+    let outing = |words: &str, (latitude_deg, longitude_deg): (f64, f64)| Outing {
+        words: words.to_owned(),
+        at: Geodetic::from_degrees(latitude_deg, longitude_deg, 0.0),
+    };
+    let (north, east, heading_deg) = NEWCOMERS_START_DEG;
+    Newcomers {
+        welcome: false,
+        start: Some((
+            Geodetic::from_degrees(north, east, 0.0),
+            heading_deg.to_radians(),
+        )),
+        fairground: Some(outing("Rides on the pier", RIDES_AT_DEG)),
+        shore: Some(outing("The beach and the sea", SHORE_AT_DEG)),
+        shop: Some(outing("Shops on the Promenade", SHOP_AT_DEG)),
+        outings: OUTINGS_DEG
+            .iter()
+            .map(|(words, north, east)| outing(words, (*north, *east)))
+            .collect(),
+    }
 }
 
 /// The start with the given name.
