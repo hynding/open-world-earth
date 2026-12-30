@@ -328,6 +328,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
                 Scene::load_part(path, &region.bounds)
             })?;
             let mut city = City::new(region.bounds, &ground, &scene);
+            city.build_in(&region.styles);
             city.lies_on_graded_ground();
             city.keep_clear_of(&waters);
             Some(build_city(
@@ -648,7 +649,7 @@ fn build_city(
     write_file(&index_path(out, &index), index.to_text().as_bytes())?;
     let summary = city.summary();
     say(&format!(
-        "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, \
+        "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, \
          {} names, {} piers, {} tram stops, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door",
         summary.buildings,
@@ -657,6 +658,7 @@ fn build_city(
         summary.roads,
         summary.roads_in_source,
         summary.trees,
+        summary.medians,
         summary.labels,
         summary.piers,
         summary.tram_stops,

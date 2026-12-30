@@ -4,7 +4,7 @@
 import bevy_pbr::render::{
     forward_io::{FragmentOutput, Vertex, VertexOutput, decompress_vertex},
     mesh_functions,
-    mesh_view_bindings::view,
+    mesh_view_bindings::{globals, view},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
     view_transformations::position_world_to_clip,
@@ -15,15 +15,18 @@ const TURN: f32 = 6.2831853;
 // axes: neighbours swing one after another, not together.
 const GUSTS: vec3<f32> = vec3<f32>(0.031, 0.017, 0.043);
 const FLUTTERS: vec3<f32> = vec3<f32>(0.23, 0.11, -0.19);
+// How long a leaf takes to swing back and forth in the gusts and in the flutter, in seconds.
+const SWINGS_S: vec2<f32> = vec2<f32>(3.1, 1.3);
 // How much of the push is steady, and how much comes and goes.
 const LEANS: f32 = 0.45;
 const GUSTS_BY: f32 = 0.4;
 const FLUTTERS_BY: f32 = 0.15;
 
 struct Sway {
-    // How far a vertex that says 1 is pushed, in metres.
+    // How far a vertex that says 1 is pushed, in metres, and what the clock showed when it was
+    // read, in seconds.
     push: vec4<f32>,
-    // Where the gusts and the flutter are now, in turns, and how near the
+    // Where the gusts and the flutter were then, in turns, and how near the
     // camera nothing is drawn, in metres.
     swings: vec4<f32>,
 };
@@ -47,8 +50,9 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     let share = vertex.color.a;
     @else
     let share = 1.0;
-    let gust = sin((dot(vertex.position, GUSTS) - sway.swings.x) * TURN);
-    let flutter = sin((dot(vertex.position, FLUTTERS) - sway.swings.y) * TURN);
+    let swings = sway.swings.xy + (globals.time - sway.push.w) / SWINGS_S;
+    let gust = sin((dot(vertex.position, GUSTS) - swings.x) * TURN);
+    let flutter = sin((dot(vertex.position, FLUTTERS) - swings.y) * TURN);
     let bent = LEANS + GUSTS_BY * gust + FLUTTERS_BY * flutter;
     out.world_position += vec4<f32>(sway.push.xyz * share * bent, 0.0);
     out.position = position_world_to_clip(out.world_position.xyz);

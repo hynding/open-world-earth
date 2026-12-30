@@ -5,6 +5,7 @@ use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
 use crate::relief::{WallMaterial, WallRelief};
+use crate::sea_clock::SeaClock;
 use crate::shared::RenderCommand;
 use crate::sharpness::Sharpness;
 use crate::sky::{AsGiven, SkyMaterial, is_as_given};
@@ -31,7 +32,7 @@ use bevy::render::render_resource::{
 use ow_math::DVec3;
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
-    SeaDesc, TextureData, TextureFormat, TextureHandle,
+    TextureData, TextureFormat, TextureHandle,
 };
 use std::collections::HashMap;
 
@@ -98,7 +99,7 @@ pub(crate) struct Mirror {
     lights: HashMap<u64, (Entity, LightDesc)>,
     camera: Option<(Entity, CameraDesc)>,
     environment: Option<EnvironmentDesc>,
-    sea: SeaDesc,
+    clock: SeaClock,
     sky: SkyMirror,
 }
 
@@ -469,6 +470,7 @@ pub(crate) fn apply_commands(
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut sharpness: ResMut<Sharpness>,
+    time: Res<Time>,
 ) {
     let queued = std::mem::take(&mut shared.0.lock().commands);
     for command in queued {
@@ -496,7 +498,7 @@ pub(crate) fn apply_commands(
                 let surface = if has_waves(&desc) {
                     Surface::Water(waters.add(WaterMaterial {
                         base: material,
-                        extension: Waves::new(&desc, &mirror.sea),
+                        extension: Waves::new(&desc, &mirror.clock),
                     }))
                 } else if let Some(grain) = &desc.grain {
                     Surface::Ground(grounds.add(GroundMaterial {
@@ -506,7 +508,7 @@ pub(crate) fn apply_commands(
                 } else if has_sway(&desc) {
                     Surface::Leaf(leaves.add(LeafMaterial {
                         base: material,
-                        extension: Sway::new(&desc, &mirror.sea),
+                        extension: Sway::new(&desc, &mirror.clock),
                     }))
                 } else if let Some(relief) = &desc.relief {
                     Surface::Wall(walls.add(WallMaterial {
@@ -691,8 +693,10 @@ pub(crate) fn apply_commands(
                 mirror.environment = Some(environment);
             }
             RenderCommand::SetSea(sea) => {
-                if sea != mirror.sea {
-                    mirror.sea = sea;
+                let (now_s, shows_s) = (time.elapsed_secs_f64(), time.elapsed_secs_wrapped());
+                if !mirror.clock.holds(&sea, now_s, shows_s) {
+                    let clock = SeaClock::set(sea, now_s, shows_s);
+                    mirror.clock = clock;
                     for surface in mirror.materials.values() {
                         match surface {
                             Surface::Plain(_)
@@ -701,12 +705,12 @@ pub(crate) fn apply_commands(
                             | Surface::Sky(_) => {}
                             Surface::Water(water) => {
                                 if let Some(mut water) = waters.get_mut(water) {
-                                    water.extension.set(&sea);
+                                    water.extension.set(&clock);
                                 }
                             }
                             Surface::Leaf(leaf) => {
                                 if let Some(mut leaf) = leaves.get_mut(leaf) {
-                                    leaf.extension.set(&sea);
+                                    leaf.extension.set(&clock);
                                 }
                             }
                         }
