@@ -1480,6 +1480,25 @@ play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0
     --frames 170 --rule time.fixed_hour=14 --script '80:e 90:+left 152:-left'
 said play-telescope 'play: a player looks through a telescope for \$1.00'
 
+step "events: a line launcher, an axe, binoculars and a ball for the dog"
+# One end of a line goes to the parked car and the other high up the wall across the pavement, and the winch
+# hangs the car there.
+alone="--weather clear --rule economy.starter_gear=0 --rule time.fixed_hour=14 --rule traffic.density=0
+    --rule traffic.parked_share=0 --frame-seconds 0.1"
+play play-line "on foot" --play street $alone --carry line-launcher --frames 175 \
+    --script '80:+right 83:-right 84:+up 85:-up 87:r 90:+right 92:-right 98:+up 101:-up 110:r 120:q 124:+a 142:-a'
+said play-line 'play: a player shot a line of [0-9]* m between two things'
+# A dozen blows bring a street tree down.
+play play-axe "on foot" --play 34.031433,-118.497671,236 $alone --carry axe --frames 215 \
+    --script '30:+w 40:-w 70:r 79:r 88:r 97:r 106:r 115:r 124:r 133:r 142:r 151:r 160:r 169:r 178:r 187:r 196:r'
+said play-axe 'play: a player felled a tree with an axe'
+play play-binoculars "on foot" --play beach $alone --carry binoculars --frames 100 --script '80:r'
+said play-binoculars 'play: a player looks through binoculars'
+# The player makes friends with the stray, walks up the street with it and throws a ball.
+play play-ball "on foot" --play street $alone --carry tennis-ball --frames 300 \
+    --script '100:+s 111:-s 111:+a 117:-a 120:e 130:+w 170:-w 190:r'
+said play-ball 'play: the dog brought back what its owner threw'
+
 step "events: a game of chess"
 # On the beach by the pier the player walks up to a table and sits down where somebody waits for a game, moves the
 # king's pawn two squares, and is answered.
