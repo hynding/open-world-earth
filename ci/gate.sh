@@ -1391,6 +1391,18 @@ play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
 said play-police 'play: a police car set out [0-9]* m from a player' \
     'play: an officer who set out [0-9]* m away reached a player after [0-9]* s'
 
+step "events: the police close the road ahead of a player who drives on"
+# Every car in traffic is a police car that sees far, and little is too fast, so the player is
+# seen on Wilshire Boulevard and drives on, until they pull up before a road block.
+play play-road-block "driving" --play street --weather clear --frame-seconds 0.1 --frames 312 \
+    --rule time.fixed_hour=15 --rule traffic.density=0.2 --rule law.patrol_share=1 \
+    --rule law.patrol_sees_m=300 --rule law.too_fast_times=0.4 --rule law.too_fast_s=0.3 \
+    --rule law.speeding_heat=9 --rule law.block_from=1 --rule law.block_after_s=1 \
+    --rule law.block_ahead_m=60 \
+    --script '110:+w 110:+d 125:-d 132:-w 160:e 165:+w 272:-w 272:+space'
+said play-road-block 'play: a police car on patrol saw a player driving too fast' \
+    'play: the police closed the road [0-9]* m ahead of a player with [2-4] cars'
+
 step "events: an ice cream from the truck"
 # On a warm afternoon the truck stops in a street with houses, and people come out and stand
 # in line. The player walks along the street to its window, and buys one.
