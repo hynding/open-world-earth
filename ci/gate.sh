@@ -327,6 +327,13 @@ play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
     --script '100:+w 100:+shift'
 play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+# The game is kept apart from the menu, the player walks off, and goes back to it.
+rm -rf "$out/kept-games"
+play play-saved-games "on foot" --play street --frame-seconds 0.1 --frames 260 \
+    --saves "$out/kept-games" \
+    --script '110:escape 115:9 117:3 120:1 125:+w 160:-w 165:escape 168:9 171:3 174:2 177:1'
+said play-saved-games 'saves: play: Kept apart'
+said play-saved-games 'saves: play: You are back in the game as it was saved'
 # A steering wheel with pedals that rest at one end is shown to the game in the
 # settings, and then drives the car.
 play play-steering-wheel "driving" --play street --frame-seconds 0.1 --frames 200 \
@@ -475,7 +482,8 @@ said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
 # The same with a gamepad, which spells the word with letters on the screen.
 play play-find-pad "on foot" --play shop --frame-seconds 0.1 --frames 197 \
-    --script '110:+left 127:-left 130:pad.start 132:pad.up 134:pad.up 136:pad.up
+    --script '110:+left 127:-left 128:pad.start 130:pad.down 132:pad.down 134:pad.down
+        136:pad.down
         138:pad.south 142:pad.down 144:pad.left 146:pad.left 148:pad.south 150:pad.up
         152:pad.left 154:pad.left 156:pad.south 158:pad.right 160:pad.right 162:pad.right
         164:pad.south 166:pad.up 168:pad.left 170:pad.south 172:pad.start'
@@ -515,9 +523,15 @@ said play-detector 'play: a metal detector tells a player of something in the gr
 # By night skunks are about in town, and one sprays whoever is near.
 play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00Z \
     --rule time.fixed_hour=19.2 --rule wildlife.density=50 --rule wildlife.skunk_share=1 \
-    --rule skunk.sprays_within_m=60 --weather clear --frame-seconds 0.1 --frames 100
+    --rule skunk.sprays_within_m=60 --rule wildlife.most_animals=120 \
+    --weather clear --frame-seconds 0.1 --frames 100
 said play-skunk 'play: a skunk is about [0-9]* m from a player' \
     'play: a skunk sprayed a player'
+# Pelicans fly in a line over the bay and fall on fish beside the pier.
+play play-pelicans "swimming" --play 34.00750,-118.50000,230 --time 2024-07-15T20:00Z \
+    --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
+    --weather clear --frame-seconds 0.1 --frames 180
+said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
@@ -530,6 +544,16 @@ play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
     --rule economy.starter_gear=0 --carry spade \
     --script '105:+down 108:-down 110:r 119:r 128:r 137:r 146:r 155:r 164:r 173:r 183:+left 190:-left'
 said play-dig 'play: a player digs in the sand at'
+# The player builds a hut of lumber on the beach: a floor, a wall and a roof on it.
+play play-build "on foot" --play beach --frame-seconds 0.1 --frames 190 --weather clear \
+    --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry lumber:9 \
+    --script '100:r 110:q 115:r 120:+left 128:-left 135:r 140:+right 156:-right 162:r 170:+down 176:-down'
+said play-build 'play: a player put up a floor at' 'play: a player put up a wall at'
+# The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
+play play-sandcastle "on foot" --play beach --frame-seconds 0.1 --frames 236 --weather clear \
+    --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry sand-bucket \
+    --script '100:+down 105:-down 108:r 120:r 132:r 144:r 156:r 168:r 180:r 192:r 204:r 216:r'
+said play-sandcastle 'play: a player finished a sandcastle at'
 # The player gets into an electric car at the kerb, out again, and plugs it in at
 # the street light beside it.
 play play-charge "on foot" --play 34.007852,-118.487944,50 --rule time.fixed_hour=15 \
@@ -745,6 +769,52 @@ trap - EXIT
 grep -q 'Bo has the best time on "My challenge"' "$out/shared-second.log" && grep -q '^best .* Bo$' "$shared" \
     || { echo "challenges: Bo did not find and finish Ann's challenge" >&2; exit 1; }
 grep 'best time' "$out/shared-second.log" | sed 's/.*play: /  /'
+
+step "dedicated server: a world outlasts its server"
+# Ann drives the car up the street and gets out. The server is asked to stop, and is started
+# again on the same folder: she stands where she stood, and the car she left is beside her to
+# get into.
+world="$out/world"
+rm -rf "$world" "$out"/world-*.log
+trap stop_serving EXIT
+serve_world() {
+    mkfifo "$console"
+    target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
+        --name "The lasting bay" --world "$world" < "$console" > "$1" 2>&1 &
+    serving=$!
+    exec 9> "$console"
+    bans_say "$1" 'listening on ws://'
+    address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$1" | head -n 1)"
+}
+# Has Ann do $2 for $1 frames, writing her log to $3.
+world_as_ann() {
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames "$1" \
+        --connect "$address" --name Ann --token 9031 --script "$2" > "$3" 2>&1 || true
+}
+serve_world "$out/world-first.log"
+world_as_ann 1100 "200:+w 200:+d 350:-w 350:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
+kill -TERM "$serving"
+bans_say "$out/world-first.log" '^stopping'
+stop_serving
+ls "$world"/*.owsv > /dev/null 2>&1 || { echo "world: nothing was saved" >&2; exit 1; }
+serve_world "$out/world-second.log"
+world_as_ann 500 '300:e' "$out/world-Ann-again.log"
+stop_serving
+# Where she last was on foot, and where she first was the next time, as one number each.
+stood() { sed -n 's/.*play: now on foot at \([-0-9.]*\), \([-0-9.]*\),.*/\1 \2/p' "$1" | "$2" -n 1; }
+echo "$(stood "$out/world-Ann.log" tail) $(stood "$out/world-Ann-again.log" head)" | awk '
+    { n = ($3 - $1) * 111000; e = ($4 - $2) * 92000; m = sqrt(n * n + e * e) }
+    END {
+        if (NF != 4 || m > 5) { print "world: Ann came back " m " m from where she was" > "/dev/stderr"; exit 1 }
+        printf "  Ann came back %.1f m from where she was\n", m
+    }'
+grep -q 'play: now driving' "$out/world-Ann-again.log" \
+    || { echo "world: the car Ann left was not beside her" >&2; exit 1; }
+if grep '^\[\(warning\|error\)\]' "$out"/world-*.log >&2; then
+    echo "world: something was amiss" >&2
+    exit 1
+fi
+trap - EXIT
 
 step "dedicated server: friends come in by invitation, and into a player's own game"
 # A server lets in only the invited. Ann comes by the link it prints and Bo after her: he starts
@@ -1282,7 +1352,7 @@ said play-wallet 'play: somebody drops a wallet at ' \
 step "events: a mail carrier"
 # In the morning somebody brings the mail to the houses of the street the player stands in.
 play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
-    --frame-seconds 0.1 --frames 155 --rule time.fixed_hour=10 \
+    --frame-seconds 0.1 --frames 220 --rule time.fixed_hour=10 \
     --rule street.mail_days_a_week=7
 said play-mail 'play: a mail carrier is on their round at ' \
     'play: a mail carrier left the mail at a house'
@@ -1348,11 +1418,11 @@ said play-mission 'play: a player takes on the mission "The ring in the sand"'
 step "events: a house is bought and a window of it broken"
 # At the front door of a house the player buys it, steps back, and fires a slingshot at a
 # window beside the door, a little higher each time.
-play play-house "on foot" --play 34.018974,-118.499775,38 --weather clear \
-    --frame-seconds 0.1 --frames 225 --rule time.fixed_hour=13 \
+play play-house "on foot" --play 34.018974,-118.499775,35 --weather clear \
+    --frame-seconds 0.1 --frames 262 --rule time.fixed_hour=13 \
     --rule traffic.density=0 --rule economy.starting_money=3000 \
     --rule economy.starter_gear=0 --carry slingshot,rubber-balls:8 \
-    --script '110:e 120:1 130:0 140:+s 158:-s 165:+right 168:-right 170:+up 172:-up 180:r 184:+up 185:-up 190:r 194:+up 195:-up 200:r 204:+up 205:-up 210:r'
+    --script '110:e 120:1 130:0 140:+s 158:-s 165:+right 167:-right 170:+up 171:-up 180:r 184:+up 185:-up 190:r 194:+up 195:-up 200:r 204:+up 205:-up 210:r 214:+up 215:-up 220:r 224:+up 225:-up 230:r 234:+up 235:-up 240:r 244:+up 245:-up 250:r'
 said play-house 'play: a player bought a house for ' \
     "play: the front door of a player's house stands open" \
     'play: something thrown broke a window'

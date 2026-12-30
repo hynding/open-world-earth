@@ -23,7 +23,8 @@ pub use delayed::DelayedNet;
 pub use doors::{Doors, Encryption, between_servers, is_encrypted, open_doors};
 pub use fallback::{FallbackNet, OpenNet};
 pub use friends::{
-    DrawSecret, address_of, come_by, invite_friends, keep_secrets, way_in, with_invitation,
+    DrawSecret, address_of, come_by, invite_friends, keep_secrets, set_invitation, way_in,
+    with_invitation,
 };
 pub use options::{EarthOptions, PhysicsChoice, PlayStart};
 pub use ow_null::InlineTasks;
@@ -53,7 +54,7 @@ use ow_port_ui::UiPort;
 use ow_port_voice::{MicrophonePort, NarratorPort};
 use ow_runtime::earth::EarthViewer;
 use ow_runtime::play::check::{DaySeen, attempt_mission, attempt_scenario, observe_day};
-use ow_runtime::play::{PlayServer, Recording, ReplayOutcome};
+use ow_runtime::play::{Lasting, PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
     AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, Rejoin, Server,
@@ -301,9 +302,13 @@ pub fn dedicated_earth(
     options: &EarthOptions,
     name: &str,
 ) -> Result<Simulation, String> {
-    let play = options
+    let mut play = options
         .play_config()
         .ok_or("a server needs a place for players to start: give the play option")?;
+    if play.lasting == Lasting::WithFriends {
+        // It is nobody's own.
+        play.lasting = Lasting::ForAll;
+    }
     let mut ports = adapters.server_ports(options.physics);
     ports.net = net;
     let mut simulation = Simulation::dedicated_server(ports, TICK_RATE_HZ);

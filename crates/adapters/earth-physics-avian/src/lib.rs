@@ -14,9 +14,9 @@ use avian3d::prelude::{
     AngularDamping, AngularVelocity, Collider, ColliderDensity, CollisionEventsEnabled,
     CollisionStart, ComputedAngularInertia, ComputedCenterOfMass, ComputedMass, ContactGraph,
     Forces, Friction, Gravity, GravityScale, JointCollisionDisabled, LinearDamping, LinearVelocity,
-    LockedAxes, MassPropertyHelper, PhysicsPlugins, Position, Restitution, RevoluteJoint,
-    RigidBody, Rotation, Sensor, ShapeCastConfig, Sleeping, SpatialQuery, SpatialQueryFilter,
-    SphericalJoint, SweptCcd, TrimeshFlags, WriteRigidBodyForces,
+    LockedAxes, MassPropertyHelper, MaxAngularSpeed, MaxLinearSpeed, PhysicsPlugins, Position,
+    Restitution, RevoluteJoint, RigidBody, Rotation, Sensor, ShapeCastConfig, Sleeping,
+    SpatialQuery, SpatialQueryFilter, SphericalJoint, SweptCcd, TrimeshFlags, WriteRigidBodyForces,
 };
 use bevy::app::{App, TaskPoolPlugin};
 use bevy::ecs::entity::{Entity, EntityHashMap, EntityHashSet};
@@ -42,6 +42,11 @@ use std::time::Duration;
 /// The longest step taken at once, in seconds. A longer one is cut to
 /// this, so a stalled frame cannot throw bodies through walls.
 const MAX_STEP_SECONDS: f32 = 0.1;
+/// The fastest a body goes, in metres per second, and turns, in radians per second. Light
+/// bodies that are joined can be wound up without end; one that covers thousands of kilometres
+/// in a step is looked for along all of them, and the step does not come to an end.
+const MOST_M_S: f32 = 2000.0;
+const MOST_RAD_S: f32 = 500.0;
 
 /// The schedule the private store runs for one step.
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
@@ -431,6 +436,8 @@ impl PhysicsPort for AvianPhysics {
             LinearDamping(desc.linear_damping.max(0.0)),
             AngularDamping(desc.angular_damping.max(0.0)),
             GravityScale(desc.gravity_scale),
+            MaxLinearSpeed(MOST_M_S),
+            MaxAngularSpeed(MOST_RAD_S),
         ));
         if desc.continuous_collision {
             spawned.insert(SweptCcd::default());
@@ -951,8 +958,8 @@ mod tests {
         CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout,
         check_blast, check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
         check_brigade, check_broken_landmark, check_bucket, check_bus, check_bus_line,
-        check_buskers, check_cab, check_car_kinds, check_carousel, check_charging, check_climb,
-        check_collapse, check_collection, check_collide, check_company, check_concert,
+        check_buskers, check_cab, check_car_kinds, check_carousel, check_carpentry, check_charging,
+        check_climb, check_collapse, check_collection, check_collide, check_company, check_concert,
         check_craft_lead, check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily,
         check_damage, check_day, check_deck, check_detector, check_dig, check_dock,
         check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_fares,
@@ -966,15 +973,15 @@ mod tests {
         check_paddleboard, check_parking, check_parts, check_pass, check_pet, check_phone,
         check_pile, check_play, check_pool, check_power_pole, check_pursuit, check_quake,
         check_race, check_ragdoll, check_refresh, check_rejoin, check_rescue, check_rewind,
-        check_riders, check_rip, check_round, check_sail, check_scooter, check_seaplane,
-        check_session, check_shared, check_shove, check_skateboard, check_skunks, check_slide,
-        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
-        check_stands, check_street_things, check_strike, check_stuck, check_sub, check_surf,
-        check_surge, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
-        check_tow, check_town, check_train, check_tram, check_tram_riders, check_truck,
-        check_tunnel, check_voice, check_voice_across, check_volley, check_walls, check_warmth,
-        check_water_main, check_waves, check_wheel, check_window_shot, check_windsurfer,
-        check_works, check_yard_sale,
+        check_riders, check_rip, check_round, check_sail, check_sandcastle, check_scooter,
+        check_seaplane, check_session, check_shared, check_shove, check_skateboard, check_skunks,
+        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_sport, check_stands, check_street_things, check_strike, check_stuck, check_sub,
+        check_surf, check_surge, check_swim_lead, check_theft, check_thicket, check_tide,
+        check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
+        check_truck, check_tunnel, check_voice, check_voice_across, check_volley, check_walls,
+        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+        check_windsurfer, check_works, check_yard_sale,
     };
 
     #[test]
@@ -1441,6 +1448,18 @@ mod tests {
     fn an_electric_car_is_charged_at_a_street_light_on_avian() {
         let report = check_charging(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.speed_m_s > 8.0, "{report:?}");
+    }
+
+    #[test]
+    fn panels_go_up_hold_one_another_and_break_on_avian() {
+        let report = check_carpentry(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.climbed_m > 0.8, "{report:?}");
+    }
+
+    #[test]
+    fn a_sandcastle_is_built_trodden_down_and_taken_by_the_sea_on_avian() {
+        let report = check_sandcastle(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_eq!(report.castles.finished, 1, "{report:?}");
     }
 
     #[test]
@@ -1989,6 +2008,13 @@ mod tests {
                 "{report:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_world_goes_on_when_its_server_is_started_again() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(AvianPhysics::new()) };
+        let report = ow_runtime::play::check::check_lasting(physics).unwrap();
+        assert!(report.dog_within_m < 6.0, "{report:?}");
     }
 
     #[test]
