@@ -90,3 +90,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0590](0590-timing-the-desktop-and-the-server-as-they-are-played.md) | The desktop game and the server can be timed as they are played, without a window |
 | [0600](0600-where-the-yards-are.md) | Where dirt bikes, golf carts and kayaks wait |
 | [0610](0610-the-net-of-light-is-in-the-ground-shader.md) | The net of light on the sea floor is worked out in the ground's shader |
+| [0620](0620-pictures-are-read-back-once-a-frame.md) | A frame is read back once, and becomes a JPEG in the adapter |
+| [0621](0621-the-browser-keeps-pictures-in-a-database.md) | The browser keeps pictures and moments in its own database |

@@ -73,7 +73,7 @@ mod start {
     };
     use earth_geodata_pack::open_tiles;
     use earth_platform_web::{
-        ConsoleTelemetry, FetchStorage, KeptStorage, TabTasks, WebFiles, WebMicrophone,
+        ConsoleTelemetry, FetchStorage, KeptFiles, KeptStorage, TabTasks, WebFiles, WebMicrophone,
         WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token, escaped, is_in_a_page,
         page_fragment, page_is_to_be_calm, page_is_to_stand_out, page_language, page_link, probe,
         query_parameter, report_fault_to_console, report_panics_to_console, require_webgpu,
@@ -304,6 +304,7 @@ mod start {
             }
             client.keep_settings(Box::new(KeptStorage::new()));
             client.keep_runs(Box::new(KeptStorage::new()));
+            client.keep_pictures(Box::new(KeptFiles::new()));
             client.share_files(Box::new(WebFiles::new()));
             if let Some(tag) = query_parameter("language") {
                 speak(client, &tag);

@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug)]
 pub struct FolderFiles {
     folder: PathBuf,
+    /// Where pictures and films go instead, if they do.
+    pictures: Option<PathBuf>,
     coming: Vec<TakenFile>,
 }
 
@@ -20,16 +22,27 @@ impl FolderFiles {
     pub fn new(folder: impl Into<PathBuf>) -> Self {
         Self {
             folder: folder.into(),
+            pictures: None,
             coming: Vec::new(),
         }
     }
 
-    /// The folder in full, as far as the system tells.
-    fn place(&self) -> String {
-        std::path::absolute(&self.folder)
-            .unwrap_or_else(|_| self.folder.clone())
-            .display()
-            .to_string()
+    /// Has pictures and films put into a folder of their own.
+    #[must_use]
+    pub fn with_pictures(mut self, folder: impl Into<PathBuf>) -> Self {
+        self.pictures = Some(folder.into());
+        self
+    }
+
+    /// The folder a file of this name is put into.
+    fn folder_for(&self, name: &str) -> &Path {
+        let is_seen = [".avi", ".jpg", ".png"]
+            .iter()
+            .any(|ending| name.ends_with(ending));
+        match &self.pictures {
+            Some(pictures) if is_seen => pictures,
+            _ => &self.folder,
+        }
     }
 
     /// The names of the files whose names end so, in order.
@@ -47,6 +60,14 @@ impl FolderFiles {
         names.truncate(MAX_TAKEN);
         Ok(names)
     }
+}
+
+/// A folder in full, as far as the system tells.
+fn in_full(folder: &Path) -> String {
+    std::path::absolute(folder)
+        .unwrap_or_else(|_| folder.to_owned())
+        .display()
+        .to_string()
 }
 
 /// What is in a file, unless it is none, cannot be read or is too long.
@@ -72,12 +93,13 @@ impl FilePort for FolderFiles {
         }
         // Written beside it and moved into its place, so that an earlier one stays whole
         // until then.
-        let partial = self.folder.join(format!("{name}.partial"));
-        std::fs::create_dir_all(&self.folder)
+        let folder = self.folder_for(name);
+        let partial = folder.join(format!("{name}.partial"));
+        std::fs::create_dir_all(folder)
             .and_then(|()| std::fs::write(&partial, bytes))
-            .and_then(|()| std::fs::rename(&partial, self.folder.join(name)))
-            .map_err(|error| FileError::Refused(format!("{}: {error}", self.place())))?;
-        Ok(self.place())
+            .and_then(|()| std::fs::rename(&partial, folder.join(name)))
+            .map_err(|error| FileError::Refused(format!("{}: {error}", in_full(folder))))?;
+        Ok(in_full(folder))
     }
 
     fn ask(&mut self, ending: &str) -> Result<String, FileError> {
@@ -90,7 +112,7 @@ impl FilePort for FolderFiles {
             std::fs::create_dir_all(&self.folder).map_err(refused)?;
             return Ok(format!(
                 "Put the files in {} and choose this again",
-                self.place()
+                in_full(&self.folder)
             ));
         }
         self.coming.extend(names.into_iter().filter_map(|name| {
@@ -100,7 +122,7 @@ impl FilePort for FolderFiles {
         if self.coming.is_empty() {
             return Err(FileError::Refused(format!(
                 "None of the files in {} can be read",
-                self.place()
+                in_full(&self.folder)
             )));
         }
         Ok(String::new())
@@ -134,6 +156,23 @@ mod tests {
         let came = files.poll();
         assert_eq!(came.len(), 1);
         assert_eq!(came[0].name, "from a friend.scenario");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn films_go_to_the_pictures_and_challenges_do_not() {
+        let folder = std::env::temp_dir().join(format!("earth-films-{}", std::process::id()));
+        let (shared, seen) = (folder.join("shared"), folder.join("seen"));
+        let mut files = FolderFiles::new(&shared).with_pictures(&seen);
+        assert!(files.give("film.avi", b"film").unwrap().ends_with("seen"));
+        assert!(
+            files
+                .give("a.scenario", b"run")
+                .unwrap()
+                .ends_with("shared")
+        );
+        assert_eq!(std::fs::read(seen.join("film.avi")).unwrap(), b"film");
+        assert_eq!(std::fs::read(shared.join("a.scenario")).unwrap(), b"run");
         std::fs::remove_dir_all(folder).unwrap();
     }
 }
