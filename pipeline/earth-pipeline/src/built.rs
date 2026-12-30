@@ -14,6 +14,7 @@ mod flags;
 mod gardens;
 pub mod grading;
 mod grounds;
+mod halls;
 pub mod harbours;
 mod helipads;
 mod malls;
@@ -35,7 +36,7 @@ use crate::sources::usgs::Heights;
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use ow_built::{
-    Building, BuiltTile, Crossroads, DOOR_HEIGHT_M, FittingKind, GeoPoint, LEANS_MOST, Label,
+    Building, BuiltTile, Crossroads, DOOR_HEIGHT_M, FittingKind, GeoPoint, Hall, LEANS_MOST, Label,
     LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Standing, Tree, room_places, signed_area_m2,
 };
 use ow_economy::ShopKind;
@@ -621,9 +622,17 @@ struct Shopfront {
     /// Its floor, which lies over the ground at the door and in the room, in
     /// metres.
     floor_m: f32,
-    /// The kind of shop, as `ShopKind::index` gives it.
+    /// The kind of shop, as `ShopKind::index` gives it, or of hall, as `Hall::kind` does.
     kind: u8,
     seed: u32,
+}
+
+/// What a place is to be made.
+#[derive(Debug, Clone, Copy)]
+enum Wanted {
+    Shop(ShopKind),
+    /// A hall, with its building if that is known.
+    Hall(Hall, Option<usize>),
 }
 
 /// The distance from a point to a stretch between two others, in metres,
@@ -883,6 +892,8 @@ pub struct Summary {
     pub labels: usize,
     /// Places in the source inside the region that sell something.
     pub places_in_source: usize,
+    /// How many buildings people walk into that are no shops.
+    pub halls: usize,
     /// Places given a door in a building.
     pub places: usize,
     /// Piers given a deck.
@@ -970,6 +981,9 @@ pub struct City<'a> {
     lines: barriers::Barriers,
     labels: Vec<Label>,
     shopfronts: Vec<Shopfront>,
+    /// The buildings people live in, and those that are halls by themselves.
+    homes: HashSet<usize>,
+    halls: BTreeMap<usize, Hall>,
     /// How often buildings are in each style, and where.
     styles: Vec<crate::region::StyleMix>,
     /// Which trees are planted where.
@@ -1015,6 +1029,8 @@ impl<'a> City<'a> {
             lines: barriers::Barriers::default(),
             labels: Vec::new(),
             shopfronts: Vec::new(),
+            homes: HashSet::new(),
+            halls: BTreeMap::new(),
             styles: Vec::new(),
             tree_mixes: Vec::new(),
             summary: Summary::default(),
@@ -1189,7 +1205,14 @@ impl<'a> City<'a> {
                 let high_m = sited.building.height_m - FOUNDATION_M + roof_m;
                 let tower = self.made_for(row, &mut sited, high_m);
                 let parts = self.opened(row, sited, high_m);
+                let first = self.buildings.len();
                 self.buildings.extend(parts);
+                if halls::is_home(row) {
+                    self.homes.extend(first..self.buildings.len());
+                }
+                if let Some(hall) = halls::of_building(row) {
+                    self.halls.insert(first, hall);
+                }
                 self.buildings.extend(tower);
             }
         }
@@ -2272,11 +2295,12 @@ impl<'a> City<'a> {
         }
     }
 
-    /// Adds the places that sell something, from place rows. Call after
+    /// Adds the places that people go into, from place rows. Call after
     /// the buildings and the roads. Each is put in the building it stands
     /// in, or the nearest within reach, with a door in the wall of that
     /// building nearest a road. A building takes one place: the first to
-    /// claim it, in the order of the rows.
+    /// claim it, those that sell something before all others, in the order
+    /// of the rows. Then come the buildings that are halls by themselves.
     pub fn add_places(&mut self, rows: &[Row]) {
         let cell = |metres: (f64, f64)| {
             (
@@ -2335,6 +2359,7 @@ impl<'a> City<'a> {
 
         let mut stations = Vec::new();
         let mut taken: BTreeSet<usize> = self.shopfronts.iter().map(|s| s.building).collect();
+        let mut wanted: Vec<(usize, Position, Wanted)> = Vec::new();
         for row in rows {
             let Some(Shape::Point(position)) = shape(row) else {
                 continue;
@@ -2342,39 +2367,63 @@ impl<'a> City<'a> {
             if !self.within(position) {
                 continue;
             }
-            let Some(kind) = column(row, "categories")
+            let Some(category) = column(row, "categories")
                 .and_then(|categories| categories.get("primary"))
                 .and_then(Value::as_str)
-                .and_then(ShopKind::from_category)
             else {
                 continue;
             };
-            if kind == ShopKind::Fuel {
-                stations.push(position);
+            if let Some(kind) = ShopKind::from_category(category) {
+                if kind == ShopKind::Fuel {
+                    stations.push(position);
+                }
+                self.summary.places_in_source += 1;
+                wanted.push((0, position, Wanted::Shop(kind)));
+            } else if let Some((rank, hall)) = halls::of_category(category) {
+                wanted.push((rank + 1, position, Wanted::Hall(hall, None)));
             }
-            self.summary.places_in_source += 1;
+        }
+        // A building says better what it is than a place somewhere in it.
+        for (index, hall) in &self.halls {
+            if let Some(sited) = self.buildings.get(*index) {
+                wanted.push((1, sited.centre, Wanted::Hall(*hall, Some(*index))));
+            }
+        }
+        wanted.sort_by_key(|(rank, ..)| *rank);
+        for (_, position, what) in wanted {
             let here = self.metric.metres(position);
-            let square = cell(here);
+            let (smallest_m2, lowest_m, reach_m) = match what {
+                Wanted::Shop(_) => (SMALLEST_SHOP_M2, LOWEST_SHOP_WALL_M, PLACE_REACH_M),
+                Wanted::Hall(..) => (halls::SMALLEST_M2, halls::LOWEST_WALL_M, halls::REACH_M),
+            };
+            let may = |index: &usize| {
+                let sited = &self.buildings[*index];
+                let is_home = matches!(what, Wanted::Hall(..)) && self.homes.contains(index);
+                !taken.contains(index)
+                    && sited.area_m2 >= smallest_m2
+                    && sited.building.height_m >= lowest_m
+                    && !is_home
+            };
             // The building it is in, or the nearest wall within reach.
             let mut best: Option<(f64, usize)> = None;
-            for index in around(square)
+            let own = match what {
+                Wanted::Hall(_, own) => own,
+                Wanted::Shop(_) => None,
+            };
+            let near = around(cell(here))
                 .filter_map(|s| near_buildings.get(&s))
                 .flatten()
-            {
+                .copied();
+            let candidates: Vec<usize> = own.map_or_else(|| near.collect(), |own| vec![own]);
+            for index in candidates.iter().filter(|index| may(index)) {
                 let sited = &self.buildings[*index];
-                if taken.contains(index)
-                    || sited.area_m2 < SMALLEST_SHOP_M2
-                    || sited.building.height_m < LOWEST_SHOP_WALL_M
-                {
-                    continue;
-                }
                 let ring: Vec<Position> = sited
                     .building
                     .footprint
                     .iter()
                     .map(|p| (p.longitude_deg, p.latitude_deg))
                     .collect();
-                let distance = if inside(&ring, position) {
+                let distance = if own.is_some() || inside(&ring, position) {
                     0.0
                 } else {
                     (0..ring.len())
@@ -2388,7 +2437,7 @@ impl<'a> City<'a> {
                         })
                         .fold(f64::MAX, f64::min)
                 };
-                if distance <= PLACE_REACH_M && best.is_none_or(|(d, _)| distance < d) {
+                if distance <= reach_m && best.is_none_or(|(d, _)| distance < d) {
                     best = Some((distance, *index));
                 }
             }
@@ -2401,6 +2450,10 @@ impl<'a> City<'a> {
             let corner = |i: usize| {
                 let p = footprint[i % footprint.len()];
                 self.metric.metres((p.longitude_deg, p.latitude_deg))
+            };
+            let (first, last) = match what {
+                Wanted::Shop(_) => (0.15, 0.85),
+                Wanted::Hall(..) => halls::DOOR_ALONG,
             };
             let mut door: Option<(f64, u16, f32)> = None;
             for edge in 0..footprint.len() {
@@ -2415,7 +2468,7 @@ impl<'a> City<'a> {
                     .map(|p| (p.0 - middle.0).hypot(p.1 - middle.1) + p.2)
                     .fold(f64::MAX, f64::min);
                 if door.is_none_or(|(d, _, _)| to_street < d) {
-                    let along = to_stretch(here, a, b).1.clamp(0.15, 0.85);
+                    let along = to_stretch(here, a, b).1.clamp(first, last);
                     door = Some((to_street, edge as u16, along as f32));
                 }
             }
@@ -2431,18 +2484,28 @@ impl<'a> City<'a> {
                 a.longitude_deg + (b.longitude_deg - a.longitude_deg) * t,
                 a.latitude_deg + (b.latitude_deg - a.latitude_deg) * t,
             );
-            let floor_m = self.shop_floor_m(&self.buildings[index].building, (a, b), at);
+            let building = &self.buildings[index].building;
+            let (kind, floor_m) = match what {
+                Wanted::Shop(kind) => (kind.index(), self.shop_floor_m(building, (a, b), at)),
+                Wanted::Hall(hall, _) => {
+                    let Some((size, floor_m)) = self.hall_room(hall, building, (a, b), at) else {
+                        continue;
+                    };
+                    self.summary.halls += 1;
+                    (hall.kind(size), floor_m)
+                }
+            };
             taken.insert(index);
             self.shopfronts.push(Shopfront {
                 building: index,
                 edge,
                 along,
                 floor_m,
-                kind: kind.index(),
+                kind,
                 seed: seed_of(position) as u32,
             });
         }
-        self.summary.places = self.shopfronts.len();
+        self.summary.places = self.shopfronts.len() - self.summary.halls;
         self.add_pumps(&stations);
     }
 

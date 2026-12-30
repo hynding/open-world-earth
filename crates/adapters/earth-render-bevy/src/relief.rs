@@ -30,21 +30,28 @@ struct ReliefUniform {
 pub(crate) struct WallRelief {
     #[uniform(100)]
     relief: ReliefUniform,
+    #[uniform(101)]
+    nearer: Vec4,
 }
 
 impl WallRelief {
-    pub(crate) fn new(relief: &Relief) -> Self {
+    pub(crate) fn new(relief: &Relief, nearer: Vec4) -> Self {
         let ([moves, still], [from, to]) = (relief.moves_m, relief.fades_m);
         Self {
             relief: ReliefUniform {
                 depth: Vec4::new(relief.deep_m, relief.level, 0.0, 0.0),
                 fades: Vec4::new(moves, still, from, to),
             },
+            nearer,
         }
     }
 }
 
 impl MaterialExtension for WallRelief {
+    fn vertex_shader() -> ShaderRef {
+        crate::nearer::SHADER.into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }
@@ -53,6 +60,8 @@ impl MaterialExtension for WallRelief {
     fn enable_prepass() -> bool {
         false
     }
+
+    crate::nearer::moved_by_shader_alone!();
 }
 
 /// Adds the material and its shader to the application.

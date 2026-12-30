@@ -16,6 +16,7 @@ pub mod places;
 pub mod scenarios;
 mod scripts;
 mod together;
+pub mod transit;
 
 pub use delayed::DelayedNet;
 #[cfg(not(target_arch = "wasm32"))]

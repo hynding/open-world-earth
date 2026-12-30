@@ -63,4 +63,19 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn new_players_are_told_of_every_mission_and_step_in_away_from_them() {
+        let newcomers = crate::places::newcomers();
+        let (start, _) = newcomers.start.unwrap();
+        for mission in shipped_missions() {
+            let giver = &mission.plot.cast[mission.offered_by().unwrap()];
+            let giver = Geodetic::from_degrees(giver.latitude_deg, giver.longitude_deg, 0.0);
+            let is_told = |outing: &ow_runtime::earth::Outing| {
+                great_circle_distance_m(giver, outing.at) < 5.0
+            };
+            assert!(newcomers.outings.iter().any(is_told), "{}", mission.id);
+            assert!(great_circle_distance_m(giver, start) > LEFT_ALONE_M);
+        }
+    }
 }

@@ -652,7 +652,7 @@ fn build_city(
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, \
          {} names, {} piers, {} tram stops, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge ({} between gardens), \
-         {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door",
+         {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
         summary.buildings_in_source,
         summary.buildings_with_height,
@@ -674,7 +674,8 @@ fn build_city(
         summary.docks,
         summary.boats,
         summary.places,
-        summary.places_in_source
+        summary.places_in_source,
+        summary.halls
     ));
     Ok(summary)
 }
