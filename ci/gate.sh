@@ -1234,6 +1234,44 @@ play play-yard-sale "on foot" --play 34.031726,-118.498423,141 --weather clear \
 said play-yard-sale 'play: a yard sale is held at ' \
     'play: a player bought a .* for \$[0-9.]* at .* and has \$[0-9.]* left'
 
+step "events: a street on the last evening of October"
+# Houses are dressed up, and children in costume come along the pavement before the player.
+play play-halloween "on foot" --play 34.032050,-118.497080,108 --weather clear \
+    --frame-seconds 0.1 --frames 45 --rule holiday.every_day=2 \
+    --rule holiday.house_share=1 --rule holiday.treats_groups=30 \
+    --rule time.fixed_hour=18.4 --rule traffic.density=0 --rule traffic.parked_share=0
+said play-halloween 'play: children go from door to door at '
+
+step "events: a street in December"
+play play-december "on foot" --play 34.032540,-118.497230,318 --weather clear \
+    --frame-seconds 0.1 --frames 50 --rule holiday.every_day=3 \
+    --rule holiday.house_share=1 --rule time.fixed_hour=18.8
+
+step "events: a parade"
+# On 4 July flags, drums and floats go along the Third Street Promenade.
+play play-parade "on foot" --play 34.015850,-118.496300,138 --weather clear \
+    --frame-seconds 0.1 --frames 60 --rule holiday.every_day=1 --rule time.fixed_hour=11
+said play-parade 'play: a parade goes at '
+
+step "events: a beach clean-up and a wedding"
+play play-clean-up "on foot" --play 34.009830,-118.498780,255 --weather clear \
+    --frame-seconds 0.1 --frames 80 --rule time.fixed_hour=10 \
+    --rule beach.clean_up_days_a_week=7
+said play-clean-up 'play: people clean the beach at '
+play play-wedding "on foot" --play 34.010000,-118.498790,205 --weather clear \
+    --frame-seconds 0.1 --frames 60 --time 2024-09-23T22:00Z --rule time.fixed_hour=17.6 \
+    --rule beach.wedding_days_a_week=7
+said play-wedding 'play: people marry on the beach at '
+
+step "events: a wallet somebody drops"
+# The player walks up to it and picks it up, and is told whose it is.
+play play-wallet "on foot" --play 34.01628,-118.49685,5 --weather clear \
+    --frame-seconds 0.1 --frames 110 --rule time.fixed_hour=11 --rule street.markets=0 \
+    --rule finds.not_before_s=0 --rule finds.wallet_every_s=2 \
+    --script '60:+w 80:-w 100:e'
+said play-wallet 'play: somebody drops a wallet at ' \
+    'play: a player is told: The wallet of '
+
 step "events: a mail carrier"
 # In the morning somebody brings the mail to the houses of the street the player stands in.
 play play-mail "on foot" --play 34.033290,-118.496640,225 --weather clear \
