@@ -1,6 +1,7 @@
 //! Bevy's lit material with waves on it: ripples that tilt it and swell
 //! that moves it.
 
+use crate::nearer::share;
 use crate::sea_clock::SeaClock;
 use bevy::asset::embedded_asset;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
@@ -41,8 +42,8 @@ struct WavesUniform {
     /// join over the edges of tiles.
     bubbles: Vec4,
     /// How deep the sea is where a vertex says 0 and where it says 1, with the tide, in
-    /// metres; and what the clock showed when the trains were where they are said to be, in
-    /// seconds.
+    /// metres; what the clock showed when the trains were where they are said to be, in
+    /// seconds; and by what share of its distance the surface counts as nearer than it is.
     depths: Vec4,
 }
 
@@ -97,6 +98,8 @@ pub(crate) struct Waves {
     swell: Vec<Train>,
     /// How much of the foam of the sea lies on it, 0 to 1.
     foam: f32,
+    /// By what share of its distance it counts as nearer than it is.
+    nearer: f32,
 }
 
 /// Whether a material has waves of either kind.
@@ -145,6 +148,7 @@ impl Waves {
                 })
                 .collect(),
             foam: desc.foam.map_or(0.0, |foam| foam.share),
+            nearer: share(desc),
         };
         let swell = waves.swell.iter().zip(MAX_RIPPLES..);
         for (train, place) in waves.ripples.iter().zip(0..MAX_RIPPLES).chain(swell) {
@@ -169,7 +173,7 @@ impl Waves {
         }
         self.now.room.y = self.swell.iter().map(|train| train.size * height_m).sum();
         let [least, most] = Foam::DEPTHS_M.map(|depth_m| depth_m + sea.tide_m);
-        self.now.depths = Vec4::new(least, most, clock.showed_s(), 0.0);
+        self.now.depths = Vec4::new(least, most, clock.showed_s(), self.nearer);
         let white = sea.white.clamp(0.0, 1.0);
         let surf = if height_m > 0.0 {
             (height_m / FULL_SURF_M).clamp(LEAST_SURF, 1.0)
@@ -196,6 +200,8 @@ impl MaterialExtension for Waves {
     fn enable_shadows() -> bool {
         false
     }
+
+    crate::nearer::moved_by_shader_alone!();
 }
 
 /// Adds the material and its shader to the application.
