@@ -1739,6 +1739,13 @@ mod tests {
     }
 
     #[test]
+    fn a_world_goes_on_when_its_server_is_started_again() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
+        let report = ow_runtime::play::check::check_lasting(physics).unwrap();
+        assert!(report.dog_within_m < 6.0, "{report:?}");
+    }
+
+    #[test]
     fn friends_come_by_invitation_and_find_each_other_on_rapier() {
         let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
         let report = ow_runtime::play::check::check_friends(physics).unwrap();

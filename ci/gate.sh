@@ -327,6 +327,13 @@ play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
     --script '100:+w 100:+shift'
 play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+# The game is kept apart from the menu, the player walks off, and goes back to it.
+rm -rf "$out/kept-games"
+play play-saved-games "on foot" --play street --frame-seconds 0.1 --frames 260 \
+    --saves "$out/kept-games" \
+    --script '110:escape 115:9 117:3 120:1 125:+w 160:-w 165:escape 168:9 171:3 174:2 177:1'
+said play-saved-games 'saves: play: Kept apart'
+said play-saved-games 'saves: play: You are back in the game as it was saved'
 # A steering wheel with pedals that rest at one end is shown to the game in the
 # settings, and then drives the car.
 play play-steering-wheel "driving" --play street --frame-seconds 0.1 --frames 200 \
@@ -757,6 +764,52 @@ trap - EXIT
 grep -q 'Bo has the best time on "My challenge"' "$out/shared-second.log" && grep -q '^best .* Bo$' "$shared" \
     || { echo "challenges: Bo did not find and finish Ann's challenge" >&2; exit 1; }
 grep 'best time' "$out/shared-second.log" | sed 's/.*play: /  /'
+
+step "dedicated server: a world outlasts its server"
+# Ann drives the car up the street and gets out. The server is asked to stop, and is started
+# again on the same folder: she stands where she stood, and the car she left is beside her to
+# get into.
+world="$out/world"
+rm -rf "$world" "$out"/world-*.log
+trap stop_serving EXIT
+serve_world() {
+    mkfifo "$console"
+    target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play street \
+        --name "The lasting bay" --world "$world" < "$console" > "$1" 2>&1 &
+    serving=$!
+    exec 9> "$console"
+    bans_say "$1" 'listening on ws://'
+    address="$(sed -n 's/.*listening on \(ws:[^,]*\),.*/\1/p' "$1" | head -n 1)"
+}
+# Has Ann do $2 for $1 frames, writing her log to $3.
+world_as_ann() {
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --frames "$1" \
+        --connect "$address" --name Ann --token 9031 --script "$2" > "$3" 2>&1 || true
+}
+serve_world "$out/world-first.log"
+world_as_ann 1100 "200:+w 200:+d 350:-w 350:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
+kill -TERM "$serving"
+bans_say "$out/world-first.log" '^stopping'
+stop_serving
+ls "$world"/*.owsv > /dev/null 2>&1 || { echo "world: nothing was saved" >&2; exit 1; }
+serve_world "$out/world-second.log"
+world_as_ann 500 '300:e' "$out/world-Ann-again.log"
+stop_serving
+# Where she last was on foot, and where she first was the next time, as one number each.
+stood() { sed -n 's/.*play: now on foot at \([-0-9.]*\), \([-0-9.]*\),.*/\1 \2/p' "$1" | "$2" -n 1; }
+echo "$(stood "$out/world-Ann.log" tail) $(stood "$out/world-Ann-again.log" head)" | awk '
+    { n = ($3 - $1) * 111000; e = ($4 - $2) * 92000; m = sqrt(n * n + e * e) }
+    END {
+        if (NF != 4 || m > 5) { print "world: Ann came back " m " m from where she was" > "/dev/stderr"; exit 1 }
+        printf "  Ann came back %.1f m from where she was\n", m
+    }'
+grep -q 'play: now driving' "$out/world-Ann-again.log" \
+    || { echo "world: the car Ann left was not beside her" >&2; exit 1; }
+if grep '^\[\(warning\|error\)\]' "$out"/world-*.log >&2; then
+    echo "world: something was amiss" >&2
+    exit 1
+fi
+trap - EXIT
 
 step "dedicated server: friends come in by invitation, and into a player's own game"
 # A server lets in only the invited. Ann comes by the link it prints and Bo after her: he starts

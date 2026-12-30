@@ -78,3 +78,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0440](0440-the-page-watches-its-pointer.md) | The page looks whether the browser still holds the pointer, and says so when it does not |
 | [0430](0430-styles-come-from-the-neighbourhood.md) | The region file says how often each style of building is met in a neighbourhood |
 | [0431](0431-medians-between-the-halves-of-wide-streets.md) | What lies between the two halves of a wide street is grass with trees |
+| [0470](0470-a-server-keeps-its-world-in-a-folder.md) | A server keeps its world in a folder, and ends in good order when it is asked to stop |

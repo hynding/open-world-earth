@@ -4,17 +4,17 @@
 use crate::mods::{SHIPPED as SHIPPED_MODS, mod_named, shipped_mod};
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use crate::scenarios::{SHIPPED, shipped_scenario};
-use ow_geo::{Geodetic, great_circle_distance_m};
+use ow_geo::Geodetic;
 use ow_mods::{MOST_MODS, Mod};
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig};
-use ow_runtime::play::PlayConfig;
 use ow_runtime::play::{Hearing, VoiceMode};
+use ow_runtime::play::{Lasting, PlayConfig};
 use ow_runtime::{Entry, PlacedLandmark, PlacedWheel};
 use ow_scenario::{Scenario, built_in};
-use ow_session::{Neighbour, SaveGame, SavedCar, ServerArea};
+use ow_session::{Neighbour, SaveGame, ServerArea};
 use ow_sky::WorldTime;
 use ow_sound::EarRules;
 use ow_viewer::MapStyle;
@@ -92,6 +92,9 @@ pub struct EarthOptions {
     /// [`EarthOptions::set_save_bytes`], which also moves the start and
     /// the clock to the save's.
     pub load: Option<SaveGame>,
+    /// Whether the player comes into that save from outside, at another place than where it
+    /// left them.
+    pub(crate) arrives: bool,
     /// What the player is to be told as the game opens, if there is anything.
     opening_words: Option<String>,
 }
@@ -113,9 +116,6 @@ pub struct PlayStart {
 /// How far above the ellipsoid the camera waits, in metres, until the
 /// player has been put on the ground.
 const WAITING_HEIGHT_M: f64 = 60.0;
-/// The player's own car is where they left it when they step into the world again no farther
-/// from it than this, in metres. Elsewhere one stands beside them.
-const CAR_STAYS_WITHIN_M: f64 = 400.0;
 /// The greatest height a player may start at, in metres: about where a
 /// jump aeroplane flies.
 const MAX_ALOFT_M: f64 = 6_000.0;
@@ -225,6 +225,7 @@ impl Default for EarthOptions {
             server_key: 0,
             record: false,
             load: None,
+            arrives: false,
             opening_words: None,
         }
     }
@@ -604,6 +605,11 @@ impl EarthOptions {
     pub fn set_save_bytes(&mut self, bytes: &[u8]) -> Result<(), String> {
         let save =
             SaveGame::decode(bytes).map_err(|error| format!("the save does not read: {error}"))?;
+        self.set_save(save);
+        Ok(())
+    }
+
+    fn set_save(&mut self, save: SaveGame) {
         self.play = Some(PlayStart {
             latitude_deg: save.latitude_rad.to_degrees(),
             longitude_deg: save.longitude_rad.to_degrees(),
@@ -614,6 +620,51 @@ impl EarthOptions {
         self.weather_seed = save.weather_seed;
         self.state = save.state.clone();
         self.aloft_m = None;
+        self.load = Some(save);
+        self.arrives = false;
+    }
+
+    /// Goes on with the world a server keeps in `store`, if there is one, as
+    /// [`Self::set_world_bytes`] does, and gives the words for it. One that is there and does
+    /// not read is an error, so that no world is lost by beginning another over it.
+    pub fn set_kept_world(&mut self, store: &mut dyn StoragePort) -> Result<String, String> {
+        let worlds = ow_runtime::saved_games(store);
+        let Some(found) = worlds.newest else {
+            let Some((name, why)) = worlds.unreadable.first() else {
+                return Ok("a new world begins, and is kept".to_owned());
+            };
+            let why = match why {
+                ow_runtime::Unreadable::Newer => "is of a newer version of the game",
+                ow_runtime::Unreadable::Damaged => "is damaged",
+            };
+            return Err(format!(
+                "{name} {why}: move it out of the folder to begin a new world"
+            ));
+        };
+        let before = if worlds.lost_the_last {
+            ". The newest cannot be read, so this is the one before it"
+        } else {
+            ""
+        };
+        let words = format!(
+            "the world goes on from {}, with {} players who were in it and {} broken things{before}",
+            found.name,
+            found.save.players.len(),
+            found.save.damage.len(),
+        );
+        self.set_world_bytes(&found.save.encode())?;
+        Ok(words)
+    }
+
+    /// Goes on with the world that a server kept, in the bytes of its save: players start
+    /// where these options say, and those who were in it before where they were.
+    pub fn set_world_bytes(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let save =
+            SaveGame::decode(bytes).map_err(|error| format!("the world does not read: {error}"))?;
+        if !save.is_a_servers {
+            return Err("that is a game of somebody's own, not the world of a server".to_owned());
+        }
+        self.state = save.state.clone();
         self.load = Some(save);
         Ok(())
     }
@@ -628,10 +679,14 @@ impl EarthOptions {
     }
 
     /// These options for somebody who steps into the world from the viewer: where and when
-    /// they do, with the game as they `left` it if they were in it before. What stands where
-    /// nobody can get at it on foot is left behind.
+    /// they do, with the game as they `left` it if they were in it before.
     pub(crate) fn entered(&self, entry: &Entry, left: Option<SaveGame>) -> Self {
         let mut options = self.clone();
+        if let (true, Some(game)) = (entry.as_left, &left) {
+            options.set_save(game.clone());
+            return options;
+        }
+        options.arrives = true;
         options.play = Some(PlayStart {
             latitude_deg: entry.latitude_rad.to_degrees(),
             longitude_deg: entry.longitude_rad.to_degrees(),
@@ -642,12 +697,6 @@ impl EarthOptions {
         options.weather = entry.weather.or(self.weather);
         options.aloft_m = None;
         options.load = left.or_else(|| self.load.clone()).map(|mut game| {
-            let at = Geodetic::new(entry.latitude_rad, entry.longitude_rad, 0.0);
-            let is_near = |car: &SavedCar| {
-                let car = Geodetic::new(car.latitude_rad, car.longitude_rad, 0.0);
-                great_circle_distance_m(at, car) < CAR_STAYS_WITHIN_M
-            };
-            game.car = game.car.filter(is_near);
             game.latitude_rad = entry.latitude_rad;
             game.longitude_rad = entry.longitude_rad;
             game.facing_rad = entry.heading_rad;
@@ -773,6 +822,13 @@ impl EarthOptions {
         config.carries = self.carries.clone();
         config.record = self.record;
         config.load = self.load.clone();
+        config.arrives = self.arrives;
+        // A recording is played back by itself, and knows nothing of who comes back later.
+        config.lasting = if self.record {
+            Lasting::Briefly
+        } else {
+            Lasting::WithFriends
+        };
         config.rules = self.rules.clone();
         config.mods = self.mods.clone();
         config.area = self.area;
@@ -1070,13 +1126,6 @@ mod tests {
     #[test]
     fn a_saved_game_moves_the_start_and_the_clock_to_its_own() {
         let save = SaveGame {
-            missions: Default::default(),
-            built: Vec::new(),
-            in_use: Vec::new(),
-            errand: None,
-            regard: Vec::new(),
-            homes: Vec::new(),
-            company: Vec::new(),
             world_seconds: 1_707_120_000.0,
             weather_seed: 2024,
             state: "base".to_owned(),
@@ -1087,10 +1136,7 @@ mod tests {
             health: 0.5,
             money_cents: 4_200,
             belongings: vec![("water".to_owned(), 1)],
-            damage: Default::default(),
-            car: None,
-            other_cars: Vec::new(),
-            crafts: Vec::new(),
+            ..SaveGame::default()
         };
         let mut options = EarthOptions::default();
         assert!(options.play_config().is_none());
@@ -1146,6 +1192,24 @@ mod tests {
     }
 
     #[test]
+    fn a_server_goes_on_with_its_world_and_with_nobodys_own_game() {
+        let mut options = EarthOptions::default();
+        options.set("play", "beach").unwrap();
+        let start = options.starts_at();
+        let world = SaveGame {
+            is_a_servers: true,
+            state: "as-built".to_owned(),
+            ..SaveGame::default()
+        };
+        options.set_world_bytes(&world.encode()).unwrap();
+        assert_eq!(options.starts_at(), start);
+        assert_eq!(options.load, Some(world));
+        let own = SaveGame::default().encode();
+        let problem = options.set_world_bytes(&own).unwrap_err();
+        assert!(problem.contains("somebody's own"), "{problem}");
+    }
+
+    #[test]
     fn whoever_steps_in_takes_the_game_they_left_with_them() {
         let mut options = EarthOptions::default();
         options.set("map-style", "terrain").unwrap();
@@ -1157,11 +1221,12 @@ mod tests {
             heading_rad: 1.0,
             world_seconds: 5_000.0,
             weather: None,
+            as_left: false,
         };
         let first = options.entered(&entry, None);
         assert!(first.viewer_config().play && first.load.is_none());
         assert_eq!(first.time.unix_seconds, 5_000.0);
-        let near = SavedCar {
+        let near = ow_session::SavedCar {
             latitude_rad: 34.021_f64.to_radians(),
             longitude_rad: -118.5_f64.to_radians(),
             height_m: None,
@@ -1183,14 +1248,18 @@ mod tests {
             latitude_rad: 34.05_f64.to_radians(),
             ..entry
         };
-        assert!(
-            options
-                .entered(&far, Some(left))
-                .load
-                .unwrap()
-                .car
-                .is_none()
-        );
+        // The car they left elsewhere is theirs still, and another waits for them there.
+        let elsewhere = options.entered(&far, Some(left.clone()));
+        assert!(elsewhere.load.as_ref().unwrap().car.is_some());
+        assert!(elsewhere.play_config().unwrap().arrives);
+        // A saved game that is gone back to goes on just as it was left.
+        let back = Entry {
+            as_left: true,
+            ..far
+        };
+        let back = options.entered(&back, Some(left.clone()));
+        assert_eq!(back.load, Some(left));
+        assert!(!back.play_config().unwrap().arrives);
     }
 
     #[test]
