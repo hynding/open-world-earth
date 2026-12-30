@@ -7,7 +7,8 @@ use ow_runtime::PlacedWheel;
 use ow_runtime::earth::{CameraPose, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{
-    CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope, Stable,
+    COURT_KEPT_CLEAR_M, CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope,
+    Stable,
 };
 use ow_runtime::{AirRoute, AirSort};
 use ow_runtime::{SeaRoute, SeaSort};
@@ -227,10 +228,7 @@ pub fn volleyball_courts() -> Vec<PlacedCourt> {
         .collect()
 }
 
-/// How far round the middle of a court nobody else settles down, in metres.
-const COURT_KEPT_CLEAR_M: f64 = 14.0;
-
-/// Where nobody settles down on the beach with an umbrella or a towel, each with how far
+/// Where nobody settles down on the beach with an umbrella or a towel and nothing grows, each with how far
 /// round it, in metres: the volleyball courts.
 pub fn beach_kept_clear() -> Vec<(Geodetic, f64)> {
     let courts = volleyball_courts().into_iter();

@@ -1298,8 +1298,9 @@ said play-leaves-home 'play: somebody comes out of their house, at '
 step "events: a street sweeper"
 # Two working days after the bins a sweeper goes along the streets with houses.
 play play-sweeper "on foot" --play 34.031400,-118.497820,300 --weather clear \
-    --frame-seconds 0.1 --frames 60 --rule time.fixed_hour=10 \
-    --rule collection.days_a_week=0 --rule collection.swept_days_a_week=7
+    --frame-seconds 0.1 --frames 250 --rule time.fixed_hour=10 \
+    --rule collection.days_a_week=0 --rule collection.swept_days_a_week=7 \
+    --rule collection.sweepers_apart_m=60
 said play-sweeper 'play: a street sweeper is on its round at '
 
 step "events: window cleaners"
@@ -1313,7 +1314,7 @@ said play-cleaners 'play: window cleaners are at work at '
 step "events: a coin telescope"
 # At the end of the pier a dollar opens the telescope, and moving steps back from it.
 play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0.1 \
-    --frames 170 --rule time.fixed_hour=14 --script '80:e'
+    --frames 170 --rule time.fixed_hour=14 --script '80:e 90:+left 152:-left'
 said play-telescope 'play: a player looks through a telescope for \$1.00'
 
 step "events: a game of chess"
@@ -1398,13 +1399,13 @@ play play-water-main "on foot" --play 34.015460,-118.496450,72 --frame-seconds 0
     --frames 150 --weather clear --rule time.fixed_hour=11 \
     --scenario-file scenarios/what-if-water-main.scenario
 said play-water-main 'play: a water main burst [0-9]* m from a player'
-play play-film "on foot" --play 34.016790,-118.49752,340 --frame-seconds 0.1 --frames 125 \
+play play-film "on foot" --play 34.016790,-118.49752,133 --frame-seconds 0.1 --frames 160 \
     --weather clear --rule time.fixed_hour=11 --rule street.film_days_a_week=7 \
-    --rule street.markets=0 --script '100:+w 108:-w'
+    --rule street.markets=0 --script '100:+w 145:-w'
 said play-film 'play: a film crew shoots a scene before [0-9]* people'
 
 step "events: what if a gas main leaked and caught fire"
-play play-gas "on foot" --play 34.015460,-118.496450,72 --frame-seconds 0.1 \
+play play-gas "on foot" --play 34.015460,-118.496450,224 --frame-seconds 0.1 \
     --frames 200 --weather clear --rule time.fixed_hour=11 \
     --scenario-file scenarios/what-if-gas-leak.scenario
 said play-gas 'play: a gas main leaks at' 'play: the gas out of a main has caught fire'
