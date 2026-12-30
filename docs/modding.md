@@ -82,12 +82,36 @@ with the name of one the world has takes its place. At most 64.
 | Line | What it says |
 | --- | --- |
 | `look box WIDTH HEIGHT LENGTH RED GREEN BLUE` | How it looks: metres, and colours from 0 to 1 |
+| `look MODEL WIDTH HEIGHT LENGTH RED GREEN BLUE` | The same with a model of the game for its shape, such as `look skateboard 0.21 0.1 0.8 0.5 0.1 0.1`: the words are below |
 | `held`, `worn head 0` | It can be held in the hand, or worn |
 | `pack N` | How many are bought at once |
 | `effect eat HEALTH STAMINA` | Used up; a share of health, and seconds of sprinting |
 | `effect light METRES`, `cut`, `dig`, `skateboard`, `gear parachute`, ... | What it does. Without this line, using it only calls the script |
 | `swing`, `flies`, `strikes`, `fires` | For what is swung, thrown or shot |
 | `sold-by KIND...` | Which shops sell it: general, cafe, sport, hardware, clothing, yard-sale, ... |
+
+The models one can `look` like, each with the size it is made in and a main
+colour that is yours to choose:
+
+- To use: `bat`, `crowbar`, `broom`, `torch`, `slingshot`, `paint-marker`,
+  `net-launcher`, `cutters`, `sledgehammer`, `wrench`, `skateboard`,
+  `fishing-rod`, `surfboard`, `grapnel`, `rope-coil`, `net-bundle`,
+  `spike-strip`, `toolbox`, `paint-tin`, `engine-kit`, `brake-kit`, `tyre`,
+  `jerry-can`, `carton`, `crate`
+- To wear: `sun-hat`, `cycle-helmet`, `cap`, `jacket`, `shirt`, `knee-pads`,
+  `snorkel`, `scuba-tank`, `pack`, `jetpack`, `satchel`, `handbag`
+- To eat, drink and carry: `bottle`, `cup`, `sandwich`, `fruit-bag`,
+  `shopping-bag`, `first-aid-kit`, `towel`
+- To play with: `tennis-ball`, `basketball`, `volleyball`, `beach-ball`
+- From the street: `bench`, `litter-bin`, `hydrant`, `letter-box`,
+  `parking-meter`, `bus-shelter`, `stop-sign`, `bus-stop`,
+  `drinking-fountain`, `bicycle-stand`, `fuel-pump`, `bollard`,
+  `vending-machine`, `information-board`, `picnic-table`
+- From homes: `bed`, `wardrobe`, `kitchen`, `dining-table`, `couch`,
+  `bookcase`
+- To sell from and play for coins: `shop-counter`, `stall-table`, `guitar-case`
+
+The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
 
 The items of the game are written the same way, in
 `crates/core/ow-inventory/src/catalogue.rs` of open-world.

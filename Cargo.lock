@@ -5415,6 +5415,7 @@ source = "git+https://github.com/hynding/open-world?rev=b5a60ca70d2975895625114e
 dependencies = [
  "ow-geo",
  "ow-math",
+ "ow-props",
  "ow-wire",
 ]
 
@@ -5741,6 +5742,7 @@ dependencies = [
  "ow-port-telemetry",
  "ow-port-ui",
  "ow-port-voice",
+ "ow-props",
  "ow-routes",
  "ow-rules",
  "ow-scenario",
@@ -5777,6 +5779,7 @@ dependencies = [
  "ow-entity",
  "ow-math",
  "ow-mods",
+ "ow-props",
  "ow-rules",
  "ow-scenario",
  "ow-sound",
