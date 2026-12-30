@@ -1338,6 +1338,13 @@ play play-rings "on the rings" --play rings --weather clear --frame-seconds 0.1 
     --rule time.fixed_hour=14 --rule rings.used_share=0 --script '80:e 84:+w'
 said play-rings 'play: a player took hold of a ring'
 
+step "events: somebody asks for help, and the player says yes"
+# On the beach Rosa has lost a ring. The player hears her out and takes it on.
+play play-mission "on foot" --scenario ring-in-the-sand --play 34.012628,-118.498505,225 \
+    --weather clear --frame-seconds 0.1 --frames 150 --rule time.fixed_hour=12 \
+    --script '110:e 118:1'
+said play-mission 'play: a player takes on the mission "The ring in the sand"'
+
 step "events: a house is bought and a window of it broken"
 # At the front door of a house the player buys it, steps back, and fires a slingshot at a
 # window beside the door, a little higher each time.

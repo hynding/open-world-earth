@@ -78,9 +78,10 @@ pub const SHIPPED: [(&str, &str); 17] = [
     ),
 ];
 
-/// The scenario that ships under a name, if there is one.
+/// The scenario or the mission that ships under a name, if there is one.
 pub fn shipped_scenario(name: &str) -> Option<Scenario> {
-    let (_, text) = SHIPPED.iter().find(|(shipped, _)| *shipped == name)?;
+    let (_, text) =
+        (SHIPPED.iter().chain(&crate::missions::MISSIONS)).find(|(shipped, _)| *shipped == name)?;
     Scenario::parse(text).ok()
 }
 

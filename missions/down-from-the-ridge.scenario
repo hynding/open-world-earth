@@ -1,0 +1,63 @@
+scenario down-from-the-ridge
+title Down from the ridge
+start 34.05650 -118.51444 330
+cast nell 34.05672 -118.51470 180 | Nell Okada
+cast wes 34.05860 -118.51495 180 later | Wes Tolliver
+cast odile 34.05425 -118.51265 0 later | Ranger Odile Hart
+thing pack 34.05770 -118.51510 | the first aid bag
+hail Hello! My friend is hurt, up on the trail!
+step talk nell | Talk to Nell.
+say Wes turned his ankle on the way down and cannot walk alone.
+say I am out of breath, and I dropped my first aid bag up there.
+answer I will go up to him.
+do come wes
+do come odile
+answer Somebody else will come by.
+then leave
+stage climb
+step talk wes | Follow the trail up to Wes. Look out for the bag.
+say Am I glad to see you! It is the ankle.
+say Do what you think best. I am not going anywhere.
+answer Lean on me. We go down slowly.
+do follow wes
+then lean
+answer Hold still, I will strap it up.
+need item first-aid-kit
+do take first-aid-kit
+do thank wes
+then strapped
+answer Stay here. I will send the ranger.
+then fetch
+way bag take pack
+do give first-aid-kit
+stage bag
+step talk wes | Bring the bag to Wes.
+say Am I glad to see you! It is the ankle.
+say Is that Nell's bag? There is a bandage in it.
+answer Hold still, I will strap it up.
+need item first-aid-kit
+do take first-aid-kit
+do thank wes
+then strapped
+answer Lean on me. We go down slowly.
+do follow wes
+then lean
+stage lean
+step arrive wes 34.05672 -118.51470 6 | Bring Wes down to Nell.
+do thank wes
+do thank nell
+then walked
+way alone far wes 60
+stage fetch
+step talk odile | Go down to the ranger station and tell the ranger.
+say A turned ankle on the loop? That happens every week.
+say I will fetch him with the stretcher. Good of you to come.
+answer Thank you.
+do pay 1000
+then fetched
+fail alone | You have left Wes standing.
+end walked | It takes a while, but Wes walks down on your arm. Nell cries.
+do pay 4000
+end strapped | The bandage holds. Wes limps down whistling, on his own feet.
+do pay 2500
+end fetched | The ranger brings him down. Wes had an hour to look at the sea.

@@ -134,6 +134,22 @@ watch again.
 
 `earth-server --attempt NAME` has an automatic player attempt one.
 
+Some people have more on their minds. They call out as you come by, and E hears
+what it is about. What you answer and what you do decide how it ends.
+
+| Name | Where | What it is |
+| --- | --- | --- |
+| `ring-in-the-sand` | The beach north of the pier | A ring lost in the sand, and a man who would buy it |
+| `where-theo-goes` | The park on the bluff | A brother who slips away every day |
+| `ten-to-curtain` | Fourth Street | An actor with two places to be |
+| `down-from-the-ridge` | The trail above the stables | A hiker with a turned ankle |
+
+The phone (N) has them under `8 Jobs`, shows the way to each, and lets you give
+one up. `--scenario NAME` starts beside one. `earth-server --attempt NAME
+--ending ENDING` has the automatic player go to one of its endings. A mission is
+a text file: those in `missions/` show all there is to it, and
+`--scenario-file FILE` plays one of your own.
+
 To make a challenge of your own, open Challenges with U (or from the menu) and
 choose "Make a challenge from here". Go to where it is to begin and put the
 start line there, then do the same at each place to reach. Vehicle, size of the
