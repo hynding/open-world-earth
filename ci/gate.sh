@@ -565,6 +565,10 @@ play play-build "on foot" --play beach --frame-seconds 0.1 --frames 190 --weathe
     --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry lumber:9 \
     --script '100:r 110:q 115:r 120:+left 128:-left 135:r 140:+right 156:-right 162:r 170:+down 176:-down'
 said play-build 'play: a player put up a floor at' 'play: a player put up a wall at'
+# The player tosses a coin into the fountain in the middle of the university.
+play play-wish "on foot" --play 34.072150,-118.442550,0 --frame-seconds 0.1 --frames 105 \
+    --weather clear --rule time.fixed_hour=11 --script '100:e'
+said play-wish 'play: a player tossed a coin into a fountain at'
 # The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
 play play-sandcastle "on foot" --play beach --frame-seconds 0.1 --frames 236 --weather clear \
     --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry sand-bucket \
