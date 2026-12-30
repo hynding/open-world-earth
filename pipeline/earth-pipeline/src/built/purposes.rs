@@ -75,6 +75,11 @@ pub(super) fn purpose_of(row: &Row) -> Purpose {
     named.map_or(Purpose::Other, |(purpose, _)| *purpose)
 }
 
+/// Whether the source says that a building is a mobile home.
+pub(super) fn is_mobile_home(row: &Row) -> bool {
+    text(row, "class") == Some(MOBILE_HOME)
+}
+
 /// One of some colours, by where a building is.
 fn one_of(colors: &[[u8; 3]], at: Position) -> Option<[u8; 3]> {
     let draw = chance(seed_of(at), 7) * colors.len() as f64;
@@ -100,7 +105,7 @@ impl City<'_> {
     pub(super) fn made_for(&self, row: &Row, sited: &mut Sited, high_m: f32) -> Option<Sited> {
         let has_roof = text(row, "roof_shape").is_some();
         let has_color = text(row, "facade_color").is_some();
-        if text(row, "class") == Some(MOBILE_HOME) {
+        if is_mobile_home(row) {
             if !has_roof {
                 roofed(sited, Roof::Gabled, MOBILE_RISE_M);
             }

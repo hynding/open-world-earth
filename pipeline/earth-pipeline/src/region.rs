@@ -1,5 +1,6 @@
 //! The region file: everything the pipeline needs to know about a region.
 
+use ow_built::Style;
 use ow_geo::GeoRect;
 use std::fmt;
 
@@ -10,6 +11,50 @@ pub struct SourceSpec {
     pub kind: String,
     /// What to fetch from it: tile names, a scene path, a date.
     pub arguments: Vec<String>,
+}
+
+/// How often buildings are in each style somewhere.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StyleMix {
+    /// Whether it is of houses; otherwise it is of what is larger.
+    pub of_houses: bool,
+    /// Where it holds, or `None` for all of the region.
+    pub within: Option<GeoRect>,
+    /// The styles, each with its share. They need not add up to anything.
+    pub shares: Vec<(Style, f64)>,
+}
+
+impl StyleMix {
+    /// Reads what follows the key: four numbers that say where, if it is not everywhere, and
+    /// then each style and its share.
+    fn parse(of_houses: bool, rest: &str) -> Result<Self, String> {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let sides: Vec<f64> = words.iter().map_while(|word| word.parse().ok()).collect();
+        let within = match sides[..] {
+            [] => None,
+            [west, south, east, north] if west < east && south < north => {
+                Some(GeoRect::from_degrees(west, south, east, north))
+            }
+            _ => return Err("where a mix holds is four numbers: west south east north".into()),
+        };
+        let mut shares = Vec::new();
+        for pair in words.get(sides.len()..).unwrap_or_default().chunks(2) {
+            let [name, share] = pair else {
+                return Err("each style needs a share".into());
+            };
+            let style = Style::named(name).ok_or(format!("there is no style {name}"))?;
+            let share = share.parse().ok().filter(|share| *share > 0.0_f64);
+            shares.push((style, share.ok_or("a share is a number over 0")?));
+        }
+        if shares.is_empty() {
+            return Err("a mix needs at least one style".into());
+        }
+        Ok(Self {
+            of_houses,
+            within,
+            shares,
+        })
+    }
 }
 
 /// A region to build.
@@ -36,6 +81,9 @@ pub struct Region {
     /// Names and borders of the whole world. A region without this line has no
     /// atlas, and its viewer shows only the names of what is near.
     pub world: Option<SourceSpec>,
+    /// How often houses and larger buildings are in each style. The first that holds where a
+    /// building is counts. Without any, all are plain.
+    pub styles: Vec<StyleMix>,
 }
 
 /// Why a region file could not be read.
@@ -61,6 +109,7 @@ impl Region {
         let (mut name, mut title, mut bounds, mut snapshot_before) = (None, None, None, None);
         let (mut elevation, mut imagery, mut global_elevation, mut built, mut world) =
             (None, Vec::new(), None, None, None);
+        let mut styles = Vec::new();
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -120,6 +169,10 @@ impl Region {
                 "imagery" => imagery.push(source()?),
                 "global-elevation" => global_elevation = Some(source()?),
                 "built" => built = Some(source()?),
+                "house-styles" | "block-styles" => {
+                    let mix = StyleMix::parse(key == "house-styles", rest);
+                    styles.push(mix.map_err(|message| fail(&message))?);
+                }
                 "world" => world = Some(source()?),
                 _ => return Err(fail("unknown key")),
             }
@@ -142,6 +195,7 @@ impl Region {
             global_elevation: global_elevation.ok_or_else(|| missing("global-elevation"))?,
             built,
             world,
+            styles,
         })
     }
 }
@@ -175,6 +229,36 @@ mod tests {
             region.imagery[0].arguments.last().map(String::as_str),
             Some("2024-09-04")
         );
+    }
+
+    #[test]
+    fn a_region_says_how_often_each_style_is_met_and_where() {
+        let region = Region::parse(FILE).unwrap();
+        assert!(region.styles.iter().any(|mix| mix.of_houses));
+        assert!(region.styles.iter().any(|mix| !mix.of_houses));
+        let read = |line: &str| Region::parse(&format!("{line}\n{FILE}"));
+        let first = read("house-styles -118.5 34.0 -118.4 34.1 spanish 3 ranch 1").unwrap();
+        assert_eq!(
+            first.styles[0].shares,
+            [(Style::Spanish, 3.0), (Style::Ranch, 1.0)]
+        );
+        assert!(first.styles[0].within.is_some());
+        let all = read("block-styles deco 1").unwrap();
+        assert!(all.styles[0].within.is_none() && !all.styles[0].of_houses);
+        for bad in [
+            "",
+            "1 2 3 deco 1",
+            "gothic 1",
+            "deco",
+            "deco 0",
+            "2 0 1 1 deco 1",
+        ] {
+            assert_eq!(
+                read(&format!("house-styles {bad}")).unwrap_err().line,
+                1,
+                "{bad}"
+            );
+        }
     }
 
     #[test]

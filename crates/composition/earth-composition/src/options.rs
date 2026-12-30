@@ -1071,6 +1071,7 @@ mod tests {
     fn a_saved_game_moves_the_start_and_the_clock_to_its_own() {
         let save = SaveGame {
             missions: Default::default(),
+            built: Vec::new(),
             in_use: Vec::new(),
             errand: None,
             regard: Vec::new(),

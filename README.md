@@ -74,8 +74,8 @@ key.
 
 W, A, S and D fly as well; E and Q rise and sink; the arrow keys look around;
 Shift flies faster; M opens and closes the map view; L shows and hides names
-and borders; Tab starts and stops the tour; Escape closes. Speed grows with
-height, so the same keys cross a street or an ocean. Tiles built before the
+and borders; Tab starts and stops the tour; Escape opens the menu, which also
+leads out of the game. Speed grows with height, so the same keys cross a street or an ocean. Tiles built before the
 names of the world were added need them once:
 `cargo run --release -p earth-pipeline -- build --region FILE --only atlas`.
 
@@ -92,12 +92,19 @@ A game is saved while it is played. In the browser that needs nothing, and
 `?continue` carries on from the newest save; on the desktop add
 `--saves FOLDER`, and `--continue` to carry on. F9 saves at once.
 
+While playing, Escape (Start on a gamepad, "Menu" on a touch screen) opens a menu
+that leads to everything: belongings, phone, map, challenges, friends, photos,
+saving, settings and the way out. H lists what can be done just then and with which
+control, and does what is chosen. Every list is chosen from by number, with the
+arrows and Enter, or with the mouse, whose second button goes back. A click in
+the world takes the mouse up to look around; then its buttons strike and guard.
+
 O opens the settings: the size of text and a dark ground behind it, how much
 is seen, volumes, captions, how fast the view turns, and every key. They are
 kept between sessions, in the browser or in the folder `settings`
 (`--settings FOLDER`). P stops the world and takes pictures of it with a camera
 of its own; they go to the folder `pictures` (`--pictures FOLDER`) or are
-downloaded. A gamepad and a touch screen have a button for each.
+downloaded.
 
 Under Controls, then Help, is "Physics of a world of your own": arcade or real
 handling, the gravity and air of the Moon, Mars, Titan or Jupiter, and how

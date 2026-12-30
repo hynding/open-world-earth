@@ -475,7 +475,8 @@ said play-find 'play: the way to .* Cafe: [0-9]* m, about [0-9]* min on foot'
 echo "  $(grep -o 'the way to .*' "$out/native-play-find.log" | tail -n 1)"
 # The same with a gamepad, which spells the word with letters on the screen.
 play play-find-pad "on foot" --play shop --frame-seconds 0.1 --frames 197 \
-    --script '110:+left 127:-left 130:pad.start 132:pad.up 134:pad.up 136:pad.up
+    --script '110:+left 127:-left 128:pad.start 130:pad.down 132:pad.down 134:pad.down
+        136:pad.down
         138:pad.south 142:pad.down 144:pad.left 146:pad.left 148:pad.south 150:pad.up
         152:pad.left 154:pad.left 156:pad.south 158:pad.right 160:pad.right 162:pad.right
         164:pad.south 166:pad.up 168:pad.left 170:pad.south 172:pad.start'
@@ -518,6 +519,11 @@ play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00
     --rule skunk.sprays_within_m=60 --weather clear --frame-seconds 0.1 --frames 100
 said play-skunk 'play: a skunk is about [0-9]* m from a player' \
     'play: a skunk sprayed a player'
+# Pelicans fly in a line over the bay and fall on fish beside the pier.
+play play-pelicans "swimming" --play 34.00750,-118.50000,230 --time 2024-07-15T20:00Z \
+    --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
+    --weather clear --frame-seconds 0.1 --frames 180
+said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
@@ -530,6 +536,11 @@ play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
     --rule economy.starter_gear=0 --carry spade \
     --script '105:+down 108:-down 110:r 119:r 128:r 137:r 146:r 155:r 164:r 173:r 183:+left 190:-left'
 said play-dig 'play: a player digs in the sand at'
+# The player builds a hut of lumber on the beach: a floor, a wall and a roof on it.
+play play-build "on foot" --play beach --frame-seconds 0.1 --frames 190 --weather clear \
+    --rule economy.starter_gear=0 --rule time.fixed_hour=15 --carry lumber=9 \
+    --script '100:r 110:q 115:r 120:+left 128:-left 135:r 140:+right 156:-right 162:r 170:+down 176:-down'
+said play-build 'play: a player put up a floor at' 'play: a player put up a wall at'
 # The player gets into an electric car at the kerb, out again, and plugs it in at
 # the street light beside it.
 play play-charge "on foot" --play 34.007852,-118.487944,50 --rule time.fixed_hour=15 \

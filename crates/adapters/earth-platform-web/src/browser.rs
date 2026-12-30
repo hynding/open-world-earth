@@ -155,6 +155,13 @@ pub(crate) fn page_language() -> Option<String> {
     web_sys::window()?.navigator().language()
 }
 
+/// Whether the page holds the pointer.
+pub(crate) fn holds_pointer() -> bool {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .is_some_and(|document| document.pointer_lock_element().is_some())
+}
+
 /// Whether the browser says yes to a media query.
 pub(crate) fn page_matches(query: &str) -> bool {
     web_sys::window()
