@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Has the automatic player finish every timed scenario that ships and come to
-# every ending of every mission, on the real map, and plays one of the recordings back on the other physics
-# engine. Needs data/tiles and a built earth-server; takes about two minutes.
+# every ending of every mission, on the real map, and plays one of the recordings
+# back on the other physics engine. Needs data/tiles and a built earth-server;
+# takes about three minutes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
