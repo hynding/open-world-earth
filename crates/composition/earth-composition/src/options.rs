@@ -781,6 +781,8 @@ impl EarthOptions {
         config.landmarks = self.landmarks();
         config.courts = crate::places::volleyball_courts();
         config.cab_stops = crate::places::cab_stops();
+        config.bus_lines = crate::transit::bus_lines();
+        config.tram_stations = crate::transit::tram_stations();
         if self.city {
             config.missions = crate::missions::shipped_missions();
         }
