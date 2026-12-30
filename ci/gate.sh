@@ -918,6 +918,41 @@ friend_said Fay 'group: You are in a group with Dee'
 friend_said Dee 'group: You are in a group with Fay'
 echo "  $(grep -o 'the way to Ann: .*' "$out/friends-Bo.log" | head -n 1)"
 
+step "dedicated server: a friend rides along, and two take on one mission"
+# Ann gets in the car on the street and Bo gets in beside her. Then, on the beach, Ann takes on
+# a mission with Bo next to her, who is told of it as she is.
+two_friends() {
+    # On $1, Ann does $2 and Bo, who comes by the same link a little later, does $3.
+    target/debug/earth-server --tiles "$tiles" --listen 127.0.0.1:0 --play "$1" --private \
+        --rule time.fixed_hour=14 < /dev/null > "$out/friends-server.log" 2>&1 &
+    serving=$!
+    trap stop_serving EXIT
+    bans_say "$out/friends-server.log" 'friends come in by'
+    link="$(link_in "$out/friends-server.log")"
+    friend Ann 9041 "$link" 2400 "$2" &
+    first=$!
+    bans_say "$out/friends-server.log" 'lobby: Ann joined'
+    sleep 6
+    friend Bo 9042 "$link" 1500 "$3" &
+    second=$!
+    wait "$first" "$second"
+    stop_serving
+    trap - EXIT
+    if grep '^\[\(warning\|error\)\]' "$out"/friends-{server,Ann,Bo}.log >&2; then
+        echo "friends: problems were reported on $1" >&2
+        exit 1
+    fi
+}
+rm -f "$out"/friends-*.log
+two_friends street '600:+w 600:+d 750:-w 750:-d 780:e' '400:+w 400:+a 450:-w 450:-a 500:e'
+friend_said Ann 'play: now driving'
+friend_said Bo 'play: now riding along'
+friend_said server 'play: a player rides along with a friend'
+two_friends 34.012628,-118.498505,225 '1000:e 1040:1' '1:l'
+friend_said server 'play: a player takes on the mission "The ring in the sand"'
+friend_said server 'play: a player joins the mission of a friend'
+echo "  $(grep -o 'a player takes on the mission.*' "$out/friends-server.log")"
+
 step "dedicated server: a desktop player over UDP on a poor line"
 # Two in a hundred datagrams are lost each way and every one is 40 ms late.
 # What the player presses must still reach the server, whose log says that
