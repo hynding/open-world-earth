@@ -234,7 +234,8 @@ ci/gate.sh         # runs the client, the browser client and the server for real
 and the map from the desktop client and of four views from a browser tab
 into `ci/out/`, and fails if any is blank, was taken before the world
 finished loading, shows no buildings where the city should be, or holds
-more tiles than the quality tier allows.
+more tiles than the quality tier allows. `ci/gate.sh memory` checks in two
+minutes that busy streets still fit into a browser tab.
 
 ## Working on both repositories
 

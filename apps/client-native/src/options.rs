@@ -70,6 +70,8 @@ pub(crate) struct Options {
     pub(crate) loss_percent: f64,
     /// Say how long the parts of the frames took when the client closes.
     pub(crate) timings: bool,
+    /// Keeps to what a browser tab may take, on this machine.
+    pub(crate) as_a_tab: bool,
     /// Hear a tone where the microphone would be, to try voices with.
     pub(crate) tone_microphone: bool,
     /// Start with lists and news read aloud.
@@ -123,6 +125,9 @@ usage: earth-client [options]
   --sound-file FILE.wav                      save what is heard to a file when
                                              the client closes, in place of
                                              playing it; also with --headless
+  --as-a-tab                                 keep to what a browser tab may
+                                             take: its memory for tiles and
+                                             its frame rate
   --timings                                  say how long the parts of the
                                              frames took when the client
                                              closes
@@ -250,6 +255,7 @@ and, each with -- in front:";
             lag_ms: 0.0,
             loss_percent: 0.0,
             timings: false,
+            as_a_tab: false,
             tone_microphone: false,
             read_aloud: false,
             language: None,
@@ -310,6 +316,7 @@ and, each with -- in front:";
                 }
                 "--headless" => options.headless = true,
                 "--timings" => options.timings = true,
+                "--as-a-tab" => options.as_a_tab = true,
                 "--record" => {
                     options.record_path = Some(value()?.clone());
                     options.earth.record = true;
@@ -610,6 +617,7 @@ mod tests {
         assert_eq!(options.tiles, "data/tiles");
         assert!(!options.test_scene && !options.timings);
         assert!(parse(&["--timings"]).unwrap().timings);
+        assert!(!options.as_a_tab && parse(&["--as-a-tab"]).unwrap().as_a_tab);
         let mut plain = EarthOptions::default();
         plain.receive_newcomers();
         assert_eq!(options.earth, plain);

@@ -65,6 +65,10 @@
 #      a server is started with an address made for it, and two desktop
 #      clients and a browser tab join it by that address. One player and
 #      the tab speak, and each must be heard by the other two.
+#  12. Memory: a player stands on five busy streets with what a browser
+#      tab may keep in memory, and nothing drawn. The tiles must fit, and
+#      the town must not be as coarse as it can get: then a new detail has
+#      no room left.
 #
 #   ci/gate.sh             every part
 #   ci/gate.sh desktop     only the desktop client
@@ -91,6 +95,8 @@
 #                          players on desktop and in a browser
 #   ci/gate.sh secure      only an encrypted session with voices, on desktop
 #                          and in a browser
+#   ci/gate.sh memory      only what busy streets take of a browser tab's
+#                          memory; two minutes, with no browser needed
 #
 # Needs a tileset in data/tiles (or the folder named by TILES); build one
 # with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
@@ -102,7 +108,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure|memory) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure|memory]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -2385,6 +2391,42 @@ if grep '^\[\(warning\|error\)\]' "$out"/secure-edge-*.log >&2; then
     exit 1
 fi
 echo "  Ben on East: $(grep -o 'session: speaking nearby.*' "$out/secure-edge-Ben.log" | head -n 1)"
+fi
+
+if wanted memory; then
+# How coarse the town may get on a busy street in a browser, as the client says it. At 6.00 it
+# has nothing left to leave out, and tiles then go over what is allowed.
+MEMORY_COARSEST=6.00
+step "memory: busy streets with what a browser tab may keep"
+# Stands a player at the place $2, named $1, as in a browser tab.
+in_a_tab() {
+    local log="$out/memory-$1.log" settled used allowed coarse
+    timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --as-a-tab \
+        --quality medium --frames 1500 --play "$2" --weather clear > "$log" 2>&1 || {
+        echo "memory at $1: the client failed; its log is $log" >&2
+        return 1
+    }
+    settled="$(grep 'terrain settled after' "$log" | head -n 1 || true)"
+    read -r used allowed <<< "$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1 \2/p' <<< "$settled")" || true
+    # It says nothing of detail that need not be reduced.
+    coarse="$(sed -n 's/.*detail reduced to fit.* built x\([0-9.]*\).*/\1/p' <<< "$settled")"
+    coarse="${coarse:-1.00}"
+    if [ -z "$used" ]; then
+        echo "memory at $1: the streets never settled; the log is $log" >&2
+        return 1
+    fi
+    if [ "$used" -gt "$allowed" ] || awk -v c="$coarse" -v m="$MEMORY_COARSEST" 'BEGIN { exit !(c >= m) }'; then
+        echo "memory at $1: tiles use $used MB of $allowed MB, with the town drawn $coarse times as coarse as asked;" >&2
+        echo "what weighs most is in the line 'built detail drawn' of $log" >&2
+        return 1
+    fi
+    echo "  $1: $used MB of $allowed MB, the town at x$coarse"
+}
+in_a_tab wilshire 34.0245,-118.4935,45
+in_a_tab street street
+in_a_tab spanish-street 34.035881,-118.501341,46
+in_a_tab san-vicente 34.045188,-118.497135,227
+in_a_tab craftsman-street 34.009716,-118.484379,51
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

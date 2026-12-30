@@ -88,3 +88,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0540](0540-a-plain-start-welcomes-and-saves.md) | A plain start welcomes the player and keeps their game |
 | [0560](0560-shaders-move-what-lies-on-something.md) | The shaders move what lies on something toward the camera, not the graphics card |
 | [0610](0610-the-net-of-light-is-in-the-ground-shader.md) | The net of light on the sea floor is worked out in the ground's shader |
+| [0670](0670-packed-meshes-keep-their-box.md) | Meshes and ground pictures are packed, and the adapter keeps the box Bevy forgets |
+| [0671](0671-a-check-of-a-tabs-memory.md) | The gate checks what busy streets take of a browser tab's memory |

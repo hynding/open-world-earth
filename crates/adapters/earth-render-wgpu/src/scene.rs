@@ -124,6 +124,7 @@ impl RenderPort for WgpuRender {
 
     fn create_texture(&mut self, texture: TextureData) -> Result<TextureHandle, RenderError> {
         texture.validate()?;
+        texture.is_taken_by(&self.capabilities())?;
         let mut scene = self.scene.lock();
         let handle = scene.allocate();
         scene.textures.insert(handle, texture.pixels.len() as u64);
