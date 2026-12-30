@@ -76,3 +76,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0382](0382-a-mod-with-files-is-a-folder.md) | A mod with files is read from its folder, and one ships |
 | [0400](0400-missions-of-the-first-region.md) | Four missions ship, with invented people at real public places |
 | [0440](0440-the-page-watches-its-pointer.md) | The page looks whether the browser still holds the pointer, and says so when it does not |
+| [0470](0470-a-server-keeps-its-world-in-a-folder.md) | A server keeps its world in a folder, and ends in good order when it is asked to stop |
