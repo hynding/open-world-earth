@@ -1562,6 +1562,17 @@ play play-golf "on foot" --play 34.079669,-118.442828,343 --weather clear \
 said play-golf 'play: a player tees off on a hole of 3[0-9]* m, par 4' \
     'play: golf: On the [a-z]*, 1[0-9]* m from the flag'
 
+step "events: a player fetched off the bluff by a helicopter"
+# On the face of the bluff the phone's seventh line calls for a crew, which here comes from
+# near by. The picture is of the player on its line.
+play play-rescue "being rescued" --play 34.016771,-118.501834,150 --weather clear \
+    --frame-seconds 0.1 --frames 352 --rule time.fixed_hour=12 \
+    --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
+    --rule far_rescue.flies_from_m=160 --rule far_rescue.player_sets_out_after_s=1 \
+    --script '110:n 114:7'
+said play-rescue 'play: A rescue helicopter is on its way from Van Nuys' \
+    'play: a rescue crew has them after '
+
 step "events: a game of volleyball on the sand"
 # On to the nearer court, into the game, and up to the net to wait for a
 # ball: the locals play on around the player.
