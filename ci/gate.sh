@@ -584,11 +584,11 @@ said play-phone-camera 'play: The picture is in your phone'
     || { echo "play-phone-camera: the album does not hold two pictures" >&2; exit 1; }
 # The player keeps what has just happened, cuts a second of it with the camera
 # beside the road and the street behind blurred, and has a film written.
-play play-film "on foot" --play street --frame-seconds 0.1 --frames 520 \
+play play-cut-film "on foot" --play street --frame-seconds 0.1 --frames 520 \
     --settings "$out/kept-pictures" --pictures "$out/kept-pictures" \
     --script '100:+w 140:-w 145:f8 150:n 157:9 163:5 169:1 178:g 182:1 184:3 186:3 188:5 192:2
         196:7 200:0 204:0 208:6 214:3'
-said play-film 'album: [0-9.]* seconds are kept' 'film: 2[34] pictures. The film goes to .*kept-pictures'
+said play-cut-film 'album: [0-9.]* seconds are kept' 'film: 2[34] pictures. The film goes to .*kept-pictures'
 # The player digs a hole in the sand with a spade.
 play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
     --rule economy.starter_gear=0 --carry spade \
@@ -1565,12 +1565,12 @@ said play-golf 'play: a player tees off on a hole of 3[0-9]* m, par 4' \
 step "events: a player fetched off the bluff by a helicopter"
 # On the face of the bluff the phone's seventh line calls for a crew, which here comes from
 # near by. The picture is of the player on its line.
-play play-rescue "being rescued" --play 34.016771,-118.501834,150 --weather clear \
+play play-fetched "being rescued" --play 34.016771,-118.501834,150 --weather clear \
     --frame-seconds 0.1 --frames 352 --rule time.fixed_hour=12 \
     --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
     --rule far_rescue.flies_from_m=160 --rule far_rescue.player_sets_out_after_s=1 \
     --script '110:n 114:7'
-said play-rescue 'play: A rescue helicopter is on its way from Van Nuys' \
+said play-fetched 'play: A rescue helicopter is on its way from Van Nuys' \
     'play: a rescue crew has them after '
 
 step "events: a game of volleyball on the sand"
