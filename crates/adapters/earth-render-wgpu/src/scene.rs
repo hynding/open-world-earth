@@ -2,9 +2,10 @@
 
 use ow_math::{DVec3, Transform};
 use ow_port_render::{
-    CameraDesc, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc, LightHandle,
-    MaterialDesc, MaterialHandle, MeshData, MeshHandle, RenderCapabilities, RenderError,
-    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle, validate_look,
+    CameraDesc, CopiedPicture, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc,
+    LightHandle, MaterialDesc, MaterialHandle, MeshData, MeshHandle, PictureRequest,
+    RenderCapabilities, RenderError, RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle,
+    validate_look,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -271,6 +272,14 @@ impl RenderPort for WgpuRender {
     fn set_origin(&mut self, _origin: DVec3) {
         // Every position is measured from the camera in 64 bits before it
         // is narrowed, so this renderer needs no origin of its own.
+    }
+
+    fn copy_picture(&mut self, _most_px: u32) -> Result<PictureRequest, RenderError> {
+        Err(RenderError::Unsupported("giving frames back".to_owned()))
+    }
+
+    fn copied_pictures(&mut self) -> Vec<CopiedPicture> {
+        Vec::new()
     }
 
     fn take_picture(&mut self, _name: &str) -> Result<String, RenderError> {

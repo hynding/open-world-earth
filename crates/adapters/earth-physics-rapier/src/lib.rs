@@ -390,12 +390,20 @@ impl PhysicsPort for RapierPhysics {
             ));
         }
         let shape = Self::shape(&collider.shape)?;
+        // The ground and what stands on it never move, and to weigh a mesh of many
+        // triangles takes longer than a frame.
+        let is_fixed = self.world.bodies.get(handle).is_some_and(|b| b.is_fixed());
+        let density_kg_m3 = if is_fixed && shape.as_trimesh().is_some() {
+            0.0
+        } else {
+            collider.density_kg_m3.max(0.0)
+        };
         let built = ColliderBuilder::new(shape)
             .position(Pose::from_parts(
                 vector(collider.offset_m),
                 rotation(collider.rotation),
             ))
-            .density(collider.density_kg_m3.max(0.0))
+            .density(density_kg_m3)
             .friction(self.surfaces.friction(collider.friction))
             .restitution(self.surfaces.restitution(collider.restitution))
             .user_data(as_made(collider.friction, collider.restitution))
@@ -709,16 +717,17 @@ mod tests {
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
         CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout,
-        check_blast, check_boat_deck, check_body_lead, check_breach, check_breakdown, check_bridge,
-        check_brigade, check_broken_landmark, check_bucket, check_bus, check_bus_line,
-        check_buskers, check_cab, check_car_kinds, check_carousel, check_carpentry, check_charging,
-        check_climb, check_collapse, check_collection, check_collide, check_company, check_concert,
-        check_craft_lead, check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily,
-        check_damage, check_day, check_deck, check_detector, check_dig, check_dock,
-        check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_fares,
-        check_felling, check_fence, check_fence_by_hand, check_fetch, check_film, check_fire,
-        check_fishing, check_garage, check_garden_wall, check_gas, check_gear, check_golf,
-        check_halls, check_handover, check_haul, check_haulout, check_helicopter, check_home,
+        check_blast, check_block, check_boat_deck, check_body_lead, check_breach, check_breakdown,
+        check_bridge, check_brigade, check_broken_landmark, check_bucket, check_bus,
+        check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel, check_carpentry,
+        check_charging, check_climb, check_collapse, check_collection, check_collide,
+        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
+        check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
+        check_escalator, check_far_rescue, check_fares, check_felling, check_fence,
+        check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing, check_fixtures,
+        check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_halls,
+        check_handover, check_haul, check_haulout, check_helicopter, check_hitch, check_home,
         check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet_ski,
         check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
         check_lamp_shot, check_landmark, check_laps, check_law, check_lift, check_lines, check_low,
@@ -726,16 +735,17 @@ mod tests {
         check_occasions, check_off_road, check_onlookers, check_orchard, check_paddleboard,
         check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets, check_phone,
         check_pile, check_play, check_pool, check_power_pole, check_pursuit, check_quake,
-        check_race, check_ragdoll, check_refresh, check_rejoin, check_rescue, check_rewind,
-        check_riders, check_rip, check_round, check_sail, check_sandcastle, check_scooter,
-        check_seaplane, check_search, check_session, check_shared, check_shove, check_skateboard,
-        check_skunks, check_slide, check_snakes, check_solid, check_sound, check_spikes,
-        check_spikes_in_traffic, check_sport, check_stands, check_street_things, check_strike,
-        check_stuck, check_sub, check_surf, check_surge, check_swim_lead, check_theft,
-        check_thicket, check_tide, check_together, check_tow, check_town, check_train, check_tram,
-        check_tram_riders, check_truck, check_tunnel, check_voice, check_voice_across,
-        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
-        check_window_shot, check_windsurfer, check_wishes, check_works, check_yard_sale,
+        check_race, check_ragdoll, check_refresh, check_rejoin, check_rescue, check_rescuers,
+        check_rewind, check_riders, check_rip, check_round, check_sail, check_sandcastle,
+        check_scooter, check_seaplane, check_search, check_session, check_shared, check_shove,
+        check_skateboard, check_skunks, check_slide, check_snakes, check_solid, check_sound,
+        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_stations,
+        check_street_things, check_strike, check_stuck, check_sub, check_surf, check_surge,
+        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
+        check_town, check_train, check_tram, check_tram_riders, check_truck, check_tunnel,
+        check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
+        check_waves, check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
+        check_yard_sale, check_yards,
     };
 
     #[test]
@@ -896,6 +906,18 @@ mod tests {
     }
 
     #[test]
+    fn a_car_pulls_a_trailer_and_a_truck_lifts_a_car_on_rapier() {
+        let report = check_hitch(|| Box::new(RapierPhysics::new())).unwrap();
+        eprintln!("{report:?}");
+    }
+
+    #[test]
+    fn what_waits_in_the_yards_is_taken_on_rapier() {
+        let report = check_yards(Box::new(RapierPhysics::new())).unwrap();
+        eprintln!("{report:?}");
+    }
+
+    #[test]
     fn a_car_tows_another_on_rapier() {
         check_tow(|| Box::new(RapierPhysics::new())).unwrap();
     }
@@ -985,6 +1007,22 @@ mod tests {
         // Behind a house nobody sees the player until they have come round it.
         assert!(report.hidden_s > 2.0, "{report:?}");
         assert_eq!(report.most_officers, 3, "{report:?}");
+    }
+
+    #[test]
+    fn whoever_is_stuck_on_a_cliff_or_out_at_sea_is_fetched() {
+        let report = check_far_rescue(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.helicopter_s > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn players_bring_others_in_with_a_boat_and_a_helicopter() {
+        check_rescuers(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn an_ambulance_sets_out_from_its_station() {
+        check_stations(Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]
@@ -1180,6 +1218,14 @@ mod tests {
     }
 
     #[test]
+    fn the_police_close_the_road_ahead_of_who_drives_on() {
+        let report = check_block(|| Box::new(RapierPhysics::new())).unwrap();
+        println!("rapier: {report:?}");
+        // The cars are solid: nobody drives through them.
+        assert!(report.past_m < 6.0, "{report:?}");
+    }
+
+    #[test]
     fn police_on_patrol_stop_who_drives_over_a_red_light_or_too_fast() {
         let report = check_patrol(|| Box::new(RapierPhysics::new())).unwrap();
         println!("rapier: {report:?}");
@@ -1315,6 +1361,12 @@ mod tests {
     fn spikes_let_a_cars_tyres_down_on_rapier() {
         let report = check_spikes(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.mended_m_s > report.flat_m_s, "{report:?}");
+    }
+
+    #[test]
+    fn a_garage_opens_and_holds_until_it_does_on_rapier() {
+        let report = check_fixtures(|| Box::new(RapierPhysics::new())).unwrap();
+        println!("{report:?}");
     }
 
     #[test]

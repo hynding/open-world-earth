@@ -5,9 +5,10 @@ use crate::pictures::words;
 use crate::shared::{RenderCommand, SharedHandle};
 use ow_math::{DVec3, Transform};
 use ow_port_render::{
-    CameraDesc, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc, LightHandle,
-    MaterialDesc, MaterialHandle, MeshData, MeshHandle, RenderCapabilities, RenderError,
-    RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle, sharpness_of, validate_look,
+    CameraDesc, CopiedPicture, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc,
+    LightHandle, MaterialDesc, MaterialHandle, MeshData, MeshHandle, PictureRequest,
+    RenderCapabilities, RenderError, RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle,
+    sharpness_of, validate_look,
 };
 
 /// The rendering port backed by Bevy.
@@ -229,6 +230,22 @@ impl RenderPort for BevyRender {
         let words = words(&file);
         shared.commands.push(RenderCommand::TakePicture(file));
         Ok(words)
+    }
+
+    fn copy_picture(&mut self, most_px: u32) -> Result<PictureRequest, RenderError> {
+        let mut shared = self.shared.lock();
+        shared.copies += 1;
+        let number = shared.copies;
+        shared
+            .commands
+            .push(RenderCommand::CopyPicture(number, most_px.max(1)));
+        Ok(PictureRequest(number))
+    }
+
+    fn copied_pictures(&mut self) -> Vec<CopiedPicture> {
+        let mut copied = std::mem::take(&mut self.shared.lock().copied);
+        copied.sort_by_key(|picture| picture.request);
+        copied
     }
 
     fn stats(&self) -> RenderStats {

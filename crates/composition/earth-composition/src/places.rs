@@ -8,7 +8,7 @@ use ow_runtime::earth::{CameraPose, Newcomers, Outing, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{
     COURT_KEPT_CLEAR_M, CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope,
-    Refuge, Stable,
+    Refuge, RescueStations, Stable, Yard, YardKind,
 };
 use ow_runtime::{AirRoute, AirSort};
 use ow_runtime::{SeaRoute, SeaSort};
@@ -68,7 +68,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 14] = [
+pub const STARTS: [Start; 16] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -175,6 +175,24 @@ pub const STARTS: [Start; 14] = [
         latitude_deg: 34.056_56,
         longitude_deg: -118.512_42,
         heading_deg: 135.0,
+        deck_m: None,
+    },
+    Start {
+        name: "trail",
+        description: "where the fire road up Sullivan Ridge begins in the hills above Pacific \
+                      Palisades, by dirt bikes",
+        latitude_deg: 34.066_40,
+        longitude_deg: -118.505_25,
+        heading_deg: 325.0,
+        deck_m: None,
+    },
+    Start {
+        name: "golf",
+        description: "below the clubhouse of the Riviera Country Club in Pacific Palisades, \
+                      by the golf carts",
+        latitude_deg: 34.049_40,
+        longitude_deg: -118.499_50,
+        heading_deg: 180.0,
         deck_m: None,
     },
     Start {
@@ -667,7 +685,7 @@ pub fn fixed_sounds() -> Vec<FixedSound> {
 
 /// Where cabs go: what each place is called, its latitude and longitude in
 /// degrees, and the compass direction someone who gets out faces, in degrees.
-const CABS_GO_TO: [(&str, f64, f64, f64); 7] = [
+const CABS_GO_TO: [(&str, f64, f64, f64); 9] = [
     ("Santa Monica Pier", 34.011_60, -118.495_20, 225.0),
     ("Third Street Promenade", 34.015_460, -118.496_450, 316.0),
     ("Santa Monica Beach", 34.010_00, -118.498_30, 225.0),
@@ -675,6 +693,8 @@ const CABS_GO_TO: [(&str, f64, f64, f64); 7] = [
     ("Will Rogers State Park", 34.054_70, -118.512_70, 0.0),
     ("Getty Villa", 34.044_00, -118.565_00, 0.0),
     ("Santa Monica Airport", 34.019_01, -118.446_97, 225.0),
+    ("Riviera Country Club", 34.049_40, -118.499_50, 180.0),
+    ("Sullivan Ridge trail", 34.066_40, -118.505_25, 325.0),
 ];
 
 /// The places a cab called with the phone goes to.
@@ -710,6 +730,27 @@ const POLICE_STATIONS: [(&str, f64, f64, f64); 1] = [(
     225.0,
 )];
 
+/// The fire stations, which fire engines and ambulances set out from, as listed in Overture
+/// Maps' places of December 2024.
+const FIRE_STATIONS: [(&str, f64, f64, f64); 12] = [
+    ("Fire Station 1", 34.019282, -118.492851, 0.0),
+    ("Fire Station 2", 34.006636, -118.483774, 0.0),
+    ("Fire Station 3", 34.028942, -118.482462, 0.0),
+    ("Fire Station 5", 34.014469, -118.456741, 0.0),
+    ("Fire Station 19", 34.058370, -118.479451, 0.0),
+    ("Fire Station 23", 34.042251, -118.554317, 0.0),
+    ("Fire Station 37", 34.059729, -118.449080, 0.0),
+    ("Fire Station 59", 34.036687, -118.444473, 0.0),
+    ("Fire Station 62", 34.005883, -118.428346, 0.0),
+    ("Fire Station 63", 33.991203, -118.459323, 0.0),
+    ("Fire Station 69", 34.044921, -118.522589, 0.0),
+    ("Fire Station 92", 34.044023, -118.420333, 0.0),
+];
+/// Where rescue helicopters stand: the airport of the valley, over the mountains.
+const AIR_BASES: [(&str, f64, f64, f64); 1] = [("Van Nuys", 34.2130, -118.4970, 0.0)];
+/// Where rescue boats lie.
+const BOAT_BASES: [(&str, f64, f64, f64); 1] = [("Marina del Rey", 33.970005, -118.446323, 0.0)];
+
 /// How far before their tower a lifeguard stands, in metres.
 const BEFORE_TOWER_M: f64 = 4.5;
 
@@ -731,6 +772,15 @@ pub fn hospitals() -> Vec<Refuge> {
 /// The police stations players are taken to.
 pub fn police_stations() -> Vec<Refuge> {
     refuges(&POLICE_STATIONS)
+}
+
+/// Where fire engines, ambulances, rescue helicopters and rescue boats have their stations.
+pub fn rescue_stations() -> RescueStations {
+    RescueStations {
+        fire: refuges(&FIRE_STATIONS),
+        air: refuges(&AIR_BASES),
+        boats: refuges(&BOAT_BASES),
+    }
 }
 
 /// Where lifeguards keep watch: on the sand before each tower, facing the sea.
@@ -838,6 +888,86 @@ pub fn newcomers() -> Newcomers {
             .map(|(words, north, east)| outing(words, (*north, *east)))
             .collect(),
     }
+}
+
+/// The yards where vehicles wait: what each is called and what waits there, the middle of
+/// the row in degrees north and east, the compass direction they face, in degrees, and how
+/// many there are. The dirt bikes stand where fire roads and trails begin, the golf carts by
+/// two clubhouses, and the kayaks lie off two beaches: their places are at the edge of the
+/// water.
+const YARDS: [(&str, YardKind, f64, f64, f64, u32); 7] = [
+    (
+        "Sullivan Ridge",
+        YardKind::DirtBikes,
+        34.066_47,
+        -118.505_31,
+        250.0,
+        3,
+    ),
+    (
+        "Temescal Canyon",
+        YardKind::DirtBikes,
+        34.056_96,
+        -118.528_69,
+        323.0,
+        3,
+    ),
+    (
+        "Los Liones Canyon",
+        YardKind::DirtBikes,
+        34.047_40,
+        -118.560_05,
+        331.0,
+        2,
+    ),
+    (
+        "Riviera Country Club",
+        YardKind::GolfCarts,
+        34.049_27,
+        -118.499_50,
+        180.0,
+        4,
+    ),
+    (
+        "Penmar Golf Course",
+        YardKind::GolfCarts,
+        34.006_55,
+        -118.459_70,
+        315.0,
+        3,
+    ),
+    (
+        "Santa Monica Beach",
+        YardKind::Kayaks,
+        34.003_90,
+        -118.493_23,
+        225.0,
+        3,
+    ),
+    (
+        "Will Rogers State Beach",
+        YardKind::Kayaks,
+        34.034_27,
+        -118.535_61,
+        200.0,
+        3,
+    ),
+];
+
+/// The yards of the world, where dirt bikes, golf carts and kayaks wait.
+pub fn yards() -> Vec<Yard> {
+    YARDS
+        .iter()
+        .map(
+            |(name, kind, latitude_deg, longitude_deg, heading_deg, count)| Yard {
+                name: (*name).to_owned(),
+                kind: *kind,
+                place: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
+                heading_rad: heading_deg.to_radians(),
+                count: *count,
+            },
+        )
+        .collect()
 }
 
 /// The start with the given name.

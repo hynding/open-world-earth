@@ -5,7 +5,7 @@ use crate::pictures::Album;
 use ow_math::{DVec3, Transform};
 use ow_port_platform::{InputEvent, PlatformCapabilities, Rumble, Viewport};
 use ow_port_render::{
-    CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, MaterialDesc, MeshData,
+    CameraDesc, CopiedPicture, EnvironmentDesc, InstanceDesc, LightDesc, MaterialDesc, MeshData,
     RenderCapabilities, SeaDesc, TextureData,
 };
 use ow_port_ui::{UiEvent, UiFrame};
@@ -36,6 +36,8 @@ pub(crate) enum RenderCommand {
     SetSharpness(f32),
     SetOrigin(DVec3),
     TakePicture(PathBuf),
+    /// The number of the request, and the most pixels along the longer side.
+    CopyPicture(u64, u32),
 }
 
 /// Everything the ports and the Bevy systems both touch.
@@ -52,6 +54,10 @@ pub(crate) struct Shared {
     pub(crate) exit_requested: bool,
     /// Where the player's pictures go.
     pub(crate) album: Album,
+    /// The number the last frame asked for by the core has.
+    pub(crate) copies: u64,
+    /// The frames the core has not collected yet.
+    pub(crate) copied: Vec<CopiedPicture>,
     /// The interface to draw, when it has changed since it was last drawn.
     pub(crate) ui_frame: Option<UiFrame>,
     /// What the player did to the interface since the core last asked.
@@ -76,6 +82,8 @@ impl SharedHandle {
             rumbles: Vec::new(),
             exit_requested: false,
             album: Album::default(),
+            copies: 0,
+            copied: Vec::new(),
             ui_frame: None,
             ui_events: Vec::new(),
         })))
