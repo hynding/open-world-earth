@@ -1366,7 +1366,7 @@ mod tests {
 
     #[test]
     fn drivers_pass_someone_slow_when_nobody_comes() {
-        let report = check_pass(|| Box::new(RapierPhysics::new())).unwrap();
+        let report = check_pass(Box::new(RapierPhysics::new())).unwrap();
         assert!(report.passed >= 1, "{report:?}");
     }
 
