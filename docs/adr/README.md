@@ -96,3 +96,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0670](0670-packed-meshes-keep-their-box.md) | Meshes and ground pictures are packed, and the adapter keeps the box Bevy forgets |
 | [0671](0671-a-check-of-a-tabs-memory.md) | The gate checks what busy streets take of a browser tab's memory |
 | [0760](0760-the-browsers-loudspeaker.md) | The page feeds the browser's loudspeaker itself, from the first press on |
+| [0800](0800-pictures-go-by-their-own-names.md) | In a browser, pictures in shaders go by their own names |
+| [0801](0801-the-page-says-why-it-cannot-start.md) | A page that cannot start says why, and asks again for what a press allows |
