@@ -1,7 +1,8 @@
 //! What a browser has to be asked for itself: its gamepads are shaken for a platform that
-//! cannot, and it is watched for letting go of the pointer.
+//! cannot, it is watched for letting go of the pointer, and it says how the device is tilted.
 
 use crate::web_pointer::PointerWatch;
+use crate::web_tilt::TiltWatch;
 use ow_port_platform::{InputEvent, PlatformCapabilities, PlatformPort, Rumble, Viewport};
 
 /// How much longer a gamepad is asked to go on than until the next change, in
@@ -56,6 +57,7 @@ pub struct WebRumble {
     inner: Box<dyn PlatformPort>,
     mix: Mix,
     pointer: PointerWatch,
+    tilt: TiltWatch,
 }
 
 impl WebRumble {
@@ -65,6 +67,7 @@ impl WebRumble {
             inner,
             mix: Mix::default(),
             pointer: PointerWatch::default(),
+            tilt: TiltWatch::default(),
         }
     }
 }
@@ -85,6 +88,7 @@ impl PlatformPort for WebRumble {
         let mut input = self.inner.poll_input();
         let is_held = crate::holds_pointer();
         input.extend(self.pointer.look(is_held, crate::clock_ms()));
+        input.extend(self.tilt.look());
         input
     }
 
@@ -93,6 +97,10 @@ impl PlatformPort for WebRumble {
         if self.pointer.ask(captured, has_gesture, crate::clock_ms()) {
             self.inner.set_pointer_captured(captured);
         }
+    }
+
+    fn watch_tilt(&mut self, watched: bool) {
+        self.tilt.watch(watched);
     }
 
     fn rumble(&mut self, rumble: Rumble) {

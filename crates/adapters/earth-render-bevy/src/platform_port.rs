@@ -29,6 +29,9 @@ impl PlatformPort for BevyPlatform {
         self.shared.lock().pointer_capture = Some(captured);
     }
 
+    /// A window knows nothing of tilt. In a browser the platform around this one does.
+    fn watch_tilt(&mut self, _watched: bool) {}
+
     fn rumble(&mut self, rumble: Rumble) {
         self.shared.lock().rumbles.extend(rumble.felt());
     }

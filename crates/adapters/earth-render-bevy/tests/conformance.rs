@@ -16,6 +16,7 @@ fn config() -> BevyHostConfig {
             memory_bytes: Some(8 << 30),
             local_files: true,
             touch: false,
+            tilt: false,
             browser: false,
         },
     )

@@ -95,6 +95,30 @@ fn lever_moved(text: &str) -> Option<InputEvent> {
         })
 }
 
+/// Reads `pad.make=7`: the gamepad says which make it is.
+fn make_told(text: &str) -> Option<InputEvent> {
+    let make = text.strip_prefix("pad.make=")?.parse().ok()?;
+    Some(InputEvent::DeviceCame { gamepad: 0, make })
+}
+
+/// Reads `tilt=20,45`: a screen in the hands with its right side 20 degrees below its left,
+/// lying back 45 degrees from upright, which it also does if only the first is said.
+fn tilted(text: &str) -> Option<InputEvent> {
+    let text = text.strip_prefix("tilt=")?;
+    let (lean, back) = match text.split_once(',') {
+        Some((lean, back)) => (lean, back.parse::<f32>().ok()?),
+        None => (text, 45.0),
+    };
+    let (lean, back) = (lean.parse::<f32>().ok()?.to_radians(), back.to_radians());
+    let up = [
+        -lean.sin(),
+        lean.cos() * back.cos(),
+        lean.cos() * back.sin(),
+    ];
+    let is_known = up.iter().all(|part| part.is_finite());
+    is_known.then_some(InputEvent::Tilted { up })
+}
+
 /// Reads `pointer@400,500`, which brings the pointer there, and `scroll=-3`, which turns
 /// the wheel by so many lines.
 fn pointed(text: &str) -> Option<InputEvent> {
@@ -202,6 +226,8 @@ fn key_named(name: &str) -> Option<Key> {
 /// `pad.ly=0.5` brings a stick or a trigger to a place, as `wheel.2=-1` does an axis of a
 /// steering wheel or a flight stick. `+finger1@400,500`
 /// puts a finger on the screen, a bare one moves it and `-` takes it off.
+/// `tilt=20,45` tilts the screen to the right by 20 degrees as it lies back by 45, and
+/// `pad.make=7` has the gamepad say its make.
 /// `click@400,500` brings the pointer there and presses its button, `pointer@400,500` only
 /// brings it there, `+button1` and `-button1` hold and let go its first button, `button2` is
 /// the second, and `scroll=2` turns the wheel.
@@ -222,6 +248,8 @@ pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
             _ => TouchPhase::Moved,
         };
         let once = finger(name, phase)
+            .or_else(|| make_told(action))
+            .or_else(|| tilted(action))
             .or_else(|| axis_moved(action))
             .or_else(|| lever_moved(action))
             .or_else(|| pointed(action));
@@ -259,6 +287,8 @@ pub(crate) fn parse_script(text: &str) -> Result<Vec<Stroke>, String> {
 /// reports.
 pub(crate) struct ScriptedPlatform {
     inner: Box<dyn PlatformPort>,
+    /// Whether the script tilts the screen.
+    tilts: bool,
     /// What is still to come, the next last.
     left: Vec<Stroke>,
     frame: u32,
@@ -274,6 +304,9 @@ impl ScriptedPlatform {
         script.reverse();
         Self {
             inner,
+            tilts: script
+                .iter()
+                .any(|stroke| matches!(stroke.event, InputEvent::Tilted { .. })),
             left: script,
             frame: 0,
             paced_hz: None,
@@ -304,7 +337,11 @@ impl ScriptedPlatform {
 
 impl PlatformPort for ScriptedPlatform {
     fn capabilities(&self) -> PlatformCapabilities {
-        self.inner.capabilities()
+        let inner = self.inner.capabilities();
+        PlatformCapabilities {
+            tilt: self.tilts || inner.tilt,
+            ..inner
+        }
     }
 
     fn viewport(&self) -> Viewport {
@@ -342,6 +379,10 @@ impl PlatformPort for ScriptedPlatform {
 
     fn set_pointer_captured(&mut self, captured: bool) {
         self.inner.set_pointer_captured(captured);
+    }
+
+    fn watch_tilt(&mut self, watched: bool) {
+        self.inner.watch_tilt(watched);
     }
 
     fn rumble(&mut self, rumble: Rumble) {
@@ -425,6 +466,28 @@ mod tests {
     }
 
     #[test]
+    fn a_tilt_and_a_make_can_be_scripted() {
+        let script = parse_script("1:pad.make=7 2:tilt=90 3:tilt=0,0").unwrap();
+        let came = InputEvent::DeviceCame {
+            gamepad: 0,
+            make: 7,
+        };
+        assert_eq!(script[0].event, came);
+        let ups: Vec<[f32; 3]> = (script.iter())
+            .filter_map(|stroke| match stroke.event {
+                InputEvent::Tilted { up } => Some(up),
+                _ => None,
+            })
+            .collect();
+        assert!((ups[0][0] + 1.0).abs() < 1e-5 && (ups[1][1] - 1.0).abs() < 1e-5);
+        assert!(
+            ScriptedPlatform::new(Box::new(NullPlatform::new()), script)
+                .capabilities()
+                .tilt
+        );
+    }
+
+    #[test]
     fn a_gamepad_and_fingers_can_be_scripted() {
         let script = parse_script("1:pad.south 1:pad.ly=-0.5 2:+finger1@40,50.5").unwrap();
         let mut platform = ScriptedPlatform::new(Box::new(NullPlatform::new()), script);
@@ -464,6 +527,9 @@ mod tests {
             "10:",
             "10:++w",
             "1:pad.lx=2",
+            "1:pad.make=x",
+            "1:tilt=a",
+            "1:tilt=3,",
             "1:+pad.x",
             "1:finger@3",
             "1:+finger1@3,",

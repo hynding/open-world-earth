@@ -5,7 +5,8 @@
 //! saved games and pictures in the browser, reads the page address's parameters, writes
 //! logs to the console, puts error text on the page and connects to a
 //! session's server by WebSocket or WebTransport, and listens to the
-//! player's microphone, reads aloud to them, shakes their gamepads and passes files between them and
+//! player's microphone, reads aloud to them, shakes their gamepads, feels how
+//! they tilt their phone and passes files between them and
 //! the game. It also
 //! runs jobs a little at a time between the frames. On any
 //! target that is not a browser the same functions exist and report that
@@ -27,6 +28,7 @@ mod web_narrator;
 mod web_pointer;
 mod web_rumble;
 mod web_socket_net;
+mod web_tilt;
 mod web_transport_net;
 
 pub use console_telemetry::ConsoleTelemetry;
@@ -251,6 +253,7 @@ pub fn probe() -> PlatformCapabilities {
             memory_bytes: None,
             local_files: false,
             touch: false,
+            tilt: false,
             browser: false,
         }
     }
@@ -312,6 +315,41 @@ pub(crate) fn shake(rumble: Rumble) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let _ = rumble;
+    }
+}
+
+/// Has the browser say how the device is tilted, or stops that. Does nothing outside one.
+pub(crate) fn watch_tilt(watched: bool) {
+    #[cfg(target_arch = "wasm32")]
+    browser::watch_tilt(watched);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = watched;
+    }
+}
+
+/// How the device lies, once the browser says so: its angles beta and gamma, and how far the
+/// picture is turned on it, in degrees. Always `None` outside a browser.
+pub(crate) fn tilt_now() -> Option<[f64; 3]> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::tilt_now()?.try_into().ok()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
+/// Whether the browser, the player or the device refused to say it since the last time.
+pub(crate) fn tilt_refused() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::tilt_refused()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
     }
 }
 
