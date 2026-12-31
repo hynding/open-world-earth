@@ -5,7 +5,7 @@
 //! is wanted there is the ground alone: lawns, dry gardens and paving. Which one a building
 //! has is ours, the same in every tile and every time.
 
-use super::{Metric, Position, Row, Shape, chance, inside, seed_of, shape};
+use super::{Metric, Position, Row, Shape, chance, inside, seed_of, shape, text};
 use ow_geo::TileId;
 use std::collections::HashMap;
 
@@ -54,7 +54,7 @@ const UNEVEN: f32 = 0.08;
 
 /// What the ground of a yard looks like, as sRGB: lawns, ground cover and dry gardens for
 /// houses, and paving and planted beds for larger buildings.
-const GROUNDS: [[f32; 3]; 13] = [
+const GROUNDS: [[f32; 3]; 14] = [
     [98.0, 118.0, 62.0],
     [108.0, 124.0, 70.0],
     [90.0, 110.0, 60.0],
@@ -68,7 +68,13 @@ const GROUNDS: [[f32; 3]; 13] = [
     [130.0, 127.0, 121.0],
     [100.0, 118.0, 66.0],
     [118.0, 120.0, 78.0],
+    [196.0, 178.0, 146.0],
 ];
+/// The ground of a beach, which is nobody's yard: sand, wherever the source does not show it for
+/// the shadow of a pier or the roofs of what stands there.
+const SAND: u8 = 13;
+/// How far round a pier the shore is sand, in steps no wider than a pier, in metres.
+const BY_A_PIER_M: [f64; 3] = [15.0, 30.0, 45.0];
 /// From which on the grounds are those of lots, which only cover what is bare in the source.
 const LOTS_FROM: u8 = 9;
 /// The lots of houses, and of larger buildings, by how often each is met.
@@ -101,6 +107,7 @@ fn between(value: f32, (from, to): (f32, f32)) -> f32 {
 pub struct Yards {
     tiles: HashMap<(i64, i64), Box<[u8]>>,
     buildings: usize,
+    beaches: usize,
 }
 
 /// How many pixels there are to a degree.
@@ -135,6 +142,97 @@ impl Yards {
             };
             for outline in areas.iter().filter_map(|rings| rings.first()) {
                 self.add_yard(outline);
+            }
+        }
+    }
+
+    /// Takes the beaches of the source out of the yards. Call after the buildings are added.
+    pub fn add_beaches(&mut self, land: &[Row]) {
+        for row in land {
+            if !matches!(text(row, "class"), Some("beach" | "sand")) {
+                continue;
+            }
+            if let Some(Shape::Areas(areas)) = shape(row) {
+                // The source cuts piers, car parks and buildings out of a beach, and there is sand
+                // below and between them: only the outline counts.
+                for outline in areas.iter().filter_map(|rings| rings.first()) {
+                    self.beaches += 1;
+                    self.cover_with_sand(outline);
+                }
+            }
+        }
+    }
+
+    /// Takes the shore round the piers of the source out of the yards, which its beaches leave
+    /// open: what stands on a pier has no lawn below it. Call after the buildings are added.
+    pub fn add_piers(&mut self, infrastructure: &[Row]) {
+        for row in infrastructure {
+            if text(row, "class") != Some("pier") {
+                continue;
+            }
+            let Some(Shape::Areas(areas)) = shape(row) else {
+                continue;
+            };
+            for outline in areas.iter().filter_map(|rings| rings.first()) {
+                self.cover_round(outline);
+            }
+        }
+    }
+
+    /// Makes sand of what is within a closed line or near it.
+    fn cover_round(&mut self, outline: &[Position]) {
+        let Some(first) = outline.first() else {
+            return;
+        };
+        self.cover_with_sand(outline);
+        let metric = Metric::at(*first);
+        for away_m in BY_A_PIER_M {
+            for turn in 0..8 {
+                let (north, east) = (f64::from(turn) * std::f64::consts::FRAC_PI_4).sin_cos();
+                let moved: Vec<Position> = outline
+                    .iter()
+                    .map(|at| {
+                        let at = metric.metres(*at);
+                        metric.position((at.0 + east * away_m, at.1 + north * away_m))
+                    })
+                    .collect();
+                self.cover_with_sand(&moved);
+            }
+        }
+    }
+
+    /// How many beaches there are.
+    pub fn beaches(&self) -> usize {
+        self.beaches
+    }
+
+    /// Makes every pixel sand whose middle is within a closed line.
+    fn cover_with_sand(&mut self, outline: &[Position]) {
+        let scale = pixels_per_degree();
+        let next = outline.iter().cycle().skip(1);
+        let sides: Vec<[Position; 2]> = outline
+            .iter()
+            .zip(next)
+            .map(|(a, b)| [a, b].map(|at| ((at.0 + 180.0) * scale, (at.1 + 90.0) * scale)))
+            .collect();
+        let ends = sides.iter().map(|[a, _]| a.1);
+        let (low, high) = ends.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), at| {
+            (low.min(at), high.max(at))
+        });
+        for row in low.floor() as i64..=high.floor() as i64 {
+            let middle = row as f64 + 0.5;
+            let mut crossed: Vec<f64> = sides
+                .iter()
+                .filter(|[a, b]| (a.1 > middle) != (b.1 > middle))
+                .map(|[a, b]| a.0 + (b.0 - a.0) * (middle - a.1) / (b.1 - a.1))
+                .collect();
+            crossed.sort_by(f64::total_cmp);
+            for span in crossed.as_chunks::<2>().0 {
+                for column in (span[0] - 0.5).ceil() as i64..=(span[1] - 0.5).floor() as i64 {
+                    if let Some(kept) = self.pixel_at((column, row)) {
+                        *kept = SAND << 4 | WHOLE;
+                    }
+                }
             }
         }
     }
@@ -210,17 +308,22 @@ impl Yards {
     }
 
     /// Gives a pixel to a yard unless it is deeper in another already.
-    fn keep(&mut self, (column, row): (i64, i64), yard: u8) {
+    fn keep(&mut self, at: (i64, i64), yard: u8) {
+        if let Some(kept) = self.pixel_at(at)
+            && *kept & WHOLE < yard & WHOLE
+        {
+            *kept = yard;
+        }
+    }
+
+    /// What is kept for a pixel.
+    fn pixel_at(&mut self, (column, row): (i64, i64)) -> Option<&mut u8> {
         let tile = self
             .tiles
             .entry((column.div_euclid(SIDE), row.div_euclid(SIDE)))
             .or_insert_with(|| vec![0; (SIDE * SIDE) as usize].into_boxed_slice());
         let place = row.rem_euclid(SIDE) * SIDE + column.rem_euclid(SIDE);
-        if let Some(kept) = tile.get_mut(place as usize)
-            && *kept & WHOLE < yard & WHOLE
-        {
-            *kept = yard;
-        }
+        tile.get_mut(place as usize)
     }
 
     /// Whether any yard is in the picture of a tile.
@@ -282,8 +385,13 @@ impl Yards {
         };
         let bright = photo.iter().sum::<f32>() / 3.0;
         let sand = between(bright, BRIGHT) * (1.0 - between(lie.height_m, SAND_M));
-        let planted = between(lie.rises, STEEP);
-        let hides = HIDES + (HIDES_BRIGHT - HIDES) * sand;
+        let is_beach = yard >> 4 == SAND;
+        let planted = f32::from(u8::from(!is_beach)) * between(lie.rises, STEEP);
+        let hides = if is_beach {
+            (1.0 - between(bright, BRIGHT)) * (1.0 - between(lie.height_m, SAND_M))
+        } else {
+            HIDES + (HIDES_BRIGHT - HIDES) * sand
+        };
         let bare = if yard >> 4 >= LOTS_FROM {
             let grows = between(photo[1] - (photo[0] + photo[2]) * 0.5, GROWS);
             (1.0 - grows) * (1.0 - between(photo[2] - photo[0], WATER))
@@ -310,6 +418,45 @@ mod tests {
         height_m: 3.0,
         rises: 0.0,
     };
+
+    #[test]
+    fn a_beach_is_sand_under_a_pier_and_green_where_something_grows() {
+        let (mut yards, id, middle) = yard();
+        let metric = Metric::at(middle);
+        let ring = [(-30.0, -40.0), (30.0, -40.0), (30.0, 0.0), (-30.0, 0.0)];
+        yards.cover_with_sand(&ring.map(|at| metric.position(at)));
+        let at = |east_m: f64, north_m: f64, photo: [f32; 3]| {
+            let bounds = id.bounds();
+            let at = metric.position((east_m, north_m));
+            let share = |at: f64, from: f64, to: f64| {
+                ((at.to_radians() - from) / (to - from) * SIDE as f64) as i64
+            };
+            let pixel = (
+                share(at.0, bounds.west_rad, bounds.east_rad),
+                share(at.1, bounds.south_rad, bounds.north_rad),
+            );
+            yards.over(id, pixel, photo, FLAT)
+        };
+        let shadow = [62.0, 60.0, 60.0];
+        let [red, green, blue] = at(-15.0, -20.0, shadow);
+        assert!(
+            red > 170.0 && red > green && green > blue,
+            "{red} {green} {blue}"
+        );
+        // Nor is there a lawn by a pier.
+        let (mut by_pier, ..) = yard();
+        let pier = [(30.0, 0.0), (90.0, 0.0), (90.0, 20.0), (30.0, 20.0)];
+        by_pier.cover_round(&pier.map(|at| metric.position(at)));
+        assert!(by_pier.over(id, (128, 128), shadow, FLAT)[0] > 170.0);
+        // Sand that the source shows is left as it is, and so are bushes on the dunes.
+        assert_eq!(
+            at(-15.0, -20.0, [215.0, 200.0, 180.0]),
+            [215.0, 200.0, 180.0]
+        );
+        assert_eq!(at(-15.0, -20.0, [70.0, 100.0, 60.0]), [70.0, 100.0, 60.0]);
+        // The land behind it is not sand.
+        assert!(at(-15.0, 9.0, shadow)[0] < 160.0);
+    }
 
     /// A house 12 m by 10 m in the middle of a tile.
     fn yard() -> (Yards, TileId, Position) {

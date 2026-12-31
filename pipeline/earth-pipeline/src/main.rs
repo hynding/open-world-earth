@@ -599,14 +599,20 @@ fn find_rocks(region: &Region, overture: &Overture, ground: &Ground<'_>) -> Resu
     })
 }
 
-/// Reads the region's buildings and gives each the ground round it.
+/// Reads the region's buildings and gives each the ground round it, and finds the beaches.
 fn find_yards(region: &Region, overture: &Overture) -> Result<Yards, String> {
     let mut yards = Yards::default();
     let area = area_of(region);
     for part in collections::BUILDINGS {
         overture.each_group(part, &area, &["geometry"], &mut |rows| yards.add(&rows))?;
     }
-    say(&format!("{} buildings have a yard", yards.len()));
+    yards.add_piers(&overture.rows(collections::INFRASTRUCTURE, &area, INFRASTRUCTURE_COLUMNS)?);
+    yards.add_beaches(&overture.rows(collections::LAND, &area, &["geometry", "class"])?);
+    say(&format!(
+        "{} buildings have a yard, and {} beaches are sand",
+        yards.len(),
+        yards.beaches()
+    ));
     Ok(yards)
 }
 
