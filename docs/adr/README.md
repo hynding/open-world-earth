@@ -114,3 +114,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0930](0930-where-the-stalls-and-the-arcade-are.md) | Where the stalls and the arcade on the pier are; their look and names are ours |
 | [0940](0940-where-the-air-show-flies.md) | The air show flies off the beach north of the pier, and its place is said here |
 | [0960](0960-the-page-listens-to-how-it-is-tilted.md) | The page listens to how it is tilted |
+| [1050](1050-we-set-how-loud-a-sound-is.md) | We set how loud a sound is, not Kira |
+| [1051](1051-meshes-are-packed-here-as-bevy-packs-them.md) | Meshes are packed here, to the same numbers as Bevy packs them |
