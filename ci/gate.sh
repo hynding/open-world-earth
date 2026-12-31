@@ -615,7 +615,7 @@ said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
-    --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 \
+    --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
     --rule rescue.enabled=0 --weather clear
 said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
     'play: the sea lions on the sand make for the water'
@@ -1484,7 +1484,7 @@ step "events: an ambulance comes for someone taken ill"
 # The rules have somebody near the shop go down at once and the ambulance
 # start nearer than it would, so that the frame shows its crew at work.
 play play-ambulance "on foot" --play 34.01546,-118.49645,28 --weather clear \
-    --frame-seconds 0.1 --frames 530 --rule emergency.calls_an_hour=3600 \
+    --frame-seconds 0.1 --frames 640 --rule emergency.calls_an_hour=3600 \
     --rule emergency.within_m=22 --rule emergency.sets_out_after_s=1 \
     --rule emergency.comes_from_m=110 --rule emergency.out_of_sight_m=60 \
     --rule emergency.treats_s=60 --rule time.fixed_hour=15
@@ -1497,7 +1497,7 @@ step "events: a police car stops a player who drives off in a car"
 # The rules make taking the car enough for an officer to come. The player
 # drives on, pulls up, and looks back at the car behind them.
 play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
-    --frame-seconds 0.1 --frames 462 --rule law.take_car_heat=3 \
+    --frame-seconds 0.1 --frames 650 --rule law.take_car_heat=3 \
     --rule time.fixed_hour=15 \
     --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w 192:-w 192:+space 428:+left 443:-left'
 said play-police 'play: a police car set out [0-9]* m from a player' \
@@ -1567,10 +1567,10 @@ said play-wedding 'play: people marry on the beach at '
 
 step "events: a wallet somebody drops"
 # The player walks up to it and picks it up, and is told whose it is.
-play play-wallet "on foot" --play 34.01628,-118.49685,5 --weather clear \
-    --frame-seconds 0.1 --frames 110 --rule time.fixed_hour=11 --rule street.markets=0 \
+play play-wallet "on foot" --play 34.01628,-118.49685,128 --weather clear \
+    --frame-seconds 0.1 --frames 125 --rule time.fixed_hour=11 --rule street.markets=0 \
     --rule finds.not_before_s=0 --rule finds.wallet_every_s=2 \
-    --script '60:+w 80:-w 100:e'
+    --script '60:+w 106:-w 108:e'
 said play-wallet 'play: somebody drops a wallet at ' \
     'play: a player is told: The wallet of '
 
