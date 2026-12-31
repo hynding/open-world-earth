@@ -1,15 +1,35 @@
 //! The rendering port, implemented as a checked command queue.
 
+use crate::apply::build_mesh;
 use crate::ledger::{require, require_mask};
 use crate::pictures::words;
 use crate::shared::{RenderCommand, SharedHandle};
+use bevy::mesh::Mesh;
 use ow_math::{DVec3, Transform};
 use ow_port_render::{
     CameraDesc, CopiedPicture, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc,
-    LightHandle, MaterialDesc, MaterialHandle, MeshData, MeshHandle, PictureRequest,
-    RenderCapabilities, RenderError, RenderPort, RenderStats, SeaDesc, TextureData, TextureHandle,
-    sharpness_of, validate_look,
+    LightHandle, MaterialDesc, MaterialHandle, MeshData, MeshHandle, MeshPacker, MeshPacking,
+    PictureRequest, ReadyMesh, RenderCapabilities, RenderError, RenderPort, RenderStats, SeaDesc,
+    TextureData, TextureHandle, sharpness_of, validate_look,
 };
+
+/// A mesh as Bevy holds it, made ahead of the frame that adds it.
+struct Packed {
+    mesh: Box<Mesh>,
+    triangles: u64,
+}
+
+/// Checks and packs a mesh. An unsound one is left as it is, for the port to say so.
+fn packed_ahead(mesh: MeshData, within_m: f32) -> ReadyMesh {
+    if mesh.validate().is_err() {
+        return ReadyMesh::plain(mesh, within_m);
+    }
+    let triangles = mesh.triangle_count() as u64;
+    let packing = MeshPacking::of(&mesh, within_m);
+    let bytes = packing.bytes(mesh.positions.len(), mesh.indices.len());
+    let mesh = Box::new(build_mesh(mesh, packing));
+    ReadyMesh::own(bytes, Packed { mesh, triangles })
+}
 
 /// The rendering port backed by Bevy.
 pub struct BevyRender {
@@ -40,6 +60,29 @@ impl RenderPort for BevyRender {
         shared
             .commands
             .push(RenderCommand::CreateMesh(handle, mesh, within_m));
+        Ok(MeshHandle(handle))
+    }
+
+    fn mesh_packer(&self) -> MeshPacker {
+        packed_ahead
+    }
+
+    fn create_ready_mesh(&mut self, mesh: ReadyMesh) -> Result<MeshHandle, RenderError> {
+        let Packed { mesh, triangles } = match mesh.into_own::<Packed>() {
+            Ok(packed) => packed,
+            Err(other) => {
+                let (mesh, within_m) = other.into_plain().map_err(|_| {
+                    RenderError::InvalidData(
+                        "the mesh was made ready for another renderer".to_owned(),
+                    )
+                })?;
+                return self.create_rough_mesh(mesh, within_m);
+            }
+        };
+        let mut shared = self.shared.lock();
+        let handle = shared.ledger.allocate();
+        shared.ledger.meshes.insert(handle, triangles);
+        shared.commands.push(RenderCommand::AddMesh(handle, mesh));
         Ok(MeshHandle(handle))
     }
 
