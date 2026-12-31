@@ -217,6 +217,7 @@ mod start {
             options.receive_newcomers();
             let tiles = query_parameter("tiles").unwrap_or_else(|| DEFAULT_TILES_URL.to_owned());
             let tasks = TabTasks::new();
+            tasks.starts();
             // The page and what draws it are on the other cores.
             let helpers = query_parameter("helpers")
                 .and_then(|number| number.parse().ok())

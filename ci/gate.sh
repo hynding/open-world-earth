@@ -460,10 +460,10 @@ play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds
 play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
     --frames 1500 --script '110:f 500:f'
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
-# From the glass doors on Ocean Avenue up to a roof 57 m over it. A flat is behind the same
-# doors, so that the lift is the third line of the list there.
+# From the glass doors on Ocean Avenue up to a roof 57 m over it. A hall with flats is behind the
+# same doors, so that the lift is the second line of the list there.
 play play-lift "on foot" --play 34.016376,-118.500194,226 --frame-seconds 0.1 --frames 270 \
-    --rule time.fixed_hour=17 --weather clear --script '110:e 118:3'
+    --rule time.fixed_hour=17 --weather clear --script '110:e 118:2'
 went_through play-lift "riding a lift"
 said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
@@ -476,7 +476,7 @@ play play-hang "climbing" --play 34.04575,-118.52560,225 --aloft 25 --frame-seco
 # Down from the edge of a roof in Santa Monica, hand over hand along it and round the
 # corner of the building with one key held, and off its other side.
 play play-corner "on foot" --play 34.014882,-118.483716,225 --aloft 25 --frame-seconds 0.05 \
-    --frames 760 --script '150:+c 151:+w 330:-w 335:-c 345:+s 680:-s 685:c' \
+    --frames 760 --script '150:+c 151:+w 330:-w 335:-c 380:+d 700:-d 705:c' \
     --rule character.safe_landing_speed_m_s=60 --rule conflict.fall_knock_m_s=60 \
     --rule time.fixed_hour=11 --weather clear
 went_through play-corner climbing
@@ -1683,14 +1683,28 @@ said play-visit 'play: somebody let a player into their home' \
     "play: the front door of somebody's home stands open"
 
 step "events: a flat broken into at night"
-# Two people are asleep in it. Its front door is the one the lift of the building is behind
-# too, so that this also shows the list there. Whoever is woken calls the police.
+# Two people are asleep in it. The street door leads into the hall, with the flat to its left.
+# Whoever is woken calls the police.
 play play-burglar "on foot" --play 34.022895,-118.495197,40 --weather clear \
     --frame-seconds 0.1 --frames 300 --rule time.fixed_hour=3 \
     --rule traffic.density=0 --rule traffic.parked_share=0 \
     --rule visits.in_by_night=1 --rule visits.couple_share=1 \
-    --script '90:+w 112:-w 125:e 130:2 138:2 146:2 154:2 162:2 178:+w 184:-w'
-said play-burglar 'play: a player broke the front door of a home open' \
+    --script '90:+w 112:-w 125:e 130:1 150:+w 160:-w 161:+a 170:-a 175:e 180:2 188:2 196:2 204:2 212:2 220:2 228:2'
+said play-burglar 'play: a building of flats is there to walk about in' \
+    'play: a player broke the front door of a home open' \
+    'play: somebody at home called the police about a player'
+
+step "events: up in a lift to a flat on the fourth floor"
+# In through the street door of a tower of eight floors, into the lift behind the hall, and out of
+# it on the fourth, where flat 402 is broken into. The picture is from inside it.
+play play-upstairs "on foot" --play 34.015061,-118.491914,225.7 --weather clear \
+    --frame-seconds 0.1 --frames 446 --rule time.fixed_hour=3 \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule visits.in_by_night=1 --rule visits.couple_share=1 \
+    --script '100:e 105:1 125:+w 136:-w 137:+d 143:-d 146:e 180:+w 192:-w 195:e 200:4 310:+s 324:-s 326:+right 336:-right 338:+w 344:-w 350:e 355:2 363:2 371:2 379:2 387:2 395:2 403:2 411:2 426:+a 429:-a 430:+w 442:-w'
+said play-upstairs 'play: a building of flats is there to walk about in' \
+    'play: a lift let somebody out on another floor of a building of flats' \
+    'play: a player broke the front door of a home open, on floor 4' \
     'play: somebody at home called the police about a player'
 
 step "events: a drive from a tee of the golf course"

@@ -2,6 +2,7 @@
 
 use crate::built::creeks::Creek;
 use crate::built::grading::Grading;
+use crate::built::rocks::Rocks;
 use crate::built::tunnels::Tunnel;
 use crate::built::waters::Water;
 use crate::built::yards::{Lie, Yards};
@@ -57,6 +58,8 @@ pub struct Sources {
     pub waters: Vec<Water>,
     /// The tunnels of roads.
     pub tunnels: Vec<Tunnel>,
+    /// The caves and crags of its hills and its shore.
+    pub rocks: Rocks,
     /// The creeks that run along it.
     pub creeks: Vec<Creek>,
     /// The ground round its buildings.
@@ -299,12 +302,14 @@ impl Sources {
             .map_err(|error| format!("{id:?}: {error}"))?;
         let basins = self.waters.iter().filter_map(|water| water.in_tile(id));
         let bores = self.tunnels.iter().filter_map(|tunnel| tunnel.in_tile(id));
+        let (caves, crags) = self.rocks.in_tile(id);
         let streams = self.creeks.iter().flat_map(|creek| creek.in_tile(id));
         TerrainTile::new(id, SAMPLES, self.heights(id), imagery)
             .map(|tile| {
                 tile.with_basins(basins.collect())
                     .with_streams(streams.collect())
                     .with_bores(bores.collect())
+                    .with_rocks(caves, crags)
             })
             .map_err(|error| format!("{id:?}: {error}"))
     }

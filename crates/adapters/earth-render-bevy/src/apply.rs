@@ -116,6 +116,18 @@ pub(crate) struct Mirror {
     sky: SkyMirror,
 }
 
+impl Mirror {
+    /// Holds a mesh, and the box it is measured in.
+    fn hold(&mut self, handle: u64, mesh: Mesh, meshes: &mut Assets<Mesh>) {
+        let kept = mesh.final_aabb;
+        let mesh = meshes.add(mesh);
+        if let Some(kept) = kept {
+            self.boxes.insert(mesh.id(), kept);
+        }
+        self.meshes.insert(handle, mesh);
+    }
+}
+
 /// Whether the light on the floor of the sea is much the same in both.
 fn lights_alike(was: &SeaDesc, is: &SeaDesc) -> bool {
     (was.tide_m - is.tide_m).abs() < TIDE_STEP_M && (was.dapples - is.dapples).abs() < 0.01
@@ -137,10 +149,8 @@ fn linear(rgb: [f32; 3]) -> Color {
     Color::linear_rgb(rgb[0], rgb[1], rgb[2])
 }
 
-/// The mesh as Bevy holds it, packed as [`MeshPacking`] says, with no vertex moved farther than
-/// `within_m` metres.
-fn build_mesh(data: MeshData, within_m: f32) -> Mesh {
-    let packing = MeshPacking::of(&data, within_m);
+/// The mesh as Bevy holds it, packed as `packing` says.
+pub(crate) fn build_mesh(data: MeshData, packing: MeshPacking) -> Mesh {
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
@@ -537,14 +547,10 @@ pub(crate) fn apply_commands(
     for command in queued {
         match command {
             RenderCommand::CreateMesh(handle, data, within_m) => {
-                let mesh = build_mesh(data, within_m);
-                let kept = mesh.final_aabb;
-                let mesh = meshes.add(mesh);
-                if let Some(kept) = kept {
-                    mirror.boxes.insert(mesh.id(), kept);
-                }
-                mirror.meshes.insert(handle, mesh);
+                let packing = MeshPacking::of(&data, within_m);
+                mirror.hold(handle, build_mesh(data, packing), &mut meshes);
             }
+            RenderCommand::AddMesh(handle, mesh) => mirror.hold(handle, *mesh, &mut meshes),
             RenderCommand::DestroyMesh(handle) => {
                 if let Some(mesh) = mirror.meshes.remove(&handle) {
                     mirror.boxes.remove(&mesh.id());
@@ -857,8 +863,14 @@ pub(crate) fn apply_commands(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_mesh, with_mip_chain};
-    use ow_port_render::MeshData;
+    use super::with_mip_chain;
+    use bevy::mesh::Mesh;
+    use ow_port_render::{MeshData, MeshPacking};
+
+    fn build_mesh(data: MeshData, within_m: f32) -> Mesh {
+        let packing = MeshPacking::of(&data, within_m);
+        super::build_mesh(data, packing)
+    }
 
     #[test]
     fn shade_is_filled_at_night_and_left_by_day() {

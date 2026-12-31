@@ -24,6 +24,7 @@ mod open_roofs;
 mod picnics;
 mod platforms;
 mod purposes;
+pub mod rocks;
 mod styles;
 mod trains;
 mod trams;
