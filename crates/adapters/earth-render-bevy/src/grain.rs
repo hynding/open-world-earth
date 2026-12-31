@@ -114,10 +114,6 @@ impl MaterialExtension for GroundGrain {
         false
     }
 
-    fn enable_shadows() -> bool {
-        false
-    }
-
     crate::nearer::moved_by_shader_alone!();
 }
 

@@ -2,7 +2,8 @@
 //!
 //! The source has the two halves of such a street as two roads, one for each way, and nothing
 //! between them. Where they lie side by side and nothing crosses, what is between is grass from
-//! kerb to kerb, with a row of trees along it, as on San Vicente Boulevard.
+//! kerb to kerb, with a row of trees along it, as on San Vicente Boulevard. Where a track runs
+//! there is none: it lies in its bed, as on Colorado Avenue.
 
 use super::{
     CellSet, City, KEEP_CLEAR_CELL_M, METRES_PER_DEGREE, Position, Way, chance, inside, point,
@@ -24,6 +25,9 @@ const EVEN_M: f64 = 3.0;
 /// How far it ends before a road that crosses and before a path, in metres.
 const FROM_ROADS_M: f64 = 1.5;
 const FROM_PATHS_M: f64 = 0.5;
+/// How far apart, across a piece, the places are at which a track is looked for, in metres: less
+/// than a track is wide.
+const TRACKS_EVERY_M: f64 = 2.5;
 /// How far apart the trees stand, how far from the nearest road that crosses, the least and how
 /// much more their height and the radius of their crowns are, in metres, and the share that is
 /// missing.
@@ -228,6 +232,27 @@ impl City<'_> {
                     if room_m < 0.0 {
                         continue;
                     }
+                    // A track may run along beside the middle.
+                    let steps = (wide_m[0].max(wide_m[1]) / TRACKS_EVERY_M).ceil().max(1.0);
+                    let has_track = (0..=steps as usize)
+                        .map(|step| step as f64 / steps)
+                        .flat_map(|share| {
+                            [0.0, 0.5, 1.0].map(|on| {
+                                let along_m = ends[0] + (ends[1] - ends[0]) * on;
+                                let far_m = near_far_m + (far_far_m - near_far_m) * on;
+                                place(along_m, edge_m + (far_m - edge_m) * share)
+                            })
+                        })
+                        .any(|at| {
+                            let mut tracks = near(at, TRACKS_EVERY_M).filter(|stretch| {
+                                let way = self.ways.get(stretch.way);
+                                way.is_some_and(|way| way.kind == RoadKind::Rail)
+                            });
+                            tracks.any(|stretch| stretch.away_m(at) < half_m(stretch.way))
+                        });
+                    if has_track {
+                        continue;
+                    }
                     found.push(corners);
                     tree_m -= ends[1] - ends[0];
                     let has_room =
@@ -330,14 +355,24 @@ mod tests {
     /// and one that runs back `apart_m` metres north of it, with a road across them at 150 m.
     /// `one_way` says whether they are for one way each.
     fn between(apart_m: f64, one_way: bool, built_at: Option<Plan>) -> (Vec<[Plan; 4]>, usize) {
+        with_track(apart_m, one_way, built_at, None)
+    }
+
+    /// The same with a track so many metres north of the first road, as long as that.
+    fn with_track(
+        apart_m: f64,
+        one_way: bool,
+        built_at: Option<Plan>,
+        track_m: Option<f64>,
+    ) -> (Vec<[Plan; 4]>, usize) {
         let bounds = GeoRect::from_degrees(-118.52, 34.02, -118.47, 34.07);
         let scene = Mosaic::new(Vec::new());
         let mut city = City::new(bounds, &Level, &scene);
-        let mut road = |from: Plan, to: Plan, one_way: bool| {
+        let mut lay = |from: Plan, to: Plan, one_way: bool, (kind, width_m): (RoadKind, f32)| {
             let points = [from, to].map(|at| city.metric.position(at)).to_vec();
             city.ways.push(Way {
-                kind: RoadKind::Minor,
-                width_m: 8.0,
+                kind,
+                width_m,
                 points,
                 name: None,
                 on_pier: false,
@@ -346,6 +381,15 @@ mod tests {
                 bridges: Vec::new(),
             });
         };
+        if let Some(north_m) = track_m {
+            lay(
+                (0.0, north_m),
+                (300.0, north_m),
+                true,
+                (RoadKind::Rail, 3.0),
+            );
+        }
+        let mut road = |from, to, one_way| lay(from, to, one_way, (RoadKind::Minor, 8.0));
         road((0.0, 0.0), (300.0, 0.0), one_way);
         road((300.0, apart_m), (0.0, apart_m), one_way);
         road((150.0, -50.0), (150.0, 90.0), false);
@@ -363,6 +407,14 @@ mod tests {
         );
         assert!(!city.is_on_median(&near, (52.0, -8.0)));
         (city.medians.clone(), city.median_trees.len())
+    }
+
+    #[test]
+    fn no_grass_lies_over_a_track_between_the_halves() {
+        // Beside the middle, as one of two tracks does; and in the road itself.
+        assert!(with_track(20.0, true, None, Some(6.0)).0.is_empty());
+        assert!(with_track(20.0, true, None, Some(14.5)).0.is_empty());
+        assert!(!with_track(20.0, true, None, Some(0.0)).0.is_empty());
     }
 
     #[test]

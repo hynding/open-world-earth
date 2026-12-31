@@ -56,6 +56,21 @@ const LOWEST_M: f32 = 25.0;
 /// sea where one begins. The sources say only where the sea is, and not how deep.
 const SEA_FOOT_M: f64 = -2.4;
 
+/// The heights of the shore that tide pools lie at, in metres above the ellipsoid: where the
+/// high tide goes over them and the low one leaves them. The sea is at 0.79 between the two.
+const POOLS_AT_M: (f64, f64) = (0.45, 1.75);
+/// The steepest shore they lie on, in metres up for each metre along, how far apart they are at
+/// the least, in metres, and how many places are tried for each.
+const POOL_SLOPE: f64 = 0.16;
+const POOLS_APART_M: f64 = 6.0;
+const POOL_TRIES: usize = 60;
+/// How far they reach along and how high they are, from and to, in metres, how much wide they
+/// are for that length, and how far their edge is under the top, in metres.
+const POOL_LONG_M: (f64, f64) = (1.6, 2.9);
+const POOL_HIGH_M: (f64, f64) = (0.8, 1.05);
+const POOL_WIDE: (f64, f64) = (0.7, 0.95);
+const POOL_EDGE_UNDER_M: f64 = 0.28;
+
 /// How a cave is to be.
 #[derive(Debug, Clone, Copy)]
 struct Wanted {
@@ -266,6 +281,55 @@ fn stand(
     ))
 }
 
+/// Lays low rocks with tide pools on the shore round a place, as many of them as there is room
+/// for between the tides.
+fn lay_pools(
+    ground: &dyn Heights,
+    place: Position,
+    (count, reach_m): (usize, f64),
+    seed: u32,
+) -> Vec<(Position, Crag)> {
+    let site = Site::new(ground, place);
+    let mut draws = SeededRng::new(u64::from(seed) ^ 0x7001);
+    let mut laid: Vec<((f64, f64), Crag)> = Vec::new();
+    for _ in 0..count * POOL_TRIES {
+        if laid.len() >= count {
+            break;
+        }
+        let way = step_of(draws.range(0.0, TAU));
+        let away_m = reach_m * draws.next_f64().sqrt();
+        let at = (way.0 * away_m, way.1 * away_m);
+        let long_m = draws.range(POOL_LONG_M.0, POOL_LONG_M.1);
+        let high_m = draws.range(POOL_HIGH_M.0, POOL_HIGH_M.1);
+        let crag = Crag {
+            stone: Stone::TidePool,
+            seed: draws.next_u64() as u32 >> 8,
+            at: [0.0; 2],
+            base_m: 0.0,
+            heading_rad: draws.range(0.0, TAU),
+            half_m: [long_m, long_m * draws.range(POOL_WIDE.0, POOL_WIDE.1)],
+            high_m,
+            edge_m: high_m - POOL_EDGE_UNDER_M,
+            foot: 1.0,
+            foot_aside: 0.0,
+        };
+        let (Some(base_m), Some((steep, _))) = (site.ground_m(at), site.rises(at)) else {
+            continue;
+        };
+        let is_apart =
+            (laid.iter()).all(|(other, _)| (other.0 - at.0).hypot(other.1 - at.1) > POOLS_APART_M);
+        if (POOLS_AT_M.0..POOLS_AT_M.1).contains(&base_m)
+            && steep < POOL_SLOPE
+            && is_apart
+            && is_in_one_tile(&[site.position(at)], long_m)
+        {
+            laid.push((at, Crag { base_m, ..crag }));
+        }
+    }
+    let laid = laid.into_iter();
+    laid.map(|(at, crag)| (site.position(at), crag)).collect()
+}
+
 /// Makes an arch or a cave of the shore, whose floor is that of the sea: so far from the middle
 /// to its walls, so high over the sea and so long, in metres.
 fn rise_from_the_sea(
@@ -377,7 +441,12 @@ impl Rocks {
         });
         let crags = self.crags.iter().map(|(place, crag)| {
             format!(
-                "a crag at {:.6}, {:.6}, {:.1} m high, leaning to {:.0} degrees",
+                "a {} at {:.6}, {:.6}, {:.1} m high, leaning to {:.0} degrees",
+                if crag.stone == Stone::TidePool {
+                    "tide pool"
+                } else {
+                    "crag"
+                },
                 place.1,
                 place.0,
                 crag.high_m,
@@ -484,6 +553,10 @@ impl City<'_> {
                     let heading = heading_deg.to_radians();
                     let dug = rise_from_the_sea(ground, at, heading, size_m, (is_shut, seed));
                     rocks.caves.extend(dug);
+                }
+                RockSpec::TidePools { at, count, reach_m } => {
+                    let laid = lay_pools(ground, at, (count, reach_m), seed);
+                    rocks.crags.extend(laid);
                 }
                 RockSpec::ByTrails { apart_m } => {
                     self.rocks_by_trails(&mut rocks, apart_m, ground, buildings);
@@ -673,6 +746,34 @@ mod tests {
         let id = tile(FINEST_LEVEL);
         let beside = TileId::new(id.level, id.x + 1, id.y).unwrap();
         assert!(rocks.in_tile(beside).0.is_empty());
+    }
+
+    #[test]
+    fn tide_pools_lie_between_the_tides_and_apart() {
+        /// A beach that rises to the north, a metre in ten.
+        struct Beach;
+        impl Heights for Beach {
+            fn sample(&self, latitude_deg: f64, _: f64) -> Option<f32> {
+                Some((latitude_deg * METRES_PER_DEGREE * 0.1 - 5.0) as f32)
+            }
+        }
+        let laid = lay_pools(&Beach, middle(), (8, 40.0), 4);
+        assert_eq!(laid.len(), 8);
+        let metric = Metric::at(middle());
+        for (index, (at, crag)) in laid.iter().enumerate() {
+            assert!((POOLS_AT_M.0..POOLS_AT_M.1).contains(&crag.base_m));
+            assert_eq!(crag.stone, Stone::TidePool);
+            let others = laid.iter().take(index);
+            assert!(
+                others
+                    .into_iter()
+                    .all(|(other, _)| metric.distance_m(*at, *other) > 5.9)
+            );
+        }
+        assert!(
+            lay_pools(&Slope(0.3), middle(), (8, 40.0), 4).is_empty(),
+            "far over the sea"
+        );
     }
 
     #[test]

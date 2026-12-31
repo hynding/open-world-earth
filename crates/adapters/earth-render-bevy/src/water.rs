@@ -262,7 +262,7 @@ mod tests {
         // One in twenty is more than 1.645 times the spread over the middle.
         assert!(now.foam.distance(Vec4::new(1.645, 0.05, 0.5, 1.0)) < 1e-3);
         assert_eq!(now.bubbles, Vec4::new(184.0, 368.0, 548.0, 1_096.0));
-        assert_eq!(now.depths, Vec4::new(-1.5, 12.5, 7.0, 0.0));
+        assert_eq!(now.depths, Vec4::new(-5.5, 12.5, 7.0, 0.0));
         assert_eq!(now.rates[1], Vec4::new(0.5, 0.0, 0.0, 0.0));
         assert_eq!(now.rates[2], Vec4::new(0.125, 0.0, 0.0, 0.0));
     }

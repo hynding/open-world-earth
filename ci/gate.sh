@@ -315,6 +315,16 @@ said() {
         fi
     done
 }
+# Plays without drawing anything, with the log named after $1; the rest goes to the client.
+play_unseen() {
+    local log="$out/native-$1.log"; shift
+    timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless "$@" \
+        > "$log" 2>&1 || { cat "$log" >&2; exit 1; }
+    if grep '^\[\(warning\|error\)\]' "$log" >&2; then
+        echo "the client reported problems; its log is $log" >&2
+        exit 1
+    fi
+}
 # Fails if the log of the capture named $1 has a line matching the pattern $2.
 did_not_say() {
     if grep "$2" "$out/native-$1.log" >&2; then
@@ -345,7 +355,7 @@ said play-saved-games 'saves: play: You are back in the game as it was saved'
 play play-steering-wheel "driving" --play street --frame-seconds 0.1 --frames 200 \
     --script '10:o 13:3 16:9 19:1 22:wheel.0=0 23:wheel.0=1 34:wheel.0=0
         36:wheel.2=0.98 37:wheel.2=0 38:wheel.2=-1 48:wheel.2=1
-        50:wheel.5=0.98 52:wheel.5=-1 62:wheel.5=1 64:0 66:0
+        50:wheel.5=0.98 52:wheel.5=-1 62:wheel.5=1 64:0 66:0 68:0
         100:+w 100:+d 125:-w 125:-d 128:e 135:wheel.2=-1'
 said play-steering-wheel 'play: still driving at .* m further on'
 # In Arabic, laid out from the right, a gamepad's B is given what X does in the
@@ -353,6 +363,12 @@ said play-steering-wheel 'play: still driving at .* m further on'
 play play-own-buttons "driving" --play street --frame-seconds 0.1 --frames 200 \
     --language ar --script '10:o 13:3 16:4 19:1 22:3 25:+pad.east 27:-pad.east
         30:0 33:0 36:0 39:0 100:+w 100:+d 125:-w 125:-d 128:+pad.east 130:-pad.east 135:+w'
+# A phone that is tilted steers. Its owner turns that on in the settings, drives off
+# with a finger on the button to go, and leans into a bend for a moment.
+play play-tilt "driving" --play street --frame-seconds 0.1 --frames 210 \
+    --script '9:tilt=0 10:o 13:3 16:2 19:4 22:0 25:0 28:0 100:+w 100:+d 125:-w 125:-d 128:e
+        135:+finger1@1212,652 145:tilt=5 149:tilt=0'
+said play-tilt 'play: still driving at .* m further on'
 # From the world as it is looked at from above into the street below, in one run.
 play play-step-in "on foot" --view 34.0145,-118.4965,900,45,-60 --frame-seconds 0.1 --frames 260 \
     --script '80:enter 150:+w 180:-w'
@@ -451,6 +467,18 @@ went_through play-carousel "on foot"
 play play-drop-tower "on a fairground ride" --play drop-tower --frame-seconds 0.133 --frames 470 \
     --time 2024-09-04T22:30Z --weather clear --script '20:+w 32:-w 200:e'
 went_through play-drop-tower "on foot"
+# The stalls on the same pier: up to the middle one, a ring thrown, and drawn
+# with the bottles before them. Then the arcade: in through its door, and a
+# machine at the back wall.
+games="--frame-seconds 0.1 --rule time.fixed_hour=13 --rule traffic.density=0 --rule pier.others_share=0"
+# shellcheck disable=SC2086
+play play-stalls "playing a game" --play stalls $games --frames 80 \
+    --script '40:+w 47:-w 50:e 60:q 68:q'
+said play-stalls 'play: a player plays Ring toss for'
+# shellcheck disable=SC2086
+play play-arcade "playing a game" --play arcade $games --frames 120 \
+    --script '40:+w 63:-w 64:+d 77:-d 80:+w 86:-w 90:e 100:+d 110:-d'
+said play-arcade 'play: a player plays Claw crane for'
 play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
 play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
     --script '110:f'
@@ -587,7 +615,7 @@ said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
-    --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 \
+    --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
     --rule rescue.enabled=0 --weather clear
 said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
     'play: the sea lions on the sand make for the water'
@@ -1456,7 +1484,7 @@ step "events: an ambulance comes for someone taken ill"
 # The rules have somebody near the shop go down at once and the ambulance
 # start nearer than it would, so that the frame shows its crew at work.
 play play-ambulance "on foot" --play 34.01546,-118.49645,28 --weather clear \
-    --frame-seconds 0.1 --frames 530 --rule emergency.calls_an_hour=3600 \
+    --frame-seconds 0.1 --frames 640 --rule emergency.calls_an_hour=3600 \
     --rule emergency.within_m=22 --rule emergency.sets_out_after_s=1 \
     --rule emergency.comes_from_m=110 --rule emergency.out_of_sight_m=60 \
     --rule emergency.treats_s=60 --rule time.fixed_hour=15
@@ -1469,7 +1497,7 @@ step "events: a police car stops a player who drives off in a car"
 # The rules make taking the car enough for an officer to come. The player
 # drives on, pulls up, and looks back at the car behind them.
 play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
-    --frame-seconds 0.1 --frames 462 --rule law.take_car_heat=3 \
+    --frame-seconds 0.1 --frames 650 --rule law.take_car_heat=3 \
     --rule time.fixed_hour=15 \
     --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w 192:-w 192:+space 428:+left 443:-left'
 said play-police 'play: a police car set out [0-9]* m from a player' \
@@ -1539,12 +1567,42 @@ said play-wedding 'play: people marry on the beach at '
 
 step "events: a wallet somebody drops"
 # The player walks up to it and picks it up, and is told whose it is.
-play play-wallet "on foot" --play 34.01628,-118.49685,5 --weather clear \
-    --frame-seconds 0.1 --frames 110 --rule time.fixed_hour=11 --rule street.markets=0 \
+play play-wallet "on foot" --play 34.01628,-118.49685,128 --weather clear \
+    --frame-seconds 0.1 --frames 125 --rule time.fixed_hour=11 --rule street.markets=0 \
     --rule finds.not_before_s=0 --rule finds.wallet_every_s=2 \
-    --script '60:+w 80:-w 100:e'
+    --script '60:+w 106:-w 108:e'
 said play-wallet 'play: somebody drops a wallet at ' \
     'play: a player is told: The wallet of '
+
+step "events: a march for a cause"
+# Around noon people go along the Third Street Promenade with signs and a banner.
+play play-march "on foot" --play 34.015850,-118.496300,138 --weather clear \
+    --frame-seconds 0.1 --frames 80 --rule march.days_a_week=7 --rule time.fixed_hour=12.2
+said play-march 'play: people march at '
+
+step "events: a road that falls in"
+play play-sinkhole "on foot" --play 34.032545,-118.497380,312 --weather clear \
+    --frame-seconds 0.1 --frames 100 --rule sinkhole.every_s=1 --rule sinkhole.sags_s=1 \
+    --rule time.fixed_hour=12 --rule traffic.parked_share=0
+said play-sinkhole 'play: a road sags at ' 'play: a road falls in at '
+
+step "events: bees that hang in a tree"
+play play-bees "on foot" --play 34.032540,-118.497230,318 --weather clear \
+    --frame-seconds 0.1 --frames 60 --rule bees.square_share=1 --rule bees.all_year=1 \
+    --rule time.fixed_hour=12
+said play-bees 'play: bees hang in a tree at '
+
+step "events: a walker who is missing, and an aeroplane in trouble"
+# Nothing is drawn here: the checks of the physics engines play both to their end.
+play_unseen play-lost-hiker --play 34.070709,-118.542796,355 \
+    --weather clear --frame-seconds 0.1 --frames 120 --rule lost_hiker.every_s=1 \
+    --rule lost_hiker.not_before_s=0 --rule time.fixed_hour=12
+said play-lost-hiker 'play: a walker is missing and sits at ' 'play: whoever waits for them '
+play_unseen play-landing --play 34.009830,-118.498780,230 \
+    --weather clear --frame-seconds 0.1 --frames 200 --rule forced_landing.every_s=1 \
+    --rule forced_landing.not_before_s=0 --rule forced_landing.ditch_share=0 \
+    --rule time.fixed_hour=12
+said play-landing 'play: an aeroplane comes down at '
 
 step "events: a mail carrier"
 # In the morning somebody brings the mail to the houses of the street the player stands in.

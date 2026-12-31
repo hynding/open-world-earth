@@ -54,6 +54,7 @@ pub(crate) fn probe() -> PlatformCapabilities {
         memory_bytes,
         local_files: false,
         touch,
+        tilt: may_tilt(),
         browser: true,
     }
 }
@@ -560,6 +561,22 @@ extern "C" {
 extern "C" {
     /// Shakes the gamepads for so many milliseconds, each motor from 0 to 1.
     pub(crate) fn shake(strong: f32, weak: f32, ms: f64);
+}
+
+#[wasm_bindgen(module = "/src/tilt.js")]
+extern "C" {
+    /// Begins to listen to how the device is tilted, or stops.
+    #[wasm_bindgen(js_name = watchTilt)]
+    pub(crate) fn watch_tilt(watched: bool);
+    /// Beta, gamma and how far the picture is turned, in degrees, once they are known.
+    #[wasm_bindgen(js_name = tiltNow)]
+    pub(crate) fn tilt_now() -> Option<Vec<f64>>;
+    /// Whether it was refused since this was last asked.
+    #[wasm_bindgen(js_name = tiltRefused)]
+    pub(crate) fn tilt_refused() -> bool;
+    /// Whether this is a device in the hands that may say how it lies.
+    #[wasm_bindgen(js_name = mayTilt)]
+    fn may_tilt() -> bool;
 }
 
 #[wasm_bindgen(module = "/src/files.js")]

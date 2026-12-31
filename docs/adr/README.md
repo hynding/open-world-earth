@@ -50,6 +50,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [0041](0041-the-sea-mirrors-the-sky.md) | The sea mirrors the sky alone, and its waves come in groups with short crests |
 | [0042](0042-a-picture-waits-for-its-tiles.md) | A run that ends in a picture waits for its tiles, so that it is the same on every machine |
 | [0043](0043-the-world-has-the-colours-of-its-land.md) | The world has the colours of its land, from Natural Earth |
+| [0044](0044-rocks-cast-shadows-and-tide-pools-are-laid-by-the-region.md) | Rocks cast shadows, and tide pools are laid by the region |
 | [0050](0050-landmarks-of-the-first-region.md) | The landmarks of Santa Monica and Pacific Palisades are written in code, in a content crate |
 | [0051](0051-piers-stand-on-piles.md) | Piers stand on piles and are open underneath |
 | [0052](0052-landmarks-people-walk-into.md) | The carousel building, City Hall's lobby and the lifeguard cabins can be walked into |
@@ -110,3 +111,6 @@ and the runtime are in open-world's `docs/adr/`.
 | [0871](0871-a-page-does-more-in-a-frame-until-its-world-is-there.md) | A page does more in each frame until its world is there |
 | [0890](0890-which-trains-run-where-is-said-by-the-region.md) | The region file says which trains run on which railway |
 | [0910](0910-signs-over-interstate-10.md) | Four sign bridges stand over Interstate 10 |
+| [0930](0930-where-the-stalls-and-the-arcade-are.md) | Where the stalls and the arcade on the pier are; their look and names are ours |
+| [0940](0940-where-the-air-show-flies.md) | The air show flies off the beach north of the pier, and its place is said here |
+| [0960](0960-the-page-listens-to-how-it-is-tilted.md) | The page listens to how it is tilted |
