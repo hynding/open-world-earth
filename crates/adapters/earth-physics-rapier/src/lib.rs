@@ -743,9 +743,9 @@ mod tests {
         check_stations, check_street_things, check_strike, check_stuck, check_sub, check_surf,
         check_surge, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
         check_tow, check_town, check_train, check_tram, check_tram_riders, check_truck,
-        check_tunnel, check_voice, check_voice_across, check_volley, check_walls, check_warmth,
-        check_water_main, check_waves, check_wheel, check_window_shot, check_windsurfer,
-        check_wishes, check_works, check_yard_sale, check_yards,
+        check_tunnel, check_visits, check_voice, check_voice_across, check_volley, check_walls,
+        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
     };
 
     #[test]
@@ -1378,6 +1378,12 @@ mod tests {
     #[test]
     fn a_garage_opens_and_holds_until_it_does_on_rapier() {
         let report = check_fixtures(|| Box::new(RapierPhysics::new())).unwrap();
+        println!("{report:?}");
+    }
+
+    #[test]
+    fn homes_are_visited_and_broken_into_on_rapier() {
+        let report = check_visits(|| Box::new(RapierPhysics::new())).unwrap();
         println!("{report:?}");
     }
 
