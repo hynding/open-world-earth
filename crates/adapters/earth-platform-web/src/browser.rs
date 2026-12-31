@@ -459,7 +459,8 @@ pub(crate) fn open_session(
     address: &ServerAddress,
 ) -> Option<u32> {
     if !web_transport_is_here() {
-        let why = "this browser has no WebTransport".to_owned();
+        let why = "this browser cannot join encrypted games; Chrome, Firefox and Safari 26.4 can"
+            .to_owned();
         report(shared, Happened::Closed(why));
         return None;
     }

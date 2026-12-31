@@ -6,6 +6,8 @@
     <title>Open World Earth</title>
     <style>
       html, body { margin: 0; height: 100%; background: #0b1016; overflow: hidden; overscroll-behavior: none; }
+      /* A finger that rests on a button of the game picks out no text and opens no menu. */
+      #stage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
       #stage { position: fixed; inset: 0; }
       #world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
       #message {
@@ -28,7 +30,6 @@
     <p id="message" role="alert">Loading Open World Earth…</p>
     <button id="carry-on" type="button" hidden>Carry on</button>
     <script type="module">
-      import init from "./earth_client_web.js";
       const message = document.getElementById("message");
       const loading = message.textContent;
       const carryOn = document.getElementById("carry-on");
@@ -50,15 +51,42 @@
         message.textContent = "Open World Earth stopped: " + event.error.message + ".";
         message.hidden = carryOn.hidden = false;
       });
-      // A browser may know WebGPU and still find nothing here to draw with. One that does
-      // not know it is told of by the program.
-      const findsGraphics = async () => !navigator.gpu || (await navigator.gpu.requestAdapter()) !== null;
-      findsGraphics().then((finds) => {
-        if (!finds) {
+      // Why this browser has nothing to draw with, and what the player can do about it. It is
+      // said before the program is fetched, which is large and could do nothing here.
+      const whyNoGraphics = () => {
+        const names = navigator.userAgent;
+        const apple = /iPhone|iPad|iPod/.test(names) || (/Macintosh/.test(names) && navigator.maxTouchPoints > 1);
+        if (!isSecureContext) {
+          return "a browser lets a page draw a world only when the page comes over https or from this " +
+            "same computer. Open it at an address that begins with https.";
+        }
+        // Every browser on these draws with what the system brings.
+        if (apple) return "this device's system is too old for it. It needs iOS or iPadOS 26 or newer.";
+        if (/Firefox\//.test(names)) {
+          return /Windows|Macintosh/.test(names)
+            ? "this Firefox has no WebGPU, which it needs. A newer Firefox has it, as do Chrome and Edge."
+            : "WebGPU, which it needs, is turned off in this Firefox. Open about:config, set " +
+              "dom.webgpu.enabled and gfx.webgpu.ignore-blocklist to true and load this page again, or use Chrome.";
+        }
+        if (/Version\/.*Safari\//.test(names) && /Macintosh/.test(names)) {
+          return "this Safari has no WebGPU, which it needs. Safari 26 on macOS 26 has it, as do Chrome and Firefox.";
+        }
+        return "this browser has no WebGPU, which it needs. A current Chrome, Edge, Firefox or Safari has it.";
+      };
+      const findGraphics = async () => {
+        if (!navigator.gpu) throw whyNoGraphics();
+        if ((await navigator.gpu.requestAdapter()) === null) {
           throw "the browser found no graphics card that it can use. Turning on hardware " +
             "acceleration in its settings, or another browser, may help.";
         }
-        return init();
+      };
+      findGraphics().then(async () => {
+        const program = await import("./earth_client_web.js");
+        await program.default();
+        // Safari throws away what a page kept once it was not opened for a week, saved games
+        // too, unless it lets the page keep it. Firefox would stop the player with a question,
+        // and throws nothing away by the calendar.
+        if (!/Firefox\//.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {});
       }).then(() => {
         // The program may have put something else there that is to be read.
         if (message.textContent === loading) message.hidden = true;
