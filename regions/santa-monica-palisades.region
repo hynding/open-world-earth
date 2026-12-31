@@ -99,6 +99,10 @@ cave 34.068400 -118.545500 2.0 2.8 26 0
 # goes in, half its width, its height over the sea, and its length.
 sea-arch 34.039925 -118.563400 10 2.8 3.0 22
 sea-cave 34.039277 -118.578800 0 3.0 2.8 34
+# Low rocks between the tides with pools in them, round both: the middle, how many, and how far
+# they lie from there.
+tide-pools 34.039950 -118.563300 14 45
+tide-pools 34.039400 -118.578700 12 45
 # As the sandstone of the hills is full of hollows, there is one beside a trail every so many
 # metres at the least, where the slope allows it. Where they are is our own draw.
 rocks-by-trails 600

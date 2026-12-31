@@ -43,6 +43,8 @@ impl PlatformPort for StillPlatform {
 
     fn set_pointer_captured(&mut self, _captured: bool) {}
 
+    fn watch_tilt(&mut self, _watched: bool) {}
+
     fn rumble(&mut self, _rumble: Rumble) {}
 
     fn copy_text(&mut self, _text: &str) -> Result<(), String> {

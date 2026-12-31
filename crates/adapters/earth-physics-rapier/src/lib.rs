@@ -720,17 +720,17 @@ mod tests {
         check_blackout, check_blast, check_block, check_boat_deck, check_body_lead, check_breach,
         check_breakdown, check_bridge, check_brigade, check_broken_landmark, check_bucket,
         check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel,
-        check_carpentry, check_caves, check_charging, check_climb, check_collapse,
+        check_carpentry, check_caves, check_changes, check_charging, check_climb, check_collapse,
         check_collection, check_collide, check_company, check_concert, check_craft_lead,
         check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily, check_damage,
         check_day, check_deck, check_detector, check_dig, check_dock, check_drive_lead,
         check_drop_tower, check_equipment, check_escalator, check_far_rescue, check_fares,
         check_felling, check_fence, check_fence_by_hand, check_fetch, check_film, check_fire,
         check_fishing, check_fixtures, check_flats, check_followed_in, check_garage,
-        check_garden_wall, check_gas, check_gear, check_golf, check_halls, check_handover,
-        check_haul, check_haulout, check_helicopter, check_hitch, check_home, check_horse,
-        check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet_ski, check_jobs,
-        check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
+        check_garden_wall, check_gas, check_gear, check_golf, check_groups, check_halls,
+        check_handover, check_haul, check_haulout, check_helicopter, check_hitch, check_home,
+        check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet_ski,
+        check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
         check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law, check_lift,
         check_lines, check_low, check_mail, check_manners, check_market, check_medics,
         check_meters, check_missions, check_nature, check_occasions, check_off_road,
@@ -744,11 +744,12 @@ mod tests {
         check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
         check_station_bays, check_stations, check_street_things, check_strike,
         check_struck_neighbour, check_stuck, check_stuck_lift, check_sub, check_surf, check_surge,
-        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
-        check_tow_in, check_town, check_train, check_tram, check_tram_driver, check_tram_riders,
-        check_truck, check_tunnel, check_visits, check_voice, check_voice_across, check_volley,
-        check_walls, check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
-        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
+        check_surprises, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
+        check_tow, check_tow_in, check_town, check_train, check_tram, check_tram_driver,
+        check_tram_riders, check_truck, check_tunnel, check_visits, check_voice,
+        check_voice_across, check_volley, check_walls, check_warmth, check_water_main, check_waves,
+        check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
+        check_yard_sale, check_yards,
     };
 
     #[test]
@@ -1145,6 +1146,18 @@ mod tests {
     fn a_lift_goes_to_the_roof_of_a_tower_and_back() {
         let report = check_lift(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.stood, "{report:?}");
+    }
+
+    #[test]
+    fn families_and_visitors_keep_together() {
+        let report = check_groups(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.visitors >= 5 && report.told >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn cars_stop_before_a_school_and_people_move_house() {
+        let report = check_changes(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.cars.0 > report.cars.1, "{report:?}");
     }
 
     #[test]
@@ -1824,6 +1837,12 @@ mod tests {
     fn mail_is_brought_from_house_to_house_on_rapier() {
         let report = check_mail(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.houses >= 2, "{report:?}");
+    }
+
+    #[test]
+    fn what_nobody_planned_happens_on_rapier() {
+        let report = check_surprises(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.down_m > 1.2, "{report:?}");
     }
 
     #[test]

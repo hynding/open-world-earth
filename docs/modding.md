@@ -173,6 +173,11 @@ picture does, and have their front away from the wall:
   `news-boxes`, `utility-box`, `street-clock`, `pavement-sign`,
   `round-planter`, `flower-trough`, `parasol-table`, `cafe-chair`,
   `road-barrier`, `dumpster`, `book-house`
+- For a fair: `milk-bottle`, `rope-ring`, `toy-balloon`, `dart`, `gopher`,
+  `soft-mallet`, `crane-claw`, `plush-dolphin`, `plush-octopus`, `fair-stall`,
+  `bottle-shelf`, `bottle-table`, `dart-board`, `ball-lane`, `claw-case`,
+  `gopher-garden`, `game-cabinet`. They are only to look at: nobody can play
+  at one that is put up like that
 
 The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
 
@@ -256,6 +261,8 @@ one carries is `hand-lantern` here.
 | | Balls and sport | `gridiron-ball`, `soccer-ball`, `tennis-racket`, `boxing-gloves`, `swim-fins`, `bodyboard`, `roller-skates`, `kick-scooter`, `yoga-mat` |
 | | In a gym | `dumbbells`, `kettlebell`, `exercise-bike`, `weight-bench`, `punching-bag`, `rowing-machine`, `gym-balls` |
 | | Toys and games | `teddy-bear`, `toy-car`, `toy-train`, `toy-robot`, `toy-bricks`, `chess-set`, `pool-table`, `arcade-machine`, `gumball-machine` |
+| | Games of a fair | `fair-stall`, `bottle-shelf`, `bottle-table`, `dart-board`, `ball-lane`, `claw-case`, `gopher-garden`, `game-cabinet` |
+| | Things of a fair | `milk-bottle`, `rope-ring`, `toy-balloon`, `dart`, `gopher`, `soft-mallet`, `crane-claw`, `plush-dolphin`, `plush-octopus` |
 | | Music and hobbies | `guitar`, `drum-kit`, `piano`, `jukebox`, `telescope` |
 | Streets, lights and signs | Street | `street-lamp`, `litter-bin`, `barrier`, `cone`, `bollard`, `planter`, `shelter`, `crates`, `barrel` |
 | | Benches, cafes and flowers | `steel-bench`, `stone-bench`, `parasol-table`, `cafe-chair`, `round-planter`, `flower-trough` |

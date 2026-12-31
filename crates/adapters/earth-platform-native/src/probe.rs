@@ -19,6 +19,8 @@ pub fn probe() -> PlatformCapabilities {
         memory_bytes: memory_bytes(),
         local_files: true,
         touch: false,
+        // A desktop computer stands on a desk.
+        tilt: false,
         browser: false,
     }
 }
