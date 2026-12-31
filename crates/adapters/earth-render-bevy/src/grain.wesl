@@ -288,7 +288,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let tilted = cut(pbr_input.N, in.world_position.xyz, stands);
         if bare > 0.0 {
             let bright = dot(own, vec3<f32>(0.33)) / 0.2;
-            let shown = mix(rock, own, OWN_LEFT) * clamp(0.75 + 0.25 * bright, 0.7, 1.25);
+            var shown = mix(rock, own, OWN_LEFT) * clamp(0.75 + 0.25 * bright, 0.7, 1.25);
+            // How much of the light of day comes to the rock there, as in a cave.
+            @if(VERTEX_COLORS)
+            shown = shown * in.color.a;
             pbr_input.material.base_color = vec4<f32>(mix(own, shown, bare), 1.0);
             pbr_input.N = tilted;
         }
