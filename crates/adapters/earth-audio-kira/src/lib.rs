@@ -30,8 +30,8 @@ use limit::Limit;
 use muffle::ClearBelow;
 use ow_math::{DVec3, Transform, Vec3};
 use ow_port_audio::{
-    AudioBus, AudioCapabilities, AudioError, AudioPort, PlayDesc, Played, SoundHandle, Space,
-    VoiceHandle,
+    AudioBus, AudioCapabilities, AudioError, AudioPort, AudioTape, PlayDesc, Played, SoundHandle,
+    Space, VoiceHandle,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -535,6 +535,18 @@ where
         self.ears.take()
     }
 
+    fn open_tape(&mut self, rate_hz: u32) -> Option<Box<dyn AudioTape>> {
+        let tape = Tape::new(rate_hz);
+        let mut mixer = Mixer::<Tape>::open(tape.clone());
+        // Both hold the same samples, so a tape takes no more memory for them.
+        mixer.sounds = self.sounds.clone();
+        mixer.next_id = self.next_id;
+        mixer.manager.is_some().then(|| {
+            let taped: Box<dyn AudioTape> = Box::new(Taped { mixer, tape });
+            taped
+        })
+    }
+
     fn active_voices(&self) -> usize {
         self.voices
             .values()
@@ -542,6 +554,101 @@ where
             .count()
     }
 }
+
+/// Sound that goes onto a tape, and the tape.
+struct Taped {
+    mixer: Mixer<Tape>,
+    tape: Tape,
+}
+
+impl AudioTape for Taped {
+    fn wind(&mut self, moments: u32) -> Vec<f32> {
+        self.tape.wind_moments(moments)
+    }
+}
+
+/// Passes every call on to a mixer that is held.
+macro_rules! through_its_mixer {
+    ($holder:ty, $mixer:tt) => {
+        impl AudioPort for $holder {
+            fn capabilities(&self) -> AudioCapabilities {
+                self.$mixer.capabilities()
+            }
+            fn load_sound_within(
+                &mut self,
+                bytes: &[u8],
+                most_s: f64,
+            ) -> Result<SoundHandle, AudioError> {
+                self.$mixer.load_sound_within(bytes, most_s)
+            }
+            fn unload_sound(&mut self, sound: SoundHandle) -> Result<(), AudioError> {
+                self.$mixer.unload_sound(sound)
+            }
+            fn play(
+                &mut self,
+                sound: SoundHandle,
+                desc: PlayDesc,
+            ) -> Result<VoiceHandle, AudioError> {
+                self.$mixer.play(sound, desc)
+            }
+            fn open_stream(
+                &mut self,
+                sample_rate_hz: u32,
+                desc: PlayDesc,
+            ) -> Result<VoiceHandle, AudioError> {
+                self.$mixer.open_stream(sample_rate_hz, desc)
+            }
+            fn feed_stream(
+                &mut self,
+                stream: VoiceHandle,
+                samples: &[f32],
+            ) -> Result<(), AudioError> {
+                self.$mixer.feed_stream(stream, samples)
+            }
+            fn stream_waiting_seconds(&self, stream: VoiceHandle) -> Result<f64, AudioError> {
+                self.$mixer.stream_waiting_seconds(stream)
+            }
+            fn update_voice(
+                &mut self,
+                voice: VoiceHandle,
+                desc: PlayDesc,
+            ) -> Result<(), AudioError> {
+                self.$mixer.update_voice(voice, desc)
+            }
+            fn stop(
+                &mut self,
+                voice: VoiceHandle,
+                fade_out_seconds: f32,
+            ) -> Result<(), AudioError> {
+                self.$mixer.stop(voice, fade_out_seconds)
+            }
+            fn set_listener(&mut self, transform: Transform, velocity: Vec3) {
+                self.$mixer.set_listener(transform, velocity);
+            }
+            fn set_space(&mut self, space: Space) {
+                self.$mixer.set_space(space);
+            }
+            fn set_bus_gain(&mut self, bus: AudioBus, gain: f32) {
+                self.$mixer.set_bus_gain(bus, gain);
+            }
+            fn keep_played(&mut self, keep: bool) {
+                self.$mixer.keep_played(keep);
+            }
+            fn take_played(&mut self) -> Played {
+                self.$mixer.take_played()
+            }
+            fn open_tape(&mut self, rate_hz: u32) -> Option<Box<dyn AudioTape>> {
+                self.$mixer.open_tape(rate_hz)
+            }
+            fn active_voices(&self) -> usize {
+                self.$mixer.active_voices()
+            }
+        }
+    };
+}
+
+through_its_mixer!(KiraAudio, 0);
+through_its_mixer!(Taped, mixer);
 
 /// Sound through Kira and the machine's audio device.
 pub struct KiraAudio(Mixer<DefaultBackend>);
@@ -572,58 +679,6 @@ pub fn recorded(rate_hz: u32) -> (impl AudioPort, Recorder) {
     let tape = Tape::new(rate_hz);
     let recorder = Recorder::new(tape.clone());
     (Mixer::<Tape>::open(tape), recorder)
-}
-
-impl AudioPort for KiraAudio {
-    fn capabilities(&self) -> AudioCapabilities {
-        self.0.capabilities()
-    }
-    fn load_sound_within(&mut self, bytes: &[u8], most_s: f64) -> Result<SoundHandle, AudioError> {
-        self.0.load_sound_within(bytes, most_s)
-    }
-    fn unload_sound(&mut self, sound: SoundHandle) -> Result<(), AudioError> {
-        self.0.unload_sound(sound)
-    }
-    fn play(&mut self, sound: SoundHandle, desc: PlayDesc) -> Result<VoiceHandle, AudioError> {
-        self.0.play(sound, desc)
-    }
-    fn open_stream(
-        &mut self,
-        sample_rate_hz: u32,
-        desc: PlayDesc,
-    ) -> Result<VoiceHandle, AudioError> {
-        self.0.open_stream(sample_rate_hz, desc)
-    }
-    fn feed_stream(&mut self, stream: VoiceHandle, samples: &[f32]) -> Result<(), AudioError> {
-        self.0.feed_stream(stream, samples)
-    }
-    fn stream_waiting_seconds(&self, stream: VoiceHandle) -> Result<f64, AudioError> {
-        self.0.stream_waiting_seconds(stream)
-    }
-    fn update_voice(&mut self, voice: VoiceHandle, desc: PlayDesc) -> Result<(), AudioError> {
-        self.0.update_voice(voice, desc)
-    }
-    fn stop(&mut self, voice: VoiceHandle, fade_out_seconds: f32) -> Result<(), AudioError> {
-        self.0.stop(voice, fade_out_seconds)
-    }
-    fn set_listener(&mut self, transform: Transform, velocity: Vec3) {
-        self.0.set_listener(transform, velocity);
-    }
-    fn set_space(&mut self, space: Space) {
-        self.0.set_space(space);
-    }
-    fn set_bus_gain(&mut self, bus: AudioBus, gain: f32) {
-        self.0.set_bus_gain(bus, gain);
-    }
-    fn keep_played(&mut self, keep: bool) {
-        self.0.keep_played(keep);
-    }
-    fn take_played(&mut self) -> Played {
-        self.0.take_played()
-    }
-    fn active_voices(&self) -> usize {
-        self.0.active_voices()
-    }
 }
 
 #[cfg(test)]
@@ -678,6 +733,30 @@ mod tests {
         let mut audio = KiraAudio::new();
         assert_eq!(audio.capabilities().audible, audio.is_audible());
         check_audio(&mut audio).into_result().unwrap();
+    }
+
+    #[test]
+    fn a_tape_plays_what_was_loaded_beside_what_is_heard() {
+        for mut mixer in [mock(), Mixer::<MockBackend>::new(None)] {
+            let sound = mixer.load_sound(&tone()).unwrap();
+            let mut tape = mixer.open_tape(48_000).unwrap();
+            check_audio(tape.as_mut()).into_result().unwrap();
+            assert_eq!(tape.wind(2_000), vec![0.0; 4_000]);
+            let desc = PlayDesc {
+                looped: true,
+                ..PlayDesc::default()
+            };
+            tape.play(sound, desc).unwrap();
+            mixer.unload_sound(sound).unwrap();
+            let wound: Vec<f32> = (0..24).flat_map(|_| tape.wind(2_000)).collect();
+            assert_eq!(wound.len(), 96_000);
+            let left: Vec<f32> = wound[9_600..].iter().copied().step_by(2).collect();
+            // A tone of 440 Hz goes up through nothing 440 times a second.
+            let ups = left.windows(2).filter(|it| it[0] <= 0.0 && it[1] > 0.0);
+            let hz = ups.count() as f64 * 48_000.0 / left.len() as f64;
+            assert!((hz - 440.0).abs() < 5.0, "{hz} Hz");
+            assert_eq!(mixer.active_voices(), 0);
+        }
     }
 
     #[test]
