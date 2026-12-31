@@ -291,13 +291,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let one = bluff(at.x + grain.steep.z, high, on_wall);
             let two = bluff(at.y + grain.steep.w + 400.0, high, on_wall);
             rock = mix(one.color, two.color, share);
-            // Where rock lies level, as a ceiling does, it faces neither way, and the two do not
-            // meet: it has no relief there.
-            let upright = smoothstep(0.1, 0.4, faces.x + faces.y);
-            stands = mix(one.out, two.out, share) * bare * upright;
-            // Little sun comes in where the light of day hardly does, whichever way a stone leans.
-            @if(VERTEX_COLORS)
-            stands = stands * in.color.a;
+            stands = mix(one.out, two.out, share);
         }
         let tilted = cut(pbr_input.N, in.world_position.xyz, stands);
         if bare > 0.0 {
@@ -307,7 +301,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             @if(VERTEX_COLORS)
             shown = shown * in.color.a;
             pbr_input.material.base_color = vec4<f32>(mix(own, shown, bare), 1.0);
-            pbr_input.N = tilted;
+            // Not cut deeper where it begins: that would raise a rim round every patch of it.
+            // Where rock lies level, as a ceiling does, it faces neither way, and the two do not
+            // meet. And little sun comes in where the light of day hardly does, whichever way a
+            // stone leans.
+            var cuts = bare * smoothstep(0.1, 0.4, faces.x + faces.y);
+            @if(VERTEX_COLORS)
+            cuts = cuts * in.color.a;
+            pbr_input.N = normalize(mix(pbr_input.N, tilted, cuts));
         }
     }
     @if(VERTEX_UVS_A)
