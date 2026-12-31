@@ -120,6 +120,59 @@ colour that is yours to choose:
   `altar`, `barber-chair`, `mirror`, `reception`
 - To sell from and play for coins: `shop-counter`, `stall-table`, `guitar-case`
 
+These stand with their foot on the ground, or hang on a wall as high as a
+picture does, and have their front away from the wall:
+
+- Food: `cereal-box`, `soup-tin`, `soda-can`, `jar`, `milk-carton`,
+  `juice-bottle`, `wine-bottle`, `egg-box`, `loaf`, `baguettes`, `croissant`,
+  `cupcake`, `cake`, `pie`, `doughnut`, `cheese`, `crisps`, `coffee-bag`,
+  `apple`, `orange`, `bananas`, `pineapple`, `watermelon`, `pumpkin`,
+  `lettuce`, `carrots`, `fruit-crate`, `greens-crate`, `ice-cream-tub`,
+  `pizza`, `burger`, `hot-dog`, `sauce-bottle`, `rice-sack`, `cup-stack`,
+  `wine-rack`
+- For a home: `book`, `book-row`, `book-stack`, `magazines`, `plates`, `mug`,
+  `teapot`, `frying-pan`, `cooking-pot`, `knife-block`, `toaster`, `kettle`,
+  `coffee-machine`, `blender`, `microwave`, `radio`, `television`, `laptop`,
+  `telephone`, `camera`, `headphones`, `record-player`, `speaker`,
+  `table-lamp`, `wall-clock`, `alarm-clock`, `vase`, `bouquet`, `candles`,
+  `photo-frame`, `umbrella`, `suitcase`, `gift`, `pill-bottle`, `soap-bottle`,
+  `tissues`, `cactus`, `fish-tank`
+- Clothes and shoes: `trainers`, `boots`, `sandals`, `trousers`, `dress`,
+  `coat`, `folded-shirts`, `clothes-rail`, `shop-dummy`, `hat-stand`,
+  `sunglasses`
+- Sport, toys and music: `gridiron-ball`, `soccer-ball`, `tennis-racket`,
+  `dumbbells`, `kettlebell`, `boxing-gloves`, `yoga-mat`, `swim-fins`,
+  `bodyboard`, `roller-skates`, `kick-scooter`, `teddy-bear`, `toy-car`,
+  `toy-train`, `toy-robot`, `toy-bricks`, `globe`, `guitar`, `drum-kit`,
+  `piano`, `chess-set`, `pool-table`, `easel`, `telescope`
+- Tools and the garden: `hammer`, `hand-saw`, `power-drill`, `screwdrivers`,
+  `step-ladder`, `paint-roller`, `pail`, `lantern`, `watering-can`,
+  `garden-rake`, `wheelbarrow`, `hose-reel`, `garden-gnome`, `seedlings`,
+  `traffic-cone`, `pallet`, `oil-drum`
+- Furniture: `soft-bed`, `brass-bed`, `bunk-bed`, `cot`, `leather-sofa`,
+  `slim-sofa`, `wing-chair`, `rocking-chair`, `bar-stool`, `open-shelves`,
+  `television-stand`, `coffee-table`, `chest-of-drawers`, `bedside-table`,
+  `writing-desk`, `round-table`, `refrigerator`, `washing-machine`,
+  `floor-lamp`, `arc-lamp`, `rug`, `round-rug`, `fireplace`, `pier-picture`,
+  `portrait`, `shapes-picture`, `round-mirror`, `wall-shelf`, `fern`,
+  `broad-plant`, `waste-basket`, `laundry-basket`, `dog-bed`
+- Offices, clinics, churches, gyms and other halls: `filing-cabinet`,
+  `water-cooler`, `photocopier`, `whiteboard`, `meeting-table`,
+  `cash-machine`, `queue-rope`, `drip-stand`, `wheelchair`, `medical-trolley`,
+  `skeleton`, `hospital-scales`, `lectern`, `candle-rack`, `font`, `bust`,
+  `sculpture`, `display-case`, `exercise-bike`, `weight-bench`,
+  `punching-bag`, `rowing-machine`, `gym-balls`, `luggage-trolley`, `lockers`,
+  `notice-board`, `fire-extinguisher`, `world-map`, `hair-dryer`,
+  `wash-basin`, `towel-rack`, `hall-flag`
+- Shops: `drinks-cooler`, `freezer-chest`, `bakery-case`, `shopping-cart`,
+  `shopping-baskets`, `postcard-rack`, `magazine-rack`, `espresso-machine`,
+  `menu-board`, `gumball-machine`, `arcade-machine`, `jukebox`, `board-rack`,
+  `shop-shelves`, `book-table`, `tool-board`, `cable-reels`, `flower-stand`
+- Streets and cafes: `steel-bench`, `stone-bench`, `dome-bin`, `twin-bin`,
+  `news-boxes`, `utility-box`, `street-clock`, `pavement-sign`,
+  `round-planter`, `flower-trough`, `parasol-table`, `cafe-chair`,
+  `road-barrier`, `dumpster`, `book-house`
+
 The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
 
 The items of the game are written the same way, in
