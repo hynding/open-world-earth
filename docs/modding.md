@@ -102,7 +102,8 @@ colour that is yours to choose:
   `net-launcher`, `cutters`, `sledgehammer`, `wrench`, `skateboard`,
   `fishing-rod`, `surfboard`, `grapnel`, `rope-coil`, `net-bundle`,
   `spike-strip`, `toolbox`, `paint-tin`, `engine-kit`, `brake-kit`, `tyre`,
-  `jerry-can`, `carton`, `crate`, `axe`, `binoculars`, `line-launcher`
+  `jerry-can`, `carton`, `crate`, `axe`, `binoculars`, `line-launcher`,
+  `car-jack`, `spare-wheel`
 - To wear: `sun-hat`, `cycle-helmet`, `cap`, `jacket`, `shirt`, `knee-pads`,
   `snorkel`, `scuba-tank`, `pack`, `jetpack`, `satchel`, `handbag`
 - To eat, drink and carry: `bottle`, `cup`, `sandwich`, `fruit-bag`,
@@ -119,6 +120,59 @@ colour that is yours to choose:
   `armchair`, `waiting-bench`, `potted-plant`, `painting`, `blackboard`,
   `altar`, `barber-chair`, `mirror`, `reception`
 - To sell from and play for coins: `shop-counter`, `stall-table`, `guitar-case`
+
+These stand with their foot on the ground, or hang on a wall as high as a
+picture does, and have their front away from the wall:
+
+- Food: `cereal-box`, `soup-tin`, `soda-can`, `jar`, `milk-carton`,
+  `juice-bottle`, `wine-bottle`, `egg-box`, `loaf`, `baguettes`, `croissant`,
+  `cupcake`, `cake`, `pie`, `doughnut`, `cheese`, `crisps`, `coffee-bag`,
+  `apple`, `orange`, `bananas`, `pineapple`, `watermelon`, `pumpkin`,
+  `lettuce`, `carrots`, `fruit-crate`, `greens-crate`, `ice-cream-tub`,
+  `pizza`, `burger`, `hot-dog`, `sauce-bottle`, `rice-sack`, `cup-stack`,
+  `wine-rack`
+- For a home: `book`, `book-row`, `book-stack`, `magazines`, `plates`, `mug`,
+  `teapot`, `frying-pan`, `cooking-pot`, `knife-block`, `toaster`, `kettle`,
+  `coffee-machine`, `blender`, `microwave`, `radio`, `television`, `laptop`,
+  `telephone`, `camera`, `headphones`, `record-player`, `speaker`,
+  `table-lamp`, `wall-clock`, `alarm-clock`, `vase`, `bouquet`, `candles`,
+  `photo-frame`, `umbrella`, `suitcase`, `gift`, `pill-bottle`, `soap-bottle`,
+  `tissues`, `cactus`, `fish-tank`
+- Clothes and shoes: `trainers`, `boots`, `sandals`, `trousers`, `dress`,
+  `coat`, `folded-shirts`, `clothes-rail`, `shop-dummy`, `hat-stand`,
+  `sunglasses`
+- Sport, toys and music: `gridiron-ball`, `soccer-ball`, `tennis-racket`,
+  `dumbbells`, `kettlebell`, `boxing-gloves`, `yoga-mat`, `swim-fins`,
+  `bodyboard`, `roller-skates`, `kick-scooter`, `teddy-bear`, `toy-car`,
+  `toy-train`, `toy-robot`, `toy-bricks`, `globe`, `guitar`, `drum-kit`,
+  `piano`, `chess-set`, `pool-table`, `easel`, `telescope`
+- Tools and the garden: `hammer`, `hand-saw`, `power-drill`, `screwdrivers`,
+  `step-ladder`, `paint-roller`, `pail`, `lantern`, `watering-can`,
+  `garden-rake`, `wheelbarrow`, `hose-reel`, `garden-gnome`, `seedlings`,
+  `traffic-cone`, `pallet`, `oil-drum`
+- Furniture: `soft-bed`, `brass-bed`, `bunk-bed`, `cot`, `leather-sofa`,
+  `slim-sofa`, `wing-chair`, `rocking-chair`, `bar-stool`, `open-shelves`,
+  `television-stand`, `coffee-table`, `chest-of-drawers`, `bedside-table`,
+  `writing-desk`, `round-table`, `refrigerator`, `washing-machine`,
+  `floor-lamp`, `arc-lamp`, `rug`, `round-rug`, `fireplace`, `pier-picture`,
+  `portrait`, `shapes-picture`, `round-mirror`, `wall-shelf`, `fern`,
+  `broad-plant`, `waste-basket`, `laundry-basket`, `dog-bed`
+- Offices, clinics, churches, gyms and other halls: `filing-cabinet`,
+  `water-cooler`, `photocopier`, `whiteboard`, `meeting-table`,
+  `cash-machine`, `queue-rope`, `drip-stand`, `wheelchair`, `medical-trolley`,
+  `skeleton`, `hospital-scales`, `lectern`, `candle-rack`, `font`, `bust`,
+  `sculpture`, `display-case`, `exercise-bike`, `weight-bench`,
+  `punching-bag`, `rowing-machine`, `gym-balls`, `luggage-trolley`, `lockers`,
+  `notice-board`, `fire-extinguisher`, `world-map`, `hair-dryer`,
+  `wash-basin`, `towel-rack`, `hall-flag`
+- Shops: `drinks-cooler`, `freezer-chest`, `bakery-case`, `shopping-cart`,
+  `shopping-baskets`, `postcard-rack`, `magazine-rack`, `espresso-machine`,
+  `menu-board`, `gumball-machine`, `arcade-machine`, `jukebox`, `board-rack`,
+  `shop-shelves`, `book-table`, `tool-board`, `cable-reels`, `flower-stand`
+- Streets and cafes: `steel-bench`, `stone-bench`, `dome-bin`, `twin-bin`,
+  `news-boxes`, `utility-box`, `street-clock`, `pavement-sign`,
+  `round-planter`, `flower-trough`, `parasol-table`, `cafe-chair`,
+  `road-barrier`, `dumpster`, `book-house`
 
 The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
 
@@ -149,7 +203,13 @@ After the colour may come:
 - `lean DEGREES`: over to its right
 - `lit`: it shines at night
 
-Everything is solid. With `made-of wood`, `steel`, `aluminium`, `concrete`,
+`prop WORD X Y Z RED GREEN BLUE` is a model of the game in its own size, such
+as `prop table-lamp 0 0.75 0 0.9 0.85 0.7 lit`. The words are those one can
+`look` like, above. X, Y and Z are the place of its foot. The same words may
+come after the colour. With `lit` only its shade, glass or flame shines, on
+the lamps, the lanterns, the candles and the fireplace.
+
+Everything is solid but rugs. With `made-of wood`, `steel`, `aluminium`, `concrete`,
 `stone`, `plastic`, `glass` or `cloth` it breaks as that would, and what stood
 on a broken piece comes down. Without it nothing breaks it.
 
@@ -160,22 +220,51 @@ puts it higher, `sized TIMES` makes it larger or smaller, from 0.25 to 4, and
 words follow "Press E to".
 
 A mod has at most 32 models of 512 pieces and 200 places, and all mods of a
-world together put up at most 8,192 pieces.
+world together put up at most 8,192 pieces. A `prop` counts as one piece for
+every 100 triangles it has, so a heavy one counts as up to 30.
 
 These models are there without a `model` of yours, as in
 `place hall hall 34.01072 -118.49796 135`. One of your own with the same name
-goes first.
+goes first. They are in the lists of "Build a place" in this order. The lantern
+one carries is `hand-lantern` here.
 
-| What | Models |
-| --- | --- |
-| Buildings | `house`, `tall-house`, `cabin`, `shop`, `hall`, `tower`, `stall`, `container`, `tent` |
-| Walls and floors | `wall`, `wall-with-door`, `wall-with-window`, `floor`, `roof`, `stairs`, `pillar`, `fence`, `low-wall` |
-| To play on | `ramp`, `big-ramp`, `platform`, `goal`, `hoop`, `slide`, `swings`, `hay-bales`, `target` |
-| Furniture | `bench`, `table`, `chair`, `couch`, `bed`, `shelves`, `counter`, `parasol`, `campfire` |
-| Street | `street-lamp`, `litter-bin`, `barrier`, `cone`, `bollard`, `planter`, `shelter`, `crates`, `barrel` |
-| Plants and rocks | `tree`, `palm`, `pine`, `bush`, `hedge`, `flowers`, `rock`, `boulder`, `log` |
-| Lights, signs and flags | `lantern`, `string-lights`, `floodlights`, `arrow`, `sign`, `arch`, `flag`, `bunting` |
-| Plain shapes | `block`, `slab`, `beam`, `post`, `drum`, `point`, `half-ball`, `pyramid`, `wedge` |
+| Theme | Group | Models |
+| --- | --- | --- |
+| Buildings and shapes | Buildings | `house`, `tall-house`, `cabin`, `shop`, `hall`, `tower`, `stall`, `container`, `tent` |
+| | Walls and floors | `wall`, `wall-with-door`, `wall-with-window`, `floor`, `roof`, `stairs`, `pillar`, `fence`, `low-wall` |
+| | Plain shapes | `block`, `slab`, `beam`, `post`, `drum`, `point`, `half-ball`, `pyramid`, `wedge` |
+| For a home | Furniture | `bench`, `table`, `chair`, `couch`, `bed`, `shelves`, `counter`, `parasol`, `campfire` |
+| | Beds and cupboards | `soft-bed`, `brass-bed`, `bunk-bed`, `cot`, `chest-of-drawers`, `bedside-table`, `open-shelves`, `wall-shelf`, `dog-bed` |
+| | Sofas, chairs and tables | `leather-sofa`, `slim-sofa`, `wing-chair`, `rocking-chair`, `bar-stool`, `coffee-table`, `round-table`, `writing-desk`, `television-stand` |
+| | Rugs, pictures and mirrors | `rug`, `round-rug`, `fireplace`, `pier-picture`, `portrait`, `shapes-picture`, `round-mirror`, `wall-clock`, `photo-frame` |
+| | Lamps and house plants | `table-lamp`, `floor-lamp`, `arc-lamp`, `candles`, `hand-lantern`, `fern`, `broad-plant`, `cactus`, `bouquet` |
+| | For the kitchen | `plates`, `mug`, `teapot`, `frying-pan`, `cooking-pot`, `knife-block`, `kettle`, `toaster`, `blender` |
+| | Machines for a home | `coffee-machine`, `microwave`, `refrigerator`, `washing-machine`, `television`, `radio`, `record-player`, `speaker`, `laptop` |
+| | Books and small things | `book`, `book-row`, `book-stack`, `magazines`, `telephone`, `camera`, `headphones`, `alarm-clock`, `globe` |
+| | Baskets and odds and ends | `vase`, `fish-tank`, `tissues`, `soap-bottle`, `pill-bottle`, `waste-basket`, `laundry-basket`, `gift`, `umbrella` |
+| Food and drink | Fruit and vegetables | `apple`, `orange`, `bananas`, `pineapple`, `watermelon`, `pumpkin`, `lettuce`, `carrots`, `fruit-crate` |
+| | Bread, cakes and cheese | `loaf`, `baguettes`, `croissant`, `cupcake`, `cake`, `pie`, `doughnut`, `cheese`, `egg-box` |
+| | Meals and snacks | `pizza`, `burger`, `hot-dog`, `crisps`, `ice-cream-tub`, `jar`, `sauce-bottle`, `soup-tin`, `cereal-box` |
+| | Drinks and stores | `milk-carton`, `juice-bottle`, `wine-bottle`, `wine-rack`, `soda-can`, `cup-stack`, `coffee-bag`, `rice-sack`, `greens-crate` |
+| Shops and clothes | Clothes and bags | `trainers`, `boots`, `sandals`, `trousers`, `dress`, `coat`, `folded-shirts`, `sunglasses`, `suitcase` |
+| | Racks and shelves | `clothes-rail`, `shop-dummy`, `hat-stand`, `postcard-rack`, `magazine-rack`, `book-table`, `shop-shelves`, `board-rack`, `shopping-baskets` |
+| | Coolers, counters and carts | `drinks-cooler`, `freezer-chest`, `bakery-case`, `espresso-machine`, `menu-board`, `cash-machine`, `shopping-cart`, `luggage-trolley`, `flower-stand` |
+| Offices, clinics and halls | For an office | `filing-cabinet`, `water-cooler`, `photocopier`, `whiteboard`, `meeting-table`, `notice-board`, `lockers`, `fire-extinguisher`, `hall-flag` |
+| | For a clinic or a hairdresser | `drip-stand`, `wheelchair`, `medical-trolley`, `skeleton`, `hospital-scales`, `hair-dryer`, `wash-basin`, `towel-rack` |
+| | For a museum, church or school | `bust`, `sculpture`, `display-case`, `queue-rope`, `lectern`, `candle-rack`, `font`, `world-map`, `easel` |
+| Sport, games and music | To play on | `ramp`, `big-ramp`, `platform`, `goal`, `hoop`, `slide`, `swings`, `hay-bales`, `target` |
+| | Balls and sport | `gridiron-ball`, `soccer-ball`, `tennis-racket`, `boxing-gloves`, `swim-fins`, `bodyboard`, `roller-skates`, `kick-scooter`, `yoga-mat` |
+| | In a gym | `dumbbells`, `kettlebell`, `exercise-bike`, `weight-bench`, `punching-bag`, `rowing-machine`, `gym-balls` |
+| | Toys and games | `teddy-bear`, `toy-car`, `toy-train`, `toy-robot`, `toy-bricks`, `chess-set`, `pool-table`, `arcade-machine`, `gumball-machine` |
+| | Music and hobbies | `guitar`, `drum-kit`, `piano`, `jukebox`, `telescope` |
+| Streets, lights and signs | Street | `street-lamp`, `litter-bin`, `barrier`, `cone`, `bollard`, `planter`, `shelter`, `crates`, `barrel` |
+| | Benches, cafes and flowers | `steel-bench`, `stone-bench`, `parasol-table`, `cafe-chair`, `round-planter`, `flower-trough` |
+| | Bins and boxes | `dome-bin`, `twin-bin`, `dumpster`, `news-boxes`, `utility-box`, `book-house`, `pallet`, `oil-drum` |
+| | Signs and barriers | `street-clock`, `pavement-sign`, `road-barrier`, `traffic-cone` |
+| | Lights, signs and flags | `lantern`, `string-lights`, `floodlights`, `arrow`, `sign`, `arch`, `flag`, `bunting` |
+| Plants, garden and tools | Plants and rocks | `tree`, `palm`, `pine`, `bush`, `hedge`, `flowers`, `rock`, `boulder`, `log` |
+| | In a garden | `watering-can`, `garden-rake`, `wheelbarrow`, `hose-reel`, `garden-gnome`, `seedlings` |
+| | Tools | `hammer`, `hand-saw`, `power-drill`, `screwdrivers`, `step-ladder`, `paint-roller`, `pail`, `tool-board`, `cable-reels` |
 
 ### People
 

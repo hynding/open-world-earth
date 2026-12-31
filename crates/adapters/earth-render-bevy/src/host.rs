@@ -221,11 +221,12 @@ impl HostPort for BevyHost {
         app.add_plugins(plugins)
             .add_plugins(LetteringPlugin)
             .add_plugins(BoxesPlugin)
+            // Before the others, whose materials ask for its shader as soon as they are added.
+            .add_plugins(NearerPlugin)
             .add_plugins(WaterPlugin)
             .add_plugins(SmoothingPlugin)
             .add_plugins(GrainPlugin)
             .add_plugins(WindPlugin)
-            .add_plugins(NearerPlugin)
             .add_plugins(ReliefPlugin)
             .add_plugins(SkyPlugin)
             .add_plugins(ShimmerPlugin)
