@@ -2,6 +2,7 @@
 
 use crate::config::Picture;
 use crate::scene::Scene;
+use crate::shimmer::ShimmerPass;
 use crate::wait::block_on;
 use ow_math::{DQuat, DVec3};
 use ow_port_render::{
@@ -16,7 +17,7 @@ pub const LIGHTS_MOST: usize = 4;
 /// Samples taken for each pixel, to smooth edges.
 const SAMPLES: u32 = 4;
 /// The format of the picture.
-const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+pub(crate) const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// The format of the depth buffer. Depth runs from 1 at the near plane to
 /// 0 at the far plane, which keeps far ground apart in 32 bits.
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -54,6 +55,7 @@ pub(crate) struct Gpu {
     height_px: u32,
     /// Indexed by [`pipeline_index`].
     pipelines: Vec<wgpu::RenderPipeline>,
+    shimmer: ShimmerPass,
     frame_buffer: wgpu::Buffer,
     frame_bind: wgpu::BindGroup,
     instance_layout: wgpu::BindGroupLayout,
@@ -479,6 +481,7 @@ impl Gpu {
         );
         Ok(Self {
             white,
+            shimmer: ShimmerPass::new(&device),
             device,
             queue,
             capabilities,
@@ -743,8 +746,15 @@ impl Gpu {
         };
         let attachment = wgpu::TextureUsages::RENDER_ATTACHMENT;
         let color = target(COLOR_FORMAT, SAMPLES, attachment);
-        let depth = target(DEPTH_FORMAT, SAMPLES, attachment);
-        let resolved = target(COLOR_FORMAT, 1, attachment | wgpu::TextureUsages::COPY_SRC);
+        let hot = scene.environment.shimmer.filter(|air| air.wavers > 0.0);
+        let read_later = if hot.is_some() {
+            wgpu::TextureUsages::TEXTURE_BINDING
+        } else {
+            wgpu::TextureUsages::empty()
+        };
+        let depth = target(DEPTH_FORMAT, SAMPLES, attachment | read_later);
+        let finished = attachment | wgpu::TextureUsages::COPY_SRC;
+        let resolved = target(COLOR_FORMAT, 1, finished | read_later);
         let color_view = color.create_view(&wgpu::TextureViewDescriptor::default());
         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
         let resolved_view = resolved.create_view(&wgpu::TextureViewDescriptor::default());
@@ -774,7 +784,11 @@ impl Gpu {
                     view: &depth_view,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Discard,
+                        store: if hot.is_some() {
+                            wgpu::StoreOp::Store
+                        } else {
+                            wgpu::StoreOp::Discard
+                        },
                     }),
                     stencil_ops: None,
                 }),
@@ -808,6 +822,22 @@ impl Gpu {
             }
         }
 
+        let wavering = hot.map(|air| {
+            let wavering = target(COLOR_FORMAT, 1, finished);
+            let told = self.buffer_of(
+                &crate::shimmer::told(&air, &camera, self.width_px as f32 / self.height_px as f32),
+                wgpu::BufferUsages::UNIFORM,
+            );
+            self.shimmer.draw(
+                &self.device,
+                &mut encoder,
+                [&resolved_view, &depth_view],
+                &told,
+                &wavering.create_view(&wgpu::TextureViewDescriptor::default()),
+            );
+            wavering
+        });
+
         let row_bytes = self.width_px * 4;
         let padded_row = row_bytes.div_ceil(ROW_ALIGNMENT) * ROW_ALIGNMENT;
         let read = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -818,7 +848,7 @@ impl Gpu {
         });
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
-                texture: &resolved,
+                texture: wavering.as_ref().unwrap_or(&resolved),
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,

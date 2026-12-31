@@ -93,3 +93,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0620](0620-pictures-are-read-back-once-a-frame.md) | A frame is read back once, and becomes a JPEG in the adapter |
 | [0621](0621-the-browser-keeps-pictures-in-a-database.md) | The browser keeps pictures and moments in its own database |
 | [0650](0650-real-stations.md) | Fire stations, the helicopter base and the harbour are the real ones |
+| [0740](0740-hot-air-is-one-more-look-at-the-finished-scene.md) | Hot air over the ground is a pass over the finished scene in both renderers, only on hot days |
