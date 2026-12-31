@@ -97,6 +97,8 @@ fn key(code: KeyCode) -> Option<Key> {
         KeyCode::Period => Key::Period,
         KeyCode::Slash => Key::Slash,
         KeyCode::Backquote => Key::Backquote,
+        KeyCode::Semicolon => Key::Semicolon,
+        KeyCode::Quote => Key::Quote,
         _ => return None,
     })
 }

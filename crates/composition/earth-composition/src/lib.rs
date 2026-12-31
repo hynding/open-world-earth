@@ -913,6 +913,13 @@ mod tests {
     }
 
     #[test]
+    fn a_house_of_the_map_is_moved_while_people_play_on_both_engines() {
+        use ow_runtime::play::check::check_map_changed;
+        check_map_changed(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_map_changed(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
     fn a_script_remembers_and_fails_an_attempt() {
         ow_runtime::play::check::check_keeper(Box::new(Scripts::new())).unwrap();
     }

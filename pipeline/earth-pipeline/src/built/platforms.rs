@@ -1,13 +1,10 @@
 //! Platforms beside the tracks of trams: the slab people wait on, the steps
 //! up to it and the roof over its middle.
 
-use super::trams::CLEAR_OF_TRACK_M;
+use super::trams::Berth;
 use super::{City, METRES_PER_DEGREE, Position, Sited, area_m2, centre, inside, point};
 use ow_built::{Building, RoadKind, Roof};
 
-/// How high a platform is above the track, in metres: as high as the floor
-/// of a tram.
-const ABOVE_TRACK_M: f64 = 1.0;
 /// How far down the sides of a platform go below the track, in metres, so
 /// that they meet the ground beside it.
 const FOOT_M: f64 = 0.6;
@@ -92,12 +89,12 @@ impl City<'_> {
 
     /// A platform with an outline beside a track `track_m` metres high that
     /// goes a way there, one metre long, and its steps and roof. `tracks`
-    /// are all those that trams run on.
+    /// are all those that the same trams or trains run on.
     pub(super) fn platform(
         &self,
         ring: &[Position],
         (track_m, way): (f64, Plan),
-        tracks: &[Vec<Position>],
+        (tracks, berth): (&[Vec<Position>], Berth),
     ) -> Vec<Sited> {
         let middle = centre(ring);
         let from = self.metric.metres(middle);
@@ -110,19 +107,19 @@ impl City<'_> {
                 .map(|at| (at.0 - from.0, at.1 - from.1))
                 .map(|(east, north)| (east * way.0 + north * way.1, north * way.0 - east * way.1))
                 .collect(),
-            top_m: track_m + ABOVE_TRACK_M,
+            top_m: track_m + berth.above_m,
         };
         let base_m = track_m - FOOT_M;
         let mut slab = self.slab(
             &corners,
-            (base_m, FOOT_M + ABOVE_TRACK_M),
+            (base_m, FOOT_M + berth.above_m),
             [CONCRETE, PAVING],
         );
         let above_m = track_m - f64::from(self.ground_m(middle));
         if above_m > ON_PILES_FROM_M {
             slab.building.roof_height_m = (above_m - FOOT_M) as f32;
         }
-        let stairs = [1.0, -1.0].map(|onward| self.stair(&laid, onward, tracks));
+        let stairs = [1.0, -1.0].map(|onward| self.stair(&laid, onward, (tracks, berth)));
         let mut made = vec![slab, self.shelter(&laid)];
         made.extend(stairs.into_iter().flatten().flatten());
         made
@@ -170,7 +167,12 @@ impl City<'_> {
     /// The steps from one end of a platform down to the ground, going on the
     /// way the track goes or, with `onward` less than nothing, the other way.
     /// `None` if something is in the way.
-    fn stair(&self, platform: &Laid, onward: f64, tracks: &[Vec<Position>]) -> Option<Vec<Sited>> {
+    fn stair(
+        &self,
+        platform: &Laid,
+        onward: f64,
+        (tracks, berth): (&[Vec<Position>], Berth),
+    ) -> Option<Vec<Sited>> {
         let (_, end_m) = Laid::range(platform.corners.iter().map(|corner| corner.0 * onward));
         let at_end = platform
             .corners
@@ -220,7 +222,7 @@ impl City<'_> {
                 .all(|(half_m, pair)| off_m(pair, at) > half_m + STAIR_CLEAR_M)
                 && tracks
                     .iter()
-                    .all(|line| off_m(line, at) > CLEAR_OF_TRACK_M - 0.05)
+                    .all(|line| off_m(line, at) > berth.clear_m - 0.05)
                 && !outlines.iter().any(|ring| inside(ring, self.position(at)))
         };
         let mut steps = Vec::new();
