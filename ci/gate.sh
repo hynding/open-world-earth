@@ -125,9 +125,9 @@ fi
 # Fails when the renderer could not make something out of a shader: what it
 # draws is then missing from the picture, which may look fine without it.
 shaders_hold() {
-    if grep -q 'failed to process shader' "$2"; then
+    if grep -qE 'failed to process shader|Path not found: .*wesl' "$2"; then
         echo "$1: a shader does not hold:" >&2
-        grep -A 6 'failed to process shader' "$2" >&2
+        grep -EA 6 'failed to process shader|Path not found: .*wesl' "$2" >&2
         exit 1
     fi
 }
