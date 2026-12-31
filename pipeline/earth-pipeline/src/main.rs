@@ -674,6 +674,7 @@ fn build_city(
     let places = overture.rows(collections::PLACES, &area, &["geometry", "categories"])?;
     city.add_places(&places);
     city.clear_aprons();
+    city.pave_aprons();
     city.add_flagpoles(&places);
     say("planting trees");
     city.plant_trees();
