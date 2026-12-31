@@ -460,9 +460,10 @@ play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds
 play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
     --frames 1500 --script '110:f 500:f'
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
-# From the glass doors on Ocean Avenue up to a roof 57 m over it.
+# From the glass doors on Ocean Avenue up to a roof 57 m over it. A flat is behind the same
+# doors, so that the lift is the third line of the list there.
 play play-lift "on foot" --play 34.016376,-118.500194,226 --frame-seconds 0.1 --frames 270 \
-    --rule time.fixed_hour=17 --weather clear --script '110:e'
+    --rule time.fixed_hour=17 --weather clear --script '110:e 118:3'
 went_through play-lift "riding a lift"
 said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
@@ -605,7 +606,7 @@ play play-cut-film "on foot" --play street --frame-seconds 0.1 --frames 520 \
     --settings "$out/kept-pictures" --pictures "$out/kept-pictures" \
     --script '100:+w 140:-w 145:f8 150:n 157:9 163:5 169:1 178:g 182:1 184:3 186:3 188:5 192:2
         196:7 200:0 204:0 208:6 214:3'
-said play-cut-film 'album: [0-9.]* seconds are kept' 'film: 2[34] pictures. The film goes to .*kept-pictures'
+said play-cut-film 'album: [0-9.]* seconds are kept' 'film: 2[34] pictures, [0-9.]* s of sound. The film goes to .*kept-pictures'
 # The player digs a hole in the sand with a spade.
 play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
     --rule economy.starter_gear=0 --carry spade \
@@ -1632,6 +1633,27 @@ play play-alarm "on foot" --play 34.015460,-118.496450,285 --weather clear \
     --script '90:+w 115:-w 118:i 122:1 126:i 128:+s 141:-s'
 said play-alarm 'play: a player knocked through a wall' \
     'play: the burglar alarm of a building went off'
+
+step "events: a guest in somebody's home"
+# Rosa Whitlow of number 324 answers the bell and is glad of company.
+play play-visit "on foot" --play 34.031097,-118.476012,226 --weather clear \
+    --frame-seconds 0.1 --frames 214 --rule time.fixed_hour=15 \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule visits.in_by_day=1 --rule visits.couple_share=1 \
+    --script '90:+w 112:-w 125:e 130:2 175:+w 186:-w'
+said play-visit 'play: somebody let a player into their home' \
+    "play: the front door of somebody's home stands open"
+
+step "events: a flat broken into at night"
+# Two people are asleep in it. Its front door is the one the lift of the building is behind
+# too, so that this also shows the list there. Whoever is woken calls the police.
+play play-burglar "on foot" --play 34.022895,-118.495197,40 --weather clear \
+    --frame-seconds 0.1 --frames 300 --rule time.fixed_hour=3 \
+    --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule visits.in_by_night=1 --rule visits.couple_share=1 \
+    --script '90:+w 112:-w 125:e 130:2 138:2 146:2 154:2 162:2 178:+w 184:-w'
+said play-burglar 'play: a player broke the front door of a home open' \
+    'play: somebody at home called the police about a player'
 
 step "events: a drive from a tee of the golf course"
 # 330 m to the flag: with nearly all the power the driver leaves less than half of it.
