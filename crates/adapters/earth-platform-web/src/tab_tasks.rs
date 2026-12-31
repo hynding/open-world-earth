@@ -208,14 +208,12 @@ impl TabTasks {
         act(&mut self.queue.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Runs waiting jobs, if it is their turn.
+    /// Runs what waiting jobs there are, if it is their turn.
     fn take_turn(&self) {
         let began_ms = (self.clock_ms)();
-        let turn = self.with_queue(|queue| {
-            (!queue.waiting.is_empty())
-                .then(|| queue.turn_ms(began_ms))
-                .flatten()
-        });
+        // A turn with nothing to do is one too. Otherwise a quiet while would pass for one slow
+        // frame, and the first job after it be done in one go.
+        let turn = self.with_queue(|queue| queue.turn_ms(began_ms));
         let Some(turn_ms) = turn else {
             return;
         };
@@ -420,6 +418,32 @@ mod tests {
         assert_eq!(tasks.poll().len(), 3);
         pass(200.0);
         assert_eq!(tasks.poll().len(), 50);
+    }
+
+    #[test]
+    fn a_quiet_while_does_not_make_for_a_long_turn() {
+        let mut tasks = TabTasks::with_clock(now_ms);
+        for name in 0..2 {
+            for _ in 0..120 {
+                pass(16.0);
+                assert!(tasks.poll().is_empty());
+            }
+            tasks.spawn(0.0, job(name, 1.0));
+            assert!(tasks.poll().is_empty(), "a second turn in the same frame");
+            pass(16.0);
+            assert_eq!(names(tasks.poll()), [name]);
+        }
+        for _ in 0..120 {
+            pass(16.0);
+            assert!(tasks.poll().is_empty());
+        }
+        for name in 0..80 {
+            tasks.spawn(0.0, job(name, 1.0));
+        }
+        pass(16.0);
+        assert_eq!(tasks.poll().len(), 4);
+        pass(16.0);
+        assert_eq!(tasks.poll().len(), 4);
     }
 
     #[test]
