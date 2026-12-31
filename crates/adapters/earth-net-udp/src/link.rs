@@ -10,6 +10,9 @@
 //! have arrived. A piece of a reliable message is sent again, in a new
 //! datagram, once the one that carried it is known to be lost; a piece of
 //! an unreliable one never is.
+//!
+//! How much is under way goes by how long answers take, not only by what is
+//! lost: a line that fills up holds back everything, long before it loses any.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -32,6 +35,8 @@ const UNRELIABLE: u8 = 3;
 const RELIABLE_HEAD: usize = 1 + 4 + 2;
 /// The same for an unreliable one: kind, message, place, count, length.
 const UNRELIABLE_HEAD: usize = 1 + 4 + 2 + 2 + 2;
+/// The largest unreliable message that goes in one datagram, in bytes.
+pub(crate) const WHOLE_BYTES: usize = DATAGRAM_BYTES - HEADER_BYTES - UNRELIABLE_HEAD;
 /// How many reliable pieces past the next one wanted are kept.
 const KEEPS_AHEAD: u32 = 2_048;
 /// How many unreliable messages may be waiting for their other pieces.
@@ -43,16 +48,30 @@ const ANSWERS_EVERY: u32 = 32;
 const PASSED_BY: u32 = 3;
 /// The first guess at the time there and back, in seconds.
 const FIRST_ROUND_S: f64 = 0.1;
+/// How long the very first answer is waited for before anything is sent again, in
+/// seconds: over a line by satellite, or one that is busy, it takes that long.
+const FIRST_WAIT_S: f64 = 1.2;
 /// The least time to wait for an answer before sending again, in seconds:
 /// long enough for the other end to have had a tick to answer in.
 const LEAST_WAIT_S: f64 = 0.08;
 /// The most pieces of reliable messages under way, in bytes: at first, at
 /// least and at most.
 const FIRST_WINDOW: f64 = 96.0 * 1024.0;
-const LEAST_WINDOW: f64 = 8.0 * 1024.0;
+const LEAST_WINDOW: f64 = 4.0 * DATAGRAM_BYTES as f64;
 const MOST_WINDOW: f64 = 1024.0 * 1024.0;
-/// The share of the window kept when datagrams are lost.
-const LOSS_KEEPS: f64 = 0.7;
+/// The share of the window kept when datagrams are lost: where the line is
+/// full, and where it is not, for many lines lose some all the same.
+const FULL_KEEPS: f64 = 0.7;
+const LOSS_KEEPS: f64 = 0.95;
+/// How much longer than at its best an answer may take before the line counts as
+/// full, in seconds. What waits on the way holds up everything after it, the
+/// unreliable messages too.
+const FULL_WAIT_S: f64 = 0.08;
+/// How long the best time there and back is remembered, in seconds, and then
+/// for as long again.
+const BEST_KEPT_S: f64 = 15.0;
+/// How long a datagram taken for lost may still be answered for, in seconds.
+const LATE_KEPT_S: f64 = 10.0;
 /// Something is sent at least this often, in seconds.
 const SPEAKS_EVERY_S: f64 = 1.0;
 
@@ -97,12 +116,25 @@ pub(crate) struct Link {
     /// Those of them to send, soonest first.
     waiting: VecDeque<u32>,
     under_way: BTreeMap<u32, Under>,
+    /// Those taken for lost not long ago: some only took their time.
+    late: BTreeMap<u32, Under>,
     window: f64,
     flying: usize,
     /// Datagrams sent before this one say nothing new about the window.
     eased_at: u32,
+    /// The window there was, and whether it was new, when it was last made smaller
+    /// for a loss.
+    before_loss: Option<(f64, bool)>,
+    /// Whether nothing was ever lost or late, so that the window may still grow
+    /// quickly.
+    is_new: bool,
     round_s: f64,
     wobble_s: f64,
+    /// The least time there and back in this stretch and the one before, when
+    /// the stretch began, and the newest time over that, in seconds.
+    best_s: [f64; 2],
+    best_since_s: f64,
+    waits_s: f64,
     spoke_s: f64,
     // Receiving.
     newest: u32,
@@ -157,9 +189,15 @@ impl Link {
             pieces: BTreeMap::new(),
             waiting: VecDeque::new(),
             under_way: BTreeMap::new(),
+            late: BTreeMap::new(),
             window: FIRST_WINDOW,
             flying: 0,
             eased_at: 0,
+            before_loss: None,
+            is_new: true,
+            best_s: [f64::INFINITY; 2],
+            best_since_s: now_s,
+            waits_s: 0.0,
             round_s: FIRST_ROUND_S,
             wobble_s: FIRST_ROUND_S * 0.5,
             spoke_s: now_s,
@@ -240,7 +278,7 @@ impl Link {
 
     /// The datagrams that carry a message which may be lost.
     pub(crate) fn once(&mut self, message: &[u8], now_s: f64) -> Vec<Vec<u8>> {
-        let room = DATAGRAM_BYTES - HEADER_BYTES - UNRELIABLE_HEAD;
+        let room = WHOLE_BYTES;
         let count = message.len().div_ceil(room).max(1);
         let number = self.next_message;
         self.next_message = self.next_message.wrapping_add(1);
@@ -423,7 +461,7 @@ impl Link {
         bytes: &[u8],
         arrived: &mut Vec<Arrived>,
     ) -> Result<(), Garbled> {
-        let room = DATAGRAM_BYTES - HEADER_BYTES - UNRELIABLE_HEAD;
+        let room = WHOLE_BYTES;
         if place >= count || usize::from(count) > MAX_MESSAGE_BYTES.div_ceil(room) {
             return Err(Garbled);
         }
@@ -458,24 +496,41 @@ impl Link {
         if newest == 0 || newest >= self.next_datagram {
             return;
         }
-        if let Some(under) = self.under_way.get(&newest) {
-            let took_s = (now_s - under.sent_s).max(0.0);
-            self.wobble_s += ((took_s - self.round_s).abs() - self.wobble_s) * 0.25;
-            self.round_s += (took_s - self.round_s) * 0.125;
+        let answered = self.under_way.get(&newest).or(self.late.get(&newest));
+        if let Some(sent_s) = answered.map(|under| under.sent_s) {
+            self.took(newest, (now_s - sent_s).max(0.0), now_s);
         }
         let named = std::iter::once(newest).chain(
             (0..64)
                 .filter(|bit| heard & (1 << bit) != 0)
                 .filter_map(|bit| newest.checked_sub(bit + 1)),
         );
+        // A window that is not used says nothing of what the line carries.
+        let is_used = self.flying as f64 > self.window * 0.5;
         for number in named {
+            if let Some(late) = self.late.remove(&number) {
+                // It was not lost after all, and need not go again.
+                for piece in late.pieces {
+                    self.pieces.remove(&piece);
+                }
+                if let Some((window, is_new)) = self.before_loss.take() {
+                    self.window = self.window.max(window);
+                    self.is_new = is_new;
+                }
+                continue;
+            }
             let Some(under) = self.under_way.remove(&number) else {
                 continue;
             };
             self.flying = self.flying.saturating_sub(under.bytes);
-            self.window = (self.window
-                + (DATAGRAM_BYTES * under.bytes) as f64 / self.window.max(1.0))
-            .min(MOST_WINDOW);
+            if is_used && self.waits_s < FULL_WAIT_S {
+                let more = if self.is_new {
+                    under.bytes as f64
+                } else {
+                    (DATAGRAM_BYTES * under.bytes) as f64 / self.window.max(1.0)
+                };
+                self.window = (self.window + more).min(MOST_WINDOW);
+            }
             for piece in under.pieces {
                 self.pieces.remove(&piece);
             }
@@ -489,8 +544,46 @@ impl Link {
         self.lose(&lost);
     }
 
+    /// Takes in how long the answer to a datagram took, in seconds.
+    fn took(&mut self, number: u32, took_s: f64, now_s: f64) {
+        if self.best_s[0].is_infinite() && self.best_s[1].is_infinite() {
+            (self.round_s, self.wobble_s) = (took_s, took_s * 0.5);
+        } else {
+            self.wobble_s += ((took_s - self.round_s).abs() - self.wobble_s) * 0.25;
+            self.round_s += (took_s - self.round_s) * 0.125;
+        }
+        if now_s - self.best_since_s > BEST_KEPT_S {
+            self.best_s = [f64::INFINITY, self.best_s[0]];
+            self.best_since_s = now_s;
+        }
+        self.best_s[0] = self.best_s[0].min(took_s);
+        let best_s = self.best_s[0].min(self.best_s[1]);
+        self.waits_s = took_s - best_s;
+        if self.waits_s > FULL_WAIT_S && number >= self.eased_at {
+            // So much less that hardly anything waits. More than was under way
+            // was not tried.
+            self.window = self.window.min(self.flying as f64);
+            let keeps = ((best_s + FULL_WAIT_S * 0.5) / took_s).max(0.5);
+            self.ease(keeps);
+        }
+    }
+
+    /// Has less under way. Once for each round, however much goes wrong in it.
+    fn ease(&mut self, keeps: f64) {
+        self.eased_at = self.next_datagram;
+        self.is_new = false;
+        self.before_loss = None;
+        self.window = (self.window * keeps).max(LEAST_WINDOW);
+    }
+
     fn find_overdue(&mut self, now_s: f64) {
-        let wait_s = (self.round_s + 4.0 * self.wobble_s).max(LEAST_WAIT_S);
+        self.late
+            .retain(|_, under| now_s - under.sent_s < LATE_KEPT_S);
+        let wait_s = if self.best_s == [f64::INFINITY; 2] {
+            FIRST_WAIT_S
+        } else {
+            (self.round_s + 4.0 * self.wobble_s).max(LEAST_WAIT_S)
+        };
         let lost: Vec<u32> = self
             .under_way
             .iter()
@@ -516,11 +609,107 @@ impl Link {
                     self.waiting.push_front(*piece);
                 }
             }
-            // One easing for each round, however many went astray in it.
+            self.late.insert(*number, under);
             if *number >= self.eased_at {
-                self.eased_at = self.next_datagram;
-                self.window = (self.window * LOSS_KEEPS).max(LEAST_WINDOW);
+                let before = (self.window, self.is_new);
+                self.ease(if self.waits_s > FULL_WAIT_S * 0.5 {
+                    FULL_KEEPS
+                } else {
+                    LOSS_KEEPS
+                });
+                self.before_loss = Some(before);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many messages go first, about what a player who joins is told.
+    const JOINING: usize = 27;
+
+    /// Sends `bytes` in messages of a thousand, the first [`JOINING`] of them and
+    /// then the rest, over a line that carries so many
+    /// bytes a second, takes `delay_s` each way and lets 0.8 s of them wait, with an
+    /// unreliable message of 500 bytes in every third tick. Returns when all had
+    /// arrived, how many bytes were sent for it, and the longest an unreliable one took
+    /// in the last half, in seconds.
+    fn sends(bytes: usize, bytes_s: f64, delay_s: f64) -> (f64, usize, f64) {
+        let (mut from, mut to) = (Link::new(7, 0.0), Link::new(7, 0.0));
+        let mut queued = 0;
+        let mut there: VecDeque<(f64, Vec<u8>)> = VecDeque::new();
+        let mut back: VecDeque<(f64, Vec<u8>)> = VecDeque::new();
+        let (mut free_s, mut sent, mut came, mut longest_s) = (0.0_f64, 0, 0, 0.0_f64);
+        let mut late = Vec::new();
+        for tick in 0..60_u32 * 60 {
+            let now_s = f64::from(tick) / 60.0;
+            while let Some((_, datagram)) = back.pop_front_if(|(due_s, _)| *due_s <= now_s) {
+                from.incoming(&datagram, now_s, &mut Vec::new()).unwrap();
+            }
+            let all = if came < JOINING {
+                JOINING
+            } else {
+                bytes / 1_000
+            };
+            while queued < all {
+                from.queue(&vec![queued as u8; 1_000]);
+                queued += 1;
+            }
+            let mut out = from.outgoing(now_s);
+            sent += out.iter().map(Vec::len).sum::<usize>();
+            if tick % 3 == 0 {
+                let mut said = vec![0; 500];
+                said[..4].copy_from_slice(&tick.to_le_bytes());
+                out.extend(from.once(&said, now_s));
+            }
+            for datagram in out {
+                if free_s - now_s < 0.8 {
+                    free_s = free_s.max(now_s) + datagram.len() as f64 / bytes_s;
+                    there.push_back((free_s + delay_s, datagram));
+                }
+            }
+            let mut arrived = Vec::new();
+            while let Some((_, datagram)) = there.pop_front_if(|(due_s, _)| *due_s <= now_s) {
+                if let Some(answer) = to.incoming(&datagram, now_s, &mut arrived).unwrap() {
+                    back.push_back((now_s + delay_s, answer));
+                }
+            }
+            for datagram in to.outgoing(now_s) {
+                back.push_back((now_s + delay_s, datagram));
+            }
+            for message in arrived {
+                if message.reliable {
+                    came += 1;
+                } else {
+                    let said = u32::from_le_bytes(message.bytes[..4].try_into().unwrap());
+                    late.push(f64::from(tick - said) / 60.0);
+                }
+            }
+            if came >= bytes / 1_000 {
+                for took_s in &late[late.len() / 2..] {
+                    longest_s = longest_s.max(*took_s);
+                }
+                return (now_s, sent, longest_s);
+            }
+        }
+        (f64::INFINITY, sent, longest_s)
+    }
+
+    #[test]
+    fn a_slow_line_is_kept_free_enough_for_what_must_come_soon() {
+        // 200 kbit/s, half of which the unreliable messages take.
+        let (took_s, sent, longest_s) = sends(100_000, 25_000.0, 0.04);
+        assert!(took_s < 12.0, "{took_s} s");
+        assert!(sent < 125_000, "{sent} bytes for 100000");
+        assert!(longest_s < 0.35, "{longest_s} s");
+    }
+
+    #[test]
+    fn an_answer_that_takes_a_second_does_not_have_all_sent_twice() {
+        let (took_s, sent, _) = sends(200_000, 500_000.0, 0.5);
+        assert!(took_s < 10.0, "{took_s} s");
+        assert!(sent < 260_000, "{sent} bytes for 200000");
     }
 }

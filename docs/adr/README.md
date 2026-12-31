@@ -98,3 +98,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [0740](0740-hot-air-is-one-more-look-at-the-finished-scene.md) | Hot air over the ground is a pass over the finished scene in both renderers, only on hot days |
 | [0750](0750-a-server-keeps-its-places.md) | A server keeps the places players put up in a file |
 | [0760](0760-the-browsers-loudspeaker.md) | The page feeds the browser's loudspeaker itself, from the first press on |
+| [0820](0820-udp-goes-by-how-long-answers-take.md) | The UDP transport goes by how long answers take |
+| [0821](0821-webtransport-bears-losses-and-drops-what-is-old.md) | WebTransport bears losses, and drops what is old |
+| [0822](0822-a-poor-line-inside-one-machine.md) | Poor lines are tried inside one machine |
+| [0823](0823-letters-come-in-whole-sizes.md) | Letters are drawn in whole sizes |

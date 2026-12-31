@@ -314,7 +314,7 @@ pub(crate) fn apply_ui(
             Text::new(text),
             TextFont {
                 font,
-                font_size: FontSize::Px(size_px.max(1.0)),
+                font_size: FontSize::Px(whole_px(size_px)),
                 ..TextFont::default()
             },
             TextColor(Color::linear_rgba(r, g, b, a)),
@@ -349,9 +349,29 @@ pub(crate) fn apply_ui(
     pool.last = Some(frame);
 }
 
+/// The size letters are drawn at, in whole pixels and never larger than was asked for. Bevy draws a sheet of
+/// letters of a megabyte for every size and keeps it, so a size that changes a little in every frame,
+/// such as that of a name over someone who walks away, took all the memory a page has within minutes.
+fn whole_px(size_px: f32) -> f32 {
+    (size_px + 0.01).floor().max(1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn letters_are_drawn_at_few_sizes_and_never_larger_than_asked_for() {
+        let sizes: std::collections::BTreeSet<u32> = (0_u16..=500)
+            .map(|step| whole_px(10.0 + 0.01 * f32::from(step)) as u32)
+            .collect();
+        assert_eq!(
+            sizes.into_iter().collect::<Vec<_>>(),
+            [10, 11, 12, 13, 14, 15]
+        );
+        assert_eq!(whole_px(16.999_999), 17.0);
+        assert_eq!(whole_px(0.0), 1.0);
+    }
 
     #[test]
     fn a_bar_is_as_long_as_its_share_and_warns_when_low() {

@@ -20,7 +20,7 @@ mod link;
 mod road;
 
 pub use link::MAX_MESSAGE_BYTES;
-use link::{Arrived, CARRIES, Link};
+use link::{Arrived, CARRIES, Link, WHOLE_BYTES};
 use ow_port_net::{Delivery, NetCapabilities, NetError, NetEvent, NetPort, PeerId};
 use road::Road;
 pub use road::Weather;
@@ -69,6 +69,7 @@ fn capabilities(name: &str) -> NetCapabilities {
     NetCapabilities {
         adapter_name: name.to_owned(),
         max_message_bytes: MAX_MESSAGE_BYTES,
+        whole_bytes: WHOLE_BYTES,
         remote: true,
     }
 }
