@@ -160,6 +160,9 @@ pub struct Region {
     /// Names and borders of the whole world. A region without this line has no
     /// atlas, and its viewer shows only the names of what is near.
     pub world: Option<SourceSpec>,
+    /// What grows or lies on the land of the whole world, for its colour from afar. A region
+    /// without this line has a world coloured by its heights. It needs the line `world` too.
+    pub land_cover: Option<SourceSpec>,
     /// How often houses and larger buildings are in each style. The first that holds where a
     /// building is counts. Without any, all are plain.
     pub styles: Vec<StyleMix>,
@@ -188,8 +191,9 @@ impl Region {
     /// Reads a region file.
     pub fn parse(text: &str) -> Result<Self, RegionError> {
         let (mut name, mut title, mut bounds, mut snapshot_before) = (None, None, None, None);
-        let (mut elevation, mut imagery, mut global_elevation, mut built, mut world) =
-            (None, Vec::new(), None, None, None);
+        let (mut elevation, mut imagery, mut global_elevation, mut built) =
+            (None, Vec::new(), None, None);
+        let (mut world, mut land_cover) = (None, None);
         let (mut styles, mut trees) = (Vec::new(), Vec::new());
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
@@ -259,6 +263,7 @@ impl Region {
                     trees.push(mix.map_err(|message| fail(&message))?);
                 }
                 "world" => world = Some(source()?),
+                "land-cover" => land_cover = Some(source()?),
                 _ => return Err(fail("unknown key")),
             }
         }
@@ -280,6 +285,7 @@ impl Region {
             global_elevation: global_elevation.ok_or_else(|| missing("global-elevation"))?,
             built,
             world,
+            land_cover,
             styles,
             trees,
         })

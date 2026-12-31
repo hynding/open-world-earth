@@ -8,6 +8,7 @@ use crate::built::yards::{Lie, Yards};
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
 use crate::seafloor::SeaFloor;
+use crate::sources::land_cover::LandCover;
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::terrarium::{self, Terrarium};
 use crate::sources::usgs::{Elevation, Heights};
@@ -23,6 +24,16 @@ const IMAGERY_QUALITY: u8 = 85;
 /// Imagery is used from this level down; coarser tiles are larger than the
 /// scene and are drawn from heights alone.
 const FIRST_IMAGERY_LEVEL: u8 = 8;
+/// What the coarsest heights show as land far from any land on the map is a shoal under water,
+/// and coloured as if so deep, in metres.
+const SHOAL_M: f32 = 15.0;
+/// From afar the ground slopes from the last height on land to the first at sea and stands out of
+/// the water there. Within so many pixels of land, which is over one such step, the sea is
+/// painted as shallow water is by the land and as the open sea farther out, both as red, green
+/// and blue from 0 to 255.
+const SHORE_PX: i32 = 5;
+const COAST: [f32; 3] = [38.0, 112.0, 134.0];
+const OPEN_SEA: [f32; 3] = [13.0, 37.0, 75.0];
 /// Detailed heights are read from the global source at this zoom where the
 /// detailed source has a gap.
 const DETAILED_FALLBACK_ZOOM: u8 = 12;
@@ -36,6 +47,8 @@ pub struct Sources {
     pub terrarium: Terrarium,
     /// Ground colour for the region.
     pub scene: Mosaic,
+    /// The colour of the land everywhere else, where the region file names a source for it.
+    pub land_cover: Option<LandCover>,
     /// The modelled sea floor for the region.
     pub sea_floor: SeaFloor,
     /// The heights the region's roads have changed.
@@ -61,6 +74,34 @@ fn without_blue(photo: [f32; 3]) -> [f32; 3] {
     let [red, _, blue] = photo;
     let stained = ((blue - red) / blue.max(1.0) / STAINED_BY).clamp(0.0, 1.0);
     std::array::from_fn(|i| photo[i] + (PAVING[i] - photo[i]) * stained)
+}
+
+/// How far each place of a grid of heights is from the nearest land, in places, or nothing
+/// where there is none closer than `within` to each side.
+fn from_land(heights: &[f32], side: usize, within: usize) -> Vec<Option<f32>> {
+    // First how far the land is along the row, then the nearest of those up and down.
+    let along: Vec<Option<usize>> = (0..heights.len())
+        .map(|index| {
+            let column = index % side;
+            (0..=within).find(|off| {
+                let is_land = |other: usize| heights.get(other).is_some_and(|m| *m > 0.0);
+                (*off <= column && is_land(index - off))
+                    || (column + off < side && is_land(index + off))
+            })
+        })
+        .collect();
+    (0..heights.len())
+        .map(|index| {
+            let row = index / side;
+            (row.saturating_sub(within)..=row + within)
+                .filter_map(|other| {
+                    let off = along.get(other * side + index % side).copied().flatten()?;
+                    Some((off as f32).hypot(other.abs_diff(row) as f32))
+                })
+                .min_by(f32::total_cmp)
+                .filter(|distance| *distance < within as f32)
+        })
+        .collect()
 }
 
 /// The zoom at which the global heights are read for a tile level: one
@@ -102,7 +143,12 @@ impl Sources {
                 return -depth;
             }
         }
-        height.max(0.0)
+        let is_shoal = level < FIRST_IMAGERY_LEVEL
+            && height > 0.0
+            && self.land_cover.as_ref().is_some_and(|land| {
+                land.is_out_at_sea(latitude_deg.to_radians(), longitude_deg.to_radians())
+            });
+        if is_shoal { 0.0 } else { height.max(0.0) }
     }
 
     /// The heights of a tile: its own grid and the ring around it, in rows
@@ -137,13 +183,18 @@ impl Sources {
         let size = IMAGERY_SIZE as i32;
         let step = 1.0 / f64::from(size);
         let pixel_north_m = (bounds.height_rad() * step * MEAN_RADIUS_M) as f32;
-        // Heights at every pixel centre and one pixel beyond, for slopes.
-        let side = (size + 2) as usize;
+        // Heights at every pixel centre and a little beyond, for slopes and for the land there.
+        let beyond = if id.level < FIRST_IMAGERY_LEVEL {
+            SHORE_PX
+        } else {
+            1
+        };
+        let side = (size + 2 * beyond) as usize;
         let mut heights = Vec::with_capacity(side * side);
-        for row in -1..=size {
+        for row in -beyond..size + beyond {
             let latitude = (bounds.north_rad - bounds.height_rad() * (f64::from(row) + 0.5) * step)
                 .to_degrees();
-            for column in -1..=size {
+            for column in -beyond..size + beyond {
                 let longitude = (bounds.west_rad
                     + bounds.width_rad() * (f64::from(column) + 0.5) * step)
                     .to_degrees();
@@ -159,9 +210,14 @@ impl Sources {
         let has_yards = self.yards.is_in(id);
         let at = |column: i32, row: i32| {
             heights
-                .get((row + 1) as usize * side + (column + 1) as usize)
+                .get((row + beyond) as usize * side + (column + beyond) as usize)
                 .copied()
                 .unwrap_or(0.0)
+        };
+        let by_land = if id.level < FIRST_IMAGERY_LEVEL {
+            from_land(&heights, side, SHORE_PX as usize)
+        } else {
+            Vec::new()
         };
         let mut pixels = Vec::with_capacity((size * size * 3) as usize);
         for row in 0..size {
@@ -172,10 +228,32 @@ impl Sources {
                 let longitude =
                     bounds.west_rad + bounds.width_rad() * (f64::from(column) + 0.5) * step;
                 let height = at(column, row);
+                let off_shore_px = by_land
+                    .get((row + beyond) as usize * side + (column + beyond) as usize)
+                    .copied()
+                    .flatten();
                 let east_rise = (at(column + 1, row) - at(column - 1, row)) / 2.0
                     * (pixel_north_m / pixel_east_m);
                 let north_rise = (at(column, row - 1) - at(column, row + 1)) / 2.0;
-                let drawn = ground_color(height, latitude.to_degrees() as f32)
+                let ground = match &self.land_cover {
+                    // The coarsest heights of the world have land where there is none.
+                    Some(land)
+                        if height > 0.0
+                            && id.level < FIRST_IMAGERY_LEVEL
+                            && land.is_out_at_sea(latitude, longitude) =>
+                    {
+                        ground_color(-SHOAL_M, latitude.to_degrees() as f32)
+                    }
+                    Some(land) if height > 0.0 => {
+                        land.sample(latitude, longitude, bounds.height_rad() * step)
+                    }
+                    _ if let (true, Some(distance_px)) = (height <= 0.0, off_shore_px) => {
+                        let out = distance_px / SHORE_PX as f32;
+                        std::array::from_fn(|i| COAST[i] + (OPEN_SEA[i] - COAST[i]) * out)
+                    }
+                    _ => ground_color(height, latitude.to_degrees() as f32),
+                };
+                let drawn = ground
                     .map(|channel| channel * shade(height, east_rise, north_rise, pixel_north_m));
                 let seen = (id.level >= FIRST_IMAGERY_LEVEL)
                     .then(|| {
@@ -272,6 +350,18 @@ mod tests {
             tile_path(Path::new("out"), "terrain", "base", id),
             Path::new("out/terrain/base/12/1399/2822.owt")
         );
+    }
+
+    #[test]
+    fn the_way_to_the_nearest_land_is_measured_every_way() {
+        let mut heights = vec![-5.0; 81];
+        heights[4 * 9 + 1] = 3.0;
+        let from = from_land(&heights, 9, 3);
+        assert_eq!(from[4 * 9 + 1], Some(0.0));
+        assert_eq!((from[4 * 9 + 3], from[2 * 9 + 1]), (Some(2.0), Some(2.0)));
+        assert_eq!(from[5 * 9 + 2], Some(2.0_f32.sqrt()));
+        // Neither round the end of a row nor as far as three.
+        assert_eq!((from[3 * 9 + 8], from[4 * 9 + 4]), (None, None));
     }
 
     #[test]

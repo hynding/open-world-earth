@@ -19,6 +19,7 @@ use earth_pipeline::plan::{FINEST_LEVEL, FIRST_DETAILED_LEVEL, plan, tiles_of};
 use earth_pipeline::region::Region;
 use earth_pipeline::seafloor::SeaFloor;
 use earth_pipeline::sources::SourceRecord;
+use earth_pipeline::sources::land_cover::{self, LandCover};
 use earth_pipeline::sources::natural_earth::NaturalEarth;
 use earth_pipeline::sources::overture::{Box2, Overture, collections};
 use earth_pipeline::sources::sentinel2::{self, Mosaic, Scene};
@@ -87,6 +88,8 @@ struct Chosen {
     records: Vec<SourceRecord>,
     overture: Option<Overture>,
     natural_earth: Option<NaturalEarth>,
+    /// Whether the colours of the world's land are wanted.
+    has_land_cover: bool,
 }
 
 fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
@@ -155,6 +158,22 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             Some(natural_earth)
         }
     };
+    let has_land_cover = match &region.land_cover {
+        None => false,
+        Some(source) if source.kind != "natural-earth" => {
+            return Err(format!(
+                "land cover source {} is not supported",
+                source.kind
+            ));
+        }
+        Some(_) if natural_earth.is_none() => {
+            return Err("the land-cover line needs a world line, for the lakes".to_owned());
+        }
+        Some(_) => {
+            records.push(land_cover::record());
+            true
+        }
+    };
     let problems = manifest::problems(region, &records);
     if !problems.is_empty() {
         return Err(problems.join("; "));
@@ -168,6 +187,7 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
         records,
         overture,
         natural_earth,
+        has_land_cover,
     })
 }
 
@@ -364,8 +384,18 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     let sea_floor = SeaFloor::new(&detailed_area, harbours, |latitude, longitude| {
         elevation.sample(latitude, longitude)
     });
+    let land_cover = match &chosen.natural_earth {
+        Some(natural_earth) if chosen.has_land_cover => {
+            say("colouring the land of the world");
+            fetch_all(&natural_earth.downloads()).map_err(|error| error.to_string())?;
+            fetch_all(&[land_cover::download(&cache)]).map_err(|error| error.to_string())?;
+            Some(LandCover::load(natural_earth, &cache)?)
+        }
+        _ => None,
+    };
     let sources = Sources {
         elevation,
+        land_cover,
         terrarium: Terrarium::new(&cache),
         scene,
         sea_floor,

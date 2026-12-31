@@ -37,6 +37,7 @@ impl NetPort for Together {
                 .collect::<Vec<_>>()
                 .join(" and "),
             max_message_bytes: each().map(|can| can.max_message_bytes).min().unwrap_or(0),
+            whole_bytes: each().map(|can| can.whole_bytes).min().unwrap_or(0),
             remote: each().any(|can| can.remote),
         }
     }

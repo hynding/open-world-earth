@@ -49,6 +49,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [0040](0040-steep-end-of-the-sea-floor.md) | The modelled sea floor falls away steeply where the detailed heights end, so that no shoal shows out at sea |
 | [0041](0041-the-sea-mirrors-the-sky.md) | The sea mirrors the sky alone, and its waves come in groups with short crests |
 | [0042](0042-a-picture-waits-for-its-tiles.md) | A run that ends in a picture waits for its tiles, so that it is the same on every machine |
+| [0043](0043-the-world-has-the-colours-of-its-land.md) | The world has the colours of its land, from Natural Earth |
 | [0050](0050-landmarks-of-the-first-region.md) | The landmarks of Santa Monica and Pacific Palisades are written in code, in a content crate |
 | [0051](0051-piers-stand-on-piles.md) | Piers stand on piles and are open underneath |
 | [0052](0052-landmarks-people-walk-into.md) | The carousel building, City Hall's lobby and the lifeguard cabins can be walked into |
@@ -98,3 +99,9 @@ and the runtime are in open-world's `docs/adr/`.
 | [0740](0740-hot-air-is-one-more-look-at-the-finished-scene.md) | Hot air over the ground is a pass over the finished scene in both renderers, only on hot days |
 | [0750](0750-a-server-keeps-its-places.md) | A server keeps the places players put up in a file |
 | [0760](0760-the-browsers-loudspeaker.md) | The page feeds the browser's loudspeaker itself, from the first press on |
+| [0800](0800-pictures-go-by-their-own-names.md) | In a browser, pictures in shaders go by their own names |
+| [0801](0801-the-page-says-why-it-cannot-start.md) | A page that cannot start says why, and asks again for what a press allows |
+| [0820](0820-udp-goes-by-how-long-answers-take.md) | The UDP transport goes by how long answers take |
+| [0821](0821-webtransport-bears-losses-and-drops-what-is-old.md) | WebTransport bears losses, and drops what is old |
+| [0822](0822-a-poor-line-inside-one-machine.md) | Poor lines are tried inside one machine |
+| [0823](0823-letters-come-in-whole-sizes.md) | Letters are drawn in whole sizes |

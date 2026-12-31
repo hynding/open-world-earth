@@ -125,9 +125,9 @@ fi
 # Fails when the renderer could not make something out of a shader: what it
 # draws is then missing from the picture, which may look fine without it.
 shaders_hold() {
-    if grep -q 'failed to process shader' "$2"; then
+    if grep -qE 'failed to process shader|Path not found: .*wesl' "$2"; then
         echo "$1: a shader does not hold:" >&2
-        grep -A 6 'failed to process shader' "$2" >&2
+        grep -EA 6 'failed to process shader|Path not found: .*wesl' "$2" >&2
         exit 1
     fi
 }
@@ -1183,7 +1183,7 @@ step "living world: a player builds a place and passes it on as a file"
 # at, and makes a file of it; then a second player, with nothing kept, takes the file in, has
 # the place in their own world too, and is stopped by the wall of the house.
 rm -rf "$out/builder" "$out/neighbour" "$out/passed-on"
-passing builder 200 '60:escape 64:9 68:7 72:1 76:1 80:1 88:click@640,330 92:c 96:f 100:9 104:3 110:click@980,430 120:escape 124:7 128:2'
+passing builder 200 '60:escape 64:9 68:7 72:1 76:1 80:1 84:1 92:click@640,330 96:c 100:f 104:9 108:3 114:click@980,430 124:escape 128:7 132:2'
 grep -q 'places: my-place.mod is in ' "$out/challenge-builder.log" \
     && grep -q '^place house-1 house ' "$out/passed-on/my-place.mod" \
     && grep -q '^person rosa .* dances$' "$out/passed-on/my-place.mod" ||
@@ -1300,8 +1300,8 @@ echo "  $(grep -o 'a car at .* broke through.*' "$out/native-play-breach.log")"
 step "damage: a car knocks a hydrant off, and water shoots up out of the pipe"
 # A hydrant on the kerb of a street in the Palisades, with no parked cars before it. The car goes over it, stops and backs up
 # until the water is before it.
-play play-hydrant "driving" --play 34.038461,-118.537214,10 --rule traffic.parked_share=0 --frame-seconds 0.1 --frames 222 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 175:-w 175:+s 210:-s 210:+space'
+play play-hydrant "driving" --play 34.038461,-118.537214,10 --rule traffic.parked_share=0 --frame-seconds 0.1 --frames 229 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 138:+a 140:-a 182:-w 182:+s 217:-s 217:+space'
 said play-hydrant 'play: a car at [0-9]* m/s brought down a [0-9]* m hydrant' \
     'play: water shoots out of a broken hydrant'
 echo "  $(grep -o 'a car at .* brought down.*hydrant.*' "$out/native-play-hydrant.log")"
@@ -1371,7 +1371,7 @@ echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-quake-again.log"
 step "events: an earthquake brings the wing of a large building down"
 # A block of flats of 16 m on six wings, 50 m ahead. Large buildings are far weaker here than
 # they are, so that those around lose a wing each.
-play play-wing "on foot" --play 34.018153,-118.499923,155 --frame-seconds 0.1 --frames 260 \
+play play-wing "on foot" --play 34.018153,-118.499923,155 --frame-seconds 0.1 --frames 320 \
     --rule structure.quake_frame_m_s=0.3 --rule structure.quake_timber_m_s=99 \
     --rule structure.quake_masonry_m_s=99 --scenario-file scenarios/what-if-earthquake.scenario
 said play-wing 'play: the earthquake is over: .* and [1-9][0-9]* wings of large ones' \
@@ -1416,7 +1416,7 @@ step "events: a crash with a car in traffic"
 # Into the car, up to speed along Wilshire Boulevard, and off the
 # throttle: the car runs into the traffic ahead.
 play play-collide "driving" --play street --frame-seconds 0.1 --frames 405 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 190:-w'
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 150:+w 220:-w'
 said play-collide 'play: a car ran into a car in traffic at [0-9]* m/s, which ' \
     'play: someone called the police about a player, who was warned'
 echo "  $(grep -o 'a car ran into.*' "$out/native-play-collide.log")"

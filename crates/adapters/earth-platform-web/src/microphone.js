@@ -25,10 +25,44 @@ registerProcessor("gatherer", class extends AudioWorkletProcessor {
   }
 });`;
 
+/** What tells of a press that a browser takes as leave to run the sound of a page. */
+const PRESSES = ["keydown", "pointerdown", "pointerup", "touchend", "click"];
+
+/**
+ * Has `context` run, which a browser may refuse until the player presses something. Firefox
+ * and Safari do not make up for that by themselves, so each press asks again.
+ */
+async function wake(context) {
+  const ask = () => context.resume().catch(() => {});
+  for (const press of PRESSES) addEventListener(press, ask, { capture: true, passive: true });
+  try {
+    ask();
+    while (context.state !== "running" && context.state !== "closed") {
+      await new Promise((resolve) =>
+        context.addEventListener("statechange", resolve, { once: true }),
+      );
+    }
+  } finally {
+    for (const press of PRESSES) removeEventListener(press, ask, { capture: true });
+  }
+}
+
+/** Asks for the player's microphone, as clear of other sound as the browser can make it. */
+async function askForSound() {
+  const clear = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: clear });
+  } catch (error) {
+    // Some take a wish they cannot fulfil for a condition.
+    if (error?.name !== "OverconstrainedError") throw error;
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+}
+
 /** What went wrong, in words a player can use. */
 function reason(error) {
   if (error?.name === "NotAllowedError") return "the browser was not allowed to use it";
-  if (error?.name === "NotFoundError") return "there is no microphone";
+  if (["NotFoundError", "OverconstrainedError"].includes(error?.name)) return "there is no microphone";
   return String(error?.message ?? error);
 }
 
@@ -56,9 +90,7 @@ export class Microphone {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("the page must be opened at an https address");
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    const stream = await askForSound();
     this.#stream = stream;
     if (this.#closed) return this.close();
     const context = new AudioContext();
@@ -69,7 +101,7 @@ export class Microphone {
     } finally {
       URL.revokeObjectURL(code);
     }
-    await context.resume();
+    await wake(context);
     if (this.#closed) return;
     const gatherer = new AudioWorkletNode(context, "gatherer", { numberOfOutputs: 0 });
     gatherer.port.onmessage = ({ data }) => {

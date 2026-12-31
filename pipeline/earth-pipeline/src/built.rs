@@ -96,6 +96,8 @@ const ROAD_STEP_M: f64 = 12.0;
 /// Where the ground under a road is looked at besides its middle, as shares
 /// of half its width.
 const ROAD_LOOKS: [f64; 4] = [-1.0, -0.5, 0.5, 1.0];
+/// Where across a street that leans the ground is looked at, as shares of half its width.
+const STREET_LOOKS: [f64; 7] = [-1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0];
 /// The height of a pier's deck above the sea, in metres.
 const PIER_DECK_M: f32 = 7.5;
 /// How far the top of the deck's planks is below that, in metres, so that
@@ -815,6 +817,17 @@ const LEANS_FROM: f32 = 0.03;
 /// together they get at most for it, in metres.
 const PATH_OFF_M: f32 = 0.05;
 const PATH_STEP_LEAST_M: f64 = 1.5;
+/// The same for a street: the least it leans, how far the ground may be over it, how much more
+/// than that between two of its points, and how near together they get. Its surface is drawn
+/// 8 cm over its height, so that much is hidden.
+const STREET_LEANS_FROM: f32 = 0.01;
+const STREET_UNDER_M: f32 = 0.04;
+const STREET_HIGHER_M: f32 = 0.02;
+const STREET_STEP_LEAST_M: f64 = 2.0;
+/// The most a street leans, as metres up for each metre across. The ground is graded for it and
+/// steeper than a few hundredths only in tight bends, where whoever is on it stands on the
+/// ground all the same and would be up to the chest in a street that did not lean with it.
+const STREET_LEANS_MOST: f32 = 0.5;
 /// How far from a corner a footpath begins to turn, in metres.
 const PATH_ROUND_M: f64 = 4.0;
 /// How much of the shorter side of a corner that is at most, and the least it is worth
@@ -825,7 +838,55 @@ const PATH_ROUND_LEAST_M: f64 = 0.4;
 /// then, in radians.
 const PATH_TURN_RAD: f64 = 0.26;
 
-/// How a footpath lies at a place.
+/// How a way is laid on the ground.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lays {
+    /// As a footpath, as steep to a side as the ground is.
+    Path,
+    /// As a street, over the highest ground under it.
+    Street,
+}
+
+impl Lays {
+    /// How ways of a kind are laid, or `None` for those that are level from side to side.
+    fn of(kind: RoadKind) -> Option<Self> {
+        match kind {
+            RoadKind::Path => Some(Self::Path),
+            RoadKind::Motorway
+            | RoadKind::Major
+            | RoadKind::Minor
+            | RoadKind::Residential
+            | RoadKind::Service => Some(Self::Street),
+            RoadKind::Rail | RoadKind::Runway => None,
+        }
+    }
+
+    /// The least it leans to be laid aslant, as metres up for each metre across.
+    fn leans_from(self) -> f32 {
+        match self {
+            Self::Path => LEANS_FROM,
+            Self::Street => STREET_LEANS_FROM,
+        }
+    }
+
+    /// Whether it has to have a point where it would lie so many metres higher with one.
+    fn needs(self, higher_m: f32) -> bool {
+        match self {
+            Self::Path => higher_m.abs() > PATH_OFF_M,
+            Self::Street => higher_m > STREET_HIGHER_M,
+        }
+    }
+
+    /// How near together its points get at most to follow the ground, in metres.
+    fn step_least_m(self) -> f64 {
+        match self {
+            Self::Path => PATH_STEP_LEAST_M,
+            Self::Street => STREET_STEP_LEAST_M,
+        }
+    }
+}
+
+/// How a way lies at a place.
 #[derive(Debug, Clone, Copy)]
 struct Lies {
     at: Position,
@@ -2739,10 +2800,15 @@ impl<'a> City<'a> {
         (centre + highest) / 2.0
     }
 
-    /// Lays a footpath with no bridge on the ground from edge to edge: the points of a piece of it, with as
-    /// many more between them as it takes to follow the ground, and how it leans to its left at
-    /// each, as metres up for each metre across.
-    fn lie_on_the_ground(&self, piece: &[LaidPoint], width_m: f32) -> (Vec<RoadPoint>, Vec<f32>) {
+    /// Lays a way with no bridge on the ground from edge to edge: the points of a piece of it,
+    /// with as many more between them as it takes to follow the ground, and how it leans to its
+    /// left at each, as metres up for each metre across.
+    fn lie_on_the_ground(
+        &self,
+        piece: &[LaidPoint],
+        width_m: f32,
+        lays: Lays,
+    ) -> (Vec<RoadPoint>, Vec<f32>) {
         let mut points = Vec::with_capacity(piece.len());
         let mut leans = Vec::with_capacity(piece.len());
         let mut put = |lies: Lies| {
@@ -2753,37 +2819,62 @@ impl<'a> City<'a> {
             leans.push(lies.lean);
         };
         let mut last: Option<Lies> = None;
-        for pair in piece.windows(2) {
+        // To the left of the way it runs, half as far as it is wide.
+        let half_m = f64::from(width_m) * 0.5;
+        let left_of = |(east, north): (f64, f64)| {
+            let share = half_m / east.hypot(north).max(SAME_POINT_M);
+            (-north * share, east * share)
+        };
+        for (index, pair) in piece.windows(2).enumerate() {
             let [a, b] = pair else { continue };
             let (from, to) = (self.metric.metres(a.at), self.metric.metres(b.at));
-            let long_m = (to.0 - from.0).hypot(to.1 - from.1);
-            // To the left of the way it runs, half as far as it is wide.
-            let half = f64::from(width_m) * 0.5 / long_m.max(SAME_POINT_M);
-            let left = (-(to.1 - from.1) * half, (to.0 - from.0) * half);
-            let lies = |place: Position| self.lies(place, left, width_m);
+            let way = (to.0 - from.0, to.1 - from.1);
+            let long_m = way.0.hypot(way.1);
+            let left = left_of(way);
+            let lies = |place: Position| self.lies(place, left, width_m, lays);
             let first = last.unwrap_or_else(|| lies(a.at));
             if last.is_none() {
                 put(first);
             }
-            let end = lies(b.at);
-            self.follow(&lies, (first, end), long_m, &mut put);
+            // At a bend its edges are on the line between the two ways.
+            let turned = piece.get(index + 2).map(|next| {
+                let next = self.metric.metres(next.at);
+                let left_then = left_of((next.0 - to.0, next.1 - to.1));
+                left_of((left.1 + left_then.1, -(left.0 + left_then.0)))
+            });
+            let end = self.lies(b.at, turned.unwrap_or(left), width_m, lays);
+            self.follow((&lies, lays), (first, end), long_m, &mut put);
             put(end);
             last = Some(end);
         }
-        if leans.iter().all(|lean| lean.abs() < LEANS_FROM) {
+        if leans.iter().all(|lean| lean.abs() < lays.leans_from()) {
             leans.clear();
         }
         (points, leans)
     }
 
-    /// How a footpath lies at a place, with half its width to the left in metres.
-    fn lies(&self, at: Position, left: (f64, f64), width_m: f32) -> Lies {
+    /// How a way lies at a place, with half its width to the left in metres.
+    fn lies(&self, at: Position, left: (f64, f64), width_m: f32, lays: Lays) -> Lies {
         let here = self.metric.metres(at);
         let edge_m = |side: f64| {
             let edge = (here.0 + left.0 * side, here.1 + left.1 * side);
             self.ground_m(self.metric.position(edge))
         };
         let (left_m, right_m) = (edge_m(1.0), edge_m(-1.0));
+        if lays == Lays::Street {
+            let lean = (left_m - right_m) / width_m;
+            let lean = lean.clamp(-STREET_LEANS_MOST, STREET_LEANS_MOST);
+            // How high the middle has to be for each place across it to be over the ground.
+            let highest_m = STREET_LOOKS
+                .iter()
+                .map(|side| edge_m(*side) - lean * width_m * 0.5 * *side as f32)
+                .fold(f32::MIN, f32::max);
+            return Lies {
+                at,
+                height_m: self.ground_m(at).max(highest_m - STREET_UNDER_M),
+                lean,
+            };
+        }
         Lies {
             at,
             // Over a hollow it lies on its edges, over a hump on its middle.
@@ -2792,15 +2883,15 @@ impl<'a> City<'a> {
         }
     }
 
-    /// Puts what points a footpath needs between two so that it follows the ground.
+    /// Puts what points a way needs between two so that it follows the ground.
     fn follow(
         &self,
-        lies: &dyn Fn(Position) -> Lies,
+        (lies, lays): (&dyn Fn(Position) -> Lies, Lays),
         (a, b): (Lies, Lies),
         long_m: f64,
         put: &mut dyn FnMut(Lies),
     ) {
-        if long_m < PATH_STEP_LEAST_M * 2.0 {
+        if long_m < lays.step_least_m() * 2.0 {
             return;
         }
         let at = |share: f64| {
@@ -2812,14 +2903,13 @@ impl<'a> City<'a> {
         let is_off = [0.25, 0.5, 0.75].into_iter().any(|share| {
             let here = lies(at(share));
             let mix = |a: f32, b: f32| a + (b - a) * share as f32;
-            let off_m = here.height_m - mix(a.height_m, b.height_m);
-            off_m.abs() > PATH_OFF_M
+            lays.needs(here.height_m - mix(a.height_m, b.height_m))
         });
         if is_off {
             let middle = lies(at(0.5));
-            self.follow(lies, (a, middle), long_m * 0.5, put);
+            self.follow((lies, lays), (a, middle), long_m * 0.5, put);
             put(middle);
-            self.follow(lies, (middle, b), long_m * 0.5, put);
+            self.follow((lies, lays), (middle, b), long_m * 0.5, put);
         }
     }
 
@@ -3036,13 +3126,13 @@ impl<'a> City<'a> {
                     continue;
                 };
                 let on_the_ground = steps_up == 0
-                    && way.kind == RoadKind::Path
                     && !way.on_pier
                     && under.is_none()
                     && way.width_m > 0.0
                     && !piece.iter().any(|laid| laid.on_bridge);
-                let (points, leans) = if on_the_ground {
-                    self.lie_on_the_ground(&piece, way.width_m)
+                let lays = Lays::of(way.kind).filter(|_| on_the_ground);
+                let (points, leans) = if let Some(lays) = lays {
+                    self.lie_on_the_ground(&piece, way.width_m, lays)
                 } else {
                     let points = piece.iter().map(|laid| RoadPoint {
                         point: point(laid.at),
@@ -3481,17 +3571,26 @@ mod tests {
         };
         // East along a slope up to the north, which is to its left.
         let city = City::new(bounds, &Slope, &scene);
-        let (points, leans) =
-            city.lie_on_the_ground(&[laid((-118.4990, 34.05)), laid((-118.4989, 34.05))], 2.0);
+        let short = [laid((-118.4990, 34.05)), laid((-118.4989, 34.05))];
+        let (points, leans) = city.lie_on_the_ground(&short, 2.0, Lays::Path);
         assert_eq!(points.len(), 2);
         assert!(
             leans.iter().all(|lean| (lean - 0.1).abs() < 0.01),
             "{leans:?}"
         );
+        // So does a street, and no ground comes through what is drawn 8 cm over it.
+        let (points, leans) = city.lie_on_the_ground(&short, 8.0, Lays::Street);
+        assert!(
+            leans.iter().all(|lean| (lean - 0.1).abs() < 0.01),
+            "{leans:?}"
+        );
+        let middle_m = city.ground_m((-118.4990, 34.05));
+        let over_m = points[0].height_m + 0.08 - middle_m;
+        assert!((0.02..=0.09).contains(&over_m), "{over_m}");
         // Down into a cutting whose side is ten metres high and on over its floor.
         let city = City::new(bounds, &Cutting, &scene);
-        let (points, _) =
-            city.lie_on_the_ground(&[laid((-118.5005, 34.05)), laid((-118.5000, 34.05))], 2.0);
+        let down = [laid((-118.5005, 34.05)), laid((-118.5000, 34.05))];
+        let (points, _) = city.lie_on_the_ground(&down, 2.0, Lays::Path);
         assert!(points.len() > 3, "{points:?}");
         for point in &points {
             let place = (point.point.longitude_deg, point.point.latitude_deg);

@@ -37,3 +37,5 @@ house-styles spanish 26 ranch 24 craftsman 20 cottage 12 traditional 10 contempo
 block-styles mid-century 34 plain 34 spanish 16 contemporary 8 deco 8
 
 world natural-earth v5.1.2
+# The colour of all land from afar.
+land-cover natural-earth

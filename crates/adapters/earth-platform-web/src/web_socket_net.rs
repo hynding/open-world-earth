@@ -5,6 +5,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// The largest message carried, in bytes.
 pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
+/// How many bytes may wait to go out before an unreliable message is thrown away
+/// rather than put behind them: over a line that is held up, what it says would be
+/// old by the time it went.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const MAX_WAITING_BYTES: u32 = 8 * 1024;
 /// The identifier a client knows its server by.
 pub const SERVER: PeerId = PeerId(0);
 /// The first byte of a message sent as unreliable, as the server's
@@ -163,6 +168,8 @@ impl NetPort for WebSocketNet {
         NetCapabilities {
             adapter_name: format!("browser WebSocket to {}", self.address),
             max_message_bytes: MAX_MESSAGE_BYTES,
+            // In a stream nothing is lost in part.
+            whole_bytes: MAX_MESSAGE_BYTES,
             remote: true,
         }
     }
@@ -175,7 +182,12 @@ impl NetPort for WebSocketNet {
         #[cfg(target_arch = "wasm32")]
         {
             let socket = self.socket.ok_or(NetError::UnknownPeer(to))?;
-            crate::browser::send_on_socket(socket, &framed).map_err(NetError::Transport)
+            let most_waiting = match delivery {
+                Delivery::Unreliable => Some(MAX_WAITING_BYTES),
+                Delivery::ReliableOrdered => None,
+            };
+            crate::browser::send_on_socket(socket, &framed, most_waiting)
+                .map_err(NetError::Transport)
         }
         #[cfg(not(target_arch = "wasm32"))]
         {

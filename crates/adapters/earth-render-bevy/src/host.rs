@@ -20,6 +20,7 @@ use crate::shimmer::ShimmerPlugin;
 use crate::sky::SkyPlugin;
 use crate::smoothing::SmoothingPlugin;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
+use crate::unnamed::UnnamedPlugin;
 use crate::water::WaterPlugin;
 use crate::wind::WindPlugin;
 use bevy::app::{AppExit, PanicHandlerPlugin};
@@ -218,14 +219,18 @@ impl HostPort for BevyHost {
             plugins = plugins.disable::<PanicHandlerPlugin>();
         }
         let mut app = App::new();
+        if config.canvas_selector.is_some() {
+            app.add_plugins(UnnamedPlugin);
+        }
         app.add_plugins(plugins)
             .add_plugins(LetteringPlugin)
             .add_plugins(BoxesPlugin)
+            // Before the others, whose materials ask for its shader as soon as they are added.
+            .add_plugins(NearerPlugin)
             .add_plugins(WaterPlugin)
             .add_plugins(SmoothingPlugin)
             .add_plugins(GrainPlugin)
             .add_plugins(WindPlugin)
-            .add_plugins(NearerPlugin)
             .add_plugins(ReliefPlugin)
             .add_plugins(SkyPlugin)
             .add_plugins(ShimmerPlugin)

@@ -84,3 +84,5 @@ garden-trees tree 24 orange-tree 13 olive 9 coast-live-oak 9 italian-cypress 9 j
 
 # Names and borders of the whole world, from release 5.1.2 of Natural Earth.
 world natural-earth v5.1.2
+# The colour of all land from afar.
+land-cover natural-earth
