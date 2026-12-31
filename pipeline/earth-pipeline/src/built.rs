@@ -10,6 +10,7 @@ mod barriers;
 mod car_parks;
 pub mod creeks;
 mod crossroads;
+mod dips;
 mod flags;
 mod gardens;
 pub mod grading;
@@ -24,6 +25,7 @@ mod picnics;
 mod platforms;
 mod purposes;
 mod styles;
+mod trains;
 mod trams;
 pub mod tunnels;
 pub mod waters;
@@ -713,6 +715,8 @@ struct Way {
     /// Whether its traffic all goes the way the points run.
     one_way: bool,
     bridges: Vec<Span>,
+    /// Which trains run along it, on a railway.
+    trains: ow_built::Trains,
 }
 
 /// A part of a way that is on a bridge.
@@ -971,6 +975,10 @@ pub struct Summary {
     pub tram_stops: usize,
     /// Platforms beside their tracks.
     pub platforms: usize,
+    /// Places where trains with people stop.
+    pub train_stops: usize,
+    /// Gates of level crossings.
+    pub crossing_gates: usize,
     /// Small things the source knows to stand along the streets.
     pub standing: usize,
     /// How many flagpoles were put up.
@@ -1013,6 +1021,10 @@ pub struct City<'a> {
     is_graded: bool,
     /// Where trams stop, and beside what.
     trams: trams::Trams,
+    /// Where trains stop, and beside what.
+    trains: trams::Trams,
+    /// What the region says of its railways.
+    rails: Vec<crate::region::RailRule>,
     trees: Vec<Tree>,
     /// Those along the streets.
     street_trees: Vec<Tree>,
@@ -1073,6 +1085,8 @@ impl<'a> City<'a> {
             tunnels: Vec::new(),
             is_graded: false,
             trams: trams::Trams::default(),
+            trains: trams::Trams::default(),
+            rails: Vec::new(),
             trees: Vec::new(),
             street_trees: Vec::new(),
             medians: Vec::new(),
@@ -1165,7 +1179,8 @@ impl<'a> City<'a> {
     /// Adds piers from infrastructure rows. Call before the buildings and
     /// roads, which stand on the decks. A pier becomes a deck on piles.
     pub fn add_infrastructure(&mut self, rows: &[Row]) {
-        self.trams.add(rows);
+        self.trams.add(rows, false);
+        self.trains.add(rows, true);
         let mut piers: Vec<Vec<Position>> = Vec::new();
         for row in rows {
             let of_a_railway =
@@ -1498,6 +1513,11 @@ impl<'a> City<'a> {
                     continue;
                 }
             };
+            let Some(trains) = self.trains_on(kind, primary_name(row).as_deref()) else {
+                self.summary.roads_in_source += lines.len();
+                self.summary.roads_left_out += lines.len();
+                continue;
+            };
             let backwards = is_closed_to(row, "forward");
             let one_way = (backwards || is_closed_to(row, "backward"))
                 && !matches!(kind, RoadKind::Rail | RoadKind::Path);
@@ -1585,6 +1605,7 @@ impl<'a> City<'a> {
                     on_pier,
                     one_way,
                     bridges,
+                    trains,
                 };
                 if tunnels.is_empty() {
                     if is_mall && !way.on_pier && way.bridges.is_empty() {
@@ -1613,6 +1634,8 @@ impl<'a> City<'a> {
         self.summary.roads = self.ways.len() + self.under.len();
         self.join_railways();
         self.run_trams();
+        self.run_trains();
+        self.bridge_dips();
         self.raise_bridges();
         self.lay_boardwalks();
         self.lift_railways();
@@ -1911,7 +1934,9 @@ impl<'a> City<'a> {
                         .flatten()
                         .find(|next| {
                             tracks.get(next).is_some_and(|next| {
-                                next.width_m == track.width_m && next.on_pier == track.on_pier
+                                next.width_m == track.width_m
+                                    && next.on_pier == track.on_pier
+                                    && next.trains == track.trains
                             })
                         })
                         .and_then(|next| tracks.remove(next));
@@ -3146,6 +3171,7 @@ impl<'a> City<'a> {
                     width_m: way.width_m,
                     kind: way.kind,
                     one_way: way.one_way,
+                    trains: way.trains,
                     bridges: bridges_of(&piece),
                 });
             }
@@ -3400,6 +3426,7 @@ mod tests {
             points: vec![(-118.5, 34.00), (-118.5, 34.10)],
             name: None,
             on_pier: false,
+            trains: ow_built::Trains::None,
             one_way: false,
             bridges: Vec::new(),
         };
@@ -3880,6 +3907,7 @@ mod tests {
                 points: points.to_vec(),
                 name: None,
                 on_pier: false,
+                trains: ow_built::Trains::None,
                 one_way: true,
                 bridges: vec![span(0, 30.0, 38.0), span(1, 38.0, 30.0)],
             }

@@ -975,17 +975,18 @@ mod tests {
         check_onlookers, check_orchard, check_paddleboard, check_parking, check_parts, check_pass,
         check_patrol, check_pet, check_pets, check_phone, check_pile, check_play, check_pool,
         check_poor_lines, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
-        check_refresh, check_refuel, check_rejoin, check_rescue, check_rescuers, check_rewind,
-        check_riders, check_rip, check_roadside, check_round, check_sail, check_sandcastle,
-        check_scooter, check_seaplane, check_search, check_session, check_shared, check_shove,
-        check_skateboard, check_skunks, check_slide, check_snakes, check_solid, check_sound,
-        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_stations,
-        check_street_things, check_strike, check_stuck, check_sub, check_surf, check_surge,
-        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
-        check_tow_in, check_town, check_train, check_tram, check_tram_riders, check_truck,
-        check_tunnel, check_visits, check_voice, check_voice_across, check_volley, check_walls,
-        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
-        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
+        check_railway, check_refresh, check_refuel, check_rejoin, check_rescue, check_rescuers,
+        check_rewind, check_riders, check_rip, check_roadside, check_round, check_sail,
+        check_sandcastle, check_scooter, check_seaplane, check_search, check_session, check_shared,
+        check_shove, check_skateboard, check_skunks, check_slide, check_snakes, check_solid,
+        check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
+        check_stations, check_street_things, check_strike, check_stuck, check_sub, check_surf,
+        check_surge, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
+        check_tow, check_tow_in, check_town, check_train, check_tram, check_tram_driver,
+        check_tram_riders, check_truck, check_tunnel, check_visits, check_voice,
+        check_voice_across, check_volley, check_walls, check_warmth, check_water_main, check_waves,
+        check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
+        check_yard_sale, check_yards,
     };
 
     #[test]
@@ -2067,6 +2068,18 @@ mod tests {
     fn a_tram_takes_a_player_to_the_next_stop_on_avian() {
         let report = check_tram(Box::new(AvianPhysics::new())).unwrap();
         assert!(report.rode_m > 200.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_drives_a_tram() {
+        let (top_speed_m_s, _) = check_tram_driver(Box::new(AvianPhysics::new())).unwrap();
+        assert!(top_speed_m_s > 3.0, "{top_speed_m_s}");
+    }
+
+    #[test]
+    fn a_train_is_ridden_and_driven() {
+        let report = check_railway(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.rode_m > 300.0 && report.drove_m > 90.0, "{report:?}");
     }
 
     #[test]

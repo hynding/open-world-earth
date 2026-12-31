@@ -1,6 +1,6 @@
 //! The region file: everything the pipeline needs to know about a region.
 
-use ow_built::{Style, TreeSpecies};
+use ow_built::{Style, Trains, TreeSpecies};
 use ow_geo::GeoRect;
 use std::fmt;
 
@@ -106,6 +106,42 @@ impl TreeMix {
     }
 }
 
+/// What a region file says of the railways whose name has some words in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RailRule {
+    /// The words.
+    pub named: String,
+    /// Which trains run on them; `None` for one that is only planned or is under the ground,
+    /// which is left out.
+    pub trains: Option<Trains>,
+}
+
+impl RailRule {
+    /// Reads what follows one of the keys `trains-on` and `no-track`. The first has a colon
+    /// and what runs there after the words.
+    fn parse(key: &str, rest: &str) -> Result<Self, String> {
+        let (named, trains) = if key == "no-track" {
+            (rest, None)
+        } else {
+            let (named, what) = rest
+                .split_once(':')
+                .ok_or("trains-on needs the name of a railway and a colon")?;
+            let trains = match what.trim() {
+                "passengers" => Trains::Passengers,
+                "freight" => Trains::Freight,
+                "none" => Trains::None,
+                _ => return Err("trains are passengers, freight or none".into()),
+            };
+            (named, Some(trains))
+        };
+        let named = named.trim().to_owned();
+        if named.is_empty() {
+            return Err(format!("{key} needs the name of a railway"));
+        }
+        Ok(Self { named, trains })
+    }
+}
+
 /// Where a mix holds, and what it is of with the share of each.
 type Shares<T> = (Option<GeoRect>, Vec<(T, f64)>);
 
@@ -168,6 +204,8 @@ pub struct Region {
     pub styles: Vec<StyleMix>,
     /// Which trees are planted where. The first that holds counts.
     pub trees: Vec<TreeMix>,
+    /// What runs on which railway. The first whose words a railway's name has counts.
+    pub rails: Vec<RailRule>,
 }
 
 /// Why a region file could not be read.
@@ -194,7 +232,7 @@ impl Region {
         let (mut elevation, mut imagery, mut global_elevation, mut built) =
             (None, Vec::new(), None, None);
         let (mut world, mut land_cover) = (None, None);
-        let (mut styles, mut trees) = (Vec::new(), Vec::new());
+        let (mut styles, mut trees, mut rails) = (Vec::new(), Vec::new(), Vec::new());
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -262,6 +300,10 @@ impl Region {
                     let mix = TreeMix::parse(key, rest);
                     trees.push(mix.map_err(|message| fail(&message))?);
                 }
+                "trains-on" | "no-track" => {
+                    let rule = RailRule::parse(key, rest);
+                    rails.push(rule.map_err(|message| fail(&message))?);
+                }
                 "world" => world = Some(source()?),
                 "land-cover" => land_cover = Some(source()?),
                 _ => return Err(fail("unknown key")),
@@ -288,6 +330,7 @@ impl Region {
             land_cover,
             styles,
             trees,
+            rails,
         })
     }
 }
@@ -372,6 +415,18 @@ mod tests {
         assert!(boxed.trees[0].holds_at((-118.45, 34.05)));
         assert!(!boxed.trees[0].holds_at((-118.55, 34.05)));
         for bad in ["trees-on Ocean Avenue olive 1", "street-trees oak 1"] {
+            assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_region_says_what_runs_on_its_railways() {
+        let read = |line: &str| Region::parse(&format!("{line}\n{FILE}"));
+        let first = read("trains-on Coast Line: passengers\nno-track Line of 2030").unwrap();
+        assert_eq!(first.rails[0].named, "Coast Line");
+        assert_eq!(first.rails[0].trains, Some(Trains::Passengers));
+        assert_eq!(first.rails[1].trains, None);
+        for bad in ["trains-on Coast Line", "trains-on X: ghosts", "no-track"] {
             assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
         }
     }

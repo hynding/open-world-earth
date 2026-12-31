@@ -82,6 +82,25 @@ garden-trees -118.5160 34.0225 -118.5071 34.0285 mexican-fan-palm 45 canary-isla
 garden-trees -118.517 34.031 -118.504 34.052 blue-gum 45 western-sycamore 25 coast-live-oak 30
 garden-trees tree 24 orange-tree 13 olive 9 coast-live-oak 9 italian-cypress 9 jacaranda 6 mexican-fan-palm 6 queen-palm 6 canary-island-pine 5 southern-magnolia 4 blue-gum 4 deodar-cedar 3 western-sycamore 2
 
+# Which railways trains run on, by what the map has in their names; the first line that fits
+# counts. The map draws lines that are only planned, and those under the ground, as it does the
+# rest: those are left out. No train could be seen there in the winter this map shows.
+no-track California High Speed Rail
+no-track Southeast Gateway Line
+no-track Purple Line Extension
+no-track South Bay Metro C Line Extention
+no-track East San Fernando Valley Transit Corridor
+no-track Los Angeles Streetcar
+no-track Inglewood Transit Connector
+no-track Link Union Station
+no-track Lone Hill Avenue to White Avenue
+no-track Phase 2B to Montclair
+no-track Pomona to Montclair
+no-track Arts District Station
+no-track Metro B Line
+no-track Metro D Line
+# Nothing but the trams of the E Line, which the map's stops tell of, runs in this region.
+
 # Names and borders of the whole world, from release 5.1.2 of Natural Earth.
 world natural-earth v5.1.2
 # The colour of all land from afar.
