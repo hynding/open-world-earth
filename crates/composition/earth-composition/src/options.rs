@@ -846,6 +846,7 @@ impl EarthOptions {
                 }
             },
             fireworks_from: self.city.then(crate::places::fireworks_from),
+            air_show_at: self.city.then(crate::places::air_show_at),
             air_routes: if self.city {
                 crate::places::air_routes()
             } else {

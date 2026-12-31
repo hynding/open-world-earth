@@ -4,7 +4,7 @@ use ow_assembly::WheelShape;
 use ow_geo::{Geodetic, LocalFrame};
 use ow_math::DVec3;
 use ow_runtime::PlacedWheel;
-use ow_runtime::earth::{CameraPose, Newcomers, Outing, Tour, TourStop};
+use ow_runtime::earth::{CameraPose, Newcomers, Outing, ShowSite, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{
     COURT_KEPT_CLEAR_M, CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope,
@@ -280,6 +280,20 @@ const BARGE_DECK_M: f64 = 2.0;
 /// Where fireworks are let off from on the nights that have them.
 pub fn fireworks_from() -> Geodetic {
     Geodetic::from_degrees(BARGE_AT_DEG.0, BARGE_AT_DEG.1, BARGE_DECK_M)
+}
+
+/// The middle of the way of an air show, in degrees north and east: some 550 metres off the
+/// beach beside the pier, and which way is out to sea from there, in degrees clockwise from
+/// north.
+const AIR_SHOW_AT_DEG: (f64, f64) = (34.005_9, -118.501_7);
+const AIR_SHOW_SEAWARD_DEG: f64 = 230.0;
+
+/// Where aeroplanes show figures over the sea on the days that have an air show.
+pub fn air_show_at() -> ShowSite {
+    ShowSite {
+        middle: Geodetic::from_degrees(AIR_SHOW_AT_DEG.0, AIR_SHOW_AT_DEG.1, 0.0),
+        seaward_rad: AIR_SHOW_SEAWARD_DEG.to_radians(),
+    }
 }
 
 /// A place on a way through the air: degrees north and east, and metres up.
