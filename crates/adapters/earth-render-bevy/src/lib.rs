@@ -29,6 +29,7 @@ mod rumble;
 mod sea_clock;
 mod shared;
 mod sharpness;
+mod shimmer;
 mod sky;
 mod skymirror;
 mod smoothing;

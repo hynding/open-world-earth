@@ -14,6 +14,8 @@ mod decode;
 mod ears;
 mod limit;
 mod muffle;
+#[cfg(target_arch = "wasm32")]
+mod page;
 mod stream;
 mod tape;
 
@@ -25,7 +27,7 @@ use kira::effect::reverb::{ReverbBuilder, ReverbHandle};
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::sound::{PlaybackState, SoundData};
 use kira::track::{MainTrackBuilder, SendTrackBuilder, SendTrackHandle, TrackBuilder, TrackHandle};
-use kira::{AudioManager, AudioManagerSettings, Capacities, Decibels, DefaultBackend, Mix, Tween};
+use kira::{AudioManager, AudioManagerSettings, Capacities, Decibels, Mix, Tween};
 use limit::Limit;
 use muffle::ClearBelow;
 use ow_math::{DVec3, Transform, Vec3};
@@ -37,6 +39,12 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 use stream::{LiveSound, Tap};
 use tape::Tape;
+
+/// What carries the sound of the game to the machine it runs on.
+#[cfg(not(target_arch = "wasm32"))]
+type Speaker = kira::DefaultBackend;
+#[cfg(target_arch = "wasm32")]
+type Speaker = page::Page;
 
 /// The most sounds that play at once. One more stops the oldest that is
 /// not looping.
@@ -156,6 +164,8 @@ struct Mixer<B: Backend> {
     listener_velocity: Vec3,
     bus_gains: [f32; 5],
     ears: Ears,
+    /// Whether the device plays what it is given now.
+    is_awake: fn() -> bool,
     /// What walls give back of every voice, when there is a device.
     echo: Option<(SendTrackHandle, ReverbHandle)>,
 }
@@ -206,6 +216,7 @@ impl<B: Backend> Mixer<B> {
             next_id: 1,
             listener: Transform::default(),
             listener_velocity: Vec3::ZERO,
+            is_awake: || true,
             echo: None,
             bus_gains: [1.0; 5],
         }
@@ -412,7 +423,15 @@ where
         if !self.make_room() {
             return Err(AudioError::NoDevice);
         }
-        let (playing, track) = match self.play_on_track(data, &desc)? {
+        // What is played to a device that sleeps would all be heard at once when it wakes. By then
+        // it is long over, unless it has no end.
+        let is_missed = !desc.looped && !(self.is_awake)();
+        let begun = if is_missed {
+            None
+        } else {
+            self.play_on_track(data, &desc)?
+        };
+        let (playing, track) = match begun {
             Some((handle, track, clear)) => (Playing::Loaded(handle), Some((track, clear))),
             None => (Playing::Nowhere, None),
         };
@@ -651,7 +670,7 @@ through_its_mixer!(KiraAudio, 0);
 through_its_mixer!(Taped, mixer);
 
 /// Sound through Kira and the machine's audio device.
-pub struct KiraAudio(Mixer<DefaultBackend>);
+pub struct KiraAudio(Mixer<Speaker>);
 
 impl Default for KiraAudio {
     fn default() -> Self {
@@ -662,8 +681,16 @@ impl Default for KiraAudio {
 impl KiraAudio {
     /// Opens the default audio device. If there is none the adapter is
     /// still usable and plays nothing; see [`KiraAudio::is_audible`].
+    ///
+    /// A browser lets its page be heard from the player's first press on.
     pub fn new() -> Self {
-        Self(Mixer::open(Default::default()))
+        let mixer = Mixer::open(Default::default());
+        #[cfg(target_arch = "wasm32")]
+        let mixer = Mixer {
+            is_awake: page::is_awake,
+            ..mixer
+        };
+        Self(mixer)
     }
 
     /// True when an audio device was opened.
@@ -757,6 +784,23 @@ mod tests {
             assert!((hz - 440.0).abs() < 5.0, "{hz} Hz");
             assert_eq!(mixer.active_voices(), 0);
         }
+    }
+
+    #[test]
+    fn what_ends_is_not_kept_for_when_a_sleeping_device_wakes() {
+        let mut mixer = mock();
+        mixer.is_awake = || false;
+        let sound = mixer.load_sound(&tone()).unwrap();
+        for _ in 0..3 {
+            mixer.play(sound, PlayDesc::default()).unwrap();
+        }
+        assert_eq!(mixer.active_voices(), 0);
+        let goes_on = PlayDesc {
+            looped: true,
+            ..PlayDesc::default()
+        };
+        mixer.play(sound, goes_on).unwrap();
+        assert_eq!(mixer.active_voices(), 1);
     }
 
     #[test]

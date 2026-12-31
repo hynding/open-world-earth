@@ -13,6 +13,10 @@ ow-port-audio.workspace = true
 kira.workspace = true
 symphonia.workspace = true
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+
 [dev-dependencies]
 ow-conformance.workspace = true
 
