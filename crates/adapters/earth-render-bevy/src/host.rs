@@ -1,6 +1,7 @@
 //! The host port: Bevy's application and frame loop.
 
 use crate::apply::{Mirror, apply_commands};
+use crate::boxes::BoxesPlugin;
 use crate::capture::{CaptureState, capture_frame};
 use crate::config::BevyHostConfig;
 
@@ -30,7 +31,7 @@ use bevy::render::settings::WgpuFeatures;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowResolution};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformError, Viewport};
-use ow_port_render::RenderCapabilities;
+use ow_port_render::{BlockFormat, RenderCapabilities};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -132,6 +133,13 @@ fn probe_renderer(
         mesh_shaders: features.contains(WgpuFeatures::EXPERIMENTAL_MESH_SHADER),
         compute_shaders: limits.max_compute_workgroups_per_dimension > 0,
         light_masks: clustered_decals_are_usable(&device, &adapter),
+        block_pictures: if features.contains(WgpuFeatures::TEXTURE_COMPRESSION_BC) {
+            Some(BlockFormat::Bc1)
+        } else if features.contains(WgpuFeatures::TEXTURE_COMPRESSION_ETC2) {
+            Some(BlockFormat::Etc2)
+        } else {
+            None
+        },
         max_texture_size: limits.max_texture_dimension_2d,
         graphics_memory_bytes: None,
         low_power_device: low_power,
@@ -212,6 +220,7 @@ impl HostPort for BevyHost {
         let mut app = App::new();
         app.add_plugins(plugins)
             .add_plugins(LetteringPlugin)
+            .add_plugins(BoxesPlugin)
             .add_plugins(WaterPlugin)
             .add_plugins(SmoothingPlugin)
             .add_plugins(GrainPlugin)

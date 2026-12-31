@@ -65,6 +65,10 @@
 #      a server is started with an address made for it, and two desktop
 #      clients and a browser tab join it by that address. One player and
 #      the tab speak, and each must be heard by the other two.
+#  12. Memory: a player stands on five busy streets with what a browser
+#      tab may keep in memory, and nothing drawn. The tiles must fit, and
+#      the town must not be as coarse as it can get: then a new detail has
+#      no room left.
 #
 #   ci/gate.sh             every part
 #   ci/gate.sh desktop     only the desktop client
@@ -91,6 +95,8 @@
 #                          players on desktop and in a browser
 #   ci/gate.sh secure      only an encrypted session with voices, on desktop
 #                          and in a browser
+#   ci/gate.sh memory      only what busy streets take of a browser tab's
+#                          memory; two minutes, with no browser needed
 #
 # Needs a tileset in data/tiles (or the folder named by TILES); build one
 # with: cargo run --release -p earth-pipeline -- build --region regions/santa-monica-palisades.region
@@ -102,7 +108,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=ci/out
 part="${1:-all}"
-case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure]" >&2; exit 2 ;; esac
+case "$part" in all|desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure|memory) ;; *) echo "usage: ci/gate.sh [desktop|browser|server|play|living|damage|events|together|scale|servers|crossings|greater|secure|memory]" >&2; exit 2 ;; esac
 wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 tiles="${TILES:-data/tiles}"
 mkdir -p "$out"
@@ -614,6 +620,12 @@ said play-build 'play: a player put up a floor at' 'play: a player put up a wall
 play play-wish "on foot" --play 34.072150,-118.442550,0 --frame-seconds 0.1 --frames 105 \
     --weather clear --rule time.fixed_hour=11 --script '100:e'
 said play-wish 'play: a player tossed a coin into a fountain at'
+# The player gets out of the car at a parking meter, walks round to it and pays for an hour.
+play play-meter "on foot" --play 34.017256,-118.496134,136 --frame-seconds 0.1 --frames 205 \
+    --weather clear --rule time.fixed_hour=12 --rule traffic.density=0 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 140:e
+              144:+w 157:-w 157:+d 172:-d 172:+s 185:-s 188:e'
+said play-meter 'play: a player paid $2.00 at a parking meter'
 # In January the player picks two oranges from a tree in a front garden.
 play play-orange "on foot" --play 34.023917,-118.491298,0 --time 2024-01-20T19:00Z \
     --frame-seconds 0.1 --frames 118 --weather clear --script '100:e 110:e'
@@ -1531,6 +1543,13 @@ play play-gym "on foot" --play 34.017887,-118.490265,-45 --weather clear --frame
     --script '100:+w 118:-w 125:+d 132:-d 145:e 155:1'
 said play-gym 'play: a player paid \$12.00 at a gym'
 
+step "events: asking people things in a library"
+# Somebody who sits reading there is asked what goes on, then where the pier is in the player's own words.
+play play-asking "on foot" --play 34.014552,-118.463460,-36 --weather clear --frame-seconds 0.1 \
+    --frames 260 --rule time.fixed_hour=12 --rule traffic.density=0 \
+    --script '100:+w 125:-w 140:e 150:3 160:3 170:8 180:p 183:i 186:e 189:r 195:enter'
+said play-asking 'play: a player says something to somebody in their own words'
+
 step "events: a coin telescope"
 # At the end of the pier a dollar opens the telescope, and moving steps back from it.
 play play-telescope "on foot" --play telescope --weather clear --frame-seconds 0.1 \
@@ -1555,6 +1574,14 @@ said play-binoculars 'play: a player looks through binoculars'
 play play-ball "on foot" --play street $alone --carry tennis-ball --frames 300 \
     --script '100:+s 111:-s 111:+a 117:-a 120:e 130:+w 170:-w 190:r'
 said play-ball 'play: the dog brought back what its owner threw'
+
+step "events: pets of several kinds"
+# The player lets a cat, a rabbit and a parrot out of their carriers one after another and walks up the street with
+# all of them.
+play play-pets "on foot" --play street $alone --carry shelter-cat,shelter-rabbit,shelter-parrot,pet-whistle \
+    --frames 200 --script '80:i 84:1 88:1 92:1 96:i 110:+w 150:-w 180:i 184:1'
+said play-pets 'play: a player adopted a cat' 'play: a player adopted a rabbit' 'play: a player adopted a parrot' \
+    'play: a player whistled for their pets, and 3 heed it'
 
 step "events: a game of chess"
 # On the beach by the pier the player walks up to a table and sits down where somebody waits for a game, moves the
@@ -2482,6 +2509,42 @@ if grep '^\[\(warning\|error\)\]' "$out"/secure-edge-*.log >&2; then
     exit 1
 fi
 echo "  Ben on East: $(grep -o 'session: speaking nearby.*' "$out/secure-edge-Ben.log" | head -n 1)"
+fi
+
+if wanted memory; then
+# How coarse the town may get on a busy street in a browser, as the client says it. At 6.00 it
+# has nothing left to leave out, and tiles then go over what is allowed.
+MEMORY_COARSEST=6.00
+step "memory: busy streets with what a browser tab may keep"
+# Stands a player at the place $2, named $1, as in a browser tab.
+in_a_tab() {
+    local log="$out/memory-$1.log" settled used allowed coarse
+    timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --as-a-tab \
+        --quality medium --frames 1500 --play "$2" --weather clear > "$log" 2>&1 || {
+        echo "memory at $1: the client failed; its log is $log" >&2
+        return 1
+    }
+    settled="$(grep 'terrain settled after' "$log" | head -n 1 || true)"
+    read -r used allowed <<< "$(sed -n 's/.*tile memory \([0-9]*\) MB of \([0-9]*\) MB allowed.*/\1 \2/p' <<< "$settled")" || true
+    # It says nothing of detail that need not be reduced.
+    coarse="$(sed -n 's/.*detail reduced to fit.* built x\([0-9.]*\).*/\1/p' <<< "$settled")"
+    coarse="${coarse:-1.00}"
+    if [ -z "$used" ]; then
+        echo "memory at $1: the streets never settled; the log is $log" >&2
+        return 1
+    fi
+    if [ "$used" -gt "$allowed" ] || awk -v c="$coarse" -v m="$MEMORY_COARSEST" 'BEGIN { exit !(c >= m) }'; then
+        echo "memory at $1: tiles use $used MB of $allowed MB, with the town drawn $coarse times as coarse as asked;" >&2
+        echo "what weighs most is in the line 'built detail drawn' of $log" >&2
+        return 1
+    fi
+    echo "  $1: $used MB of $allowed MB, the town at x$coarse"
+}
+in_a_tab wilshire 34.0245,-118.4935,45
+in_a_tab street street
+in_a_tab spanish-street 34.035881,-118.501341,46
+in_a_tab san-vicente 34.045188,-118.497135,227
+in_a_tab craftsman-street 34.009716,-118.484379,51
 fi
 
 printf '\nGate passed (%s). Evidence is in %s.\n' "$part" "$out"

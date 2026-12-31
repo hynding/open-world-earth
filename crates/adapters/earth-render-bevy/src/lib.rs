@@ -11,6 +11,7 @@
 //! store at the end of the same frame.
 
 mod apply;
+mod boxes;
 mod capture;
 mod config;
 mod film;

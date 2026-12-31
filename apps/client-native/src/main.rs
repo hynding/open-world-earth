@@ -33,7 +33,7 @@ use options::Options;
 use ow_null::{HeadlessHost, InlineTasks, NullAudio, NullPlatform, NullRender, NullUi};
 use ow_port_audio::AudioPort;
 use ow_port_geodata::GeodataPort;
-use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformPort};
+use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformCapabilities, PlatformPort};
 use ow_port_render::RenderPort;
 use ow_port_task::TaskPort;
 use ow_port_telemetry::{Severity, TelemetryPort};
@@ -252,6 +252,10 @@ fn main() -> ExitCode {
     let in_step = !keeps_time
         && (options.headless || options.thin_renderer || options.capture_path.is_some());
     let settings = options.settings_folder();
+    let device = PlatformCapabilities {
+        browser: options.as_a_tab,
+        ..probe()
+    };
     let Front {
         host,
         render,
@@ -275,7 +279,12 @@ fn main() -> ExitCode {
         Front {
             host,
             render: Box::new(NullRender::new()),
-            platform: Box::new(NullPlatform::new()),
+            platform: if options.as_a_tab {
+                let (width_px, height_px) = (options.width_px, options.height_px);
+                Box::new(StillPlatform::new(device, width_px, height_px))
+            } else {
+                Box::new(NullPlatform::new())
+            },
             ui: Box::new(NullUi::new()),
             audio: Box::new(NullAudio::new()),
         }
@@ -294,7 +303,7 @@ fn main() -> ExitCode {
             host: Box::new(host),
             render: Box::new(render),
             platform: Box::new(StillPlatform::new(
-                probe(),
+                device,
                 options.width_px,
                 options.height_px,
             )),
@@ -302,7 +311,7 @@ fn main() -> ExitCode {
             audio: Box::new(NullAudio::new()),
         }
     } else {
-        let mut config = BevyHostConfig::new("Open World Earth", probe());
+        let mut config = BevyHostConfig::new("Open World Earth", device);
         config.width_px = options.width_px;
         config.height_px = options.height_px;
         config.pictures = Some(options.pictures.clone().into());
