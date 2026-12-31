@@ -162,7 +162,7 @@ fn dappled(at: vec2<f32>, deep: f32, pixel: f32) -> f32 {
 
 // How much sooner than other patches the stones in a bluff are lost: their relief is as fine
 // as a few pixels from some metres away, and glitters.
-const STONES_LOST: f32 = 3.0;
+const STONES_LOST: f32 = 6.0;
 
 struct Bluff {
     color: vec3<f32>,
