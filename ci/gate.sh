@@ -1300,8 +1300,8 @@ echo "  $(grep -o 'a car at .* broke through.*' "$out/native-play-breach.log")"
 step "damage: a car knocks a hydrant off, and water shoots up out of the pipe"
 # A hydrant on the kerb of a street in the Palisades, with no parked cars before it. The car goes over it, stops and backs up
 # until the water is before it.
-play play-hydrant "driving" --play 34.038461,-118.537214,10 --rule traffic.parked_share=0 --frame-seconds 0.1 --frames 222 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 175:-w 175:+s 210:-s 210:+space'
+play play-hydrant "driving" --play 34.038461,-118.537214,10 --rule traffic.parked_share=0 --frame-seconds 0.1 --frames 229 \
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 138:+a 140:-a 182:-w 182:+s 217:-s 217:+space'
 said play-hydrant 'play: a car at [0-9]* m/s brought down a [0-9]* m hydrant' \
     'play: water shoots out of a broken hydrant'
 echo "  $(grep -o 'a car at .* brought down.*hydrant.*' "$out/native-play-hydrant.log")"
@@ -1416,7 +1416,7 @@ step "events: a crash with a car in traffic"
 # Into the car, up to speed along Wilshire Boulevard, and off the
 # throttle: the car runs into the traffic ahead.
 play play-collide "driving" --play street --frame-seconds 0.1 --frames 405 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 190:-w'
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 150:+w 220:-w'
 said play-collide 'play: a car ran into a car in traffic at [0-9]* m/s, which ' \
     'play: someone called the police about a player, who was warned'
 echo "  $(grep -o 'a car ran into.*' "$out/native-play-collide.log")"
