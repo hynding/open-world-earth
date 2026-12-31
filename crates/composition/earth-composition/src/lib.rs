@@ -729,10 +729,7 @@ pub fn replay_session(
     server.add_module(Box::new(PlayServer::replaying(
         &recording,
         BUILD,
-        places::big_wheels(),
-        places::volleyball_courts(),
-        earth_landmarks::landmarks(),
-        missions::shipped_missions(),
+        |config| options::place_world(config, true),
     )?));
     for _ in 0..recording.ticks.len() {
         server.tick();
