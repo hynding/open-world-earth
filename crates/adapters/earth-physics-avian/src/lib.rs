@@ -976,16 +976,17 @@ mod tests {
         check_patrol, check_pet, check_pets, check_phone, check_pile, check_play, check_pool,
         check_poor_lines, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
         check_refresh, check_refuel, check_rejoin, check_rescue, check_rescuers, check_rewind,
-        check_riders, check_rip, check_roadside, check_round, check_sail, check_sandcastle,
-        check_scooter, check_seaplane, check_search, check_session, check_shared, check_shove,
-        check_skateboard, check_skunks, check_slide, check_snakes, check_solid, check_sound,
-        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_stations,
-        check_street_things, check_strike, check_stuck, check_sub, check_surf, check_surge,
-        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
-        check_tow_in, check_town, check_train, check_tram, check_tram_riders, check_truck,
-        check_tunnel, check_visits, check_voice, check_voice_across, check_volley, check_walls,
-        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
-        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
+        check_riders, check_rip, check_roadside, check_rope_crew, check_round, check_sail,
+        check_sandcastle, check_scooter, check_seaplane, check_search, check_session, check_shared,
+        check_shove, check_skateboard, check_skunks, check_slide, check_snakes, check_solid,
+        check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
+        check_stations, check_street_things, check_strike, check_struck_neighbour, check_stuck,
+        check_stuck_lift, check_sub, check_surf, check_surge, check_swim_lead, check_theft,
+        check_thicket, check_tide, check_together, check_tow, check_tow_in, check_town,
+        check_train, check_tram, check_tram_riders, check_truck, check_tunnel, check_visits,
+        check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
+        check_waves, check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
+        check_yard_sale, check_yards,
     };
 
     #[test]
@@ -1264,6 +1265,21 @@ mod tests {
     #[test]
     fn players_bring_others_in_with_a_boat_and_a_helicopter() {
         check_rescuers(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_crew_with_ropes_brings_people_up_a_cliff() {
+        check_rope_crew(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_wing_that_falls_strikes_the_building_beside_it() {
+        check_struck_neighbour(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn whoever_rings_in_a_stuck_lift_is_helped() {
+        check_stuck_lift(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]
