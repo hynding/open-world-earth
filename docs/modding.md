@@ -110,7 +110,7 @@ colour that is yours to choose:
   `shopping-bag`, `first-aid-kit`, `towel`
 - To play with: `tennis-ball`, `basketball`, `volleyball`, `beach-ball`
 - From the street: `bench`, `litter-bin`, `hydrant`, `letter-box`,
-  `parking-meter`, `bus-shelter`, `stop-sign`, `bus-stop`,
+  `parking-meter`, `bus-shelter`, `stop-sign`, `give-way-sign`, `bus-stop`,
   `drinking-fountain`, `bicycle-stand`, `fuel-pump`, `bollard`,
   `vending-machine`, `information-board`, `picnic-table`
 - From homes: `bed`, `wardrobe`, `kitchen`, `dining-table`, `couch`,
@@ -281,7 +281,7 @@ bench in hand, and that is the easy way to get them.
 `without KIND LATITUDE LONGITUDE` takes away what stands there, to within 15 cm. Kinds are
 `building`, `tree`, `street-light`, `fence` (also for a wall or a hedge), and the things along
 streets: `bench`, `litter-bin`, `hydrant`, `letter-box`, `parking-meter`, `bus-shelter`,
-`stop-sign`, `bus-stop`, `drinking-fountain`, `bicycle-stand`, `gas-pump`, `flagpole`,
+`stop-sign`, `give-way-sign`, `bus-stop`, `drinking-fountain`, `bicycle-stand`, `gas-pump`, `flagpole`,
 `bollard`, `vending-machine`, `information-board`, `picnic-table`, `cafe-table`, `flower-box`,
 `newspaper-boxes`, `utility-box`, `recycling-bins`, `street-clock` and `little-library`.
 

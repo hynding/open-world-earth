@@ -68,7 +68,10 @@ impl Stretch {
 
 /// Whether a road is one half of a wide street, for all it says of itself.
 fn is_half(way: &Way) -> bool {
-    way.one_way && !way.on_pier && matches!(way.kind, RoadKind::Major | RoadKind::Minor)
+    way.one_way
+        && way.round.is_none()
+        && !way.on_pier
+        && matches!(way.kind, RoadKind::Major | RoadKind::Minor)
 }
 
 /// The cells within some metres of a place.
@@ -287,6 +290,11 @@ impl City<'_> {
         tiles: &mut BTreeMap<TileId, BuiltTile>,
         tile_of: &dyn Fn(Position) -> TileId,
     ) {
+        for (middle, area) in self.laid_islands() {
+            if let Some(tile) = tiles.get_mut(&tile_of(middle)) {
+                tile.areas.push(area);
+            }
+        }
         for corners in &self.medians {
             let sum = corners
                 .iter()
@@ -336,6 +344,7 @@ mod tests {
         let mut road = |from: Plan, to: Plan, one_way: bool| {
             let points = [from, to].map(|at| city.metric.position(at)).to_vec();
             city.ways.push(Way {
+                round: None,
                 kind: RoadKind::Minor,
                 width_m: 8.0,
                 points,

@@ -298,6 +298,7 @@ impl City<'_> {
                 let Some(wide_m) = width_m else { continue };
                 for line in strips(&line, wide_m) {
                     laid.push(Way {
+                        round: None,
                         kind: RoadKind::Path,
                         width_m: STRIP_M as f32,
                         points: line.iter().map(|p| self.metric.position(*p)).collect(),
