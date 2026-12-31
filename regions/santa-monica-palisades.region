@@ -122,6 +122,20 @@ no-track Metro B Line
 no-track Metro D Line
 # Nothing but the trams of the E Line, which the map's stops tell of, runs in this region.
 
+# The fire stations, each with its number, latitude and longitude, as Overture's places of the
+# same release have them. The building there gets two bays for its engines. Their names and
+# kinds in the source are not always right, so they are written out here.
+fire-station 1 34.019282 -118.492851
+fire-station 2 34.006636 -118.483774
+fire-station 3 34.028942 -118.482462
+fire-station 5 34.014469 -118.456741
+fire-station 19 34.058370 -118.479451
+fire-station 23 34.042251 -118.554317
+fire-station 37 34.059729 -118.449080
+fire-station 59 34.036687 -118.444473
+fire-station 63 33.991203 -118.459323
+fire-station 69 34.044921 -118.522589
+
 # Names and borders of the whole world, from release 5.1.2 of Natural Earth.
 world natural-earth v5.1.2
 # The colour of all land from afar.

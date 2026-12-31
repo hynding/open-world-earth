@@ -638,6 +638,8 @@ enum Wanted {
     Shop(ShopKind),
     /// A hall, with its building if that is known.
     Hall(Hall, Option<usize>),
+    /// A fire station, in the same way, with its number.
+    Fire(Option<usize>, Option<u32>),
 }
 
 /// The distance from a point to a stretch between two others, in metres,
@@ -1026,6 +1028,7 @@ pub struct City<'a> {
     trains: trams::Trams,
     /// What the region says of its railways.
     rails: Vec<crate::region::RailRule>,
+    fire_stations: Vec<crate::region::FireStation>,
     trees: Vec<Tree>,
     /// Those along the streets.
     street_trees: Vec<Tree>,
@@ -1088,6 +1091,7 @@ impl<'a> City<'a> {
             trams: trams::Trams::default(),
             trains: trams::Trams::default(),
             rails: Vec::new(),
+            fire_stations: Vec::new(),
             trees: Vec::new(),
             street_trees: Vec::new(),
             medians: Vec::new(),
@@ -2446,7 +2450,12 @@ impl<'a> City<'a> {
 
         let mut stations = Vec::new();
         let mut taken: BTreeSet<usize> = self.shopfronts.iter().map(|s| s.building).collect();
-        let mut wanted: Vec<(usize, Position, Wanted)> = Vec::new();
+        // Whatever else the source has in a fire station is a part of that.
+        let mut wanted: Vec<(usize, Position, Wanted)> = self
+            .fire_stations
+            .iter()
+            .map(|station| (0, station.place, Wanted::Fire(None, Some(station.number))))
+            .collect();
         for row in rows {
             let Some(Shape::Point(position)) = shape(row) else {
                 continue;
@@ -2465,23 +2474,33 @@ impl<'a> City<'a> {
                     stations.push(position);
                 }
                 self.summary.places_in_source += 1;
-                wanted.push((0, position, Wanted::Shop(kind)));
+                wanted.push((1, position, Wanted::Shop(kind)));
             } else if let Some((rank, hall)) = halls::of_category(category) {
-                wanted.push((rank + 1, position, Wanted::Hall(hall, None)));
+                wanted.push((rank + 2, position, Wanted::Hall(hall, None)));
             }
         }
         // A building says better what it is than a place somewhere in it.
         for (index, hall) in &self.halls {
             if let Some(sited) = self.buildings.get(*index) {
-                wanted.push((1, sited.centre, Wanted::Hall(*hall, Some(*index))));
+                wanted.push(match hall {
+                    Hall::FireStation => (0, sited.centre, Wanted::Fire(Some(*index), None)),
+                    _ => (2, sited.centre, Wanted::Hall(*hall, Some(*index))),
+                });
             }
         }
         wanted.sort_by_key(|(rank, ..)| *rank);
+        let mut fire_stations: Vec<(f64, f64)> = Vec::new();
         for (_, position, what) in wanted {
             let here = self.metric.metres(position);
+            let is_told_again =
+                |at: &(f64, f64)| (at.0 - here.0).hypot(at.1 - here.1) < halls::SAME_STATION_M;
+            if matches!(what, Wanted::Fire(..)) && fire_stations.iter().any(is_told_again) {
+                continue;
+            }
             let (smallest_m2, lowest_m, reach_m) = match what {
                 Wanted::Shop(_) => (SMALLEST_SHOP_M2, LOWEST_SHOP_WALL_M, PLACE_REACH_M),
                 Wanted::Hall(..) => (halls::SMALLEST_M2, halls::LOWEST_WALL_M, halls::REACH_M),
+                Wanted::Fire(..) => (halls::SMALLEST_M2, 0.0, halls::FIRE_REACH_M),
             };
             let may = |index: &usize| {
                 let sited = &self.buildings[*index];
@@ -2494,7 +2513,7 @@ impl<'a> City<'a> {
             // The building it is in, or the nearest wall within reach.
             let mut best: Option<(f64, usize)> = None;
             let own = match what {
-                Wanted::Hall(_, own) => own,
+                Wanted::Hall(_, own) | Wanted::Fire(own, _) => own,
                 Wanted::Shop(_) => None,
             };
             let near = around(cell(here))
@@ -2538,14 +2557,20 @@ impl<'a> City<'a> {
                 let p = footprint[i % footprint.len()];
                 self.metric.metres((p.longitude_deg, p.latitude_deg))
             };
-            let (first, last) = match what {
-                Wanted::Shop(_) => (0.15, 0.85),
-                Wanted::Hall(..) => halls::DOOR_ALONG,
+            let along_of = |wall_m: f64| match what {
+                Wanted::Shop(_) => Some((0.15, 0.85)),
+                Wanted::Hall(..) => Some(halls::DOOR_ALONG),
+                Wanted::Fire(..) => halls::fire_door_along(wall_m),
             };
+            let mut fronts: Vec<(f64, u16, [f64; 2])> = Vec::new();
             let mut door: Option<(f64, u16, f32)> = None;
             for edge in 0..footprint.len() {
                 let (a, b) = (corner(edge), corner(edge + 1));
-                if (a.0 - b.0).hypot(a.1 - b.1) < SHORTEST_DOOR_WALL_M {
+                let wall_m = (a.0 - b.0).hypot(a.1 - b.1);
+                let Some((first, last)) = along_of(wall_m) else {
+                    continue;
+                };
+                if wall_m < SHORTEST_DOOR_WALL_M {
                     continue;
                 }
                 let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
@@ -2554,10 +2579,24 @@ impl<'a> City<'a> {
                     .flatten()
                     .map(|p| (p.0 - middle.0).hypot(p.1 - middle.1) + p.2)
                     .fold(f64::MAX, f64::min);
+                if matches!(what, Wanted::Fire(..)) {
+                    fronts.push((to_street, edge as u16, [first, last]));
+                }
                 if door.is_none_or(|(d, _, _)| to_street < d) {
                     let along = to_stretch(here, a, b).1.clamp(first, last);
                     door = Some((to_street, edge as u16, along as f32));
                 }
+            }
+            if let Wanted::Fire(_, number) = what {
+                let seed = number.unwrap_or(seed_of(position) as u32);
+                if let Some((front, high_m)) = self.fire_front(index, fronts, seed) {
+                    self.buildings[index].building.height_m = high_m;
+                    self.shopfronts.push(front);
+                    self.summary.halls += 1;
+                    fire_stations.push(here);
+                    taken.insert(index);
+                }
+                continue;
             }
             let Some((_, edge, along)) = door else {
                 continue;
@@ -2573,6 +2612,7 @@ impl<'a> City<'a> {
             );
             let building = &self.buildings[index].building;
             let (kind, floor_m) = match what {
+                Wanted::Fire(..) => continue,
                 Wanted::Shop(kind) => (kind.index(), self.shop_floor_m(building, (a, b), at)),
                 Wanted::Hall(hall, _) => {
                     let Some((size, floor_m)) = self.hall_room(hall, building, (a, b), at) else {
@@ -2682,6 +2722,7 @@ impl<'a> City<'a> {
                     .collect(),
             );
         }
+        rings.extend(self.aprons());
         for ring in &rings {
             let cells: Vec<(i64, i64)> = ring
                 .iter()

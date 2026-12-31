@@ -359,6 +359,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             let mut city = City::new(region.bounds, &ground, &scene);
             city.build_in(&region.styles);
             city.run_on(&region.rails);
+            city.call_out_from(&region.fire_stations);
             city.plant_with(&region.trees);
             city.lies_on_graded_ground();
             city.keep_clear_of(&waters);
@@ -672,6 +673,7 @@ fn build_city(
     say("reading places");
     let places = overture.rows(collections::PLACES, &area, &["geometry", "categories"])?;
     city.add_places(&places);
+    city.clear_aprons();
     city.add_flagpoles(&places);
     say("planting trees");
     city.plant_trees();
