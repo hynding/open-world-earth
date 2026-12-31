@@ -1194,6 +1194,28 @@ grep -q 'places: My place is with your places' "$out/challenge-neighbour.log" \
     { echo "a player could not take a place in" >&2; exit 1; }
 echo "  $(sed -n 's/.*places: \(.*\)/\1/p' "$out/challenge-builder.log" "$out/challenge-neighbour.log" | tr '\n' ';')"
 
+step "living world: a player changes what the map has and passes it on"
+# In a street of the map the player takes a tree and puts it down farther along, takes a shop
+# building away, takes that back and does it again, and makes a file of it; then a second
+# player, with nothing kept, takes the file in and has the street changed the same way.
+rm -rf "$out/mover" "$out/visitor" "$out/passed-on"
+passing_in_a_street() {
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --settings "$out/$1" \
+        --challenges "$out/passed-on" --play 34.0195,-118.5005,38 --frame-seconds 0.1 \
+        --rule traffic.density=0 --frames "$2" --script "$3" > "$out/challenge-$1.log" 2>&1
+}
+passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@1017,460 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
+grep -q 'places: my-place.mod is in ' "$out/challenge-mover.log" \
+    && grep -q '^without tree ' "$out/passed-on/my-place.mod" \
+    && grep -q '^tree sweetgum ' "$out/passed-on/my-place.mod" \
+    && grep -q '^without building ' "$out/passed-on/my-place.mod" ||
+    { echo "a player could not change what the map has and share it" >&2; exit 1; }
+passing_in_a_street visitor 100 '60:escape 64:9 68:7 72:2'
+grep -q 'places: My place is with your places' "$out/challenge-visitor.log" \
+    && cmp "$out/passed-on/my-place.mod" "$out/visitor/places/my-place.mod" ||
+    { echo "a player could not take in a place that changes the map" >&2; exit 1; }
+echo "  $(sed -n 's/.*places: \(.*\)/\1/p' "$out/challenge-mover.log" "$out/challenge-visitor.log" | tr '\n' ';')"
+
 step "living world: from the aeroplane to the sea in one run"
 # The first clause of the phase 4 gate, whole: the player runs to the
 # aeroplane at Santa Monica Airport, takes off toward the sea, climbs for
