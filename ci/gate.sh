@@ -1493,6 +1493,19 @@ said play-ambulance 'play: someone was taken ill in the street' \
     'play: an ambulance came to someone taken ill after [0-9]* s'
 echo "  $(grep -o 'an ambulance came to.*' "$out/native-play-ambulance.log")"
 
+step "events: a crew leaves its fire station and backs in again"
+# Without a picture. Somebody is taken ill on the pavement by Fire Station 59. The ambulance that
+# stands inside drives out by its own door, and when it is done round the block and back in.
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --play 34.036202,-118.444811,43 --weather clear --frame-seconds 0.1 --frames 2600 \
+    --rule time.fixed_hour=11 --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule emergency.calls_an_hour=60 --rule emergency.most_calls=1 \
+    > "$out/native-play-station.log" 2>&1
+said play-station 'play: a fire engine stands in Fire Station 59' \
+    'play: an ambulance stands in Fire Station 59' 'play: an ambulance set out' \
+    'play: a crew has backed into its bay'
+did_not_say play-station '^\[\(warning\|error\)\]'
+
 step "events: a police car stops a player who drives off in a car"
 # The rules make taking the car enough for an officer to come. The player
 # drives on, pulls up, and looks back at the car behind them.

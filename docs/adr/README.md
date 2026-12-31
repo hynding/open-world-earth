@@ -115,3 +115,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0940](0940-where-the-air-show-flies.md) | The air show flies off the beach north of the pier, and its place is said here |
 | [0960](0960-the-page-listens-to-how-it-is-tilted.md) | The page listens to how it is tilted |
 | [0980](0980-roundabouts-and-slopes-are-worked-out.md) | Roundabouts and the slopes of roads are worked out from the shape of the streets |
+| [0990](0990-the-region-names-its-fire-stations.md) | The region file names the fire stations |

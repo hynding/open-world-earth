@@ -981,11 +981,11 @@ mod tests {
         check_round, check_roundabout, check_sail, check_sandcastle, check_scooter, check_seaplane,
         check_search, check_session, check_shared, check_shove, check_skateboard, check_skunks,
         check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
-        check_sport, check_stands, check_stations, check_street_things, check_strike,
-        check_struck_neighbour, check_stuck, check_stuck_lift, check_sub, check_surf, check_surge,
-        check_surprises, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
-        check_tow, check_tow_in, check_town, check_train, check_tram, check_tram_driver,
-        check_tram_riders, check_truck, check_tunnel, check_visits, check_voice,
+        check_sport, check_stands, check_station_bays, check_stations, check_street_things,
+        check_strike, check_struck_neighbour, check_stuck, check_stuck_lift, check_sub, check_surf,
+        check_surge, check_surprises, check_swim_lead, check_theft, check_thicket, check_tide,
+        check_together, check_tow, check_tow_in, check_town, check_train, check_tram,
+        check_tram_driver, check_tram_riders, check_truck, check_tunnel, check_visits, check_voice,
         check_voice_across, check_volley, check_walls, check_warmth, check_water_main, check_waves,
         check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
         check_yard_sale, check_yards,
@@ -1297,6 +1297,13 @@ mod tests {
     #[test]
     fn an_ambulance_sets_out_from_its_station() {
         check_stations(Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn an_ambulance_leaves_its_bay_and_backs_in_again() {
+        let report = check_station_bays(Box::new(AvianPhysics::new())).unwrap();
+        eprintln!("{report:?}");
+        assert!(report.home_s > 10.0, "{report:?}");
     }
 
     #[test]
