@@ -1178,6 +1178,22 @@ grep -q 'challenges: My challenge is with your challenges' "$out/challenge-taker
     && grep -q 'a player finished "My challenge"' "$out/challenge-taker.log" ||
     { echo "a player could not take a challenge in and finish it" >&2; exit 1; }
 
+step "living world: a player builds a place and passes it on as a file"
+# The player puts a house and somebody who dances down on the beach at the camera they build
+# at, and makes a file of it; then a second player, with nothing kept, takes the file in, has
+# the place in their own world too, and is stopped by the wall of the house.
+rm -rf "$out/builder" "$out/neighbour" "$out/passed-on"
+passing builder 200 '60:escape 64:9 68:7 72:1 76:1 80:1 88:click@640,330 92:c 96:f 100:9 104:3 110:click@980,430 120:escape 124:7 128:2'
+grep -q 'places: my-place.mod is in ' "$out/challenge-builder.log" \
+    && grep -q '^place house-1 house ' "$out/passed-on/my-place.mod" \
+    && grep -q '^person rosa .* dances$' "$out/passed-on/my-place.mod" ||
+    { echo "a player could not build a place and share it" >&2; exit 1; }
+passing neighbour 330 '60:escape 64:9 68:7 72:2 80:escape 90:+w 320:-w'
+grep -q 'places: My place is with your places' "$out/challenge-neighbour.log" \
+    && cmp "$out/passed-on/my-place.mod" "$out/neighbour/places/my-place.mod" ||
+    { echo "a player could not take a place in" >&2; exit 1; }
+echo "  $(sed -n 's/.*places: \(.*\)/\1/p' "$out/challenge-builder.log" "$out/challenge-neighbour.log" | tr '\n' ';')"
+
 step "living world: from the aeroplane to the sea in one run"
 # The first clause of the phase 4 gate, whole: the player runs to the
 # aeroplane at Santa Monica Airport, takes off toward the sea, climbs for

@@ -1,7 +1,7 @@
 # Writing a mod
 
 A mod adds to the world without changing the program: its own rules, items,
-models, places and a script, in one text file, with the models, pictures and
+models, places, people and a script, in one text file, with the models, pictures and
 sounds it brings beside it. Whoever runs the world chooses the mods. Those who
 join need to do nothing, for what there is to see and hear is sent to them.
 
@@ -21,6 +21,11 @@ good to begin from:
 | [`street-organ`](../mods/street-organ/street-organ.mod) | A model, a picture and sounds from files |
 | [`quiet-streets`](../mods/quiet-streets.mod) | Rules alone |
 | [`surveyor`](../mods/surveyor.mod) | An item with a script. It tells you where you stand, for your `place` lines |
+
+A mod of places and people alone can be built in the game: open the menu, then
+"Building, your look, pictures and saving" and "Build a place". "Make a file to
+send to friends" gives the text of the mod, which goes on from there by hand if
+you like, and anybody takes it in from the same list or starts a world with it.
 
 ## The file
 
@@ -150,11 +155,44 @@ on a broken piece comes down. Without it nothing breaks it.
 
 `place NAME MODEL LATITUDE LONGITUDE FACING` puts a model on the ground, its
 front facing that many degrees clockwise from north. `raised METRES` at the end
-puts it higher. `use PLACE METRES WORDS` lets a player that near press E; the
+puts it higher, `sized TIMES` makes it larger or smaller, from 0.25 to 4, and
+`coloured RED GREEN BLUE` takes the place of the first colour of the model. `use PLACE METRES WORDS` lets a player that near press E; the
 words follow "Press E to".
 
-A mod has at most 32 models of 512 pieces and 64 places, and all mods of a
+A mod has at most 32 models of 512 pieces and 200 places, and all mods of a
 world together put up at most 8,192 pieces.
+
+These models are there without a `model` of yours, as in
+`place hall hall 34.01072 -118.49796 135`. One of your own with the same name
+goes first.
+
+| What | Models |
+| --- | --- |
+| Buildings | `house`, `tall-house`, `cabin`, `shop`, `hall`, `tower`, `stall`, `container`, `tent` |
+| Walls and floors | `wall`, `wall-with-door`, `wall-with-window`, `floor`, `roof`, `stairs`, `pillar`, `fence`, `low-wall` |
+| To play on | `ramp`, `big-ramp`, `platform`, `goal`, `hoop`, `slide`, `swings`, `hay-bales`, `target` |
+| Furniture | `bench`, `table`, `chair`, `couch`, `bed`, `shelves`, `counter`, `parasol`, `campfire` |
+| Street | `street-lamp`, `litter-bin`, `barrier`, `cone`, `bollard`, `planter`, `shelter`, `crates`, `barrel` |
+| Plants and rocks | `tree`, `palm`, `pine`, `bush`, `hedge`, `flowers`, `rock`, `boulder`, `log` |
+| Lights, signs and flags | `lantern`, `string-lights`, `floodlights`, `arrow`, `sign`, `arch`, `flag`, `bunting` |
+| Plain shapes | `block`, `slab`, `beam`, `post`, `drum`, `point`, `half-ball`, `pyramid`, `wedge` |
+
+### People
+
+```
+person rosa 34.01070 -118.49790 315 looks 12 stands
+says rosa Lemonade, cold as the bay!
+says rosa The pier is that way.
+```
+
+`person NAME LATITUDE LONGITUDE FACING` puts somebody there. After it may come
+`raised METRES`, `looks NUMBER` for another face and other clothes, and what
+they do: `stands`, `sits`, `dances` or `plays`, which is the guitar. Whoever
+presses E beside them hears the next of their lines, at most four of up to 100
+letters. A mod has at most 24 people, and they stay where they are.
+
+Somebody who sits needs something under them: `raised` is how high the ground
+under their feet is, and a seat of 45 cm fits.
 
 ### Models, pictures and sounds from files
 
