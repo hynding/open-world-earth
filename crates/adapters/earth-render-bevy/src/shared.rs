@@ -2,6 +2,7 @@
 
 use crate::ledger::Ledger;
 use crate::pictures::Album;
+use bevy::mesh::Mesh;
 use ow_math::{DVec3, Transform};
 use ow_port_platform::{InputEvent, PlatformCapabilities, Rumble, Viewport};
 use ow_port_render::{
@@ -16,6 +17,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 pub(crate) enum RenderCommand {
     /// How far each vertex may be moved, in metres, comes last.
     CreateMesh(u64, MeshData, f32),
+    /// One that was made ready ahead of time.
+    AddMesh(u64, Box<Mesh>),
     DestroyMesh(u64),
     CreateTexture(u64, TextureData),
     DestroyTexture(u64),
