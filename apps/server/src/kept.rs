@@ -1,7 +1,7 @@
-//! Lists of what players are and did, the banned, the moderators and the
-//! challenges they share, kept in files from one run to the next.
+//! Lists of what players are and did, the banned, the moderators, the challenges
+//! they share and the places they put up, kept in files from one run to the next.
 
-use earth_composition::{BanList, ChallengeList, ModeratorList};
+use earth_composition::{BanList, ChallengeList, ModeratorList, PlaceList};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -50,6 +50,18 @@ pub(crate) struct Kept<L> {
 
 impl KeptList for ChallengeList {
     const WHAT: &'static str = "challenges";
+
+    fn read(text: &str) -> Result<Self, String> {
+        Self::parse(text).map_err(|error| error.to_string())
+    }
+
+    fn written(&self) -> String {
+        self.to_text()
+    }
+}
+
+impl KeptList for PlaceList {
+    const WHAT: &'static str = "places";
 
     fn read(text: &str) -> Result<Self, String> {
         Self::parse(text).map_err(|error| error.to_string())
@@ -158,6 +170,21 @@ mod tests {
         assert_eq!(Kept::<ChallengeList>::open(&file).unwrap().list(), &list);
         std::fs::write(&file, "something else\n").unwrap();
         assert!(Kept::<ChallengeList>::open(&file).is_err());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn places_are_kept_the_same_way() {
+        let folder = folder("places");
+        let file = folder.join("places.txt");
+        let text = "place up 1 48879 Bo\nmod yard\ntitle Yard\nversion 1.0.0\nfor 1\n\
+                    place shed-1 house 34.01 -118.5 90\nend place up\n";
+        let list = PlaceList::parse(text).unwrap();
+        let mut kept = Kept::<PlaceList>::open(&file).unwrap();
+        kept.keep(&list).unwrap();
+        let again = Kept::<PlaceList>::open(&file).unwrap();
+        assert_eq!(again.list().iter().count(), 1);
+        assert_eq!(again.list().to_text(), list.to_text());
         std::fs::remove_dir_all(folder).unwrap();
     }
 

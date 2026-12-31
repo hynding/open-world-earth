@@ -16,6 +16,7 @@ use crate::render_port::BevyRender;
 use crate::rumble::shake_gamepads;
 use crate::shared::SharedHandle;
 use crate::sharpness::{Sharpness, sharpen};
+use crate::shimmer::ShimmerPlugin;
 use crate::sky::SkyPlugin;
 use crate::smoothing::SmoothingPlugin;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
@@ -231,6 +232,7 @@ impl HostPort for BevyHost {
             .add_plugins(NearerPlugin)
             .add_plugins(ReliefPlugin)
             .add_plugins(SkyPlugin)
+            .add_plugins(ShimmerPlugin)
             .insert_resource(SharedResource(shared))
             .insert_resource(Handler(Mutex::new(handler)))
             .insert_resource(DrawingStops(Some(stopped)))

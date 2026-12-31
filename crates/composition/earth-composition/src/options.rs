@@ -891,27 +891,7 @@ impl EarthOptions {
         config.mods = self.mods.clone();
         config.area = self.area;
         config.neighbours = self.neighbours.clone();
-        config.wheels = self.wheels();
-        config.landmarks = self.landmarks();
-        config.courts = crate::places::volleyball_courts();
-        config.cab_stops = crate::places::cab_stops();
-        config.hospitals = crate::places::hospitals();
-        config.police_stations = crate::places::police_stations();
-        config.stations = crate::places::rescue_stations();
-        if self.city {
-            config.lifeguard_posts = crate::places::lifeguard_posts();
-        }
-        config.bus_lines = crate::transit::bus_lines();
-        config.tram_stations = crate::transit::tram_stations();
-        if self.city {
-            config.missions = crate::missions::shipped_missions();
-        }
-        config.stables = crate::places::stables();
-        config.yards = crate::places::yards();
-        config.sea_routes = crate::places::sea_routes();
-        config.telescopes = crate::places::telescopes();
-        config.chess_tables = crate::places::chess_tables();
-        config.rings = crate::places::rings();
+        place_world(&mut config, self.city);
         // Options given by name win over the same rule given in a file.
         let mut named = Vec::new();
         if (self.time_rate - 1.0).abs() > f64::EPSILON {
@@ -926,6 +906,33 @@ impl EarthOptions {
         }
         Some(config)
     }
+}
+
+/// Puts the places of the Earth into the settings of a session: its bus
+/// lines, hospitals, stables and the like, and with `city` also what is left
+/// out with the buildings. Sessions and replays of them both get their places
+/// here, because a replay with other places drifts from what was recorded.
+pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
+    use crate::{missions, places, transit};
+    if city {
+        config.wheels = places::big_wheels();
+        config.landmarks = earth_landmarks::landmarks();
+        config.lifeguard_posts = places::lifeguard_posts();
+        config.missions = missions::shipped_missions();
+    }
+    config.courts = places::volleyball_courts();
+    config.cab_stops = places::cab_stops();
+    config.hospitals = places::hospitals();
+    config.police_stations = places::police_stations();
+    config.stations = places::rescue_stations();
+    config.bus_lines = transit::bus_lines();
+    config.tram_stations = transit::tram_stations();
+    config.stables = places::stables();
+    config.yards = places::yards();
+    config.sea_routes = places::sea_routes();
+    config.telescopes = places::telescopes();
+    config.chess_tables = places::chess_tables();
+    config.rings = places::rings();
 }
 
 fn parse_view(text: &str) -> Result<CameraPose, String> {

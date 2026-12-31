@@ -1060,6 +1060,18 @@ echo "  brightness $wet in the rain, $dry in the dry"
 echo "  $(grep -o 'it is 17:.*' "$out/native-play-rain.log" | head -n 1)"
 echo "  $(grep -o '[0-9]* cars are on the roads.*' "$out/native-play-rain.log" | tail -n 1)"
 
+step "living world: a front seen coming, dust in a dry wind, and hot air over a street"
+play play-front "on foot" --play 34.00950,-118.49890,290 --time 2024-03-28T16:44Z \
+    --frame-seconds 0.1 --frames 70
+said play-front 'sky: rain or fog far off is in sight' \
+    'play: it is 08:[0-9][0-9] on 28 March 2024: overcast'
+play play-dust "on foot" --play 34.0112,-118.4995,150 --time 2024-11-01T17:35Z \
+    --frame-seconds 0.1 --frames 70
+said play-dust 'sky: the wind drives sand or dust along the ground'
+play play-heat "on foot" --play street --time 2024-09-21T21:00Z \
+    --frame-seconds 0.1 --frames 70
+said play-heat 'sky: the air wavers over hot ground'
+
 step "living world: low cloud off the sea from under it and over it, and lightning"
 # A June morning on the beach is grey. Over the hills behind it, above the
 # cloud, the same moment is clear, and the brighter for the white below.
@@ -1165,6 +1177,22 @@ passing taker 260 '40:u 42:2 50:u 52:2 54:1 56:1 70:+w 220:-w'
 grep -q 'challenges: My challenge is with your challenges' "$out/challenge-taker.log" \
     && grep -q 'a player finished "My challenge"' "$out/challenge-taker.log" ||
     { echo "a player could not take a challenge in and finish it" >&2; exit 1; }
+
+step "living world: a player builds a place and passes it on as a file"
+# The player puts a house and somebody who dances down on the beach at the camera they build
+# at, and makes a file of it; then a second player, with nothing kept, takes the file in, has
+# the place in their own world too, and is stopped by the wall of the house.
+rm -rf "$out/builder" "$out/neighbour" "$out/passed-on"
+passing builder 200 '60:escape 64:9 68:7 72:1 76:1 80:1 88:click@640,330 92:c 96:f 100:9 104:3 110:click@980,430 120:escape 124:7 128:2'
+grep -q 'places: my-place.mod is in ' "$out/challenge-builder.log" \
+    && grep -q '^place house-1 house ' "$out/passed-on/my-place.mod" \
+    && grep -q '^person rosa .* dances$' "$out/passed-on/my-place.mod" ||
+    { echo "a player could not build a place and share it" >&2; exit 1; }
+passing neighbour 330 '60:escape 64:9 68:7 72:2 80:escape 90:+w 320:-w'
+grep -q 'places: My place is with your places' "$out/challenge-neighbour.log" \
+    && cmp "$out/passed-on/my-place.mod" "$out/neighbour/places/my-place.mod" ||
+    { echo "a player could not take a place in" >&2; exit 1; }
+echo "  $(sed -n 's/.*places: \(.*\)/\1/p' "$out/challenge-builder.log" "$out/challenge-neighbour.log" | tr '\n' ';')"
 
 step "living world: from the aeroplane to the sea in one run"
 # The first clause of the phase 4 gate, whole: the player runs to the
@@ -1339,6 +1367,16 @@ if grep -q 'an earthquake' "$out/native-play-quake-again.log"; then
     exit 1
 fi
 echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-quake-again.log")"
+
+step "events: an earthquake brings the wing of a large building down"
+# A block of flats of 16 m on six wings, 50 m ahead. Large buildings are far weaker here than
+# they are, so that those around lose a wing each.
+play play-wing "on foot" --play 34.018153,-118.499923,155 --frame-seconds 0.1 --frames 260 \
+    --rule structure.quake_frame_m_s=0.3 --rule structure.quake_timber_m_s=99 \
+    --rule structure.quake_masonry_m_s=99 --scenario-file scenarios/what-if-earthquake.scenario
+said play-wing 'play: the earthquake is over: .* and [1-9][0-9]* wings of large ones' \
+    'earth_viewer: [1-9][0-9]* things in the world are not as built'
+echo "  $(grep -o 'the earthquake is over.*' "$out/native-play-wing.log")"
 
 step "events: making friends with the dog"
 # The stray sits behind the start and to its left. The player backs up
