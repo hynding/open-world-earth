@@ -283,14 +283,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let one = bluff(at.x + grain.steep.z, high, wide);
             let two = bluff(at.y + grain.steep.w + 400.0, high, wide);
             rock = mix(one.color, two.color, share);
-            stands = mix(one.out, two.out, share) * bare;
+            stands = mix(one.out, two.out, share);
         }
         let tilted = cut(pbr_input.N, in.world_position.xyz, stands);
         if bare > 0.0 {
             let bright = dot(own, vec3<f32>(0.33)) / 0.2;
             let shown = mix(rock, own, OWN_LEFT) * clamp(0.75 + 0.25 * bright, 0.7, 1.25);
             pbr_input.material.base_color = vec4<f32>(mix(own, shown, bare), 1.0);
-            pbr_input.N = tilted;
+            // Not cut deeper where it begins: that would raise a rim round every patch of it.
+            pbr_input.N = normalize(mix(pbr_input.N, tilted, bare));
         }
     }
     @if(VERTEX_UVS_A)
