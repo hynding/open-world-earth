@@ -53,11 +53,32 @@ impl Tape {
         *owed += seconds.min(WOUND_MOST_S) * f64::from(self.rate_hz);
         let moments = owed.floor();
         *owed -= moments;
-        let from = samples.len();
-        samples.resize(from + moments as usize * usize::from(CHANNELS), 0.0);
-        renderer.on_start_processing();
-        renderer.process(&mut samples[from..], CHANNELS);
+        play_onto(renderer, samples, moments as usize);
     }
+
+    /// Winds so many moments on and takes what is on the tape. It is as long as was asked for,
+    /// but no longer than is wound at once, whatever becomes of the renderer.
+    pub(crate) fn wind_moments(&self, moments: u32) -> Vec<f32> {
+        let most = (WOUND_MOST_S * f64::from(self.rate_hz)) as usize;
+        let moments = (moments as usize).min(most);
+        let mut wound = self.wound();
+        let Wound {
+            renderer, samples, ..
+        } = &mut *wound;
+        if let Some(renderer) = renderer {
+            play_onto(renderer, samples, moments);
+        }
+        let mut taken = std::mem::take(samples);
+        taken.resize(moments * usize::from(CHANNELS), 0.0);
+        taken
+    }
+}
+
+fn play_onto(renderer: &mut Renderer, samples: &mut Vec<f32>, moments: usize) {
+    let from = samples.len();
+    samples.resize(from + moments * usize::from(CHANNELS), 0.0);
+    renderer.on_start_processing();
+    renderer.process(&mut samples[from..], CHANNELS);
 }
 
 /// Winds the tape on and takes what is on it.

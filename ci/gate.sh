@@ -599,7 +599,7 @@ play play-cut-film "on foot" --play street --frame-seconds 0.1 --frames 520 \
     --settings "$out/kept-pictures" --pictures "$out/kept-pictures" \
     --script '100:+w 140:-w 145:f8 150:n 157:9 163:5 169:1 178:g 182:1 184:3 186:3 188:5 192:2
         196:7 200:0 204:0 208:6 214:3'
-said play-cut-film 'album: [0-9.]* seconds are kept' 'film: 2[34] pictures. The film goes to .*kept-pictures'
+said play-cut-film 'album: [0-9.]* seconds are kept' 'film: 2[34] pictures, [0-9.]* s of sound. The film goes to .*kept-pictures'
 # The player digs a hole in the sand with a spade.
 play play-dig "on foot" --play beach --frame-seconds 0.1 --frames 194 \
     --rule economy.starter_gear=0 --carry spade \

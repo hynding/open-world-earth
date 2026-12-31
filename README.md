@@ -132,7 +132,7 @@ Cut shots from a moment while it plays: where they begin and end, whether the ca
 goes along, goes round, stands beside the way, looks through your eyes or stays
 where you put it, how fast, how much blurs and how wide the lens is. Shots become a
 film, which you watch or have written into the folder `pictures` as an AVI file
-without sound. The phone also warns of lightning, heavy rain, strong wind, fog and
+with the sound of what it shows. The phone also warns of lightning, heavy rain, strong wind, fog and
 heat before they come (`--rule warnings.enabled=0` for none).
 
 Under Controls, then Help, is "Physics of a world of your own": arcade or real
