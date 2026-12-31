@@ -106,6 +106,7 @@ fn place(
         latitude_deg,
         longitude_deg,
         zoom: feature.number(zoom).unwrap_or(USUAL_ZOOM).clamp(0.0, 20.0) as f32,
+        people: feature.number("pop_max").unwrap_or(0.0).max(0.0) as u32,
     })
 }
 
@@ -259,6 +260,7 @@ fn local_names(out: &Path, title: &str) -> Result<Vec<AtlasPlace>, String> {
                 // A long street has its name written many times along it.
                 zoom: LOCAL_ZOOM + ZOOM_PER_RANK * f32::from(rank)
                     - ZOOM_PER_TWICE * (count as f32).log2(),
+                people: 0,
             })
         })
         .collect())

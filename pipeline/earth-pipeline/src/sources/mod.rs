@@ -1,5 +1,6 @@
 //! The data sources the pipeline can read.
 
+pub mod land_cover;
 pub mod natural_earth;
 pub mod overture;
 pub mod sentinel2;

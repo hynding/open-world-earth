@@ -8,6 +8,7 @@ use crate::built::yards::{Lie, Yards};
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
 use crate::seafloor::SeaFloor;
+use crate::sources::land_cover::LandCover;
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::terrarium::{self, Terrarium};
 use crate::sources::usgs::{Elevation, Heights};
@@ -23,6 +24,9 @@ const IMAGERY_QUALITY: u8 = 85;
 /// Imagery is used from this level down; coarser tiles are larger than the
 /// scene and are drawn from heights alone.
 const FIRST_IMAGERY_LEVEL: u8 = 8;
+/// What the coarsest heights show as land far from any land on the map is a shoal under water,
+/// and coloured as if so deep, in metres.
+const SHOAL_M: f32 = 15.0;
 /// Detailed heights are read from the global source at this zoom where the
 /// detailed source has a gap.
 const DETAILED_FALLBACK_ZOOM: u8 = 12;
@@ -36,6 +40,8 @@ pub struct Sources {
     pub terrarium: Terrarium,
     /// Ground colour for the region.
     pub scene: Mosaic,
+    /// The colour of the land everywhere else, where the region file names a source for it.
+    pub land_cover: Option<LandCover>,
     /// The modelled sea floor for the region.
     pub sea_floor: SeaFloor,
     /// The heights the region's roads have changed.
@@ -175,7 +181,21 @@ impl Sources {
                 let east_rise = (at(column + 1, row) - at(column - 1, row)) / 2.0
                     * (pixel_north_m / pixel_east_m);
                 let north_rise = (at(column, row - 1) - at(column, row + 1)) / 2.0;
-                let drawn = ground_color(height, latitude.to_degrees() as f32)
+                let ground = match &self.land_cover {
+                    // The coarsest heights of the world have land where there is none.
+                    Some(land)
+                        if height > 0.0
+                            && id.level < FIRST_IMAGERY_LEVEL
+                            && land.is_out_at_sea(latitude, longitude) =>
+                    {
+                        ground_color(-SHOAL_M, latitude.to_degrees() as f32)
+                    }
+                    Some(land) if height > 0.0 => {
+                        land.sample(latitude, longitude, bounds.height_rad() * step)
+                    }
+                    _ => ground_color(height, latitude.to_degrees() as f32),
+                };
+                let drawn = ground
                     .map(|channel| channel * shade(height, east_rise, north_rise, pixel_north_m));
                 let seen = (id.level >= FIRST_IMAGERY_LEVEL)
                     .then(|| {

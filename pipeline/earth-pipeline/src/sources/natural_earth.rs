@@ -18,13 +18,14 @@ const POLYGON: i32 = 5;
 const COLUMNS_END: u8 = 0x0D;
 
 /// The layers used, each with whether its shapes are read as well as its table.
-const LAYERS: [(&str, bool); 6] = [
+const LAYERS: [(&str, bool); 7] = [
     (COUNTRIES, false),
     (STATES, false),
     (CITIES, false),
     (SEAS, true),
     (LANDS, true),
     (COUNTRY_LINES, true),
+    (LAKES, true),
 ];
 /// Countries, with where their names belong.
 pub const COUNTRIES: &str = "50m_cultural/ne_50m_admin_0_countries";
@@ -34,6 +35,8 @@ pub const STATES: &str = "50m_cultural/ne_50m_admin_1_states_provinces";
 pub const CITIES: &str = "10m_cultural/ne_10m_populated_places_simple";
 /// Oceans, seas and bays.
 pub const SEAS: &str = "10m_physical/ne_10m_geography_marine_polys";
+/// Lakes and reservoirs.
+pub const LAKES: &str = "10m_physical/ne_10m_lakes";
 /// Mountains, deserts, islands and the like.
 pub const LANDS: &str = "10m_physical/ne_10m_geography_regions_polys";
 /// Borders between countries on land.
@@ -49,7 +52,7 @@ pub struct NaturalEarth {
 }
 
 /// The rings of an area or the parts of a line, as points of degrees east and north.
-type Rings = Vec<Vec<(f64, f64)>>;
+pub type Rings = Vec<Vec<(f64, f64)>>;
 
 /// One thing of a layer: what its table says of it by the names of the columns in
 /// small letters, and its lines in degrees east and north.
