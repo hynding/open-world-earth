@@ -23,6 +23,7 @@ mod open_roofs;
 mod picnics;
 mod platforms;
 mod purposes;
+pub mod rocks;
 mod styles;
 mod trams;
 pub mod tunnels;

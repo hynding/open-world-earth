@@ -37,6 +37,102 @@ impl StyleMix {
     }
 }
 
+/// A cave or a rock that leans over, or how many of them there are. Lengths are in metres, and
+/// places are longitude and latitude in degrees.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RockSpec {
+    /// A cave in the slope that suits it best near a place.
+    Cave {
+        /// Where.
+        at: (f64, f64),
+        /// How far its walls are from the middle.
+        half_m: f64,
+        /// How high it is.
+        high_m: f64,
+        /// How far it goes in.
+        deep_m: f64,
+        /// How high its floor is over the ground before it.
+        sill_m: f64,
+    },
+    /// A rock that is wider than its foot.
+    Crag {
+        /// Where.
+        at: (f64, f64),
+        /// How far it reaches from its middle, along and across.
+        half_m: [f64; 2],
+        /// How high it is.
+        high_m: f64,
+        /// How high its edge is over the ground.
+        edge_m: f64,
+    },
+    /// An arch of rock in the shallows that the sea goes through, or a cave there.
+    Shore {
+        /// Where its mouth is.
+        at: (f64, f64),
+        /// Which way it goes in, in degrees clockwise from north.
+        heading_deg: f64,
+        /// How far its walls are from the middle, how high it is over the sea, and how long.
+        size_m: [f64; 3],
+        /// Whether it ends in rock.
+        is_shut: bool,
+    },
+    /// Caves and crags beside the trails of the hills.
+    ByTrails {
+        /// How far apart they are at the least.
+        apart_m: f64,
+    },
+}
+
+impl RockSpec {
+    /// Reads what follows one of the keys `cave`, `crag`, `sea-arch`, `sea-cave` and
+    /// `rocks-by-trails`: numbers alone, a place as latitude and longitude first.
+    fn parse(key: &str, rest: &str) -> Result<Self, String> {
+        let numbers: Vec<f64> = rest
+            .split_whitespace()
+            .map(|word| word.parse().ok().filter(|number: &f64| number.is_finite()))
+            .collect::<Option<_>>()
+            .ok_or("a rock is given in numbers")?;
+        let is_long = |lengths: &[f64]| lengths.iter().all(|metres| *metres > 0.0);
+        match (key, &numbers[..]) {
+            ("cave", &[north, east, half_m, high_m, deep_m, sill_m])
+                if is_long(&[half_m, high_m, deep_m]) && sill_m >= 0.0 =>
+            {
+                Ok(Self::Cave {
+                    at: (east, north),
+                    half_m,
+                    high_m,
+                    deep_m,
+                    sill_m,
+                })
+            }
+            ("crag", &[north, east, long_m, wide_m, high_m, edge_m])
+                if is_long(&[long_m, wide_m, edge_m, high_m - edge_m]) =>
+            {
+                Ok(Self::Crag {
+                    at: (east, north),
+                    half_m: [long_m, wide_m],
+                    high_m,
+                    edge_m,
+                })
+            }
+            ("sea-arch" | "sea-cave", &[north, east, heading_deg, half_m, high_m, long_m])
+                if is_long(&[half_m, high_m, long_m]) =>
+            {
+                Ok(Self::Shore {
+                    at: (east, north),
+                    heading_deg,
+                    size_m: [half_m, high_m, long_m],
+                    is_shut: key == "sea-cave",
+                })
+            }
+            ("rocks-by-trails", &[apart_m]) if apart_m > 0.0 => Ok(Self::ByTrails { apart_m }),
+            _ => Err(format!(
+                "{key} has too many or too few numbers, or one too small"
+            )),
+        }
+    }
+}
+
 /// Which trees a mix is of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Planted {
@@ -168,6 +264,8 @@ pub struct Region {
     pub styles: Vec<StyleMix>,
     /// Which trees are planted where. The first that holds counts.
     pub trees: Vec<TreeMix>,
+    /// Its caves and the rocks that lean over.
+    pub rocks: Vec<RockSpec>,
 }
 
 /// Why a region file could not be read.
@@ -194,7 +292,7 @@ impl Region {
         let (mut elevation, mut imagery, mut global_elevation, mut built) =
             (None, Vec::new(), None, None);
         let (mut world, mut land_cover) = (None, None);
-        let (mut styles, mut trees) = (Vec::new(), Vec::new());
+        let (mut styles, mut trees, mut rocks) = (Vec::new(), Vec::new(), Vec::new());
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -262,6 +360,10 @@ impl Region {
                     let mix = TreeMix::parse(key, rest);
                     trees.push(mix.map_err(|message| fail(&message))?);
                 }
+                "cave" | "crag" | "sea-arch" | "sea-cave" | "rocks-by-trails" => {
+                    let spec = RockSpec::parse(key, rest);
+                    rocks.push(spec.map_err(|message| fail(&message))?);
+                }
                 "world" => world = Some(source()?),
                 "land-cover" => land_cover = Some(source()?),
                 _ => return Err(fail("unknown key")),
@@ -288,6 +390,7 @@ impl Region {
             land_cover,
             styles,
             trees,
+            rocks,
         })
     }
 }
@@ -372,6 +475,32 @@ mod tests {
         assert!(boxed.trees[0].holds_at((-118.45, 34.05)));
         assert!(!boxed.trees[0].holds_at((-118.55, 34.05)));
         for bad in ["trees-on Ocean Avenue olive 1", "street-trees oak 1"] {
+            assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_region_says_where_its_caves_and_crags_are() {
+        assert!(!Region::parse(FILE).unwrap().rocks.is_empty());
+        let read = |line: &str| Region::parse(&format!("{line}\n{FILE}"));
+        let first = read("cave 34.1 -118.5 2 2.8 20 0").unwrap();
+        assert_eq!(
+            first.rocks[0],
+            RockSpec::Cave {
+                at: (-118.5, 34.1),
+                half_m: 2.0,
+                high_m: 2.8,
+                deep_m: 20.0,
+                sill_m: 0.0,
+            }
+        );
+        for bad in [
+            "cave 34.1 -118.5",
+            "cave here -118.5 2 2.8 20 0",
+            "crag 34.1 -118.5 4 3 2 2.5",
+            "sea-arch 34.1 -118.5 30 2 4 0",
+            "rocks-by-trails 0",
+        ] {
             assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
         }
     }
