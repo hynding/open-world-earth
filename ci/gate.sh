@@ -460,10 +460,10 @@ play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds
 play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
     --frames 1500 --script '110:f 500:f'
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
-# From the glass doors on Ocean Avenue up to a roof 57 m over it. A flat is behind the same
-# doors, so that the lift is the third line of the list there.
+# From the glass doors on Ocean Avenue up to a roof 57 m over it. A hall with flats is behind the
+# same doors, so that the lift is the second line of the list there.
 play play-lift "on foot" --play 34.016376,-118.500194,226 --frame-seconds 0.1 --frames 270 \
-    --rule time.fixed_hour=17 --weather clear --script '110:e 118:3'
+    --rule time.fixed_hour=17 --weather clear --script '110:e 118:2'
 went_through play-lift "riding a lift"
 said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
