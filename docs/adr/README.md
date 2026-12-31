@@ -108,3 +108,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0823](0823-letters-come-in-whole-sizes.md) | Letters are drawn in whole sizes |
 | [0870](0870-bevy-meshes-are-packed-in-jobs.md) | The Bevy renderer's meshes are packed in jobs |
 | [0871](0871-a-page-does-more-in-a-frame-until-its-world-is-there.md) | A page does more in each frame until its world is there |
+| [0940](0940-where-the-air-show-flies.md) | The air show flies off the beach north of the pier, and its place is said here |

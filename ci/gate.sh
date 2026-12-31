@@ -315,6 +315,16 @@ said() {
         fi
     done
 }
+# Plays without drawing anything, with the log named after $1; the rest goes to the client.
+play_unseen() {
+    local log="$out/native-$1.log"; shift
+    timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless "$@" \
+        > "$log" 2>&1 || { cat "$log" >&2; exit 1; }
+    if grep '^\[\(warning\|error\)\]' "$log" >&2; then
+        echo "the client reported problems; its log is $log" >&2
+        exit 1
+    fi
+}
 # Fails if the log of the capture named $1 has a line matching the pattern $2.
 did_not_say() {
     if grep "$2" "$out/native-$1.log" >&2; then
@@ -1523,6 +1533,36 @@ play play-wallet "on foot" --play 34.01628,-118.49685,5 --weather clear \
     --script '60:+w 80:-w 100:e'
 said play-wallet 'play: somebody drops a wallet at ' \
     'play: a player is told: The wallet of '
+
+step "events: a march for a cause"
+# Around noon people go along the Third Street Promenade with signs and a banner.
+play play-march "on foot" --play 34.015850,-118.496300,138 --weather clear \
+    --frame-seconds 0.1 --frames 80 --rule march.days_a_week=7 --rule time.fixed_hour=12.2
+said play-march 'play: people march at '
+
+step "events: a road that falls in"
+play play-sinkhole "on foot" --play 34.032545,-118.497380,312 --weather clear \
+    --frame-seconds 0.1 --frames 100 --rule sinkhole.every_s=1 --rule sinkhole.sags_s=1 \
+    --rule time.fixed_hour=12 --rule traffic.parked_share=0
+said play-sinkhole 'play: a road sags at ' 'play: a road falls in at '
+
+step "events: bees that hang in a tree"
+play play-bees "on foot" --play 34.032540,-118.497230,318 --weather clear \
+    --frame-seconds 0.1 --frames 60 --rule bees.square_share=1 --rule bees.all_year=1 \
+    --rule time.fixed_hour=12
+said play-bees 'play: bees hang in a tree at '
+
+step "events: a walker who is missing, and an aeroplane in trouble"
+# Nothing is drawn here: the checks of the physics engines play both to their end.
+play_unseen play-lost-hiker --play 34.070709,-118.542796,355 \
+    --weather clear --frame-seconds 0.1 --frames 120 --rule lost_hiker.every_s=1 \
+    --rule lost_hiker.not_before_s=0 --rule time.fixed_hour=12
+said play-lost-hiker 'play: a walker is missing and sits at ' 'play: whoever waits for them '
+play_unseen play-landing --play 34.009830,-118.498780,230 \
+    --weather clear --frame-seconds 0.1 --frames 200 --rule forced_landing.every_s=1 \
+    --rule forced_landing.not_before_s=0 --rule forced_landing.ditch_share=0 \
+    --rule time.fixed_hour=12
+said play-landing 'play: an aeroplane comes down at '
 
 step "events: a mail carrier"
 # In the morning somebody brings the mail to the houses of the street the player stands in.

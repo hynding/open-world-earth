@@ -981,12 +981,12 @@ mod tests {
         check_seaplane, check_search, check_session, check_shared, check_shove, check_skateboard,
         check_skunks, check_slide, check_snakes, check_solid, check_sound, check_spikes,
         check_spikes_in_traffic, check_sport, check_stands, check_stations, check_street_things,
-        check_strike, check_stuck, check_sub, check_surf, check_surge, check_swim_lead,
-        check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in,
-        check_town, check_train, check_tram, check_tram_riders, check_truck, check_tunnel,
-        check_visits, check_voice, check_voice_across, check_volley, check_walls, check_warmth,
-        check_water_main, check_waves, check_wheel, check_window_shot, check_windsurfer,
-        check_wishes, check_works, check_yard_sale, check_yards,
+        check_strike, check_stuck, check_sub, check_surf, check_surge, check_surprises,
+        check_swim_lead, check_theft, check_thicket, check_tide, check_together, check_tow,
+        check_tow_in, check_town, check_train, check_tram, check_tram_riders, check_truck,
+        check_tunnel, check_visits, check_voice, check_voice_across, check_volley, check_walls,
+        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
     };
 
     #[test]
@@ -2031,6 +2031,12 @@ mod tests {
     fn mail_is_brought_from_house_to_house_on_avian() {
         let report = check_mail(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.houses >= 2, "{report:?}");
+    }
+
+    #[test]
+    fn what_nobody_planned_happens_on_avian() {
+        let report = check_surprises(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.down_m > 1.2, "{report:?}");
     }
 
     #[test]
