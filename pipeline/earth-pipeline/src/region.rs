@@ -220,6 +220,35 @@ impl TreeMix {
     }
 }
 
+/// A fire station of a region.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FireStation {
+    /// The number it is known by.
+    pub number: u32,
+    /// Where it is: the longitude and the latitude, in degrees.
+    pub place: (f64, f64),
+}
+
+impl FireStation {
+    /// Reads what follows the key `fire-station`: a number, a latitude and a longitude.
+    fn parse(rest: &str) -> Result<Self, String> {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let [number, latitude, longitude] = words.as_slice() else {
+            return Err("a fire station has a number, a latitude and a longitude".into());
+        };
+        let degrees = |word: &str| {
+            word.parse::<f64>()
+                .map_err(|_| format!("{word} is no place"))
+        };
+        Ok(Self {
+            number: number
+                .parse()
+                .map_err(|_| format!("{number} is no number of a station"))?,
+            place: (degrees(longitude)?, degrees(latitude)?),
+        })
+    }
+}
+
 /// What a region file says of the railways whose name has some words in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailRule {
@@ -322,6 +351,8 @@ pub struct Region {
     pub rocks: Vec<RockSpec>,
     /// What runs on which railway. The first whose words a railway's name has counts.
     pub rails: Vec<RailRule>,
+    /// Its fire stations, whose buildings get bays for their engines.
+    pub fire_stations: Vec<FireStation>,
 }
 
 /// Why a region file could not be read.
@@ -350,6 +381,7 @@ impl Region {
         let (mut world, mut land_cover) = (None, None);
         let (mut styles, mut trees) = (Vec::new(), Vec::new());
         let (mut rails, mut rocks) = (Vec::new(), Vec::new());
+        let mut fire_stations = Vec::new();
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -421,6 +453,10 @@ impl Region {
                     let rule = RailRule::parse(key, rest);
                     rails.push(rule.map_err(|message| fail(&message))?);
                 }
+                "fire-station" => {
+                    let station = FireStation::parse(rest);
+                    fire_stations.push(station.map_err(|message| fail(&message))?);
+                }
                 "cave" | "crag" | "tide-pools" | "sea-arch" | "sea-cave" | "rocks-by-trails" => {
                     let spec = RockSpec::parse(key, rest);
                     rocks.push(spec.map_err(|message| fail(&message))?);
@@ -453,6 +489,7 @@ impl Region {
             trees,
             rocks,
             rails,
+            fire_stations,
         })
     }
 }
@@ -549,6 +586,17 @@ mod tests {
         assert_eq!(first.rails[0].trains, Some(Trains::Passengers));
         assert_eq!(first.rails[1].trains, None);
         for bad in ["trains-on Coast Line", "trains-on X: ghosts", "no-track"] {
+            assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_region_says_where_its_fire_stations_are() {
+        assert_eq!(Region::parse(FILE).unwrap().fire_stations.len(), 10);
+        let read = |line: &str| Region::parse(&format!("{line}\n{FILE}"));
+        let first = read("fire-station 7 34.1 -118.5").unwrap().fire_stations[0];
+        assert_eq!((first.number, first.place), (7, (-118.5, 34.1)));
+        for bad in ["fire-station 7", "fire-station x 34.1 -118.5"] {
             assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
         }
     }

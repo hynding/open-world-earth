@@ -46,6 +46,24 @@ const CREST_HIDES: f32 = 0.85;
 const SHALLOW: vec2<f32> = vec2<f32>(0.5, 2.8);
 const LACE: f32 = 0.19;
 const LACE_HIDES: f32 = 0.5;
+// The surf as it is seen from afar, where nobody draws each breaker: how deep it is where waves
+// break and where they are all foam, in metres, how many of them there are over the first metre
+// of depth, the most of a line that is white, and how far off it starts to show and is whole.
+const BREAKS_M: vec2<f32> = vec2<f32>(1.9, 0.9);
+const BREAKERS: f32 = 2.4;
+const SURF_WHITE: f32 = 0.85;
+const SURF_FROM_M: vec2<f32> = vec2<f32>(90.0, 220.0);
+// How long the stretch of a breaker is that breaks at once, in metres.
+const BREAKS_LONG_M: f32 = 38.0;
+// The wind does not lie evenly on the sea: how large its patches are in metres, how steep its
+// waves are in the calmest and the roughest, and by how many turns a patch holds them back.
+const GUSTS_LONG_M: f32 = 140.0;
+const GUSTS: vec2<f32> = vec2<f32>(0.15, 1.55);
+const HELD_TURNS: f32 = 0.8;
+// How large the large bubbles are, as in water.rs, in metres.
+const BUBBLE_M: f32 = 1.25;
+// The white edge of the water on the sand, in metres of depth.
+const EDGE_M: f32 = 0.14;
 // Over how many metres of depth the sea hides most of what it ever does, and the least.
 const CLEAR_M: f32 = 0.32;
 const HIDES_LEAST: f32 = 0.1;
@@ -188,6 +206,47 @@ fn foam_of(at: array<f32, 8>, seen: array<f32, 8>, uv: vec2<f32>, deep: f32) -> 
     return foam * sea.z;
 }
 
+// How much of the surface is surf where it is `deep` metres, `deepens` by so many from one pixel
+// to the next, and is `away` from the eye. Waves slow
+// down as it gets shallower, so their crests lie along the shore. Each is white where it
+// breaks and leaves foam behind it, one stretch of it sooner than the next.
+fn surf_of(deep: f32, deepens: f32, away: f32, uv: vec2<f32>) -> f32 {
+    let far = smoothstep(SURF_FROM_M.x, SURF_FROM_M.y, away);
+    // How many come after the one that is at the edge.
+    let root = sqrt(max(deep, 0.0));
+    let along = BREAKERS * root - turned(waves.swell[0].w, TRAINS);
+    let covered = BREAKERS * 0.5 * deepens / max(root, 0.1);
+    // Stretches of a crest, and shorter ones on them, as many as join over the edges of tiles.
+    let wide = max(round(waves.bubbles.xy * BUBBLE_M / BREAKS_LONG_M), vec2<f32>(1.0));
+    let uneven = 0.6 * patches(uv * wide, wide) + 0.4 * patches(uv * wide * 3.0, wide * 3.0);
+    let breaks_m = mix(BREAKS_M.y, BREAKS_M.x, uneven) * (0.5 + 0.7 * waves.foam.w);
+    let breaking = 1.0 - smoothstep(0.75 * breaks_m, breaks_m, deep);
+    let behind = fract(along);
+    let line = pow(1.0 - behind, 2.5) * smoothstep(0.0, 0.06, behind);
+    let trail = 0.22 * (1.0 - behind) * uneven;
+    let white = mix(max(line, trail), 0.3, smoothstep(0.35, 0.9, covered));
+    let edge = 0.6 * (1.0 - smoothstep(0.3 * EDGE_M, EDGE_M, deep)) * smoothstep(-0.05, 0.0, deep);
+    return far * max(white * breaking * SURF_WHITE, edge) * step(0.001, waves.foam.w);
+}
+
+// A number from 0 to 1 for each place that changes smoothly over about one unit, where `across`
+// of them repeat.
+fn patches(place: vec2<f32>, across: vec2<f32>) -> f32 {
+    let cell = floor(place);
+    let part = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), place - cell);
+    let low = mix(lot(cell, across), lot(cell + vec2<f32>(1.0, 0.0), across), part.x);
+    let high = mix(
+        lot(cell + vec2<f32>(0.0, 1.0), across),
+        lot(cell + vec2<f32>(1.0, 1.0), across),
+        part.x,
+    );
+    return mix(low, high, part.y);
+}
+
+fn lot(cell: vec2<f32>, across: vec2<f32>) -> f32 {
+    return lots(cell - across * floor(cell / across)).x;
+}
+
 // `kept` is the share of its height the swell has here, where it is `deep` metres.
 fn ripple(
     position: vec3<f32>,
@@ -201,6 +260,7 @@ fn ripple(
     let down = dpdy(position);
     let uv_across = dpdx(uv);
     let uv_down = dpdy(uv);
+    let deepens = fwidth(deep);
     let one = cross(down, normal);
     let two = cross(normal, across);
     let area = dot(across, one);
@@ -219,16 +279,27 @@ fn ripple(
         }
     }
     let grows = Grows(u_grows, v_grows, uv_across, uv_down);
+    // How hard the wind blows on this place of the sea, and how far it holds back the waves:
+    // without it their crests run on for kilometres, as straight as a comb.
+    var gust = 1.0;
+    var held = 0.0;
+    if waves.foam.z > 0.0 {
+        let wide = max(round(waves.bubbles.xy * BUBBLE_M / GUSTS_LONG_M), vec2<f32>(1.0));
+        let patch_large = patches(uv * wide, wide);
+        let patch_small = patches(uv * wide * 3.0 + 0.5, wide * 3.0);
+        gust = mix(GUSTS.x, GUSTS.y, 0.5 * (patch_large + patch_small));
+        held = HELD_TURNS * (patch_large + 0.4 * patch_small);
+    }
     // Where each train is, in turns, for those after it to follow.
     var at: array<f32, 8>;
     var seen: array<f32, 8>;
     for (var index = 0u; index < TRAINS; index++) {
         let train = waves.ripples[index];
-        at[index] = fract(dot(train.xy, uv) + turned(train.w, index));
+        at[index] = fract(dot(train.xy, uv) + turned(train.w, index) + held);
         let covered = max(abs(dot(train.xy, uv_across)), abs(dot(train.xy, uv_down)));
         seen[index] = 1.0 - smoothstep(LOST_FROM, LOST_BY, covered);
         var turns = at[index];
-        var steepness = train.z;
+        var steepness = train.z * gust;
         if index >= FOLLOWS {
             let longer = at[index - FOLLOWS] * TURN;
             turns += BENT_TURNS * sin(longer);
@@ -247,6 +318,10 @@ fn ripple(
     }
     if waves.foam.z > 0.0 {
         out.foam = foam_of(at, seen, uv, deep);
+        if deep < BREAKS_M.x * 1.3 {
+            let away = distance(position, view.world_position);
+            out.foam = max(out.foam, surf_of(deep, deepens, away, uv) * waves.foam.z);
+        }
     }
     return out;
 }

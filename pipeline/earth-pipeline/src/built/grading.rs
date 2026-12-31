@@ -18,6 +18,8 @@ use std::collections::HashMap;
 /// the road's height, in metres. The heights the ground keeps are up to
 /// 12 m apart, and all those around the road have to be level for it.
 const LEVEL_BESIDE_M: f64 = 9.0;
+/// How far beyond the edge of a road the ground is tilted as the road is, in metres.
+const EDGE_M: f64 = 2.0;
 /// How much further the ground takes to come back to its own height, in
 /// metres.
 const FADE_M: f64 = 10.0;
@@ -128,8 +130,12 @@ impl City<'_> {
                 reach_m / self.metric.east_m_per_degree,
                 reach_m / super::METRES_PER_DEGREE,
             );
-            for pair in self.laid(way, 0.0).windows(2) {
-                let [a, b] = pair else { continue };
+            let laid = self.laid(way, 0.0);
+            let tilts = self.tilts(way, &laid);
+            for (pair, tilt) in laid.windows(2).zip(tilts.windows(2)) {
+                let ([a, b], [tilt_a, tilt_b]) = (pair, tilt) else {
+                    continue;
+                };
                 if a.on_bridge {
                     continue;
                 }
@@ -163,6 +169,11 @@ impl City<'_> {
                         if beside_m >= LEVEL_BESIDE_M + FADE_M {
                             continue;
                         }
+                        // The ground beside a road that is tilted goes on as it is at its edge.
+                        let long_m = length_2.sqrt();
+                        let left_m = (along.0 * off.1 - along.1 * off.0) / long_m;
+                        let tilt = tilt_a + (tilt_b - tilt_a) * t;
+                        let tilted_m = tilt * left_m.clamp(-half_m - EDGE_M, half_m + EDGE_M);
                         let weight = f64::from(way.width_m) / (beside_m + EVEN_M).powi(4);
                         let of = asked.entry((column, row)).or_insert(Asked {
                             weight: 0.0,
@@ -170,7 +181,8 @@ impl City<'_> {
                             beside_m,
                         });
                         of.weight += weight;
-                        of.weighted_m += weight * (heights_m.0 + (heights_m.1 - heights_m.0) * t);
+                        of.weighted_m +=
+                            weight * (heights_m.0 + (heights_m.1 - heights_m.0) * t + tilted_m);
                         of.beside_m = of.beside_m.min(beside_m);
                     }
                 }

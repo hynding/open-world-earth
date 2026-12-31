@@ -125,6 +125,7 @@ impl City<'_> {
                     .map(|corner| (corner.longitude_deg, corner.latitude_deg))
                     .collect()
             })
+            .chain(self.aprons())
             .collect();
         let is_clear = |at: Plan| {
             let place = self.metric.position(at);

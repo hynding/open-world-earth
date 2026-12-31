@@ -219,7 +219,7 @@ impl City<'_> {
         let medians = self.medians_by_cell();
         let has_room = |at: (f64, f64), number: usize, crown_m: f64| {
             // Those have a row of their own.
-            if self.is_on_median(&medians, at) {
+            if self.is_on_median(&medians, at) || self.is_on_island(at, 1.0) {
                 return false;
             }
             let (x, y) = cell_of(at);
@@ -249,7 +249,7 @@ impl City<'_> {
             let (Some(beside_m), Some(lining)) = (beside_m(way.kind), self.lining(way)) else {
                 continue;
             };
-            if way.on_pier {
+            if way.on_pier || way.round.is_some() {
                 continue;
             }
             let out_m = f64::from(way.width_m) / 2.0 + beside_m;
@@ -366,6 +366,7 @@ mod tests {
         let mut way = |from: (f64, f64), to: (f64, f64), kind: RoadKind| {
             let points = [from, to].map(|at| city.metric.position(at)).to_vec();
             city.ways.push(Way {
+                round: None,
                 kind,
                 width_m: 8.0,
                 points,

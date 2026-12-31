@@ -1211,7 +1211,7 @@ step "living world: a player builds a place and passes it on as a file"
 # at, and makes a file of it; then a second player, with nothing kept, takes the file in, has
 # the place in their own world too, and is stopped by the wall of the house.
 rm -rf "$out/builder" "$out/neighbour" "$out/passed-on"
-passing builder 200 '60:escape 64:9 68:7 72:1 76:1 80:1 84:1 92:click@640,330 96:c 100:f 104:9 108:3 114:click@980,430 124:escape 128:7 132:2'
+passing builder 200 '60:escape 64:9 68:7 72:1 76:1 80:1 84:1 92:click@640,330 96:c 100:escape 104:2 108:3 114:click@980,430 124:escape 128:7 132:2'
 grep -q 'places: my-place.mod is in ' "$out/challenge-builder.log" \
     && grep -q '^place house-1 house ' "$out/passed-on/my-place.mod" \
     && grep -q '^person rosa .* dances$' "$out/passed-on/my-place.mod" ||
@@ -1369,7 +1369,7 @@ step "events: a car knocks someone down on Wilshire Boulevard"
 # The same way into the car as the other drives, then at someone on the
 # street. The frame is taken with them on the ground in front of the car.
 play play-knock "driving" --play street --rule traffic.density=0 --frame-seconds 0.1 --frames 262 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 148:+a 152:-a 164:+d 174:-d 195:-w 232:+s'
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 150:+a 153:-a 164:+d 172:-d 195:-w 232:+s'
 said play-knock 'play: a car at [0-9]* m/s knocked someone down; [0-9]* people ran; the driver was fined \$75.00' \
     'play: someone knocked down came to rest [0-9]* m on' \
     'play: someone called the police about a player, who was warned'
@@ -1493,6 +1493,19 @@ said play-ambulance 'play: someone was taken ill in the street' \
     'play: an ambulance came to someone taken ill after [0-9]* s'
 echo "  $(grep -o 'an ambulance came to.*' "$out/native-play-ambulance.log")"
 
+step "events: a crew leaves its fire station and backs in again"
+# Without a picture. Somebody is taken ill on the pavement by Fire Station 59. The ambulance that
+# stands inside drives out by its own door, and when it is done round the block and back in.
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --play 34.036202,-118.444811,43 --weather clear --frame-seconds 0.1 --frames 2600 \
+    --rule time.fixed_hour=11 --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule emergency.calls_an_hour=60 --rule emergency.most_calls=1 \
+    > "$out/native-play-station.log" 2>&1
+said play-station 'play: a fire engine stands in Fire Station 59' \
+    'play: an ambulance stands in Fire Station 59' 'play: an ambulance set out' \
+    'play: a crew has backed into its bay'
+did_not_say play-station '^\[\(warning\|error\)\]'
+
 step "events: a police car stops a player who drives off in a car"
 # The rules make taking the car enough for an officer to come. The player
 # drives on, pulls up, and looks back at the car behind them.
@@ -1517,11 +1530,11 @@ said play-road-block 'play: a police car on patrol saw a player driving too fast
 
 step "events: an ice cream from the truck"
 # On a warm afternoon the truck stops in a street with houses, and people come out and stand
-# in line. The player walks along the street to its window, and buys one.
-play play-ice-cream "on foot" --play 34.030702,-118.497222,316 --weather clear \
-    --frame-seconds 0.1 --frames 306 --rule time.fixed_hour=15 \
+# in line. The player walks across to its window, and buys one.
+play play-ice-cream "on foot" --play 34.032502,-118.499082,43 --weather clear \
+    --frame-seconds 0.1 --frames 345 --rule time.fixed_hour=15 \
     --rule traffic.density=0 --rule traffic.parked_share=0 \
-    --script '30:+w 234:-w 236:+right 248:-right 249:+w 255:-w 290:e'
+    --script '200:+w 322:-w 332:e'
 said play-ice-cream 'play: an ice cream truck is on its round at ' \
     'play: people line up at an ice cream truck, at ' \
     'play: a player bought an ice cream for \$4.00'
