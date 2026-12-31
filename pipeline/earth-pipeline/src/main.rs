@@ -358,6 +358,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             })?;
             let mut city = City::new(region.bounds, &ground, &scene);
             city.build_in(&region.styles);
+            city.run_on(&region.rails);
             city.plant_with(&region.trees);
             city.lies_on_graded_ground();
             city.keep_clear_of(&waters);
@@ -536,6 +537,7 @@ fn city_of_roads<T>(
     let area = area_of(region);
     let no_pictures = Mosaic::new(Vec::new());
     let mut city = City::new(region.bounds, ground, &no_pictures);
+    city.run_on(&region.rails);
     if is_graded {
         city.lies_on_graded_ground();
     }
@@ -656,6 +658,7 @@ fn build_city(
     // can only be chosen with every stretch in hand.
     city.add_segments(&overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?);
     city.add_platforms();
+    city.add_crossing_gates();
     city.add_picnic_tables(&land_use);
     // They keep clear of the buildings and the roads.
     city.add_barriers(&rows);
@@ -707,7 +710,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, \
-         {} names, {} piers, {} tram stops, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge ({} between gardens), \
+         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
         summary.buildings_in_source,
@@ -719,6 +722,8 @@ fn build_city(
         summary.labels,
         summary.piers,
         summary.tram_stops,
+        summary.train_stops,
+        summary.crossing_gates,
         summary.platforms,
         summary.standing,
         summary.barriers,

@@ -928,6 +928,7 @@ pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
     config.stations = places::rescue_stations();
     config.bus_lines = transit::bus_lines();
     config.tram_stations = transit::tram_stations();
+    config.train_stations = transit::train_stations();
     config.stables = places::stables();
     config.yards = places::yards();
     config.sea_routes = places::sea_routes();

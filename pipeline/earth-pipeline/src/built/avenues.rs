@@ -371,6 +371,7 @@ mod tests {
                 points,
                 name: None,
                 on_pier: false,
+                trains: ow_built::Trains::None,
                 one_way: false,
                 bridges: Vec::new(),
             });

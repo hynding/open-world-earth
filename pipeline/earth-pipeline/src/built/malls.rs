@@ -303,6 +303,7 @@ impl City<'_> {
                         points: line.iter().map(|p| self.metric.position(*p)).collect(),
                         name: None,
                         on_pier: false,
+                        trains: ow_built::Trains::None,
                         one_way: false,
                         bridges: Vec::new(),
                     });
