@@ -475,7 +475,7 @@ went_through play-fall-to-sea "in freefall" gliding "under a parachute"
 # From the glass doors on Ocean Avenue up to a roof 57 m over it. A hall with flats is behind the
 # same doors, so that the lift is the second line of the list there.
 play play-lift "on foot" --play 34.016376,-118.500194,226 --frame-seconds 0.1 --frames 270 \
-    --rule time.fixed_hour=17 --weather clear --script '110:e 118:2'
+    --rule lift.sticks_share=0 --rule time.fixed_hour=17 --weather clear --script '110:e 118:2'
 went_through play-lift "riding a lift"
 said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
@@ -1206,6 +1206,28 @@ grep -q 'places: My place is with your places' "$out/challenge-neighbour.log" \
     { echo "a player could not take a place in" >&2; exit 1; }
 echo "  $(sed -n 's/.*places: \(.*\)/\1/p' "$out/challenge-builder.log" "$out/challenge-neighbour.log" | tr '\n' ';')"
 
+step "living world: a player changes what the map has and passes it on"
+# In a street of the map the player takes a tree and puts it down farther along, takes a shop
+# building away, takes that back and does it again, and makes a file of it; then a second
+# player, with nothing kept, takes the file in and has the street changed the same way.
+rm -rf "$out/mover" "$out/visitor" "$out/passed-on"
+passing_in_a_street() {
+    target/debug/earth-client --tiles "$tiles" --fixed-detail --headless --settings "$out/$1" \
+        --challenges "$out/passed-on" --play 34.0195,-118.5005,38 --frame-seconds 0.1 \
+        --rule traffic.density=0 --frames "$2" --script "$3" > "$out/challenge-$1.log" 2>&1
+}
+passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@1017,460 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
+grep -q 'places: my-place.mod is in ' "$out/challenge-mover.log" \
+    && grep -q '^without tree ' "$out/passed-on/my-place.mod" \
+    && grep -q '^tree sweetgum ' "$out/passed-on/my-place.mod" \
+    && grep -q '^without building ' "$out/passed-on/my-place.mod" ||
+    { echo "a player could not change what the map has and share it" >&2; exit 1; }
+passing_in_a_street visitor 100 '60:escape 64:9 68:7 72:2'
+grep -q 'places: My place is with your places' "$out/challenge-visitor.log" \
+    && cmp "$out/passed-on/my-place.mod" "$out/visitor/places/my-place.mod" ||
+    { echo "a player could not take in a place that changes the map" >&2; exit 1; }
+echo "  $(sed -n 's/.*places: \(.*\)/\1/p' "$out/challenge-mover.log" "$out/challenge-visitor.log" | tr '\n' ';')"
+
 step "living world: from the aeroplane to the sea in one run"
 # The first clause of the phase 4 gate, whole: the player runs to the
 # aeroplane at Santa Monica Airport, takes off toward the sea, climbs for
@@ -1382,7 +1404,7 @@ echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-quake-again.log"
 
 step "events: an earthquake brings the wing of a large building down"
 # A block of flats of 16 m on six wings, 50 m ahead. Large buildings are far weaker here than
-# they are, so that those around lose a wing each.
+# they are, so that those around lose a wing each, and strike their neighbours.
 play play-wing "on foot" --play 34.018153,-118.499923,155 --frame-seconds 0.1 --frames 320 \
     --rule structure.quake_frame_m_s=0.3 --rule structure.quake_timber_m_s=99 \
     --rule structure.quake_masonry_m_s=99 --scenario-file scenarios/what-if-earthquake.scenario
@@ -1719,6 +1741,20 @@ said play-upstairs 'play: a building of flats is there to walk about in' \
     'play: a player broke the front door of a home open, on floor 4' \
     'play: somebody at home called the police about a player'
 
+step "events: the police come up to the fourth floor"
+# The same, played on without a picture. The officer finds the street door on the far side of the
+# block, climbs three flights and stops the player in the flat they broke into.
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --play 34.015061,-118.491914,225.7 --weather clear --frame-seconds 0.1 --frames 1000 \
+    --rule time.fixed_hour=3 --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule visits.in_by_night=1 --rule visits.couple_share=1 --rule law.officer_from_m=60 \
+    --script '100:e 105:1 125:+w 136:-w 137:+d 143:-d 146:e 180:+w 192:-w 195:e 200:4 310:+s 324:-s 326:+right 336:-right 338:+w 344:-w 350:e 355:2 363:2 371:2 379:2 387:2 395:2 403:2 411:2 426:+a 429:-a 430:+w 442:-w' \
+    > "$out/native-play-chased.log" 2>&1
+said play-chased 'play: an officer went into a building after a player' \
+    'play: an officer who set out .* reached a player .* for breaking into a home'
+did_not_say play-chased '^\[\(warning\|error\)\]'
+echo "  $(grep -o 'an officer who set out.*' "$out/native-play-chased.log")"
+
 step "events: a drive from a tee of the golf course"
 # 330 m to the flag: with nearly all the power the driver leaves less than half of it.
 play play-golf "on foot" --play 34.079669,-118.442828,343 --weather clear \
@@ -1732,7 +1768,7 @@ step "events: a player fetched off the bluff by a helicopter"
 # near by. The picture is of the player on its line.
 play play-fetched "being rescued" --play 34.016771,-118.501834,150 --weather clear \
     --frame-seconds 0.1 --frames 352 --rule time.fixed_hour=12 \
-    --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
+    --rule far_rescue.ropes_share=0 --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
     --rule far_rescue.flies_from_m=160 --rule far_rescue.player_sets_out_after_s=1 \
     --script '110:n 114:7'
 said play-fetched 'play: A rescue helicopter is on its way from Van Nuys' \

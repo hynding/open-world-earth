@@ -13,6 +13,7 @@ mod beach;
 mod carousel;
 mod civic;
 mod coaster;
+mod freeway;
 mod kit;
 mod palisades;
 mod park;
@@ -45,7 +46,7 @@ struct Site {
 }
 
 /// Every landmark there is one of.
-const SITES: [Site; 14] = [
+const SITES: [Site; 18] = [
     Site {
         name: "Santa Monica Pier sign",
         foot: (34.011_270, -118.495_118, 18.1),
@@ -176,6 +177,39 @@ const SITES: [Site; 14] = [
         facing_deg: 126.0,
         build: palisades::stable,
         blocks: &[(34.056_627, -118.513_224, 900.0)],
+        fences_m: 0.0,
+    },
+    // On the middle of the roadway, which the frame spans.
+    Site {
+        name: "Freeway sign for Cloverfield Boulevard",
+        foot: (34.025_846, -118.464_638, 51.1),
+        facing_deg: 72.0,
+        build: freeway::cloverfield,
+        blocks: &[],
+        fences_m: 0.0,
+    },
+    Site {
+        name: "Freeway sign for Lincoln Boulevard",
+        foot: (34.019_168, -118.480_017, 27.0),
+        facing_deg: 46.0,
+        build: freeway::lincoln,
+        blocks: &[],
+        fences_m: 0.0,
+    },
+    Site {
+        name: "Freeway sign for 20th Street",
+        foot: (34.020_539, -118.478_049, 29.0),
+        facing_deg: 225.0,
+        build: freeway::twentieth,
+        blocks: &[],
+        fences_m: 0.0,
+    },
+    Site {
+        name: "Freeway sign for Centinela Avenue",
+        foot: (34.025_438, -118.465_579, 49.7),
+        facing_deg: 252.0,
+        build: freeway::centinela,
+        blocks: &[],
         fences_m: 0.0,
     },
 ];

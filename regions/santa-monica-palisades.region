@@ -103,6 +103,25 @@ sea-cave 34.039277 -118.578800 0 3.0 2.8 34
 # metres at the least, where the slope allows it. Where they are is our own draw.
 rocks-by-trails 600
 
+# Which railways trains run on, by what the map has in their names; the first line that fits
+# counts. The map draws lines that are only planned, and those under the ground, as it does the
+# rest: those are left out. No train could be seen there in the winter this map shows.
+no-track California High Speed Rail
+no-track Southeast Gateway Line
+no-track Purple Line Extension
+no-track South Bay Metro C Line Extention
+no-track East San Fernando Valley Transit Corridor
+no-track Los Angeles Streetcar
+no-track Inglewood Transit Connector
+no-track Link Union Station
+no-track Lone Hill Avenue to White Avenue
+no-track Phase 2B to Montclair
+no-track Pomona to Montclair
+no-track Arts District Station
+no-track Metro B Line
+no-track Metro D Line
+# Nothing but the trams of the E Line, which the map's stops tell of, runs in this region.
+
 # Names and borders of the whole world, from release 5.1.2 of Natural Earth.
 world natural-earth v5.1.2
 # The colour of all land from afar.

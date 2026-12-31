@@ -273,6 +273,43 @@ one carries is `hand-lantern` here.
 | | In a garden | `watering-can`, `garden-rake`, `wheelbarrow`, `hose-reel`, `garden-gnome`, `seedlings` |
 | | Tools | `hammer`, `hand-saw`, `power-drill`, `screwdrivers`, `step-ladder`, `paint-roller`, `pail`, `tool-board`, `cable-reels` |
 
+### What the map has
+
+```
+without tree 34.01072 -118.49796
+tree Mexican-fan-palm 34.01080 -118.49790 0 base -12.4 tall 14 wide 2.1
+without building 34.01101 -118.49822
+```
+
+A mod can take away what the map has and put things like it down. Those who do not use the mod
+have the map as it was. "Build a place" writes these lines when you take a house, a tree or a
+bench in hand, and that is the easy way to get them.
+
+`without KIND LATITUDE LONGITUDE` takes away what stands there, to within 15 cm. Kinds are
+`building`, `tree`, `street-light`, `fence` (also for a wall or a hedge), and the things along
+streets: `bench`, `litter-bin`, `hydrant`, `letter-box`, `parking-meter`, `bus-shelter`,
+`stop-sign`, `bus-stop`, `drinking-fountain`, `bicycle-stand`, `gas-pump`, `flagpole`,
+`bollard`, `vending-machine`, `information-board`, `picnic-table`, `cafe-table`, `flower-box`,
+`newspaper-boxes`, `utility-box`, `recycling-bins`, `street-clock` and `little-library`.
+
+| Line | What it puts down |
+| --- | --- |
+| `tree SPECIES LATITUDE LONGITUDE FACING base B tall H wide W` | A tree, `H` metres high with a crown that reaches `W` metres from its trunk |
+| `light LATITUDE LONGITUDE FACING base B tall H` | A street light. With `charges` at the end cars can be charged at it |
+| `street KIND LATITUDE LONGITUDE FACING base B like NUMBER` | One of the things along streets. The number picks its colours |
+| `building LATITUDE LONGITUDE FACING base B tall H ...` up to `end building` | A building with its corners, colours, style and shops |
+
+Species are `tree`, `conifer`, `palm`, `Mexican-fan-palm`, `Canary-Island-date-palm`,
+`queen-palm`, `Indian-laurel-fig`, `southern-magnolia`, `jacaranda`, `coral-tree`,
+`lemon-bottlebrush`, `red-flowering-gum`, `blue-gum`, `sweetgum`, `camphor-tree`,
+`western-sycamore`, `Canary-Island-pine`, `deodar-cedar`, `yew-pine`, `Moreton-Bay-fig`,
+`purple-orchid-tree`, `olive`, `Italian-cypress`, `orange-tree` and `coast-live-oak`, with
+capitals as they stand here.
+
+`base` is how high its foot is in metres above the ellipsoid, not above the ground. A mod takes
+at most 200 things away and puts 100 down. A server lets each player change 60 in a place, or
+as many as its rule `session.places_take` says.
+
 ### People
 
 ```
