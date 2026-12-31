@@ -7,6 +7,7 @@
 
 mod avenues;
 mod barriers;
+mod camber;
 mod car_parks;
 pub mod creeks;
 mod crossroads;
@@ -25,6 +26,7 @@ mod picnics;
 mod platforms;
 mod purposes;
 pub mod rocks;
+mod roundabouts;
 mod styles;
 mod trains;
 mod trams;
@@ -718,6 +720,8 @@ struct Way {
     bridges: Vec<Span>,
     /// Which trains run along it, on a railway.
     trains: ow_built::Trains,
+    /// The roundabout it is part of, if it is.
+    round: Option<ow_built::Round>,
 }
 
 /// A part of a way that is on a bridge.
@@ -952,6 +956,8 @@ pub struct Summary {
     pub malls: usize,
     /// Pieces of grass in the middle of wide streets.
     pub medians: usize,
+    /// Roundabouts found.
+    pub roundabouts: usize,
     /// Trees planted.
     pub trees: usize,
     /// Names placed.
@@ -1032,6 +1038,10 @@ pub struct City<'a> {
     /// The grass in the middle of wide streets, by the four corners of each piece in metres,
     /// going round to the left, and the trees that stand on it.
     medians: Vec<[(f64, f64); 4]>,
+    /// The islands in the middles of the roundabouts.
+    islands: Vec<roundabouts::Island>,
+    /// Where roads are level from side to side for others that meet them.
+    meetings: camber::Meetings,
     median_trees: Vec<Tree>,
     /// The lines of streets for people on foot, until they are laid from wall to wall.
     malls: Vec<Vec<Position>>,
@@ -1091,6 +1101,8 @@ impl<'a> City<'a> {
             trees: Vec::new(),
             street_trees: Vec::new(),
             medians: Vec::new(),
+            islands: Vec::new(),
+            meetings: camber::Meetings::default(),
             median_trees: Vec::new(),
             malls: Vec::new(),
             mall_trees: Vec::new(),
@@ -1607,6 +1619,7 @@ impl<'a> City<'a> {
                     one_way,
                     bridges,
                     trains,
+                    round: None,
                 };
                 if tunnels.is_empty() {
                     if is_mall && !way.on_pier && way.bridges.is_empty() {
@@ -1631,6 +1644,8 @@ impl<'a> City<'a> {
             }
         }
         self.find_crossroads();
+        self.find_roundabouts();
+        self.find_meetings();
         self.dig_tunnels();
         self.summary.roads = self.ways.len() + self.under.len();
         self.join_railways();
@@ -2706,6 +2721,7 @@ impl<'a> City<'a> {
             }
         }
         self.find_medians(&taken);
+        self.plant_islands();
         self.line_streets(&taken, &town);
         self.street_trees.append(&mut self.median_trees);
         self.street_trees.append(&mut self.mall_trees);
@@ -3166,9 +3182,17 @@ impl<'a> City<'a> {
                     });
                     (points.collect(), Vec::new())
                 };
+                let is_street = lays == Some(Lays::Street);
+                let crowns = if is_street {
+                    self.crowns(way, &points, &leans)
+                } else {
+                    Vec::new()
+                };
                 tile.roads.push(Road {
                     points,
                     leans,
+                    crowns,
+                    round: way.round,
                     width_m: way.width_m,
                     kind: way.kind,
                     one_way: way.one_way,
@@ -3422,6 +3446,7 @@ mod tests {
     #[test]
     fn a_road_reaches_the_rows_it_crosses_and_no_far_ones() {
         let way = Way {
+            round: None,
             kind: RoadKind::Minor,
             width_m: 6.0,
             points: vec![(-118.5, 34.00), (-118.5, 34.10)],
@@ -3903,6 +3928,7 @@ mod tests {
                 to_m,
             };
             Way {
+                round: None,
                 kind: RoadKind::Rail,
                 width_m: 3.0,
                 points: points.to_vec(),

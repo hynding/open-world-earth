@@ -709,7 +709,7 @@ fn build_city(
     write_file(&index_path(out, &index), index.to_text().as_bytes())?;
     let summary = city.summary();
     say(&format!(
-        "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, \
+        "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, {} roundabouts, \
          {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
@@ -719,6 +719,7 @@ fn build_city(
         summary.roads_in_source,
         summary.trees,
         summary.medians,
+        summary.roundabouts,
         summary.labels,
         summary.piers,
         summary.tram_stops,
