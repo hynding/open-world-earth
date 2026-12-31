@@ -44,6 +44,8 @@ const TIMBER_M: (f32, f32) = (6.0, 25.0);
 const TOWER_M: (f32, f32) = (15.0, 90.0);
 /// How near a corner of a line a pole stands to hold it up, in metres.
 const HOLDS_M: f64 = 4.0;
+/// How far apart the places on a barrier are that are looked at before a fire station, in metres.
+const APRON_LOOKED_EVERY_M: f64 = 1.0;
 /// The voltage from which a line without poles on the map is given towers.
 const TOWERS_FROM_V: f64 = 100_000.0;
 /// The nearest and farthest apart two poles are that are wired together, in
@@ -292,6 +294,48 @@ impl City<'_> {
         self.add_garden_fences(&near);
         self.summary.barriers = self.lines.barriers.len();
         self.add_power(rows, &near);
+    }
+
+    /// Leaves out the pieces of barriers before the bays of fire stations. Call after the places
+    /// are added.
+    pub fn clear_aprons(&mut self) {
+        let aprons = self.aprons();
+        let is_on_one = |from: Position, to: Position| {
+            let steps = (self.metric.distance_m(from, to) / APRON_LOOKED_EVERY_M).ceil();
+            let steps = (steps as u32).max(1);
+            (0..=steps).any(|step| {
+                let share = f64::from(step) / f64::from(steps);
+                let at = (
+                    from.0 + (to.0 - from.0) * share,
+                    from.1 + (to.1 - from.1) * share,
+                );
+                aprons.iter().any(|apron| inside(apron, at))
+            })
+        };
+        let mut kept = Vec::with_capacity(self.lines.barriers.len());
+        for (kind, high_m, laid) in std::mem::take(&mut self.lines.barriers) {
+            let is_clear = |pair: &[LaidPoint]| match pair {
+                [a, b] => !is_on_one(a.at, b.at),
+                _ => true,
+            };
+            if laid.windows(2).all(is_clear) {
+                kept.push((kind, high_m, laid));
+                continue;
+            }
+            let mut run: Vec<LaidPoint> = Vec::new();
+            for point in laid {
+                if let Some(last) = run.last()
+                    && is_on_one(last.at, point.at)
+                {
+                    kept.push((kind, high_m, std::mem::take(&mut run)));
+                }
+                run.push(point);
+            }
+            kept.push((kind, high_m, run));
+        }
+        kept.retain(|(_, _, laid)| laid.len() >= 2);
+        self.lines.barriers = kept;
+        self.summary.barriers = self.lines.barriers.len();
     }
 
     /// Puts up a barrier along a line, on the ground under it.

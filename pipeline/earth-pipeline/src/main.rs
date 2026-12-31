@@ -359,6 +359,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             let mut city = City::new(region.bounds, &ground, &scene);
             city.build_in(&region.styles);
             city.run_on(&region.rails);
+            city.call_out_from(&region.fire_stations);
             city.plant_with(&region.trees);
             city.lies_on_graded_ground();
             city.keep_clear_of(&waters);
@@ -672,6 +673,8 @@ fn build_city(
     say("reading places");
     let places = overture.rows(collections::PLACES, &area, &["geometry", "categories"])?;
     city.add_places(&places);
+    city.clear_aprons();
+    city.pave_aprons();
     city.add_flagpoles(&places);
     say("planting trees");
     city.plant_trees();
@@ -709,7 +712,7 @@ fn build_city(
     write_file(&index_path(out, &index), index.to_text().as_bytes())?;
     let summary = city.summary();
     say(&format!(
-        "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, \
+        "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, {} roundabouts, \
          {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
@@ -719,6 +722,7 @@ fn build_city(
         summary.roads_in_source,
         summary.trees,
         summary.medians,
+        summary.roundabouts,
         summary.labels,
         summary.piers,
         summary.tram_stops,

@@ -738,17 +738,18 @@ mod tests {
         check_patrol, check_pet, check_pets, check_phone, check_pile, check_play, check_pool,
         check_poor_lines, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
         check_railway, check_refresh, check_refuel, check_rejoin, check_rescue, check_rescuers,
-        check_rewind, check_riders, check_rip, check_roadside, check_rope_crew, check_round,
-        check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
-        check_shared, check_shove, check_skateboard, check_skunks, check_slide, check_snakes,
-        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
-        check_stations, check_street_things, check_strike, check_struck_neighbour, check_stuck,
-        check_stuck_lift, check_sub, check_surf, check_surge, check_surprises, check_swim_lead,
-        check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in,
-        check_town, check_train, check_tram, check_tram_driver, check_tram_riders, check_truck,
-        check_tunnel, check_visits, check_voice, check_voice_across, check_volley, check_walls,
-        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
-        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
+        check_rewind, check_riders, check_rip, check_roadside, check_rope_crew, check_rough_street,
+        check_round, check_roundabout, check_sail, check_sandcastle, check_scooter, check_seaplane,
+        check_search, check_session, check_shared, check_shove, check_skateboard, check_skunks,
+        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_sport, check_stands, check_station_bays, check_stations, check_street_things,
+        check_strike, check_struck_neighbour, check_stuck, check_stuck_lift, check_sub, check_surf,
+        check_surge, check_surprises, check_swim_lead, check_theft, check_thicket, check_tide,
+        check_together, check_tow, check_tow_in, check_town, check_train, check_tram,
+        check_tram_driver, check_tram_riders, check_truck, check_tunnel, check_visits, check_voice,
+        check_voice_across, check_volley, check_walls, check_warmth, check_water_main, check_waves,
+        check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
+        check_yard_sale, check_yards,
     };
 
     #[test]
@@ -1057,6 +1058,13 @@ mod tests {
     #[test]
     fn an_ambulance_sets_out_from_its_station() {
         check_stations(Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn an_ambulance_leaves_its_bay_and_backs_in_again() {
+        let report = check_station_bays(Box::new(RapierPhysics::new())).unwrap();
+        eprintln!("{report:?}");
+        assert!(report.home_s > 10.0, "{report:?}");
     }
 
     #[test]
@@ -1589,6 +1597,18 @@ mod tests {
         let report = check_riders(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.most.0 >= 1 && report.most.1 >= 2, "{report:?}");
         assert!(report.off_s > 4.0, "{report:?}");
+    }
+
+    #[test]
+    fn traffic_goes_round_a_roundabout_on_rapier() {
+        let report = check_roundabout(Box::new(RapierPhysics::new()), 18.0).unwrap();
+        assert!(report.gave_way >= 2, "{report:?}");
+    }
+
+    #[test]
+    fn a_street_falls_to_its_gutter_and_has_a_hole_on_rapier() {
+        let report = check_rough_street(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.traffic.0 >= 2, "{report:?}");
     }
 
     #[test]

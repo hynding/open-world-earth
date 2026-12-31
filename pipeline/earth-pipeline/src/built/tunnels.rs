@@ -382,6 +382,7 @@ impl City<'_> {
             }
             parts.sort_by(|a, b| a.0.from_m.total_cmp(&b.0.from_m));
             let part = |from_m: f64, to_m: f64| Way {
+                round: None,
                 points: line
                     .part(from_m, to_m)
                     .into_iter()
