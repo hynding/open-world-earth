@@ -55,6 +55,11 @@ const SURF_WHITE: f32 = 0.85;
 const SURF_FROM_M: vec2<f32> = vec2<f32>(90.0, 220.0);
 // How long the stretch of a breaker is that breaks at once, in metres.
 const BREAKS_LONG_M: f32 = 38.0;
+// The wind does not lie evenly on the sea: how large its patches are in metres, how steep its
+// waves are in the calmest and the roughest, and by how many turns a patch holds them back.
+const GUSTS_LONG_M: f32 = 140.0;
+const GUSTS: vec2<f32> = vec2<f32>(0.15, 1.55);
+const HELD_TURNS: f32 = 0.8;
 // How large the large bubbles are, as in water.rs, in metres.
 const BUBBLE_M: f32 = 1.25;
 // The white edge of the water on the sand, in metres of depth.
@@ -274,16 +279,27 @@ fn ripple(
         }
     }
     let grows = Grows(u_grows, v_grows, uv_across, uv_down);
+    // How hard the wind blows on this place of the sea, and how far it holds back the waves:
+    // without it their crests run on for kilometres, as straight as a comb.
+    var gust = 1.0;
+    var held = 0.0;
+    if waves.foam.z > 0.0 {
+        let wide = max(round(waves.bubbles.xy * BUBBLE_M / GUSTS_LONG_M), vec2<f32>(1.0));
+        let patch_large = patches(uv * wide, wide);
+        let patch_small = patches(uv * wide * 3.0 + 0.5, wide * 3.0);
+        gust = mix(GUSTS.x, GUSTS.y, 0.5 * (patch_large + patch_small));
+        held = HELD_TURNS * (patch_large + 0.4 * patch_small);
+    }
     // Where each train is, in turns, for those after it to follow.
     var at: array<f32, 8>;
     var seen: array<f32, 8>;
     for (var index = 0u; index < TRAINS; index++) {
         let train = waves.ripples[index];
-        at[index] = fract(dot(train.xy, uv) + turned(train.w, index));
+        at[index] = fract(dot(train.xy, uv) + turned(train.w, index) + held);
         let covered = max(abs(dot(train.xy, uv_across)), abs(dot(train.xy, uv_down)));
         seen[index] = 1.0 - smoothstep(LOST_FROM, LOST_BY, covered);
         var turns = at[index];
-        var steepness = train.z;
+        var steepness = train.z * gust;
         if index >= FOLLOWS {
             let longer = at[index - FOLLOWS] * TURN;
             turns += BENT_TURNS * sin(longer);
