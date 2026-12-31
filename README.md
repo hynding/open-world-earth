@@ -230,7 +230,8 @@ ln -s "$PWD/data/tiles" apps/client-web/dist/tiles
 python3 -m http.server -d apps/client-web/dist 8080
 ```
 
-The browser client needs a browser with WebGPU. On Linux the desktop client
+The browser client needs a browser with WebGPU; `docs/other-browsers.md` says
+which have it and what was tried in them. On Linux the desktop client
 needs the X11 or Wayland, ALSA and udev development packages and a Vulkan
 driver.
 

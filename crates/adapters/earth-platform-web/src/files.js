@@ -10,7 +10,9 @@ export function giveFile(name, bytes) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
+  document.body.append(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_MS);
 }
 
@@ -24,7 +26,12 @@ export function askForFiles(ending, most, largestBytes, came) {
   input.type = "file";
   input.accept = ending;
   input.multiple = true;
+  // Safari may forget one that is not on the page while the player still chooses.
+  input.hidden = true;
+  document.body.append(input);
+  input.addEventListener("cancel", () => input.remove());
   input.addEventListener("change", async () => {
+    input.remove();
     const chosen = [...input.files]
       .filter((file) => file.name.endsWith(ending) && file.size <= largestBytes)
       .slice(0, most);
