@@ -463,7 +463,7 @@ went_through play-fall-to-sea "in freefall" gliding "under a parachute"
 # From the glass doors on Ocean Avenue up to a roof 57 m over it. A hall with flats is behind the
 # same doors, so that the lift is the second line of the list there.
 play play-lift "on foot" --play 34.016376,-118.500194,226 --frame-seconds 0.1 --frames 270 \
-    --rule time.fixed_hour=17 --weather clear --script '110:e 118:2'
+    --rule lift.sticks_share=0 --rule time.fixed_hour=17 --weather clear --script '110:e 118:2'
 went_through play-lift "riding a lift"
 said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
@@ -1392,8 +1392,10 @@ echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-quake-again.log"
 
 step "events: an earthquake brings the wing of a large building down"
 # A block of flats of 16 m on six wings, 50 m ahead. Large buildings are far weaker here than
-# they are, so that those around lose a wing each.
+# they are, so that those around lose a wing each. None strikes its neighbours: with so many
+# falling at once that brings down most of the town, and the solid shapes take minutes.
 play play-wing "on foot" --play 34.018153,-118.499923,155 --frame-seconds 0.1 --frames 320 \
+    --rule structure.strikes_share=0 \
     --rule structure.quake_frame_m_s=0.3 --rule structure.quake_timber_m_s=99 \
     --rule structure.quake_masonry_m_s=99 --scenario-file scenarios/what-if-earthquake.scenario
 said play-wing 'play: the earthquake is over: .* and [1-9][0-9]* wings of large ones' \
@@ -1742,7 +1744,7 @@ step "events: a player fetched off the bluff by a helicopter"
 # near by. The picture is of the player on its line.
 play play-fetched "being rescued" --play 34.016771,-118.501834,150 --weather clear \
     --frame-seconds 0.1 --frames 352 --rule time.fixed_hour=12 \
-    --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
+    --rule far_rescue.ropes_share=0 --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
     --rule far_rescue.flies_from_m=160 --rule far_rescue.player_sets_out_after_s=1 \
     --script '110:n 114:7'
 said play-fetched 'play: A rescue helicopter is on its way from Van Nuys' \
