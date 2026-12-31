@@ -716,12 +716,12 @@ mod tests {
     use super::*;
     use ow_conformance::check_physics;
     use ow_runtime::play::check::{
-        CROWD, check_along, check_animals, check_apart, check_bench, check_berth, check_blackout,
-        check_blast, check_block, check_boat_deck, check_body_lead, check_breach, check_breakdown,
-        check_bridge, check_brigade, check_broken_landmark, check_bucket, check_bus,
-        check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel, check_carpentry,
-        check_charging, check_climb, check_collapse, check_collection, check_collide,
-        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        CROWD, check_along, check_animals, check_apart, check_asking, check_bench, check_berth,
+        check_blackout, check_blast, check_block, check_boat_deck, check_body_lead, check_breach,
+        check_breakdown, check_bridge, check_brigade, check_broken_landmark, check_bucket,
+        check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel,
+        check_carpentry, check_charging, check_climb, check_collapse, check_collection,
+        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
         check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_deck,
         check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
         check_escalator, check_far_rescue, check_fares, check_felling, check_fence,
@@ -732,20 +732,20 @@ mod tests {
         check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
         check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law, check_lift,
         check_lines, check_low, check_mail, check_manners, check_market, check_medics,
-        check_missions, check_nature, check_occasions, check_off_road, check_onlookers,
-        check_orchard, check_paddleboard, check_parking, check_parts, check_pass, check_patrol,
-        check_pet, check_phone, check_pile, check_play, check_pool, check_power_pole,
-        check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_rejoin,
-        check_rescue, check_rescuers, check_rewind, check_riders, check_rip, check_round,
-        check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
-        check_shared, check_shove, check_skateboard, check_skunks, check_slide, check_snakes,
-        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
-        check_stations, check_street_things, check_strike, check_stuck, check_sub, check_surf,
-        check_surge, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
-        check_tow, check_town, check_train, check_tram, check_tram_riders, check_truck,
-        check_tunnel, check_voice, check_voice_across, check_volley, check_walls, check_warmth,
-        check_water_main, check_waves, check_wheel, check_window_shot, check_windsurfer,
-        check_wishes, check_works, check_yard_sale, check_yards,
+        check_meters, check_missions, check_nature, check_occasions, check_off_road,
+        check_onlookers, check_orchard, check_paddleboard, check_parking, check_parts, check_pass,
+        check_patrol, check_pet, check_pets, check_phone, check_pile, check_play, check_pool,
+        check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll, check_refresh,
+        check_rejoin, check_rescue, check_rescuers, check_rewind, check_riders, check_rip,
+        check_round, check_sail, check_sandcastle, check_scooter, check_seaplane, check_search,
+        check_session, check_shared, check_shove, check_skateboard, check_skunks, check_slide,
+        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
+        check_stands, check_stations, check_street_things, check_strike, check_stuck, check_sub,
+        check_surf, check_surge, check_swim_lead, check_theft, check_thicket, check_tide,
+        check_together, check_tow, check_town, check_train, check_tram, check_tram_riders,
+        check_truck, check_tunnel, check_voice, check_voice_across, check_volley, check_walls,
+        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
     };
 
     #[test]
@@ -1081,6 +1081,12 @@ mod tests {
     }
 
     #[test]
+    fn people_in_a_clinic_answer_what_they_are_asked() {
+        let report = check_asking(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.typed == 5 && report.answered > 12, "{report:?}");
+    }
+
+    #[test]
     fn a_clinic_and_a_restaurant_are_walked_into_and_used() {
         let report = check_halls(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.sitting > 0 && report.paid_cents > 0, "{report:?}");
@@ -1322,6 +1328,12 @@ mod tests {
     }
 
     #[test]
+    fn parking_at_a_meter_is_paid_for() {
+        let report = check_meters(|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!(report.left_cents, [6_500, 9_800], "{report:?}");
+    }
+
+    #[test]
     fn coins_go_into_fountains() {
         let report = check_wishes(|| Box::new(RapierPhysics::new())).unwrap();
         assert_eq!(report.wishes.sunk, 4, "{report:?}");
@@ -1439,6 +1451,12 @@ mod tests {
             report.people_fell >= 1 && report.moderate_ran >= 1,
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn many_pets_come_along_are_seen_to_and_are_kept_on_rapier() {
+        let report = check_pets(&|| Box::new(RapierPhysics::new())).unwrap();
+        assert_eq!((report.walked, report.kept), (5, 4), "{report:?}");
     }
 
     #[test]

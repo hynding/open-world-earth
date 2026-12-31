@@ -93,3 +93,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [0620](0620-pictures-are-read-back-once-a-frame.md) | A frame is read back once, and becomes a JPEG in the adapter |
 | [0621](0621-the-browser-keeps-pictures-in-a-database.md) | The browser keeps pictures and moments in its own database |
 | [0650](0650-real-stations.md) | Fire stations, the helicopter base and the harbour are the real ones |
+| [0670](0670-packed-meshes-keep-their-box.md) | Meshes and ground pictures are packed, and the adapter keeps the box Bevy forgets |
+| [0671](0671-a-check-of-a-tabs-memory.md) | The gate checks what busy streets take of a browser tab's memory |

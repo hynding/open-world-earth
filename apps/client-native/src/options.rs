@@ -72,6 +72,8 @@ pub(crate) struct Options {
     pub(crate) timings: bool,
     /// With nothing drawn, keep real time and make tiles beside the frames.
     pub(crate) real_time: bool,
+    /// Keeps to what a browser tab may take, on this machine.
+    pub(crate) as_a_tab: bool,
     /// Hear a tone where the microphone would be, to try voices with.
     pub(crate) tone_microphone: bool,
     /// Start with lists and news read aloud.
@@ -125,6 +127,9 @@ usage: earth-client [options]
   --sound-file FILE.wav                      save what is heard to a file when
                                              the client closes, in place of
                                              playing it; also with --headless
+  --as-a-tab                                 keep to what a browser tab may
+                                             take: its memory for tiles and
+                                             its frame rate
   --timings                                  say how long the parts of the
                                              frames took when the client
                                              closes
@@ -257,6 +262,7 @@ and, each with -- in front:";
             loss_percent: 0.0,
             timings: false,
             real_time: false,
+            as_a_tab: false,
             tone_microphone: false,
             read_aloud: false,
             language: None,
@@ -318,6 +324,7 @@ and, each with -- in front:";
                 "--headless" => options.headless = true,
                 "--timings" => options.timings = true,
                 "--real-time" => options.real_time = true,
+                "--as-a-tab" => options.as_a_tab = true,
                 "--record" => {
                     options.record_path = Some(value()?.clone());
                     options.earth.record = true;
@@ -619,6 +626,7 @@ mod tests {
         assert!(!options.test_scene && !options.timings);
         assert!(parse(&["--timings"]).unwrap().timings);
         assert!(!options.real_time && parse(&["--real-time"]).unwrap().real_time);
+        assert!(!options.as_a_tab && parse(&["--as-a-tab"]).unwrap().as_a_tab);
         let mut plain = EarthOptions::default();
         plain.receive_newcomers();
         assert_eq!(options.earth, plain);

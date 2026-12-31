@@ -1,5 +1,6 @@
 //! Applying queued render calls to Bevy's entities and assets.
 
+use crate::boxes::Boxes;
 use crate::capture::{Wanted, keep_frame};
 use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
@@ -22,7 +23,7 @@ use bevy::light::{
 };
 use bevy::mesh::{
     AttributeQuantization, Indices, MeshAttributeCompressionFlags, MeshCompressionArgs,
-    PrimitiveTopology, VertexAttributeValues,
+    MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues, VertexFormat,
 };
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::post_process::bloom::Bloom;
@@ -33,8 +34,9 @@ use bevy::render::render_resource::{
 };
 use ow_math::DVec3;
 use ow_port_render::{
-    CameraDesc, EnvironmentDesc, Focus, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
-    SeaDesc, TextureData, TextureFormat, TextureHandle,
+    BlockFormat, CameraDesc, ColorPacking, EnvironmentDesc, Focus, InstanceDesc, LightDesc,
+    LightKind, MaterialDesc, MeshData, MeshPacking, SeaDesc, TextureData, TextureFormat,
+    TextureHandle, ten_bits,
 };
 use std::collections::HashMap;
 
@@ -99,6 +101,8 @@ enum Surface {
 pub(crate) struct Mirror {
     origin: DVec3,
     meshes: HashMap<u64, Handle<Mesh>>,
+    /// See [`crate::boxes`].
+    pub(crate) boxes: Boxes,
     textures: HashMap<u64, Handle<Image>>,
     materials: HashMap<u64, Surface>,
     instances: HashMap<u64, (Entity, ow_math::Transform)>,
@@ -132,7 +136,10 @@ fn linear(rgb: [f32; 3]) -> Color {
     Color::linear_rgb(rgb[0], rgb[1], rgb[2])
 }
 
-fn build_mesh(data: MeshData) -> Mesh {
+/// The mesh as Bevy holds it, packed as [`MeshPacking`] says, with no vertex moved farther than
+/// `within_m` metres.
+fn build_mesh(data: MeshData, within_m: f32) -> Mesh {
+    let packing = MeshPacking::of(&data, within_m);
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
@@ -146,38 +153,50 @@ fn build_mesh(data: MeshData) -> Mesh {
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, data.uvs);
     }
     if !data.colors.is_empty() {
-        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, data.colors);
+        if packing.colors == ColorPacking::TenBits {
+            let colors = data.colors.into_iter().map(ten_bits).collect();
+            mesh.insert_attribute(
+                TEN_BIT_COLOR,
+                VertexAttributeValues::Unorm10_10_10_2(colors),
+            );
+        } else {
+            mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, data.colors);
+        }
     }
     mesh.insert_indices(Indices::U32(data.indices));
     if !has_normals {
         mesh.compute_normals();
     }
-    packed(mesh)
+    packed(mesh, packing)
 }
 
-/// How far outside a picture a texture coordinate may be by rounding and still count as in it.
-const UV_SLACK: f32 = 1e-4;
+/// The place of the colours of a vertex, with ten bits a channel.
+const TEN_BIT_COLOR: MeshVertexAttribute = MeshVertexAttribute {
+    format: VertexFormat::Unorm10_10_10_2,
+    ..Mesh::ATTRIBUTE_COLOR
+};
 
-/// The same mesh in two thirds of the memory: a normal in 4 bytes instead of
-/// 12, a colour in 8 instead of 16, and an index in 2 instead of 4 where
-/// there are few enough vertices. Texture coordinates that stay within one
-/// picture take 4 instead of 8: a step is then a 32nd of a dot of a picture 2048
-/// dots wide. Those of streets are metres and stay as they are, as positions do: a tile is
-/// too large for 16 bits of either.
-fn packed(mesh: Mesh) -> Mesh {
-    let in_one_picture = matches!(
-        mesh.attribute(Mesh::ATTRIBUTE_UV_0),
-        Some(VertexAttributeValues::Float32x2(uvs))
-            if uvs.iter().flatten().all(|side| (-UV_SLACK..=1.0 + UV_SLACK).contains(side))
-    );
+/// The same mesh in less memory. A normal always takes 4 bytes instead of 12. Texture
+/// coordinates that stay within one picture take 4 instead of 8: a step is then a 32nd of a
+/// dot of a picture 2048 dots wide. Those of streets are metres and stay as they are.
+fn packed(mesh: Mesh, packing: MeshPacking) -> Mesh {
     let mut compress_attributes = MeshAttributeCompressionFlags::COMPRESS_NORMAL;
-    compress_attributes.set(MeshAttributeCompressionFlags::COMPRESS_UV0, in_one_picture);
+    compress_attributes.set(
+        MeshAttributeCompressionFlags::COMPRESS_POSITION,
+        packing.packs_positions,
+    );
+    compress_attributes.set(
+        MeshAttributeCompressionFlags::COMPRESS_UV0,
+        packing.packs_uvs == Some(true),
+    );
+    let quantize_attributes = if packing.colors == ColorPacking::Halves {
+        vec![(Mesh::ATTRIBUTE_COLOR.id, AttributeQuantization::Float16)]
+    } else {
+        Vec::new()
+    };
     let args = MeshCompressionArgs {
         compress_indices: true,
-        // Colours are linear, so 8 bits would show in dark ones, and a flame
-        // is brighter than 1.
-        quantize_attributes: vec![(Mesh::ATTRIBUTE_COLOR.id, AttributeQuantization::Float16)]
-            .into(),
+        quantize_attributes: quantize_attributes.into(),
         compress_attributes,
     };
     // A mesh that cannot be packed is drawn as it is.
@@ -188,13 +207,19 @@ fn build_image(data: TextureData) -> Image {
     let format = match data.format {
         TextureFormat::Rgba8Srgb => GpuTextureFormat::Rgba8UnormSrgb,
         TextureFormat::Rgba8Linear => GpuTextureFormat::Rgba8Unorm,
+        TextureFormat::Blocks(BlockFormat::Bc1) => GpuTextureFormat::Bc1RgbaUnormSrgb,
+        TextureFormat::Blocks(BlockFormat::Etc2) => GpuTextureFormat::Etc2Rgb8UnormSrgb,
     };
     let size = Extent3d {
         width: data.width,
         height: data.height,
         depth_or_array_layers: 1,
     };
-    let (pixels, mip_levels) = with_mip_chain(data.pixels, data.width, data.height);
+    let (pixels, mip_levels) = match data.format {
+        // Those bring their smaller copies.
+        TextureFormat::Blocks(_) => (data.pixels, data.width.max(data.height).ilog2() + 1),
+        _ => with_mip_chain(data.pixels, data.width, data.height),
+    };
     let mut image = Image::new_uninit(
         size,
         TextureDimension::D2,
@@ -510,11 +535,18 @@ pub(crate) fn apply_commands(
     let mut wanted = Vec::new();
     for command in queued {
         match command {
-            RenderCommand::CreateMesh(handle, data) => {
-                mirror.meshes.insert(handle, meshes.add(build_mesh(data)));
+            RenderCommand::CreateMesh(handle, data, within_m) => {
+                let mesh = build_mesh(data, within_m);
+                let kept = mesh.final_aabb;
+                let mesh = meshes.add(mesh);
+                if let Some(kept) = kept {
+                    mirror.boxes.insert(mesh.id(), kept);
+                }
+                mirror.meshes.insert(handle, mesh);
             }
             RenderCommand::DestroyMesh(handle) => {
                 if let Some(mesh) = mirror.meshes.remove(&handle) {
+                    mirror.boxes.remove(&mesh.id());
                     meshes.remove(&mesh);
                 }
             }
@@ -842,7 +874,7 @@ mod tests {
             colors: vec![[6.0, 0.02, 0.0, 1.0]; 3],
             indices: vec![0, 1, 2],
         };
-        let mesh = build_mesh(data);
+        let mesh = build_mesh(data, 0.0);
         assert_eq!(mesh.get_vertex_buffer_size(), 3 * (12 + 4 + 8 + 8));
         assert_eq!(mesh.get_index_buffer_bytes().map(<[u8]>::len), Some(6));
     }
@@ -858,13 +890,30 @@ mod tests {
             indices: vec![0, 1, 2],
         };
         assert_eq!(
-            build_mesh(wall(1.0)).get_vertex_buffer_size(),
-            3 * (12 + 4 + 4 + 8)
+            build_mesh(wall(1.0), 0.0).get_vertex_buffer_size(),
+            3 * (12 + 4 + 4 + 4)
         );
         assert_eq!(
-            build_mesh(wall(1.5)).get_vertex_buffer_size(),
-            3 * (12 + 4 + 8 + 8)
+            build_mesh(wall(1.5), 0.0).get_vertex_buffer_size(),
+            3 * (12 + 4 + 8 + 4)
         );
+    }
+
+    #[test]
+    fn a_rough_mesh_takes_what_the_layers_count_and_keeps_its_box() {
+        let data = MeshData {
+            positions: vec![[0.0, 0.0, 0.0], [600.0, 0.0, 0.0], [0.0, 2.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            uvs: vec![[0.0, 0.0], [600.0, 0.0], [0.0, 2.0]],
+            colors: vec![[0.5, 0.5, 0.5, 1.0]; 3],
+            indices: vec![0, 1, 2],
+        };
+        let counted = data.packed_bytes(0.02);
+        let mesh = build_mesh(data, 0.02);
+        assert_eq!(mesh.get_vertex_buffer_size(), 3 * (8 + 4 + 8 + 4));
+        let indices = mesh.get_index_buffer_bytes().map_or(0, <[u8]>::len);
+        assert_eq!((mesh.get_vertex_buffer_size() + indices) as u64, counted);
+        assert!(mesh.final_aabb.is_some());
     }
 
     #[test]

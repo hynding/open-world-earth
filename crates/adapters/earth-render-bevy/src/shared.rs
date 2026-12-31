@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// One render call, waiting to be applied to Bevy at the end of the frame.
 pub(crate) enum RenderCommand {
-    CreateMesh(u64, MeshData),
+    /// How far each vertex may be moved, in metres, comes last.
+    CreateMesh(u64, MeshData, f32),
     DestroyMesh(u64),
     CreateTexture(u64, TextureData),
     DestroyTexture(u64),
