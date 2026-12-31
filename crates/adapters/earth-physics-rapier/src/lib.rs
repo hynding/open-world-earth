@@ -726,11 +726,11 @@ mod tests {
         check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
         check_escalator, check_far_rescue, check_fares, check_felling, check_fence,
         check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing, check_fixtures,
-        check_flats, check_garage, check_garden_wall, check_gas, check_gear, check_golf,
-        check_halls, check_handover, check_haul, check_haulout, check_helicopter, check_hitch,
-        check_home, check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors,
-        check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock,
-        check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps,
+        check_flats, check_followed_in, check_garage, check_garden_wall, check_gas, check_gear,
+        check_golf, check_halls, check_handover, check_haul, check_haulout, check_helicopter,
+        check_hitch, check_home, check_horse, check_hurt, check_hydrant, check_ice_cream,
+        check_indoors, check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb,
+        check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps,
         check_large_collapse, check_law, check_lift, check_lines, check_low, check_mail,
         check_manners, check_market, check_medics, check_meters, check_missions, check_nature,
         check_occasions, check_off_road, check_onlookers, check_orchard, check_paddleboard,
@@ -1092,6 +1092,13 @@ mod tests {
     fn a_clinic_and_a_restaurant_are_walked_into_and_used() {
         let report = check_halls(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.sitting > 0 && report.paid_cents > 0, "{report:?}");
+    }
+
+    #[test]
+    fn officers_follow_a_player_up_the_stairs_and_look_for_them_there() {
+        let report = check_followed_in(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.storeys_looked >= 3, "{report:?}");
+        assert!(report.on_roof_m < 40.0 && report.lost_s > 5.0, "{report:?}");
     }
 
     #[test]

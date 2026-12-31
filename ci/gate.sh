@@ -1707,6 +1707,20 @@ said play-upstairs 'play: a building of flats is there to walk about in' \
     'play: a player broke the front door of a home open, on floor 4' \
     'play: somebody at home called the police about a player'
 
+step "events: the police come up to the fourth floor"
+# The same, played on without a picture. The officer finds the street door on the far side of the
+# block, climbs three flights and stops the player in the flat they broke into.
+target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
+    --play 34.015061,-118.491914,225.7 --weather clear --frame-seconds 0.1 --frames 1000 \
+    --rule time.fixed_hour=3 --rule traffic.density=0 --rule traffic.parked_share=0 \
+    --rule visits.in_by_night=1 --rule visits.couple_share=1 --rule law.officer_from_m=60 \
+    --script '100:e 105:1 125:+w 136:-w 137:+d 143:-d 146:e 180:+w 192:-w 195:e 200:4 310:+s 324:-s 326:+right 336:-right 338:+w 344:-w 350:e 355:2 363:2 371:2 379:2 387:2 395:2 403:2 411:2 426:+a 429:-a 430:+w 442:-w' \
+    > "$out/native-play-chased.log" 2>&1
+said play-chased 'play: an officer went into a building after a player' \
+    'play: an officer who set out .* reached a player .* for breaking into a home'
+did_not_say play-chased '^\[\(warning\|error\)\]'
+echo "  $(grep -o 'an officer who set out.*' "$out/native-play-chased.log")"
+
 step "events: a drive from a tee of the golf course"
 # 330 m to the flag: with nearly all the power the driver leaves less than half of it.
 play play-golf "on foot" --play 34.079669,-118.442828,343 --weather clear \
