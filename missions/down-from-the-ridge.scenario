@@ -4,7 +4,7 @@ start 34.05650 -118.51444 330
 cast nell 34.05672 -118.51470 180 | Nell Okada
 cast wes 34.05860 -118.51495 180 later | Wes Tolliver
 cast odile 34.05425 -118.51265 0 later | Ranger Odile Hart
-thing pack 34.05770 -118.51510 | the first aid bag
+thing pack 34.05770 -118.51510 like first-aid-kit | the first aid bag
 hail Hello! My friend is hurt, up on the trail!
 step talk nell | Talk to Nell.
 say Wes turned his ankle on the way down and cannot walk alone.
