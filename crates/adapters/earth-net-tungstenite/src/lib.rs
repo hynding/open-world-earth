@@ -54,6 +54,8 @@ fn capabilities(name: &str) -> NetCapabilities {
     NetCapabilities {
         adapter_name: name.to_owned(),
         max_message_bytes: MAX_MESSAGE_BYTES,
+        // In a stream nothing is lost in part.
+        whole_bytes: MAX_MESSAGE_BYTES,
         remote: true,
     }
 }
@@ -72,6 +74,11 @@ fn frame(delivery: Delivery, bytes: Vec<u8>) -> Result<Message, NetError> {
     });
     framed.extend_from_slice(&bytes);
     Ok(Message::binary(framed))
+}
+
+/// Whether a framed message was to be sent as unreliable.
+fn is_unreliable(message: &Message) -> bool {
+    matches!(message, Message::Binary(data) if data.first() == Some(&UNRELIABLE))
 }
 
 fn unframe(from: PeerId, data: &[u8]) -> Option<NetEvent> {
@@ -128,6 +135,9 @@ impl Unsent {
 /// One connection that has finished its handshake.
 struct Link {
     socket: WebSocket<Stream>,
+    /// Whether the socket took no more when it was last written to, so that
+    /// something still waits here to go out.
+    is_full: bool,
 }
 
 /// What reading a link found.
@@ -139,12 +149,30 @@ enum Read {
 }
 
 impl Link {
-    /// Queues a message and sends as much as the socket will take.
+    fn new(socket: WebSocket<Stream>) -> Self {
+        Self {
+            socket,
+            is_full: false,
+        }
+    }
+
+    /// Queues a message and sends as much as the socket will take. An
+    /// unreliable one is thrown away while others wait: by the time the line
+    /// carries again it would be old, and hold up what is new.
     fn send(&mut self, message: Message) -> Result<(), Unsent> {
+        if self.is_full && is_unreliable(&message) {
+            return Ok(());
+        }
         match self.socket.send(message) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                self.is_full = false;
+                Ok(())
+            }
             // Queued; the rest goes on a later flush.
-            Err(error) if would_block(&error) => Ok(()),
+            Err(error) if would_block(&error) => {
+                self.is_full = true;
+                Ok(())
+            }
             Err(error) if ended(&error) => Err(Unsent::Ended(error.to_string())),
             Err(error) => Err(Unsent::Failed(error.to_string())),
         }
@@ -165,7 +193,10 @@ impl Link {
                 Err(error) if would_block(&error) => {
                     // Whatever was waiting to be written goes now.
                     return match self.socket.flush() {
-                        Ok(()) => Read::Idle,
+                        Ok(()) => {
+                            self.is_full = false;
+                            Read::Idle
+                        }
                         Err(error) if would_block(&error) => Read::Idle,
                         Err(error) => Read::Ended(error.to_string()),
                     };
@@ -302,7 +333,7 @@ impl WsServer {
     fn welcome(&mut self, socket: WebSocket<Stream>, events: &mut Vec<NetEvent>) {
         let peer = PeerId(self.next_peer);
         self.next_peer += 1;
-        self.links.insert(peer, Link { socket });
+        self.links.insert(peer, Link::new(socket));
         events.push(NetEvent::Connected(peer));
     }
 
@@ -500,7 +531,7 @@ impl WsClient {
     }
 
     fn connected(&mut self, socket: WebSocket<Stream>) {
-        self.link = Some(Link { socket });
+        self.link = Some(Link::new(socket));
         self.news.push(NetEvent::Connected(SERVER));
     }
 
@@ -604,6 +635,49 @@ mod tests {
         let server = WsServer::listen("127.0.0.1:0", delay_seconds).unwrap();
         let client = WsClient::connect(&server.address(), delay_seconds).unwrap();
         (server, client)
+    }
+
+    #[test]
+    fn while_the_line_is_held_up_only_what_must_arrive_waits() {
+        let mut server = WsServer::listen("127.0.0.1:0", 0.0).unwrap();
+        let mut client = WsClient::connect(&server.address(), 0.0).unwrap();
+        let began = Instant::now();
+        while (server.peers().is_empty() || client.is_connecting())
+            && began.elapsed() < Duration::from_secs(5)
+        {
+            let _ = server.poll();
+            let _ = client.poll();
+        }
+        let peer = server.peers()[0];
+        // The client reads nothing. Far more is sent than the system keeps.
+        let sent = 4_000;
+        for number in 0..sent {
+            let mut update = vec![7; 16 * 1024];
+            update[0] = (number % 251) as u8;
+            server.send(peer, Delivery::Unreliable, update).unwrap();
+        }
+        for number in 0..3 {
+            let told = vec![number; 100];
+            server.send(peer, Delivery::ReliableOrdered, told).unwrap();
+        }
+        let (mut updates, mut told) = (0, Vec::new());
+        let began = Instant::now();
+        while told.len() < 3 && began.elapsed() < Duration::from_secs(10) {
+            let _ = server.poll();
+            for event in client.poll() {
+                match event {
+                    NetEvent::Message {
+                        delivery: Delivery::ReliableOrdered,
+                        bytes,
+                        ..
+                    } => told.push(bytes[0]),
+                    NetEvent::Message { .. } => updates += 1,
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(told, [0, 1, 2]);
+        assert!((1..sent).contains(&updates), "{updates} of {sent} waited");
     }
 
     #[test]

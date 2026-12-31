@@ -44,6 +44,11 @@ async function readWhole(stream) {
   return whole;
 }
 
+// How many datagrams may wait to go out, and how long each may, in milliseconds,
+// before they are thrown away: what they say is then old.
+const MAX_DATAGRAMS_WAITING = 32;
+const DATAGRAM_AGE_MS = 300;
+
 export class TransportSession {
   /**
    * Starts connecting. `hash` is the SHA-256 of the one certificate to take,
@@ -52,6 +57,7 @@ export class TransportSession {
   constructor(url, hash, opened, arrived, closed) {
     this.over = false;
     this.largeOut = 0;
+    this.datagramsWaiting = 0;
     this.arrived = arrived;
     this.closed = closed;
     const options = { congestionControl: "low-latency" };
@@ -80,6 +86,12 @@ export class TransportSession {
       ? datagrams.createWritable()
       : datagrams.writable;
     this.datagramsOut = out.getWriter();
+    try {
+      // The writable has it in newer browsers, all datagrams in older ones.
+      (("outgoingMaxAge" in out) ? out : datagrams).outgoingMaxAge = DATAGRAM_AGE_MS;
+    } catch {
+      // They then wait as long as the browser likes.
+    }
     const stream = await this.transport.createBidirectionalStream();
     this.reliableOut = stream.writable.getWriter();
     await this.reliableOut.write(new Uint8Array([VERSION]));
@@ -173,7 +185,12 @@ export class TransportSession {
       // A connection that has ended is told of once, by `end`.
       this.reliableOut.write(framed).catch(() => {});
     } else if (bytes.length <= this.transport.datagrams.maxDatagramSize) {
-      this.datagramsOut.write(bytes.slice()).catch(() => {});
+      if (this.datagramsWaiting >= MAX_DATAGRAMS_WAITING) return;
+      this.datagramsWaiting += 1;
+      this.datagramsOut
+        .write(bytes.slice())
+        .catch(() => {})
+        .finally(() => (this.datagramsWaiting -= 1));
     } else if (this.largeOut < MAX_LARGE_OUT) {
       this.largeOut += 1;
       this.sendLarge(bytes.slice())

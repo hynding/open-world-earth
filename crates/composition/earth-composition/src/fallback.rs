@@ -94,6 +94,7 @@ mod tests {
             NetCapabilities {
                 adapter_name: "blocked".to_owned(),
                 max_message_bytes: 1,
+                whole_bytes: 1,
                 remote: true,
             }
         }
