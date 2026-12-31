@@ -101,6 +101,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [0760](0760-the-browsers-loudspeaker.md) | The page feeds the browser's loudspeaker itself, from the first press on |
 | [0800](0800-pictures-go-by-their-own-names.md) | In a browser, pictures in shaders go by their own names |
 | [0801](0801-the-page-says-why-it-cannot-start.md) | A page that cannot start says why, and asks again for what a press allows |
+| [0810](0810-where-the-caves-and-leaning-rocks-are.md) | The region file says where caves and leaning rocks are; their shapes are ours |
 | [0820](0820-udp-goes-by-how-long-answers-take.md) | The UDP transport goes by how long answers take |
 | [0821](0821-webtransport-bears-losses-and-drops-what-is-old.md) | WebTransport bears losses, and drops what is old |
 | [0822](0822-a-poor-line-inside-one-machine.md) | Poor lines are tried inside one machine |

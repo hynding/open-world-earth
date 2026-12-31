@@ -10,6 +10,7 @@ use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
 use earth_pipeline::built::creeks::{self, Creek};
 use earth_pipeline::built::grading::{Grading, Ground};
 use earth_pipeline::built::harbours::Harbours;
+use earth_pipeline::built::rocks::Rocks;
 use earth_pipeline::built::waters::{self, Water};
 use earth_pipeline::built::yards::Yards;
 use earth_pipeline::built::{self, City, Summary};
@@ -273,7 +274,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         })
         .unwrap_or(region.bounds)
         .expanded(TileId::size_rad(FIRST_DETAILED_LEVEL) * 0.05);
-    let (grading, waters, creeks, tunnels, yards) = match &chosen.overture {
+    let (grading, waters, creeks, tunnels, rocks, yards) = match &chosen.overture {
         Some(overture) => {
             say("grading the ground for the roads");
             let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &detailed_area)
@@ -298,19 +299,22 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
                 true,
                 |city| city.tunnels().to_vec(),
             )?;
+            say("looking for caves and crags");
+            let rocks = find_rocks(&region, overture, &Ground::new(&elevation, &grading))?;
             let yards = if only == Some("built") {
                 Yards::default()
             } else {
                 say("laying out yards");
                 find_yards(&region, overture)?
             };
-            (grading, waters, creeks, tunnels, yards)
+            (grading, waters, creeks, tunnels, rocks, yards)
         }
         None => (
             Grading::default(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Rocks::default(),
             Yards::default(),
         ),
     };
@@ -327,6 +331,11 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             "a tunnel from {latitude:.5}, {longitude:.5}, {long_m:.0} m long, \
              {covered_m:.0} m of it with a ceiling"
         ));
+    }
+    let (caves, crags) = rocks.count();
+    say(&format!("{caves} caves and {crags} crags"));
+    for rock in rocks.list() {
+        say(&rock);
     }
     // The city is built and let go before the ground's own sources are
     // loaded, because a large region's would not fit in memory together.
@@ -402,6 +411,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         grading,
         waters,
         tunnels,
+        rocks,
         creeks,
         yards,
     };
@@ -568,6 +578,22 @@ fn find_waters(
     });
     creeks::end_at(&mut running, &laid);
     Ok((laid, running))
+}
+
+/// Finds places for the region's caves and crags, clear of its buildings and roads.
+fn find_rocks(region: &Region, overture: &Overture, ground: &Ground<'_>) -> Result<Rocks, String> {
+    if region.rocks.is_empty() {
+        return Ok(Rocks::default());
+    }
+    let mut buildings = Vec::new();
+    for part in collections::BUILDINGS {
+        overture.each_group(part, &area_of(region), &["geometry"], &mut |rows| {
+            buildings.extend(rows);
+        })?;
+    }
+    city_of_roads(region, overture, ground, true, |city| {
+        city.rocks(&region.rocks, ground, &buildings)
+    })
 }
 
 /// Reads the region's buildings and gives each the ground round it.
