@@ -35,6 +35,7 @@ use tokio::sync::mpsc;
 use wtransport::config::{IpBindConfig, QuicTransportConfig};
 use wtransport::endpoint::IncomingSession;
 use wtransport::endpoint::endpoint_side::{Client, Server};
+use wtransport::quinn::congestion::BbrConfig;
 use wtransport::{ClientConfig, Connection, Endpoint, ServerConfig, VarInt};
 
 /// The scheme of an address that is reached over WebTransport.
@@ -67,10 +68,18 @@ const RECEIVE_WINDOW_BYTES: u32 = 4 * 1024 * 1024;
 /// The most one-way streams a peer has open to this end at once.
 const MAX_STREAMS_IN: u32 = 64;
 
+/// The largest unreliable message that goes as a datagram over any path, in bytes:
+/// what a path is sure to carry, less what QUIC and WebTransport put round it.
+const WHOLE_BYTES: usize = 1_150;
+/// How many bytes of datagrams wait here at the most while the line carries none.
+/// Then the oldest are thrown away, as they are of no more use.
+const DATAGRAMS_WAITING_BYTES: usize = 32 * 1024;
+
 fn capabilities(name: &str) -> NetCapabilities {
     NetCapabilities {
         adapter_name: name.to_owned(),
         max_message_bytes: MAX_MESSAGE_BYTES,
+        whole_bytes: WHOLE_BYTES,
         remote: true,
     }
 }
@@ -89,6 +98,10 @@ fn transport() -> QuicTransportConfig {
     let mut transport = QuicTransportConfig::default();
     transport
         .receive_window(RECEIVE_WINDOW_BYTES.into())
+        .datagram_send_buffer_size(DATAGRAMS_WAITING_BYTES)
+        // The usual one takes every loss for a full line, and sends less and less over a line that
+        // loses packets for reasons of its own. This one goes by what arrives, and how fast.
+        .congestion_controller_factory(Arc::new(BbrConfig::default()))
         .max_concurrent_uni_streams(MAX_STREAMS_IN.into())
         // One for the session itself, one for its messages, and room for a
         // browser to be untidy.

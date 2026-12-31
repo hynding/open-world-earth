@@ -392,12 +392,22 @@ pub(crate) fn open_socket(
 }
 
 /// Sends one binary message on a socket.
-pub(crate) fn send_on_socket(number: u32, bytes: &[u8]) -> Result<(), String> {
+///
+/// With `most_waiting` it is thrown away when more bytes than that have yet to go
+/// out.
+pub(crate) fn send_on_socket(
+    number: u32,
+    bytes: &[u8],
+    most_waiting: Option<u32>,
+) -> Result<(), String> {
     SOCKETS.with_borrow(|sockets| {
         let open = sockets
             .get(number as usize)
             .and_then(Option::as_ref)
             .ok_or_else(|| "the connection is closed".to_owned())?;
+        if most_waiting.is_some_and(|most| open.socket.buffered_amount() > most) {
+            return Ok(());
+        }
         open.socket
             .send_with_u8_array(bytes)
             .map_err(|error| format!("{error:?}"))

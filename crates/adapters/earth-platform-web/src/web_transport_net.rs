@@ -47,6 +47,8 @@ impl NetPort for WebTransportNet {
         NetCapabilities {
             adapter_name: format!("browser WebTransport to {}", self.address.machine()),
             max_message_bytes: MAX_MESSAGE_BYTES,
+            // What fits in a datagram over any path.
+            whole_bytes: 1_150,
             remote: true,
         }
     }
