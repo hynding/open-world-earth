@@ -160,6 +160,10 @@ fn dappled(at: vec2<f32>, deep: f32, pixel: f32) -> f32 {
     return min(1.0 / sqrt(area * area + SOFT), BRIGHTEST);
 }
 
+// How much sooner than other patches the stones in a bluff are lost: their relief is as fine
+// as a few pixels from some metres away, and glitters.
+const STONES_LOST: f32 = 6.0;
+
 struct Bluff {
     color: vec3<f32>,
     // How far the rock stands out, in metres.
@@ -174,7 +178,8 @@ fn bluff(along: f32, high: f32, pixel: f32) -> Bluff {
     let thick = patches(vec2<f32>(3.0, bent), vec2<f32>(9.0, LAYERS.x), pixel);
     let thin = patches(vec2<f32>(11.0, bent), vec2<f32>(9.0, LAYERS.y), pixel);
     let rough = patches(vec2<f32>(along, high), vec2<f32>(0.5, 0.35), pixel);
-    let stones = patches(vec2<f32>(along, high) + 31.0, vec2<f32>(0.12, 0.09), pixel);
+    let stones = patches(vec2<f32>(along, high) + 31.0, vec2<f32>(0.12, 0.09),
+        pixel * STONES_LOST);
     // Gullies run down, wander a little, and are narrower than the ribs between them.
     let wander = 0.8 * patches(vec2<f32>(along, high) + 5.0, vec2<f32>(4.0, 6.0), pixel);
     let wide = patches(vec2<f32>(along + wander, high), vec2<f32>(GULLIES.x, 17.0), pixel);
@@ -216,6 +221,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     @if(VERTEX_UVS_A)
     at = in.uv * grain.metres.xy;
     let wide = max(length(dpdx(at)), length(dpdy(at)));
+    // On a wall the places on the map hardly change from pixel to pixel, and the height does.
+    let on_wall = max(wide, max(length(dpdx(in.world_position.xyz)),
+        length(dpdy(in.world_position.xyz))));
     let away = distance(in.world_position.xyz, view.world_position);
     let near = 1.0 - smoothstep(grain.metres.z, grain.metres.w, away);
     if near > 0.0 {
@@ -280,18 +288,27 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         var rock = own;
         var stands = 0.0;
         if bare > 0.0 {
-            let one = bluff(at.x + grain.steep.z, high, wide);
-            let two = bluff(at.y + grain.steep.w + 400.0, high, wide);
+            let one = bluff(at.x + grain.steep.z, high, on_wall);
+            let two = bluff(at.y + grain.steep.w + 400.0, high, on_wall);
             rock = mix(one.color, two.color, share);
             stands = mix(one.out, two.out, share);
         }
         let tilted = cut(pbr_input.N, in.world_position.xyz, stands);
         if bare > 0.0 {
             let bright = dot(own, vec3<f32>(0.33)) / 0.2;
-            let shown = mix(rock, own, OWN_LEFT) * clamp(0.75 + 0.25 * bright, 0.7, 1.25);
+            var shown = mix(rock, own, OWN_LEFT) * clamp(0.75 + 0.25 * bright, 0.7, 1.25);
+            // How much of the light of day comes to the rock there, as in a cave.
+            @if(VERTEX_COLORS)
+            shown = shown * in.color.a;
             pbr_input.material.base_color = vec4<f32>(mix(own, shown, bare), 1.0);
             // Not cut deeper where it begins: that would raise a rim round every patch of it.
-            pbr_input.N = normalize(mix(pbr_input.N, tilted, bare));
+            // Where rock lies level, as a ceiling does, it faces neither way, and the two do not
+            // meet. And little sun comes in where the light of day hardly does, whichever way a
+            // stone leans.
+            var cuts = bare * smoothstep(0.1, 0.4, faces.x + faces.y);
+            @if(VERTEX_COLORS)
+            cuts = cuts * in.color.a;
+            pbr_input.N = normalize(mix(pbr_input.N, tilted, cuts));
         }
     }
     @if(VERTEX_UVS_A)

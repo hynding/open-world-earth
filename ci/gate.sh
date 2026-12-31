@@ -460,10 +460,10 @@ play play-parachute "under a parachute" --play beach --aloft 800 --frame-seconds
 play play-fall-to-sea "swimming" --play beach --aloft 1500 --frame-seconds 0.1 \
     --frames 1500 --script '110:f 500:f'
 went_through play-fall-to-sea "in freefall" gliding "under a parachute"
-# From the glass doors on Ocean Avenue up to a roof 57 m over it. A flat is behind the same
-# doors, so that the lift is the third line of the list there.
+# From the glass doors on Ocean Avenue up to a roof 57 m over it. A hall with flats is behind the
+# same doors, so that the lift is the second line of the list there.
 play play-lift "on foot" --play 34.016376,-118.500194,226 --frame-seconds 0.1 --frames 270 \
-    --rule time.fixed_hour=17 --weather clear --script '110:e 118:3'
+    --rule time.fixed_hour=17 --weather clear --script '110:e 118:2'
 went_through play-lift "riding a lift"
 said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
@@ -476,7 +476,7 @@ play play-hang "climbing" --play 34.04575,-118.52560,225 --aloft 25 --frame-seco
 # Down from the edge of a roof in Santa Monica, hand over hand along it and round the
 # corner of the building with one key held, and off its other side.
 play play-corner "on foot" --play 34.014882,-118.483716,225 --aloft 25 --frame-seconds 0.05 \
-    --frames 760 --script '150:+c 151:+w 330:-w 335:-c 345:+s 680:-s 685:c' \
+    --frames 760 --script '150:+c 151:+w 330:-w 335:-c 380:+d 700:-d 705:c' \
     --rule character.safe_landing_speed_m_s=60 --rule conflict.fall_knock_m_s=60 \
     --rule time.fixed_hour=11 --weather clear
 went_through play-corner climbing

@@ -20,6 +20,13 @@ const MOST_TURN_MS: f64 = 4_000.0;
 /// queue is asked several times in one frame, and only one of those is to be
 /// a turn.
 const LEAST_REST_MS: f64 = 8.0;
+/// The least time jobs are given in a turn while a game is starting, in milliseconds. Nobody plays
+/// yet, and what they wait for is the world.
+const STARTING_TURN_MS: f64 = 20.0;
+/// A game has started once there was nothing to do for so long, or after so long at the latest,
+/// both in milliseconds. Files that are on their way make for shorter pauses.
+const STARTED_AFTER_QUIET_MS: f64 = 2_000.0;
+const STARTED_AFTER_MS: f64 = 30_000.0;
 
 /// A job that waits for its turn.
 struct Waiting {
@@ -53,6 +60,36 @@ impl PartialEq for Waiting {
 
 impl Eq for Waiting {}
 
+/// How far a game is with starting.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Start {
+    /// It has started, or nobody said that it would.
+    #[default]
+    Over,
+    /// Nothing was asked for yet.
+    Awaited,
+    /// When there was something to do first and last, in milliseconds.
+    Goes { first_ms: f64, last_ms: f64 },
+}
+
+impl Start {
+    /// How far it is now that there is something to do or not.
+    fn after(self, now_ms: f64, is_busy: bool) -> Self {
+        let (first_ms, last_ms) = match self {
+            Self::Goes { first_ms, last_ms } => (first_ms, if is_busy { now_ms } else { last_ms }),
+            Self::Awaited if is_busy => (now_ms, now_ms),
+            Self::Awaited | Self::Over => return self,
+        };
+        let is_over =
+            now_ms - last_ms > STARTED_AFTER_QUIET_MS || now_ms - first_ms > STARTED_AFTER_MS;
+        if is_over {
+            Self::Over
+        } else {
+            Self::Goes { first_ms, last_ms }
+        }
+    }
+}
+
 /// An errand that a helper has.
 struct Away {
     priority: f32,
@@ -76,6 +113,7 @@ struct Queue {
     last_turn: Option<(f64, f64)>,
     /// How long jobs rested before that turn, in milliseconds.
     rested_ms: f64,
+    start: Start,
 }
 
 impl Queue {
@@ -131,6 +169,9 @@ impl Queue {
             return Some(LEAST_TURN_MS);
         };
         let rested_ms = now_ms - ended_ms;
+        if self.start != Start::Over {
+            return (rested_ms >= LEAST_REST_MS).then_some(STARTING_TURN_MS);
+        }
         let took_ms = (ended_ms - began_ms).min(MOST_TURN_MS);
         (rested_ms >= took_ms.max(LEAST_REST_MS))
             .then(|| (rested_ms.min(self.rested_ms) * SHARE).clamp(LEAST_TURN_MS, MOST_TURN_MS))
@@ -166,6 +207,12 @@ impl TabTasks {
     /// gives milliseconds from any fixed moment.
     pub fn with_clock(clock_ms: fn() -> f64) -> Self {
         Self::joining(Arc::default(), clock_ms)
+    }
+
+    /// Gives jobs more of each frame from now until the world around the player is there: the
+    /// first time there is nothing more to do for a while. Whoever starts a game calls it.
+    pub fn starts(&self) {
+        self.with_queue(|queue| queue.start = Start::Awaited);
     }
 
     /// Has errands run by so many copies of the program in web workers, for
@@ -213,7 +260,11 @@ impl TabTasks {
         let began_ms = (self.clock_ms)();
         // A turn with nothing to do is one too. Otherwise a quiet while would pass for one slow
         // frame, and the first job after it be done in one go.
-        let turn = self.with_queue(|queue| queue.turn_ms(began_ms));
+        let turn = self.with_queue(|queue| {
+            let is_busy = !queue.waiting.is_empty() || !queue.away.is_empty();
+            queue.start = queue.start.after(began_ms, is_busy);
+            queue.turn_ms(began_ms)
+        });
         let Some(turn_ms) = turn else {
             return;
         };
@@ -442,6 +493,31 @@ mod tests {
         }
         pass(16.0);
         assert_eq!(tasks.poll().len(), 4);
+        pass(16.0);
+        assert_eq!(tasks.poll().len(), 4);
+    }
+
+    #[test]
+    fn a_game_that_starts_is_given_more_until_its_world_is_there() {
+        let mut tasks = TabTasks::with_clock(now_ms);
+        tasks.starts();
+        for _ in 0..100 {
+            pass(16.0);
+            assert!(tasks.poll().is_empty());
+        }
+        pass(16.0);
+        for name in 0..80 {
+            tasks.spawn(0.0, job(name, 1.0));
+        }
+        assert_eq!(tasks.poll().len(), 20);
+        for _ in 0..160 {
+            pass(16.0);
+            let _ = tasks.poll();
+        }
+        assert_eq!(tasks.pending(), 0);
+        for name in 0..80 {
+            tasks.spawn(0.0, job(name, 1.0));
+        }
         pass(16.0);
         assert_eq!(tasks.poll().len(), 4);
     }
