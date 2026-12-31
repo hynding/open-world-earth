@@ -1369,7 +1369,7 @@ step "events: a car knocks someone down on Wilshire Boulevard"
 # The same way into the car as the other drives, then at someone on the
 # street. The frame is taken with them on the ground in front of the car.
 play play-knock "driving" --play street --rule traffic.density=0 --frame-seconds 0.1 --frames 262 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 148:+a 152:-a 164:+d 174:-d 195:-w 232:+s'
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 150:+a 153:-a 164:+d 172:-d 195:-w 232:+s'
 said play-knock 'play: a car at [0-9]* m/s knocked someone down; [0-9]* people ran; the driver was fined \$75.00' \
     'play: someone knocked down came to rest [0-9]* m on' \
     'play: someone called the police about a player, who was warned'
@@ -1530,11 +1530,11 @@ said play-road-block 'play: a police car on patrol saw a player driving too fast
 
 step "events: an ice cream from the truck"
 # On a warm afternoon the truck stops in a street with houses, and people come out and stand
-# in line. The player walks along the street to its window, and buys one.
-play play-ice-cream "on foot" --play 34.030702,-118.497222,316 --weather clear \
-    --frame-seconds 0.1 --frames 306 --rule time.fixed_hour=15 \
+# in line. The player walks across to its window, and buys one.
+play play-ice-cream "on foot" --play 34.032502,-118.499082,43 --weather clear \
+    --frame-seconds 0.1 --frames 345 --rule time.fixed_hour=15 \
     --rule traffic.density=0 --rule traffic.parked_share=0 \
-    --script '30:+w 234:-w 236:+right 248:-right 249:+w 255:-w 290:e'
+    --script '200:+w 322:-w 332:e'
 said play-ice-cream 'play: an ice cream truck is on its round at ' \
     'play: people line up at an ice cream truck, at ' \
     'play: a player bought an ice cream for \$4.00'
