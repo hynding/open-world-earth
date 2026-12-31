@@ -463,7 +463,7 @@ went_through play-fall-to-sea "in freefall" gliding "under a parachute"
 # From the glass doors on Ocean Avenue up to a roof 57 m over it. A flat is behind the same
 # doors, so that the lift is the third line of the list there.
 play play-lift "on foot" --play 34.016376,-118.500194,226 --frame-seconds 0.1 --frames 270 \
-    --rule time.fixed_hour=17 --weather clear --script '110:e 118:3'
+    --rule lift.sticks_share=0 --rule time.fixed_hour=17 --weather clear --script '110:e 118:3'
 went_through play-lift "riding a lift"
 said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
@@ -1706,7 +1706,7 @@ step "events: a player fetched off the bluff by a helicopter"
 # near by. The picture is of the player on its line.
 play play-fetched "being rescued" --play 34.016771,-118.501834,150 --weather clear \
     --frame-seconds 0.1 --frames 352 --rule time.fixed_hour=12 \
-    --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
+    --rule far_rescue.ropes_share=0 --rule far_rescue.cliff_calls_an_hour=0 --rule far_rescue.adrift_calls_an_hour=0 \
     --rule far_rescue.flies_from_m=160 --rule far_rescue.player_sets_out_after_s=1 \
     --script '110:n 114:7'
 said play-fetched 'play: A rescue helicopter is on its way from Van Nuys' \

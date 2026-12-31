@@ -11,7 +11,7 @@ says nothing about places: what is written over a freeway belongs to this reposi
 
 - `earth-landmarks` has four sign bridges, made and broken like its other landmarks: before Cloverfield
   Boulevard, Lincoln Boulevard, 20th Street and Centinela Avenue, each over one roadway.
-- Each has two green signs: the freeway, its direction and where it leads, and the exit with how far it is.
+- Each has two green signs: the freeway, its direction and where it leads, and the exit with how far it is by the map.
 - Exit numbers are left out, since no source for them was at hand.
 - They stand where the roadway of the map tiles has room for their legs. They are not measured from
   the real ones.
