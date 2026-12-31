@@ -25,6 +25,8 @@ const SHORE: [u8; 3] = [1, 0, 1];
 const LAKE: [u8; 3] = [24, 56, 88];
 /// How many of the finest copies of the picture have to be without land where it is sea.
 const NEAR_COPIES: usize = 3;
+/// More than the rounding of an angle comes to, in pixels.
+const ROUNDING_PX: f64 = 1.0e-6;
 /// How many rows of the picture are read at once.
 const ROWS_AT_ONCE: u32 = 256;
 /// What each tint of the picture looks like from space, both as red, green and blue from 0
@@ -224,7 +226,10 @@ impl LandCover {
             .enumerate()
             .all(|(level, copy)| {
                 let scale = f64::from(1_u32 << level);
-                let (column, row) = ((x / scale) as usize, (y / scale) as usize);
+                // The last meridian is the first again, however its angle was rounded.
+                let along = (x / scale + ROUNDING_PX).rem_euclid(copy.width as f64);
+                let column = (along as usize).min(copy.width - 1);
+                let row = ((y / scale) as usize).min(copy.height - 1);
                 copy.pixel(column, row).is_none() && !copy.is_shore(column, row)
             })
     }
@@ -425,6 +430,28 @@ mod tests {
             world.is_out_at_sea(f64::to_radians(latitude), f64::to_radians(longitude + east))
         };
         assert!(!is_out(0.0) && is_out(60.0));
+        assert_eq!(
+            world.is_out_at_sea(0.1, std::f64::consts::PI),
+            world.is_out_at_sea(0.1, -std::f64::consts::PI)
+        );
+    }
+
+    #[test]
+    fn land_by_the_date_line_is_land_from_both_sides() {
+        let mut pixels = vec![NO_LAND; 72 * 36];
+        for row in pixels.chunks_mut(72).take(12) {
+            row[..3].fill(GREEN);
+        }
+        let world = LandCover::new(72, 36, pixels);
+        for latitude in [80.0_f64, 45.0, 32.0, 10.0, -60.0] {
+            let at = |east: f64| world.is_out_at_sea(latitude.to_radians(), east);
+            assert_eq!(at(180_f64.to_radians()), at(-180_f64.to_radians()));
+            let rounded = std::f64::consts::PI - 1.0e-15;
+            assert_eq!(at(rounded), at(-std::f64::consts::PI));
+            // The ring of a tile reaches over the line.
+            assert_eq!(at(3.1), at(3.1 - std::f64::consts::TAU));
+            assert_eq!(at(-3.1), at(std::f64::consts::TAU - 3.1));
+        }
     }
 
     #[test]
