@@ -1327,6 +1327,16 @@ if grep -q 'an earthquake' "$out/native-play-quake-again.log"; then
 fi
 echo "  $(grep -o 'carrying on from a save.*' "$out/native-play-quake-again.log")"
 
+step "events: an earthquake brings the wing of a large building down"
+# A block of flats of 16 m on six wings, 50 m ahead. Large buildings are far weaker here than
+# they are, so that those around lose a wing each.
+play play-wing "on foot" --play 34.018153,-118.499923,155 --frame-seconds 0.1 --frames 260 \
+    --rule structure.quake_frame_m_s=0.3 --rule structure.quake_timber_m_s=99 \
+    --rule structure.quake_masonry_m_s=99 --scenario-file scenarios/what-if-earthquake.scenario
+said play-wing 'play: the earthquake is over: .* and [1-9][0-9]* wings of large ones' \
+    'earth_viewer: [1-9][0-9]* things in the world are not as built'
+echo "  $(grep -o 'the earthquake is over.*' "$out/native-play-wing.log")"
+
 step "events: making friends with the dog"
 # The stray sits behind the start and to its left. The player backs up
 # to it, makes friends and walks up the street.
