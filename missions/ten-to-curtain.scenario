@@ -9,7 +9,7 @@ hail Can you drive? Please say that you can drive!
 step talk milo | Talk to Milo.
 say They hear me for the part at California Avenue in minutes.
 say And at Colorado my sister Cleo leaves on the train, for a year.
-say I cannot be in both places. The blue car is a friend's.
+say I cannot be in both places. The red car is a friend's.
 answer Get in. I will drive.
 do come ines
 do come cleo

@@ -16,9 +16,9 @@ do come vern
 answer Not today.
 then leave
 stage search
-step take ring | Look for the ring in the sand south of here.
+step take ring | Look for the ring in the sand by the lifeguard tower to the south.
 stage found
-step talk rosa | Take the ring to Rosa, or see what Vern with the detector says.
+step talk rosa | Take the ring to Rosa, or see what Vern down by the water says.
 say You are back! Did you find anything?
 answer Here it is. Keep your money.
 need no asked
