@@ -421,9 +421,6 @@ pub type Connect = Box<dyn FnMut(&str) -> Result<Box<dyn NetPort>, String> + Sen
 pub struct Following {
     simulation: Simulation,
     connect: Connect,
-    /// The address of a server that could not be reached, so that it
-    /// is tried once only.
-    unreachable: Option<String>,
     /// The servers to choose from, when the player chooses.
     board: Option<ServerBoard>,
     /// Whether a server has been joined and has not sent the player off.
@@ -442,7 +439,6 @@ impl Following {
         Self {
             simulation,
             connect,
-            unreachable: None,
             board: None,
             joined: true,
             rejoin: None,
@@ -542,12 +538,9 @@ impl ow_port_platform::FrameHandler for Following {
         let control = self.simulation.frame(elapsed_seconds);
         self.come_back(elapsed_seconds);
         self.choose(elapsed_seconds);
-        if let Some(address) = told_to_move(&self.simulation)
-            && self.unreachable.as_deref() != Some(address.as_str())
-        {
+        if let Some(address) = told_to_move(&self.simulation) {
             match (self.connect)(&address) {
                 Ok(net) => {
-                    self.unreachable = None;
                     if let Some(rejoin) = &mut self.rejoin {
                         rejoin.follow_to(&address);
                     }
@@ -556,7 +549,12 @@ impl ow_port_platform::FrameHandler for Following {
                         client.set_way_in(&(self.way_in)(&address));
                     }
                 }
-                Err(_) => self.unreachable = Some(address),
+                // It stays where it is; if that server has let go of it, it comes back there.
+                Err(_) => {
+                    if let Some(client) = self.simulation.client_mut() {
+                        client.stay();
+                    }
+                }
             }
         }
         control
