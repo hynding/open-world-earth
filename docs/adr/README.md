@@ -108,3 +108,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0823](0823-letters-come-in-whole-sizes.md) | Letters are drawn in whole sizes |
 | [0870](0870-bevy-meshes-are-packed-in-jobs.md) | The Bevy renderer's meshes are packed in jobs |
 | [0871](0871-a-page-does-more-in-a-frame-until-its-world-is-there.md) | A page does more in each frame until its world is there |
+| [0960](0960-the-page-listens-to-how-it-is-tilted.md) | The page listens to how it is tilted |

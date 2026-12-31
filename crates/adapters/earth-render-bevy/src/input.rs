@@ -210,7 +210,7 @@ fn touch_phase(phase: BevyPhase) -> TouchPhase {
 /// What gamepads and touch screens did.
 #[derive(SystemParam)]
 pub(crate) struct Handhelds<'w, 's> {
-    /// The gamepads that have done something, in the order they first did:
+    /// The gamepads that were plugged in or did something, in that order:
     /// a gamepad is called by its place here.
     known: Local<'s, Vec<Entity>>,
     /// The make of each that said what it is.
@@ -246,6 +246,10 @@ impl Handhelds<'_, '_> {
                 let make = make_of(name, *vendor_id, *product_id);
                 self.makes.retain(|(known, _)| *known != event.gamepad);
                 self.makes.push((event.gamepad, make));
+                events.push(InputEvent::DeviceCame {
+                    gamepad: number(&mut self.known, event.gamepad),
+                    make,
+                });
             }
         }
         let make = |makes: &[(Entity, u32)], gamepad: Entity| {
@@ -515,6 +519,10 @@ mod tests {
         assert_eq!(
             seen,
             vec![
+                InputEvent::DeviceCame {
+                    gamepad: 0,
+                    make: 0x046d_c24f
+                },
                 InputEvent::DeviceAxis {
                     gamepad: 0,
                     make: 0x046d_c24f,
