@@ -8,6 +8,7 @@
 //!
 //! The world is as it was before the fire of January 2025.
 
+mod arcade;
 mod beach;
 mod carousel;
 mod civic;
@@ -44,7 +45,7 @@ struct Site {
 }
 
 /// Every landmark there is one of.
-const SITES: [Site; 12] = [
+const SITES: [Site; 14] = [
     Site {
         name: "Santa Monica Pier sign",
         foot: (34.011_270, -118.495_118, 18.1),
@@ -85,6 +86,30 @@ const SITES: [Site; 12] = [
         build: pier::drop_tower,
         blocks: &[(34.008_094, -118.497_907, 10.0)],
         fences_m: 3.0,
+    },
+    // The map has three buildings in a row here, and says of none what is in
+    // it: the pier's arcade is about there.
+    Site {
+        name: "Pier arcade",
+        foot: (34.009_286, -118.497_084, PIER_DECK_M),
+        facing_deg: 225.6,
+        build: arcade::arcade,
+        blocks: &[
+            (34.009_334, -118.497_141, 100.0),
+            (34.009_277, -118.497_075, 80.0),
+            (34.009_229, -118.497_016, 90.0),
+        ],
+        fences_m: 0.0,
+    },
+    // The map does not have the stalls: they stand across from the arcade,
+    // before a wall without a door.
+    Site {
+        name: "Pier game stalls",
+        foot: (34.009_221, -118.497_218, PIER_DECK_M),
+        facing_deg: 44.4,
+        build: arcade::stalls,
+        blocks: &[],
+        fences_m: 0.0,
     },
     Site {
         name: "Santa Monica City Hall",
@@ -325,6 +350,43 @@ mod tests {
             one.model.rooms.len()
         };
         assert_eq!([carousel, lobby, tower].map(rooms), [1, 1, 0]);
+        // In through each doorway of the arcade, and to its other end.
+        let arcade = "Pier arcade";
+        for x in [-6.5, 6.5] {
+            walks(arcade, Vec3::new(x, 0.03, -6.0), Vec3::new(x, 0.03, -1.0));
+        }
+        let end = Vec3::new(-16.0, 0.03, 0.0);
+        walks(arcade, end, Vec3::new(-11.9, 0.03, 0.0));
+        walks(
+            arcade,
+            Vec3::new(-11.9, 0.03, -1.0),
+            Vec3::new(9.5, 0.03, -1.0),
+        );
+    }
+
+    #[test]
+    fn there_is_room_to_play_at_every_stand() {
+        let mut kinds = std::collections::BTreeSet::new();
+        for name in ["Pier arcade", "Pier game stalls"] {
+            let list = landmarks();
+            let one = list.iter().find(|it| it.name == name).unwrap();
+            for spot in &one.model.games {
+                if let ow_runtime::GameStand::Game(kind) = spot.stand {
+                    kinds.insert(kind);
+                }
+                // The roof of a stall is over whoever stands there.
+                if name != "Pier arcade" {
+                    continue;
+                }
+                // Where whoever plays stands, and a step back from there.
+                walks(
+                    name,
+                    spot.place(Vec3::new(0.0, 0.0, 1.0)),
+                    spot.place(Vec3::new(0.0, 0.0, 0.45)),
+                );
+            }
+        }
+        assert_eq!(kinds.len(), ow_runtime::PierGameKind::ALL.len());
     }
 
     #[test]

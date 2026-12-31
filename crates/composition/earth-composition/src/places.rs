@@ -68,7 +68,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 16] = [
+pub const STARTS: [Start; 18] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -107,6 +107,22 @@ pub const STARTS: [Start; 16] = [
         latitude_deg: 34.008_116,
         longitude_deg: -118.497_980,
         heading_deg: 99.0,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "stalls",
+        description: "on Santa Monica Pier, before the stalls where things are thrown for prizes",
+        latitude_deg: 34.009_237,
+        longitude_deg: -118.497_199,
+        heading_deg: 224.4,
+        deck_m: Some(PIER_DECK_M),
+    },
+    Start {
+        name: "arcade",
+        description: "on Santa Monica Pier, outside a door of the arcade, facing in",
+        latitude_deg: 34.009_206,
+        longitude_deg: -118.497_081,
+        heading_deg: 45.6,
         deck_m: Some(PIER_DECK_M),
     },
     Start {
@@ -829,7 +845,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 10] = [
+const OUTINGS_DEG: [(&str, f64, f64); 11] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -859,6 +875,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 10] = [
         "Rosa, who lost a ring in the sand",
         34.012_620,
         -118.498_520,
+    ),
+    (
+        "Games for prizes and an arcade on the pier",
+        34.009_237,
+        -118.497_199,
     ),
     ("Chess tables by the beach", 34.009_515, -118.495_110),
     ("The rings of Muscle Beach", 34.008_954, -118.494_740),

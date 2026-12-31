@@ -451,6 +451,18 @@ went_through play-carousel "on foot"
 play play-drop-tower "on a fairground ride" --play drop-tower --frame-seconds 0.133 --frames 470 \
     --time 2024-09-04T22:30Z --weather clear --script '20:+w 32:-w 200:e'
 went_through play-drop-tower "on foot"
+# The stalls on the same pier: up to the middle one, a ring thrown, and drawn
+# with the bottles before them. Then the arcade: in through its door, and a
+# machine at the back wall.
+games="--frame-seconds 0.1 --rule time.fixed_hour=13 --rule traffic.density=0 --rule pier.others_share=0"
+# shellcheck disable=SC2086
+play play-stalls "playing a game" --play stalls $games --frames 80 \
+    --script '40:+w 47:-w 50:e 60:q 68:q'
+said play-stalls 'play: a player plays Ring toss for'
+# shellcheck disable=SC2086
+play play-arcade "playing a game" --play arcade $games --frames 120 \
+    --script '40:+w 63:-w 64:+d 77:-d 80:+w 86:-w 90:e 100:+d 110:-d'
+said play-arcade 'play: a player plays Claw crane for'
 play play-freefall "in freefall" --play beach --aloft 1500 --frame-seconds 0.1 --frames 108
 play play-wingsuit "gliding" --play beach --aloft 1500 --frame-seconds 0.1 --frames 300 \
     --script '110:f'
