@@ -52,6 +52,57 @@ pub fn bus_lines() -> Vec<BusLine> {
     lines
 }
 
+/// The stations of the passenger trains of greater Los Angeles as the map of Overture has
+/// them: the name and where it is, in degrees north and east.
+const TRAIN_STATIONS: [(&str, f64, f64); 35] = [
+    ("Anaheim", 33.803882, -117.877079),
+    ("Anaheim Canyon", 33.854205, -117.840498),
+    ("Baldwin Park", 34.085552, -117.958351),
+    ("Buena Park", 33.876203, -117.988881),
+    ("Burbank Airport North", 34.206266, -118.349932),
+    ("Burbank Airport South", 34.192951, -118.353505),
+    ("Cal State LA", 34.062686, -118.168441),
+    ("Chatsworth", 34.252933, -118.599297),
+    ("Claremont", 34.094015, -117.716536),
+    ("Commerce", 33.990686, -118.143914),
+    ("Covina", 34.092155, -117.889579),
+    ("Downtown Burbank", 34.178619, -118.311766),
+    ("El Monte", 34.076737, -118.035650),
+    ("Fairplex", 34.095864, -117.767837),
+    ("Fullerton", 33.868591, -117.922705),
+    ("Glendale", 34.123572, -118.259173),
+    ("Industry", 34.008069, -117.845445),
+    ("Montclair", 34.094090, -117.696477),
+    ("Montebello/Commerce", 34.006950, -118.126103),
+    ("Moorpark", 34.284867, -118.877889),
+    ("Newhall", 34.379332, -118.526912),
+    ("Northridge", 34.230456, -118.545146),
+    ("Norwalk/Santa Fe Springs", 33.916362, -118.059832),
+    ("Orange", 33.788810, -117.857265),
+    ("Pomona Downtown", 34.059094, -117.751298),
+    ("Pomona North", 34.093751, -117.752331),
+    ("Santa Ana", 33.751607, -117.856470),
+    ("Santa Clarita", 34.413720, -118.525028),
+    ("Simi Valley", 34.270192, -118.695234),
+    ("Sun Valley", 34.222393, -118.373347),
+    ("Sylmar/San Fernando", 34.292145, -118.449574),
+    ("Tustin", 33.707938, -117.805992),
+    ("Union Station", 34.055862, -118.234286),
+    ("Van Nuys", 34.211268, -118.446697),
+    ("Via Princessa", 34.408463, -118.469239),
+];
+
+/// The stations of the passenger trains.
+pub fn train_stations() -> Vec<(String, Geodetic)> {
+    TRAIN_STATIONS
+        .iter()
+        .map(|(name, north, east)| {
+            let at = Geodetic::from_degrees(*north, *east, 0.0);
+            ((*name).to_owned(), at)
+        })
+        .collect()
+}
+
 /// The stations of the trams.
 pub fn tram_stations() -> Vec<(String, Geodetic)> {
     TRAM_STATIONS

@@ -9,7 +9,7 @@ use super::{
     City, LaidPoint, Meeting, OUTLINE_TOLERANCE_M, Position, Row, Shape, Way, centre, meeting,
     point, shape, simplify, tag, text,
 };
-use ow_built::{FittingKind, RoadKind, Standing};
+use ow_built::{FittingKind, RoadKind, Standing, Trains};
 use std::collections::BTreeMap;
 
 /// The most a track turns where it goes straight on into the next, as the
@@ -22,12 +22,45 @@ const WAY_WITHIN_M: f64 = 12.0;
 const BESIDE_M: (f64, f64) = (2.5, 14.0);
 /// How often along a track it is asked what is beside it, in metres.
 const LOOK_EVERY_M: f64 = 25.0;
-/// How far a platform is from the middle of the track at least, in metres:
-/// a tram goes by with a hand's breadth to spare.
-pub(super) const CLEAR_OF_TRACK_M: f64 = 1.42;
 /// How far from a track a platform may be and be that track's, in metres.
 const PLATFORM_WITHIN_M: f64 = 8.0;
-/// What the map says of trams beside the tracks themselves.
+
+/// How a platform is to a track.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Berth {
+    /// How far it is from the middle of the track at least, in metres.
+    pub(super) clear_m: f64,
+    /// How high it is above the track, in metres: as high as the floor of what stops there.
+    pub(super) above_m: f64,
+}
+
+/// What stops at platforms: on which tracks it runs, what marks its stops and how its
+/// platforms are.
+struct Kind {
+    runs_on: fn(&Way) -> bool,
+    stop: FittingKind,
+    berth: Berth,
+}
+
+const OF_TRAMS: Kind = Kind {
+    runs_on: |way| way.one_way,
+    stop: FittingKind::TramStop,
+    berth: Berth {
+        clear_m: 1.42,
+        above_m: 1.0,
+    },
+};
+/// Trains are wider, and have a low floor between their wheels.
+const OF_TRAINS: Kind = Kind {
+    runs_on: |way| way.trains == Trains::Passengers,
+    stop: FittingKind::TrainStop,
+    berth: Berth {
+        clear_m: 1.66,
+        above_m: 0.5,
+    },
+};
+
+/// What the map says of trams, or of trains, beside the tracks themselves.
 #[derive(Default)]
 pub(super) struct Trams {
     stops: Vec<Position>,
@@ -35,18 +68,21 @@ pub(super) struct Trams {
 }
 
 impl Trams {
-    /// Takes the stops and platforms among infrastructure rows.
-    pub(super) fn add(&mut self, rows: &[Row]) {
+    /// Takes the stops and platforms of trams among infrastructure rows, or with `of_trains`
+    /// those of trains that go to other cities.
+    pub(super) fn add(&mut self, rows: &[Row], of_trains: bool) {
         for row in rows {
-            // The trains under the ground are not trams, nor are those that
-            // go to other cities.
-            if ["subway", "train"]
-                .iter()
-                .any(|of| tag(row, of) == Some("yes"))
-            {
+            // The trains under the ground are neither.
+            let is_under = tag(row, "subway") == Some("yes")
+                || (of_trains && tag(row, "location") == Some("underground"));
+            if is_under || (tag(row, "train") == Some("yes")) != of_trains {
                 continue;
             }
             match (text(row, "class"), tag(row, "railway"), shape(row)) {
+                // At a terminus the map has only where the track ends.
+                (_, Some("buffer_stop"), Some(Shape::Point(at))) if of_trains => {
+                    self.stops.push(at);
+                }
                 (_, Some("stop"), Some(Shape::Point(at))) => self.stops.push(at),
                 (Some("platform"), Some("platform"), Some(Shape::Areas(areas))) => {
                     let outlines = areas
@@ -61,7 +97,7 @@ impl Trams {
 }
 
 /// An end of a track: its number and whether it is the last of its points.
-type End = (usize, bool);
+pub(super) type End = (usize, bool);
 
 /// An end of a track and which way it goes on from there, one metre east and
 /// north.
@@ -113,7 +149,7 @@ impl City<'_> {
 
     /// The tracks in lines that each go straight on from one to the next,
     /// with whether each track's points run the way of its line.
-    fn straight_lines(&self) -> Vec<Vec<End>> {
+    pub(super) fn straight_lines(&self) -> Vec<Vec<End>> {
         let mut meets: BTreeMap<Meeting, Vec<Leaving>> = BTreeMap::new();
         let mut left: Vec<usize> = Vec::new();
         for (index, way) in self.ways.iter().enumerate() {
@@ -269,14 +305,31 @@ impl City<'_> {
             .min_by(|a, b| a.1.0.hypot(a.1.1).total_cmp(&b.1.0.hypot(b.1.1)))
     }
 
-    /// Puts the stops on the tracks and the platforms beside them, once the
-    /// tracks are in.
+    /// Puts the stops of trams and trains on the tracks and the platforms
+    /// beside them, once the tracks are in.
     pub fn add_platforms(&mut self) {
         let trams = std::mem::take(&mut self.trams);
+        let (stops, platforms) = self.stand_beside(trams, &OF_TRAMS);
+        self.summary.tram_stops += stops;
+        self.summary.platforms += platforms;
+        let trains = std::mem::take(&mut self.trains);
+        let (stops, platforms) = self.stand_beside(trains, &OF_TRAINS);
+        self.summary.train_stops += stops;
+        self.summary.platforms += platforms;
+    }
+
+    /// Whether any stop of trains is on a track.
+    pub(super) fn has_train_stop(&self, way: &Way) -> bool {
+        let mut stops = self.trains.stops.iter();
+        stops.any(|stop| self.metric.along_m(&way.points, *stop).is_some())
+    }
+
+    /// Puts the stops and platforms of one kind in, and returns how many of each.
+    fn stand_beside(&mut self, trams: Trams, kind: &Kind) -> (usize, usize) {
         let tracks: Vec<(Vec<Position>, Vec<LaidPoint>)> = self
             .ways
             .iter()
-            .filter(|way| way.kind == RoadKind::Rail && way.one_way)
+            .filter(|way| way.kind == RoadKind::Rail && (kind.runs_on)(way))
             .map(|way| {
                 let laid = self.laid(way, 0.0);
                 (laid.iter().map(|point| point.at).collect(), laid)
@@ -309,7 +362,7 @@ impl City<'_> {
                 && off.0.hypot(off.1) < super::ON_TRACK_M
             {
                 stops.push(Standing {
-                    kind: FittingKind::TramStop,
+                    kind: kind.stop,
                     point: point(*stop),
                     base_m: height_m,
                 });
@@ -335,20 +388,20 @@ impl City<'_> {
             for corner in &mut ring {
                 if let Some((off, ..)) = nearest(*corner) {
                     let away_m = off.0.hypot(off.1);
-                    if away_m > 0.01 && away_m < CLEAR_OF_TRACK_M {
-                        let back = (CLEAR_OF_TRACK_M - away_m) / away_m;
+                    if away_m > 0.01 && away_m < kind.berth.clear_m {
+                        let back = (kind.berth.clear_m - away_m) / away_m;
                         corner.0 -= off.0 * back / self.metric.east_m_per_degree;
                         corner.1 -= off.1 * back / super::METRES_PER_DEGREE;
                     }
                 }
             }
             platforms += 1;
-            made.extend(self.platform(&ring, (f64::from(track_m), way), &lines));
+            made.extend(self.platform(&ring, (f64::from(track_m), way), (&lines, kind.berth)));
         }
-        self.summary.tram_stops += stops.len();
-        self.summary.platforms += platforms;
+        let count = (stops.len(), platforms);
         self.standing.extend(stops);
         self.buildings.extend(made);
+        count
     }
 }
 
@@ -481,6 +534,6 @@ mod tests {
             .iter()
             .map(|p| (p.latitude_deg - north(4.0)) * super::super::METRES_PER_DEGREE)
             .fold(f64::MAX, f64::min);
-        assert!((nearest - CLEAR_OF_TRACK_M).abs() < 0.01, "{nearest}");
+        assert!((nearest - OF_TRAMS.berth.clear_m).abs() < 0.01, "{nearest}");
     }
 }
