@@ -10,6 +10,7 @@ use crate::relief::{WallMaterial, WallRelief};
 use crate::sea_clock::SeaClock;
 use crate::shared::RenderCommand;
 use crate::sharpness::Sharpness;
+use crate::shimmer;
 use crate::sky::{AsGiven, SkyMaterial, is_as_given};
 use crate::skymirror::SkyMirror;
 use crate::water::{WaterMaterial, Waves, has_waves};
@@ -761,6 +762,7 @@ pub(crate) fn apply_commands(
                             .id();
                         if let Some(environment) = &mirror.environment {
                             insert_fog(&mut commands, entity, environment);
+                            shimmer::set(&mut commands, entity, environment.shimmer);
                         }
                         entity
                     }
@@ -781,6 +783,7 @@ pub(crate) fn apply_commands(
                 ambient.brightness = 0.0;
                 if let Some((camera, _)) = mirror.camera {
                     insert_fog(&mut commands, camera, &environment);
+                    shimmer::set(&mut commands, camera, environment.shimmer);
                 }
                 mirror.environment = Some(environment);
             }

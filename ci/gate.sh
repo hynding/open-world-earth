@@ -1060,6 +1060,18 @@ echo "  brightness $wet in the rain, $dry in the dry"
 echo "  $(grep -o 'it is 17:.*' "$out/native-play-rain.log" | head -n 1)"
 echo "  $(grep -o '[0-9]* cars are on the roads.*' "$out/native-play-rain.log" | tail -n 1)"
 
+step "living world: a front seen coming, dust in a dry wind, and hot air over a street"
+play play-front "on foot" --play 34.00950,-118.49890,290 --time 2024-03-28T16:44Z \
+    --frame-seconds 0.1 --frames 70
+said play-front 'sky: rain or fog far off is in sight' \
+    'play: it is 08:[0-9][0-9] on 28 March 2024: overcast'
+play play-dust "on foot" --play 34.0112,-118.4995,150 --time 2024-11-01T17:35Z \
+    --frame-seconds 0.1 --frames 70
+said play-dust 'sky: the wind drives sand or dust along the ground'
+play play-heat "on foot" --play street --time 2024-09-21T21:00Z \
+    --frame-seconds 0.1 --frames 70
+said play-heat 'sky: the air wavers over hot ground'
+
 step "living world: low cloud off the sea from under it and over it, and lightning"
 # A June morning on the beach is grey. Over the hills behind it, above the
 # cloud, the same moment is clear, and the brighter for the white below.
