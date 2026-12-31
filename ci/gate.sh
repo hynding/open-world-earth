@@ -1183,7 +1183,7 @@ step "living world: a player builds a place and passes it on as a file"
 # at, and makes a file of it; then a second player, with nothing kept, takes the file in, has
 # the place in their own world too, and is stopped by the wall of the house.
 rm -rf "$out/builder" "$out/neighbour" "$out/passed-on"
-passing builder 200 '60:escape 64:9 68:7 72:1 76:1 80:1 84:1 92:click@640,330 96:c 100:f 104:9 108:3 114:click@980,430 124:escape 128:7 132:2'
+passing builder 200 '60:escape 64:9 68:7 72:1 76:1 80:1 84:1 92:click@640,330 96:c 100:escape 104:2 108:3 114:click@980,430 124:escape 128:7 132:2'
 grep -q 'places: my-place.mod is in ' "$out/challenge-builder.log" \
     && grep -q '^place house-1 house ' "$out/passed-on/my-place.mod" \
     && grep -q '^person rosa .* dances$' "$out/passed-on/my-place.mod" ||
