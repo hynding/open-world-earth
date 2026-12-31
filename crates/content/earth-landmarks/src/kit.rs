@@ -328,7 +328,7 @@ impl Wall {
         color: [f32; 4],
     ) {
         /// How many strips the wall over the arch is made of.
-        const STRIPS: u8 = 12;
+        const STRIPS: u8 = 24;
         let out = [-thick, 0.0];
         let half = wide * 0.5;
         self.slab(kit, [0.0, along - half], up, out, color);

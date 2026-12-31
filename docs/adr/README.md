@@ -111,3 +111,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0871](0871-a-page-does-more-in-a-frame-until-its-world-is-there.md) | A page does more in each frame until its world is there |
 | [0890](0890-which-trains-run-where-is-said-by-the-region.md) | The region file says which trains run on which railway |
 | [0910](0910-signs-over-interstate-10.md) | Four sign bridges stand over Interstate 10 |
+| [0930](0930-where-the-stalls-and-the-arcade-are.md) | Where the stalls and the arcade on the pier are; their look and names are ours |
