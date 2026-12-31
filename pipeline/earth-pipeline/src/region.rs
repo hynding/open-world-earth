@@ -65,6 +65,15 @@ pub enum RockSpec {
         /// How high its edge is over the ground.
         edge_m: f64,
     },
+    /// Low rocks on the shore, each with a tide pool in its top.
+    TidePools {
+        /// The middle of where they lie.
+        at: (f64, f64),
+        /// How many there are to be.
+        count: usize,
+        /// How far from the middle they lie at the most, in metres.
+        reach_m: f64,
+    },
     /// An arch of rock in the shallows that the sea goes through, or a cave there.
     Shore {
         /// Where its mouth is.
@@ -84,8 +93,8 @@ pub enum RockSpec {
 }
 
 impl RockSpec {
-    /// Reads what follows one of the keys `cave`, `crag`, `sea-arch`, `sea-cave` and
-    /// `rocks-by-trails`: numbers alone, a place as latitude and longitude first.
+    /// Reads what follows one of the keys `cave`, `crag`, `tide-pools`, `sea-arch`,
+    /// `sea-cave` and `rocks-by-trails`: numbers alone, a place as latitude and longitude first.
     fn parse(key: &str, rest: &str) -> Result<Self, String> {
         let numbers: Vec<f64> = rest
             .split_whitespace()
@@ -113,6 +122,15 @@ impl RockSpec {
                     half_m: [long_m, wide_m],
                     high_m,
                     edge_m,
+                })
+            }
+            ("tide-pools", &[north, east, count, reach_m])
+                if (1.0..=200.0).contains(&count) && count.fract() == 0.0 && reach_m > 0.0 =>
+            {
+                Ok(Self::TidePools {
+                    at: (east, north),
+                    count: count as usize,
+                    reach_m,
                 })
             }
             ("sea-arch" | "sea-cave", &[north, east, heading_deg, half_m, high_m, long_m])
@@ -403,7 +421,7 @@ impl Region {
                     let rule = RailRule::parse(key, rest);
                     rails.push(rule.map_err(|message| fail(&message))?);
                 }
-                "cave" | "crag" | "sea-arch" | "sea-cave" | "rocks-by-trails" => {
+                "cave" | "crag" | "tide-pools" | "sea-arch" | "sea-cave" | "rocks-by-trails" => {
                     let spec = RockSpec::parse(key, rest);
                     rocks.push(spec.map_err(|message| fail(&message))?);
                 }
@@ -556,6 +574,7 @@ mod tests {
             "crag 34.1 -118.5 4 3 2 2.5",
             "sea-arch 34.1 -118.5 30 2 4 0",
             "rocks-by-trails 0",
+            "tide-pools 34.1 -118.5 0 30",
         ] {
             assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
         }
