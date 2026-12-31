@@ -95,3 +95,6 @@ and the runtime are in open-world's `docs/adr/`.
 | [0650](0650-real-stations.md) | Fire stations, the helicopter base and the harbour are the real ones |
 | [0670](0670-packed-meshes-keep-their-box.md) | Meshes and ground pictures are packed, and the adapter keeps the box Bevy forgets |
 | [0671](0671-a-check-of-a-tabs-memory.md) | The gate checks what busy streets take of a browser tab's memory |
+| [0740](0740-hot-air-is-one-more-look-at-the-finished-scene.md) | Hot air over the ground is a pass over the finished scene in both renderers, only on hot days |
+| [0750](0750-a-server-keeps-its-places.md) | A server keeps the places players put up in a file |
+| [0760](0760-the-browsers-loudspeaker.md) | The page feeds the browser's loudspeaker itself, from the first press on |

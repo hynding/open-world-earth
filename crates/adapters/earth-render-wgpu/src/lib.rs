@@ -13,13 +13,14 @@
 //!
 //! What it draws: meshes with normals, colours and one texture, lit by
 //! up to [`LIGHTS_MOST`] directional lights and the ambient light, with
-//! distance fog. Point and spot lights, shadows, metals and roughness are
+//! distance fog, and hot air over the ground. Point and spot lights, shadows, metals and roughness are
 //! not drawn. No wgpu type appears in the public interface of this crate.
 
 mod config;
 mod gpu;
 mod host;
 mod scene;
+mod shimmer;
 mod wait;
 
 pub use config::{Picture, PictureSink, WgpuHostConfig};

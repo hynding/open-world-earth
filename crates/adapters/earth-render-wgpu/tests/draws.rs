@@ -8,7 +8,7 @@ use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
 use ow_port_render::{
     CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
-    RenderPort, TextureData, TextureFormat,
+    RenderPort, Shimmer, TextureData, TextureFormat,
 };
 use std::sync::mpsc;
 
@@ -157,4 +157,101 @@ fn a_small_scene_is_drawn_as_it_should_look() {
     assert!(b > 200 && r < 60, "the left of the texture was {r} {b}");
     let [r, g, b, _] = pixel(&picture, 435, 180);
     assert!(r > 200 && g > 200 && b > 200, "the right was {r} {g} {b}");
+}
+
+/// How far off the wall seen through hot air stands, in metres: beyond it nothing is drawn.
+const WALL_OFF_M: f64 = 300.0;
+
+/// A wall of narrow upright stripes far off, the ground's height at the
+/// camera's, and the air over it.
+struct Heat {
+    render: Box<dyn RenderPort>,
+    shimmer: Option<Shimmer>,
+    built: bool,
+}
+
+impl FrameHandler for Heat {
+    fn frame(&mut self, _elapsed_seconds: f64) -> FrameControl {
+        if self.built {
+            return FrameControl::Continue;
+        }
+        self.built = true;
+        let render = &mut self.render;
+        let mesh = render.create_mesh(square()).unwrap();
+        let red = render
+            .create_material(MaterialDesc {
+                unlit: true,
+                ..MaterialDesc::colored([1.0, 0.0, 0.0, 1.0])
+            })
+            .unwrap();
+        for stripe in -30..=30 {
+            let transform = Transform {
+                translation: FAR_AWAY + DVec3::new(f64::from(stripe) * 10.0, 0.0, -WALL_OFF_M),
+                rotation: Quat::IDENTITY,
+                scale: Vec3::new(2.5, 150.0, 1.0),
+            };
+            render
+                .spawn_instance(InstanceDesc::new(mesh, red, transform))
+                .unwrap();
+        }
+        render.set_camera(CameraDesc {
+            transform: Transform {
+                translation: FAR_AWAY,
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            },
+            ..CameraDesc::default()
+        });
+        render.set_environment(EnvironmentDesc {
+            clear_color: [0.0, 0.0, 0.0],
+            shimmer: self.shimmer,
+            ..EnvironmentDesc::default()
+        });
+        FrameControl::Continue
+    }
+}
+
+fn seen_through(shimmer: Option<Shimmer>) -> Picture {
+    let mut config = WgpuHostConfig::new(2);
+    config.width_px = 1280;
+    config.height_px = 720;
+    let (sender, receiver) = mpsc::channel();
+    config.picture = Some(Box::new(move |picture| {
+        sender.send(picture).map_err(|error| error.to_string())
+    }));
+    let (host, render) = wgpu_adapters(config);
+    Box::new(host)
+        .run(Box::new(Heat {
+            render: Box::new(render),
+            shimmer,
+            built: false,
+        }))
+        .unwrap();
+    receiver.recv().unwrap()
+}
+
+#[test]
+fn hot_air_bends_what_is_seen_near_the_horizon_and_nothing_else() {
+    let cool = seen_through(None);
+    let hot = seen_through(Some(Shimmer {
+        wavers: 1.0,
+        mirrors: 0.0,
+        up: Vec3::Y,
+        seconds: 5.0,
+    }));
+    let changed = |rows: std::ops::Range<u32>| {
+        let all = rows.len() * 1280;
+        let other = rows
+            .flat_map(|y| (0..1280).map(move |x| (x, y)))
+            .filter(|(x, y)| {
+                let (a, b) = (pixel(&cool, *x, *y), pixel(&hot, *x, *y));
+                a[0].abs_diff(b[0]) > 30
+            })
+            .count();
+        other as f64 / all as f64
+    };
+    let near_horizon = changed(345..375);
+    assert!(near_horizon > 0.02, "only {near_horizon} of it moved");
+    assert!(changed(0..250) == 0.0);
+    assert!(changed(470..720) == 0.0);
 }
