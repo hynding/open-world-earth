@@ -516,6 +516,9 @@ fn replace_all(commands: &mut Commands, mirror: &Mirror) {
         commands
             .entity(*entity)
             .insert(place(&desc.transform, mirror.origin));
+        if let Some(environment) = &mirror.environment {
+            shimmer::set(commands, *entity, environment.shimmer, mirror.origin);
+        }
     }
 }
 
@@ -768,7 +771,7 @@ pub(crate) fn apply_commands(
                             .id();
                         if let Some(environment) = &mirror.environment {
                             insert_fog(&mut commands, entity, environment);
-                            shimmer::set(&mut commands, entity, environment.shimmer);
+                            shimmer::set(&mut commands, entity, environment.shimmer, mirror.origin);
                         }
                         entity
                     }
@@ -789,7 +792,7 @@ pub(crate) fn apply_commands(
                 ambient.brightness = 0.0;
                 if let Some((camera, _)) = mirror.camera {
                     insert_fog(&mut commands, camera, &environment);
-                    shimmer::set(&mut commands, camera, environment.shimmer);
+                    shimmer::set(&mut commands, camera, environment.shimmer, mirror.origin);
                 }
                 mirror.environment = Some(environment);
             }
