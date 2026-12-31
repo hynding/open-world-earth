@@ -34,7 +34,7 @@ pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen, MissionAttempt};
 pub use ow_runtime::{AdminRequest, INVITATION_GAP, Reach, Reached, SaveAtHand, ServerBoard};
-pub use ow_session::{BanList, ChallengeList, ModeratorList, parse_servers};
+pub use ow_session::{BanList, ChallengeList, ModeratorList, PlaceList, parse_servers};
 pub use scripts::{Scripts, is_webassembly_text};
 pub use together::Together;
 
@@ -57,8 +57,8 @@ use ow_runtime::play::check::{DaySeen, attempt_mission, attempt_scenario, observ
 use ow_runtime::play::{Lasting, PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
-    AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, Rejoin, Server,
-    ServerKey, ServerName, ServerPorts, SharedChallenges, Simulation, WorldMaker,
+    AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, PutUpPlaces, Rejoin,
+    Server, ServerKey, ServerName, ServerPorts, SharedChallenges, Simulation, WorldMaker,
 };
 use std::sync::Arc;
 
@@ -627,6 +627,20 @@ pub fn set_challenges(simulation: &mut Simulation, challenges: ChallengeList) {
     }
 }
 
+/// The places that players put up in a dedicated session, as they stand now. They are only
+/// lent, as the challenges are.
+pub fn places_of(simulation: &Simulation) -> Option<&PlaceList> {
+    let places = simulation.server()?.world().resource::<PutUpPlaces>()?;
+    Some(&places.0)
+}
+
+/// Gives a dedicated session the places that players put up before.
+pub fn set_places(simulation: &mut Simulation, places: PlaceList) {
+    if let Some(server) = simulation.server_mut() {
+        server.world_mut().insert_resource(PutUpPlaces(places));
+    }
+}
+
 /// How many players are in a dedicated session now.
 pub fn players_in(simulation: &Simulation) -> usize {
     simulation
@@ -890,6 +904,15 @@ mod tests {
         check_chosen(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
         check_passed_on(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
         check_passed_on(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn places_are_put_up_while_people_play_on_both_engines() {
+        use ow_runtime::play::check::{check_built, check_built_together};
+        check_built(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_built(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        check_built_together(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_built_together(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
     }
 
     #[test]

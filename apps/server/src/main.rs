@@ -15,11 +15,11 @@ mod kept;
 use earth_composition::mods::{every_rule, tell_of_mod};
 use earth_composition::{
     AdminRequest, BanList, ChallengeList, DayOnTheStreets, EarthOptions, Encryption,
-    HeadlessAdapters, ModeratorList, PhysicsChoice, SessionReplay, TICK_RATE_HZ, ask_server,
-    bans_of, between_servers, challenges_of, day_on_the_streets, dedicated_earth,
+    HeadlessAdapters, ModeratorList, PhysicsChoice, PlaceList, SessionReplay, TICK_RATE_HZ,
+    ask_server, bans_of, between_servers, challenges_of, day_on_the_streets, dedicated_earth,
     dedicated_test_scene, handovers_from, invite_friends, is_encrypted, keep_saves, keep_secrets,
-    moderators_of, open_doors, players_in, replay_session, said_across_from, set_bans,
-    set_challenges, set_invitation, set_moderators, shown_across_from, with_invitation,
+    moderators_of, open_doors, places_of, players_in, replay_session, said_across_from, set_bans,
+    set_challenges, set_invitation, set_moderators, set_places, shown_across_from, with_invitation,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
@@ -56,6 +56,7 @@ const WORLD_SAVED_EVERY_S: f64 = 60.0;
 const BANS_FILE: &str = "bans.txt";
 const MODERATORS_FILE: &str = "moderators.txt";
 const CHALLENGES_FILE: &str = "challenges.txt";
+const PLACES_FILE: &str = "places.txt";
 const INVITATION_FILE: &str = "invitation.txt";
 /// How to call the program.
 const USAGE: &str = "\
@@ -64,6 +65,7 @@ usage: earth-server [--frames N]
                     [--encrypt | --certificate FILE --key FILE] [--private]
                     [--world FOLDER]
                     [--bans FILE] [--moderators FILE] [--challenges FILE]
+                    [--places FILE]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
                     [--mod FILE]... [--timings]
                     [--area S,W,N,E --server-key N
@@ -95,8 +97,9 @@ usage: earth-server [--frames N]
                    have done, and where everyone was. It is saved every minute
                    and when the server stops, on Control-C or when `stop` is
                    typed, and goes on from there the next time. The bans, the
-                   moderators, the shared challenges and the invitation are
-                   kept there too, unless other files are named for them.
+                   moderators, the shared challenges, the places players put up
+                   and the invitation are kept there too, unless other files are
+                   named for them.
                    Without it all of that lasts until the server stops
   --timings        say how long the parts of the ticks took when the server
                    stops
@@ -120,6 +123,8 @@ usage: earth-server [--frames N]
                    keep the challenges that players share here in this file,
                    with the best time of each; without it they last until
                    the server stops. It holds players' private numbers too
+  --places FILE    keep the places that players build and put up here in this
+                   file, in the same way
   --lag-ms N       hold every message back N milliseconds each way
   --area S,W,N,E   the part of the map this server looks after, in degrees,
                    when several servers share the map
@@ -224,6 +229,8 @@ enum Mode {
         moderators: Option<String>,
         /// The file the shared challenges are kept in, if they are kept.
         challenges: Option<String>,
+        /// The file the places that players put up are kept in, if they are kept.
+        places: Option<String>,
     },
 }
 
@@ -241,6 +248,8 @@ struct ServerLoop {
     moderators: Option<Kept<ModeratorList>>,
     /// The file the shared challenges are kept in, if they are kept.
     challenges: Option<Kept<ChallengeList>>,
+    /// The file the places that players put up are kept in, if they are kept.
+    places: Option<Kept<PlaceList>>,
     /// The link to a private session, with a gap for its invitation.
     way_in: Option<String>,
     /// The file the invitation is kept in, if it is kept.
@@ -531,6 +540,9 @@ impl FrameHandler for ServerLoop {
         if let Some(challenges) = challenges_of(&self.simulation) {
             keep(&mut self.challenges, challenges);
         }
+        if let Some(places) = places_of(&self.simulation) {
+            keep(&mut self.places, places);
+        }
         self.carry(elapsed_seconds);
         self.since_report_seconds += elapsed_seconds;
         if self.since_report_seconds >= REPORT_INTERVAL_SECONDS {
@@ -571,6 +583,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut bans = None;
     let mut moderators = None;
     let mut challenges = None;
+    let mut places = None;
     let mut rest = arguments.iter();
     while let Some(argument) = rest.next() {
         let mut value = || {
@@ -604,6 +617,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             "--bans" => bans = Some(value()?.clone()),
             "--moderators" => moderators = Some(value()?.clone()),
             "--challenges" => challenges = Some(value()?.clone()),
+            "--places" => places = Some(value()?.clone()),
             "--play" => earth
                 .set("play", value()?)
                 .map_err(|problem| format!("--play: {problem}"))?,
@@ -744,6 +758,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             bans,
             moderators,
             challenges,
+            places,
         });
     }
     if encryption != Encryption::Plain {
@@ -768,6 +783,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     }
     if challenges.is_some() {
         return Err("--challenges is for a shared session: give --listen too".to_owned());
+    }
+    if places.is_some() {
+        return Err("--places is for a shared session: give --listen too".to_owned());
     }
     match (replay, day) {
         (Some(_), true) => Err("--replay and --day cannot both be given".to_owned()),
@@ -1000,6 +1018,7 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
         bans: None,
         moderators: None,
         challenges: None,
+        places: None,
         way_in: None,
         invitation: None,
         stop: StopAsked::default(),
@@ -1031,6 +1050,7 @@ struct Lists {
     bans: Option<Kept<BanList>>,
     moderators: Option<Kept<ModeratorList>>,
     challenges: Option<Kept<ChallengeList>>,
+    places: Option<Kept<PlaceList>>,
     /// The folder the world is kept in.
     world: Option<PathBuf>,
 }
@@ -1042,6 +1062,7 @@ impl Lists {
         bans: Option<String>,
         moderators: Option<String>,
         challenges: Option<String>,
+        places: Option<String>,
     ) -> Result<Self, String> {
         let world = world.map(PathBuf::from);
         let or_there = |named: Option<String>, file: &str| {
@@ -1051,6 +1072,7 @@ impl Lists {
         let bans = or_there(bans, BANS_FILE);
         let moderators = or_there(moderators, MODERATORS_FILE);
         let challenges = or_there(challenges, CHALLENGES_FILE);
+        let places = or_there(places, PLACES_FILE);
         if let Some(folder) = &world {
             std::fs::create_dir_all(folder)
                 .map_err(|error| format!("--world: {}: {error}", folder.display()))?;
@@ -1060,6 +1082,7 @@ impl Lists {
             bans: open_kept("--bans", bans)?,
             moderators: open_kept("--moderators", moderators)?,
             challenges: open_kept("--challenges", challenges)?,
+            places: open_kept("--places", places)?,
         })
     }
 }
@@ -1077,6 +1100,7 @@ fn host(
         bans,
         moderators,
         challenges,
+        places,
         world,
     }: Lists,
 ) -> Result<(), String> {
@@ -1109,6 +1133,9 @@ fn host(
     if let Some(kept) = &challenges {
         set_challenges(&mut simulation, kept.list().clone());
     }
+    if let Some(kept) = &places {
+        set_places(&mut simulation, kept.list().clone());
+    }
     if let Some(way_in) = &way_in {
         invite_as_before(&mut simulation, way_in, invitation.as_deref());
     }
@@ -1138,6 +1165,7 @@ fn host(
         bans,
         moderators,
         challenges,
+        places,
         way_in,
         invitation,
         stop,
@@ -1194,7 +1222,8 @@ fn main() -> ExitCode {
             bans,
             moderators,
             challenges,
-        }) => Lists::open(world, bans, moderators, challenges).and_then(|lists| {
+            places,
+        }) => Lists::open(world, bans, moderators, challenges, places).and_then(|lists| {
             let doors = open_doors(&listen, lag_ms / 1000.0, &encryption)?;
             let words = &doors.words;
             let _ = writeln!(
@@ -1339,6 +1368,7 @@ mod tests {
             bans,
             moderators,
             challenges,
+            places,
             ..
         }) = read(&[
             "--listen",
@@ -1357,6 +1387,8 @@ mod tests {
             "moderators.txt",
             "--challenges",
             "challenges.txt",
+            "--places",
+            "places.txt",
             "--rule",
             "session.max_players=8",
         ])
@@ -1421,6 +1453,8 @@ mod tests {
         assert!(read(&["--moderators", "moderators.txt"]).is_err());
         assert_eq!(challenges.as_deref(), Some("challenges.txt"));
         assert!(read(&["--challenges", "challenges.txt"]).is_err());
+        assert_eq!(places.as_deref(), Some("places.txt"));
+        assert!(read(&["--places", "places.txt"]).is_err());
         assert!(earth.play.is_some());
         assert_eq!(earth.rules.get("session.max_players"), Some(8.0));
         assert!(read(&["--listen", "0.0.0.0:7777"]).is_err());
@@ -1433,7 +1467,8 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("earth-world-{}", std::process::id()));
         let world = folder.join("bay").to_string_lossy().into_owned();
         let named = folder.join("mine.txt").to_string_lossy().into_owned();
-        let mut lists = Lists::open(Some(world.clone()), None, Some(named.clone()), None).unwrap();
+        let mut lists =
+            Lists::open(Some(world.clone()), None, Some(named.clone()), None, None).unwrap();
         let bans = BanList::parse("beef Bo\n").unwrap();
         keep(&mut lists.bans, &bans);
         let mut moderators = ModeratorList::default();
@@ -1441,11 +1476,16 @@ mod tests {
         keep(&mut lists.moderators, &moderators);
         assert!(Path::new(&world).join(BANS_FILE).exists());
         assert!(Path::new(&named).exists());
-        let again = Lists::open(Some(world), None, None, None).unwrap();
+        let again = Lists::open(Some(world), None, None, None, None).unwrap();
         assert_eq!(again.bans.unwrap().list(), &bans);
         assert_eq!(again.moderators.unwrap().list(), &ModeratorList::default());
         // Without a world nothing is kept that was not asked for.
-        assert!(Lists::open(None, None, None, None).unwrap().bans.is_none());
+        assert!(
+            Lists::open(None, None, None, None, None)
+                .unwrap()
+                .bans
+                .is_none()
+        );
         std::fs::remove_dir_all(folder).unwrap();
     }
 
