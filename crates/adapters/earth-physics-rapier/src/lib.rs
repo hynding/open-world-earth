@@ -735,17 +735,18 @@ mod tests {
         check_nature, check_occasions, check_off_road, check_onlookers, check_orchard,
         check_paddleboard, check_parking, check_parts, check_pass, check_patrol, check_pet,
         check_pets, check_phone, check_pile, check_play, check_pool, check_power_pole,
-        check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_rejoin,
-        check_rescue, check_rescuers, check_rewind, check_riders, check_rip, check_round,
-        check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
-        check_shared, check_shove, check_skateboard, check_skunks, check_slide, check_snakes,
-        check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
-        check_stations, check_street_things, check_strike, check_stuck, check_sub, check_surf,
-        check_surge, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
-        check_tow, check_town, check_train, check_tram, check_tram_riders, check_truck,
-        check_tunnel, check_visits, check_voice, check_voice_across, check_volley, check_walls,
-        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
-        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
+        check_pursuit, check_quake, check_race, check_ragdoll, check_refresh, check_refuel,
+        check_rejoin, check_rescue, check_rescuers, check_rewind, check_riders, check_rip,
+        check_roadside, check_round, check_sail, check_sandcastle, check_scooter, check_seaplane,
+        check_search, check_session, check_shared, check_shove, check_skateboard, check_skunks,
+        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_sport, check_stands, check_stations, check_street_things, check_strike, check_stuck,
+        check_sub, check_surf, check_surge, check_swim_lead, check_theft, check_thicket,
+        check_tide, check_together, check_tow, check_tow_in, check_town, check_train, check_tram,
+        check_tram_riders, check_truck, check_tunnel, check_visits, check_voice,
+        check_voice_across, check_volley, check_walls, check_warmth, check_water_main, check_waves,
+        check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
+        check_yard_sale, check_yards,
     };
 
     #[test]
@@ -1193,6 +1194,24 @@ mod tests {
     fn ledges_are_climbed_and_fences_vaulted() {
         let report = check_climb(|| Box::new(RapierPhysics::new())).unwrap();
         assert!((report.stood_m - 2.1).abs() < 0.5, "{report:?}");
+    }
+
+    #[test]
+    fn low_drivers_fill_up_and_charge_on_this_physics() {
+        let report = check_refuel(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.nearest_pump_m > 1.5, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_helps_at_the_roadside_on_this_physics() {
+        let report = check_roadside(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.for_wheel_cents > 2_500, "{report:?}");
+    }
+
+    #[test]
+    fn a_tow_truck_brings_a_broken_car_in_on_this_physics() {
+        let report = check_tow_in(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.paid_cents >= 6_000, "{report:?}");
     }
 
     #[test]
