@@ -31,6 +31,10 @@ const LOOKS_M: f64 = 70.0;
 const LOOKS_EVERY_M: f64 = 5.0;
 /// How far from a slope's foot the hill has to cover a cave, in metres.
 const COVERED_BY_M: f64 = 10.0;
+/// How far before a cave the ground is looked at, in metres, and how steep it may be there, in
+/// metres up for each metre along, for somebody to walk up to it.
+const BEFORE_M: f64 = 8.0;
+const BEFORE_SLOPE: f64 = 0.7;
 /// How much the ground may rise across a cave, in metres for each metre.
 const ACROSS: f64 = 0.35;
 /// How much a floor rises inwards, in metres for each metre, so that no rain stands on it.
@@ -130,6 +134,12 @@ impl<'a> Site<'a> {
 /// Digs a cave into the slope at a place, if it covers one there.
 fn dig(site: &Site<'_>, mouth: (f64, f64), wanted: &Wanted) -> Option<Dug> {
     let (_, mut heading_rad) = site.rises(mouth)?;
+    let out = step_of(heading_rad);
+    let before = (mouth.0 - out.0 * BEFORE_M, mouth.1 - out.1 * BEFORE_M);
+    let climbs_m = site.ground_m(mouth)? - site.ground_m(before)?;
+    if climbs_m.abs() > BEFORE_M * BEFORE_SLOPE {
+        return None;
+    }
     let mut draws = SeededRng::new(u64::from(wanted.seed));
     let floor_m = site.ground_m(mouth)? + wanted.sill_m + 0.03;
     let turns = draws.range(-0.045, 0.045);
@@ -250,8 +260,8 @@ fn stand(
             half_m,
             high_m,
             edge_m,
-            foot: draws.range(0.42, 0.52),
-            foot_aside: draws.range(0.25, 0.38),
+            foot: draws.range(0.58, 0.7),
+            foot_aside: draws.range(0.24, 0.32),
         },
     ))
 }
@@ -631,20 +641,23 @@ mod tests {
 
     #[test]
     fn a_cave_goes_into_a_slope_that_covers_it_and_into_no_other() {
-        let steep = Slope(0.8);
+        let steep = Slope(0.65);
         let dug = dig(&Site::new(&steep, middle()), (0.0, 0.0), &PLAIN).unwrap();
         let sections = &dug.cave.sections;
         assert!(sections[0].thick_m > 0.0 && sections.last().unwrap().thick_m == 0.0);
         // Uphill, which is north.
         assert!(dug.places.last().unwrap().1 > dug.places[0].1);
-        assert!((sections[0].floor_m - 148.03).abs() < 0.1, "{sections:?}");
+        assert!((sections[0].floor_m - 139.03).abs() < 0.1, "{sections:?}");
         let gentle = Slope(0.2);
         assert!(dig(&Site::new(&gentle, middle()), (0.0, 0.0), &PLAIN).is_none());
+        // Nobody could walk up to it.
+        let cliff = Slope(1.2);
+        assert!(dig(&Site::new(&cliff, middle()), (0.0, 0.0), &PLAIN).is_none());
     }
 
     #[test]
     fn only_the_finer_tile_a_rock_is_in_holds_it() {
-        let steep = Slope(0.8);
+        let steep = Slope(0.65);
         let rocks = Rocks {
             caves: vec![dig(&Site::new(&steep, middle()), (0.0, 0.0), &PLAIN).unwrap()],
             crags: Vec::new(),
