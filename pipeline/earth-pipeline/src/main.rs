@@ -44,6 +44,7 @@ use earth_pipeline::treetops::treetops;
 use earth_pipeline::validate::validate;
 use earth_pipeline::world;
 use ow_built::BuiltTile;
+use ow_geo::TileId;
 use ow_viewer::Atlas;
 use ow_world::TilesetIndex;
 use std::collections::HashMap;
@@ -820,7 +821,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a height in the source, {} measured, {} added and {} left out as measured), {} of {} roads, {} trees ({} measured), {} pieces of median, {} roundabouts, \
-         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches, quays and by sports grounds, {} pieces of wall, fence and hedge ({} between gardens), \
+         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches, quays and by sports grounds and {} signs by the roads, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
         summary.buildings_in_source,
