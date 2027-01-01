@@ -403,8 +403,8 @@ play play-boat "boating" --play beach --frame-seconds 0.1 --frames 620 \
     --script '100:+w 100:+shift 300:e 330:e 360:e 390:e 420:e 450:e 480:e 510:e 540:e'
 went_through play-boat "on foot" swimming
 # Up out of the water onto its deck, which goes up and down on the swell.
-play play-deck "on foot" --play beach --frame-seconds 0.1 --frames 440 \
-    --script '100:+w 100:+shift 340:+space 360:-space 360:-w'
+play play-deck "on foot" --play beach --frame-seconds 0.1 --frames 550 \
+    --script '100:+w 100:+shift 450:+space 470:-space 470:-w'
 went_through play-deck swimming climbing
 # The dinghy is moored beside the boat: the player starts in the water, swims
 # to it, hauls in the sail and turns it off the beach.
