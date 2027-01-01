@@ -120,3 +120,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1050](1050-we-set-how-loud-a-sound-is.md) | We set how loud a sound is, not Kira |
 | [1051](1051-meshes-are-packed-here-as-bevy-packs-them.md) | Meshes are packed here, to the same numbers as Bevy packs them |
 | [1060](1060-ways-lead-onto-the-piers.md) | Ways lead onto the piers |
+| [1180](1180-what-is-known-of-the-place-has-its-own-crate.md) | What is known of southern California has a crate of its own |
+| [1181](1181-a-page-lists-the-adapters-that-are-built.md) | A page lists the adapters that are built, and is checked |
