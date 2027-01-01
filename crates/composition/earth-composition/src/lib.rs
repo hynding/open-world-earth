@@ -182,7 +182,9 @@ pub fn speak(client: &mut Client, tag: &str) -> bool {
 pub fn suit(client: &mut Client, calm: bool, stand_out: bool) {
     let mut settings = client.settings().clone();
     settings.calm_lights |= calm;
-    settings.steady |= calm;
+    if calm && settings.steady == ow_runtime::Steadiness::Moves {
+        settings.steady = ow_runtime::Steadiness::NoShaking;
+    }
     settings.contrast |= stand_out;
     client.set_settings(settings);
 }
