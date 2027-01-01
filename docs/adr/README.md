@@ -120,3 +120,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1050](1050-we-set-how-loud-a-sound-is.md) | We set how loud a sound is, not Kira |
 | [1051](1051-meshes-are-packed-here-as-bevy-packs-them.md) | Meshes are packed here, to the same numbers as Bevy packs them |
 | [1060](1060-ways-lead-onto-the-piers.md) | Ways lead onto the piers |
+| [1080](1080-the-water-of-a-rip-is-sandy.md) | The water of a rip current is sandy and breaks less |
