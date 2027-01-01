@@ -214,6 +214,8 @@ fn key_named(name: &str) -> Option<Key> {
         "down" => Key::ArrowDown,
         "tab" => Key::Tab,
         "slash" => Key::Slash,
+        "minus" => Key::Minus,
+        "backquote" => Key::Backquote,
         "bracket-left" => Key::BracketLeft,
         "bracket-right" => Key::BracketRight,
         _ => return None,

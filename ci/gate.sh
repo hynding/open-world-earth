@@ -350,6 +350,17 @@ play play-saved-games "on foot" --play street --frame-seconds 0.1 --frames 260 \
     --script '110:escape 115:9 117:4 120:1 125:+w 160:-w 165:escape 168:9 171:4 174:2 177:1'
 said play-saved-games 'saves: play: Kept apart'
 said play-saved-games 'saves: play: You are back in the game as it was saved'
+# Things in play are looked at and changed by lines, and the recording of it plays back alike.
+play_unseen play-inspect --play street --frame-seconds 0.1 --frames 420 \
+    --record "$out/inspect.owrp" \
+    --script '90:backquote 100:backquote 104:7 110:n 112:e 114:a 116:r 118:enter
+        150:m 152:o 154:n 156:e 158:y 160:space 162:1 164:0 166:0 168:enter
+        200:h 202:o 204:l 206:d 208:enter
+        260:r 262:u 264:n 266:enter'
+said play-inspect 'inspect: answered: 1: ' 'inspect: answered: You have \$' \
+    'the console, given by .*: money 100' 'inspect: answered: The world stands still' 'inspect: answered: The world goes on'
+target/debug/earth-server --replay "$out/inspect.owrp" --tiles "$tiles" > "$out/inspect-replay.log" 2>&1 \
+    || { cat "$out/inspect-replay.log" >&2; exit 1; }
 # A steering wheel with pedals that rest at one end is shown to the game in the
 # settings, and then drives the car.
 play play-steering-wheel "driving" --play street --frame-seconds 0.1 --frames 200 \

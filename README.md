@@ -86,6 +86,9 @@ do", leaves one out, stops them or takes them up again, and leads to what there 
 to do near by. `welcome off` opens on the view alone, and `welcome on` with the
 list whatever else is asked for.
 
+The key under Escape tells of whatever you look at while you play, changes it and takes typed
+lines: see `docs/looking-at-things.md`.
+
 Drag to move the ground under the pointer and turn the wheel to come nearer to
 it, from space down to a street; the second mouse button, or Shift, goes round
 what is in the middle, and a double click flies nearer. T finds a street, a
