@@ -1853,7 +1853,7 @@ said play-tent 'play: a player pitched a tent'
 
 step "events: up a jacaranda"
 # The player jumps at the trunk, climbs to the first limb and sits down there.
-play play-treetop "up a tree" --play 34.028467,-118.500215,0 --weather clear \
+play play-treetop "up a tree" --play 34.0288165,-118.5002452,0 --weather clear \
     --frame-seconds 0.1 --frames 220 --rule time.fixed_hour=12 \
     --script '100:+w 101:space 180:-w 185:e'
 said play-treetop 'play: a player sat down in a tree'
