@@ -2100,6 +2100,35 @@ mod tests {
     }
 
     #[test]
+    fn a_player_goes_through_the_storm_drains_on_rapier() {
+        let report = ow_runtime::play::check::check_drains(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.walked_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_sleeps_in_a_tent_on_rapier() {
+        ow_runtime::play::check::check_camp(Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_driver_who_comes_the_wrong_way_turns_round_on_rapier() {
+        let report = ow_runtime::play::check::check_astray(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.stopped_m > 4.0, "{report:?}");
+    }
+
+    #[test]
+    fn an_officer_holds_a_player_on_rapier() {
+        let report = ow_runtime::play::check::check_held(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.got_m < 0.6, "{report:?}");
+    }
+
+    #[test]
+    fn a_dust_devil_throws_things_on_rapier() {
+        let report = ow_runtime::play::check::check_whirls(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.threw_up_m > 0.1, "{report:?}");
+    }
+
+    #[test]
     fn a_friend_rides_along_on_rapier() {
         let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
         let report = ow_runtime::play::check::check_passengers(physics).unwrap();
