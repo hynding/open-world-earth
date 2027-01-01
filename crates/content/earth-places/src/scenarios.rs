@@ -80,6 +80,10 @@ pub const SHIPPED: [(&str, &str); 18] = [
         "what-if-water-main",
         include_str!("../../../../scenarios/what-if-water-main.scenario"),
     ),
+    (
+        "what-if-waterspout",
+        include_str!("../../../../scenarios/what-if-waterspout.scenario"),
+    ),
 ];
 
 /// The scenario or the mission that ships under a name, if there is one.

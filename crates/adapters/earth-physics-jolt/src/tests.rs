@@ -17,10 +17,10 @@ use ow_runtime::play::check::{
     check_hitch, check_home, check_horse, check_hurt, check_hydrant, check_ice_cream,
     check_indoors, check_inspect, check_jet, check_jet_ski, check_jobs, check_jump,
     check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
-    check_landmark, check_laps, check_large_collapse, check_law, check_lift, check_lines,
-    check_low, check_machine_workers, check_machines, check_mail, check_manners, check_market,
-    check_medics, check_meters, check_mission_deeds, check_mission_for_eight, check_missions,
-    check_nature, check_occasions, check_off_road, check_onlookers, check_orchard,
+    check_landmark, check_laps, check_large_collapse, check_law, check_lift, check_lifters,
+    check_lines, check_low, check_machine_workers, check_machines, check_mail, check_manners,
+    check_market, check_medics, check_meters, check_mission_deeds, check_mission_for_eight,
+    check_missions, check_nature, check_occasions, check_off_road, check_onlookers, check_orchard,
     check_paddleboard, check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets,
     check_phone, check_pile, check_play, check_playground, check_pool, check_poor_lines,
     check_power_pole, check_pursuit, check_quake, check_quarters, check_race, check_ragdoll,
@@ -36,8 +36,8 @@ use ow_runtime::play::check::{
     check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in, check_town,
     check_train, check_tram, check_tram_driver, check_tram_riders, check_treetops, check_truck,
     check_tunnel, check_turnover, check_visits, check_voice, check_voice_across, check_volley,
-    check_walls, check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
-    check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
+    check_walls, check_warmth, check_water_main, check_waterspouts, check_waves, check_wheel,
+    check_window_shot, check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
 };
 
 #[test]
@@ -1664,4 +1664,19 @@ fn eight_see_to_an_emergency_together_on_rapier() {
     let physics = || -> Box<dyn PhysicsPort> { Box::new(JoltPhysics::new().unwrap()) };
     let report = ow_runtime::play::check::check_mission_for_eight(physics).unwrap();
     assert!(report.tasks >= 8, "{report:?}");
+}
+
+#[test]
+fn balloons_lift_a_car_and_a_thruster_pushes_it_on_rapier() {
+    let report = ow_runtime::play::check::check_lifters(Box::new(JoltPhysics::new().unwrap()))
+        .unwrap()
+        .unwrap();
+    assert!(report.lifted_m > 5.0 && report.pushed_m > 5.0, "{report:?}");
+}
+
+#[test]
+fn a_waterspout_throws_and_dies_on_land_on_rapier() {
+    let report =
+        ow_runtime::play::check::check_waterspouts(Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(report.threw_up_m > 1.5, "{report:?}");
 }
