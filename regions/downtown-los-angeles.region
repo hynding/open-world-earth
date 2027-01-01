@@ -15,10 +15,29 @@ bounds -118.290 34.020 -118.220 34.075
 snapshot-before 2025-01-01
 
 # Ground heights at about 10 m, from the USGS 3D Elevation Program.
-elevation usgs-3dep-13 n35w119
+elevation usgs-3dep-13 n35w119@2024-02-07
 
 # Ground colour at 10 m, from one cloud-free Sentinel-2 scene.
 imagery sentinel-2-l2a 11/S/LT/2024/9/S2A_11SLT_20240904_0_L2A 2024-09-04
+
+# What stands on the ground, as the same program measured it with a laser from the air, here until
+# 4 December 2023. Of its tree of files 10 levels are read, a point for every 1.5 m or so.
+survey usgs-lidar CA_LosAngeles_1_B23 2023-12-04 10
+
+# How much may be guessed or out at the most, in shares of 1, a little over what the last build
+# had; see santa-monica-palisades.region.
+at-most heights-guessed 0.01
+at-most roofs-guessed 0.08
+at-most trees-guessed 0.02
+at-most tops-out 0.04
+at-most roofs-wrong 0.03
+at-most nothing-there 0.005
+at-most roofs-forgotten 0.006
+at-most cover-off 0.20
+at-most trees-low 0.25
+at-most ground-out 0.03
+at-most shore-out 0.005
+at-most colours-out 0.08
 
 # Heights for the rest of the globe and the surroundings.
 global-elevation terrarium
@@ -52,11 +71,17 @@ trains-on UP Los Angeles Subdivision: passengers
 trains-on Alameda Corridor: freight
 trains-on Subdivision: freight
 
-# Names and borders of the whole world, from release 5.1.2 of Natural Earth.
 # How often buildings are in each style; see santa-monica-palisades.region.
 house-styles spanish 26 ranch 24 craftsman 20 cottage 12 traditional 10 contemporary 8
 block-styles plain 40 deco 26 spanish 12 contemporary 12 mid-century 10
 
+# How many of the trees that were measured are planted on a hectare at the most; see
+# santa-monica-palisades.region.
+most-trees 40
+# Trees as thin as a mast.
+slender-trees mexican-fan-palm
+
+# Names and borders of the whole world, from release 5.1.2 of Natural Earth.
 world natural-earth v5.1.2
 # The colour of all land from afar.
 land-cover natural-earth

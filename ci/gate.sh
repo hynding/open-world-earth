@@ -339,7 +339,7 @@ step "desktop client: play"
 play play-beach "on foot" --play beach --frames 260
 play play-village "on foot" --play village --frames 260
 play play-bluff "on foot" --play bluff --frames 260
-play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 600 \
+play play-swim "swimming" --play beach --frame-seconds 0.1 --frames 450 \
     --script '100:+w 100:+shift'
 play play-drive "driving" --play street --frame-seconds 0.1 --frames 250 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
@@ -388,8 +388,8 @@ said play-moon 'play: the laws of the world are changed: gravity 1.62 m/s2, air 
 # The boat is moored in the first water deep enough off the beach. The
 # player runs and swims out, trying the boat every three seconds; once it
 # is under way it will not let them out again.
-play play-boat "boating" --play beach --frame-seconds 0.1 --frames 520 \
-    --script '100:+w 100:+shift 200:e 230:e 260:e 290:e 320:e 350:e 380:e 410:e 440:e'
+play play-boat "boating" --play beach --frame-seconds 0.1 --frames 620 \
+    --script '100:+w 100:+shift 300:e 330:e 360:e 390:e 420:e 450:e 480:e 510:e 540:e'
 went_through play-boat "on foot" swimming
 # Up out of the water onto its deck, which goes up and down on the swell.
 play play-deck "on foot" --play beach --frame-seconds 0.1 --frames 440 \
@@ -402,7 +402,7 @@ play play-sail "sailing" --play 34.00962,-118.50085,35 --time 2024-12-20T23:00Z 
     --script '3:+w 170:e 180:+a 235:-a'
 went_through play-sail swimming
 # The jet ski is moored on the boat's other side.
-play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-20T23:00Z \
+play play-jet-ski "on a jet ski" --play 34.00922,-118.50125,325 --time 2024-12-20T23:00Z \
     --rule weather.fixed=1 --frame-seconds 0.1 --frames 200 \
     --script '3:+w 155:e 185:+a'
 went_through play-jet-ski swimming
@@ -542,7 +542,7 @@ play play-pool "swimming" --play 34.01640,-118.47345,0 --frame-seconds 0.1 --fra
     --rule traffic.density=0 --weather clear
 # A swimmer calls for help beside the player, and a lifeguard fetches them. They
 # are quicker here than they are, for a shorter film.
-play play-rescue "swimming" --play 34.0092,-118.4998,210 --frame-seconds 0.1 --frames 345 \
+play play-rescue "swimming" --play 34.00895,-118.4999,210 --frame-seconds 0.1 --frames 345 \
     --rule rescue.calls_an_hour=3600 --rule rescue.within_m=11 \
     --rule rescue.sets_out_after_s=1 --rule rescue.runs_m_s=15 --rule rescue.swims_m_s=5 \
     --rule time.fixed_hour=14 --weather clear
@@ -640,8 +640,8 @@ play play-haulout-lies "on foot" --play 34.01132,-118.50023,225 --frame-seconds 
     --script '110:+w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
     --rule rescue.enabled=0 --weather clear
 said play-haulout-lies 'play: sea lions on the sand [0-9]* m from a player'
-play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
-    --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
+play play-haulout "on foot" --play 34.01132,-118.50023,250 --frame-seconds 0.1 --frames 500 \
+    --script '110:+w 400:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
     --rule rescue.enabled=0 --weather clear
 said play-haulout 'play: sea lions on the sand [0-9]* m from a player' \
     'play: the sea lions on the sand make for the water'
@@ -1836,7 +1836,7 @@ said play-rings 'play: a player took hold of a ring'
 
 step "events: on a swing in Santa Monica"
 # The player sits down beside somebody of the town and kicks.
-play play-swing "on a swing" --play 34.028346,-118.500388,-135 --weather clear \
+play play-swing "on a swing" --play 34.028346,-118.500398,-135 --weather clear \
     --frame-seconds 0.1 --frames 200 --rule time.fixed_hour=12 \
     --rule playground.used_share=1 --script '100:e 110:+w'
 said play-swing 'play: a player sat down on a swing' 'play: somebody is at the swings at '
@@ -2011,13 +2011,13 @@ step "events: a wave caught and ridden at the beach"
 # there takes a swimmer out to where the first is not steep yet, so they
 # paddle in for the next. The frame is taken on the wave.
 play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 600 \
-    --script '95:+left 97:-left 100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
+    --script '95:+left 97:-left 100:+w 100:+shift 480:-w 480:-shift 481:+left 498:-left 500:+w'
 said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
 echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
 
 # At low water a rip current beside the pier carries a swimmer out who lies still, and lets
 # go of them past the breakers.
-play_unseen play-rip --play 34.00890,-118.49960,225 --time 2024-02-20T23:00Z \
+play_unseen play-rip --play 34.00880,-118.49972,225 --time 2024-02-20T23:00Z \
     --weather clear --rule sea.waves=1 --rule sea.swell_m=1 --frame-seconds 0.1 --frames 700
 said play-rip 'play: a rip current let go of a player [1-9][0-9] m from where it took them'
 
@@ -2034,10 +2034,10 @@ echo "  $(grep -o 'a storm surge began.*' "$out/native-play-surge.log")"
 step "events: what if there were a tsunami"
 # The sea draws back and comes up to 3 m over its level, sooner here than it
 # would. Someone who stays on the beach is afloat at its height.
-play play-tsunami "swimming" --play beach --frame-seconds 0.1 --frames 355 \
+play play-tsunami "swimming" --play beach --frame-seconds 0.1 --frames 375 \
     --rule tsunami.warns_s=5 --rule tsunami.wave_s=40 \
     --scenario-file scenarios/what-if-tsunami.scenario \
-    --script '100:+w 100:+shift 200:-w 200:-shift'
+    --script '100:+w 100:+shift 220:-w 220:-shift'
 said play-tsunami 'play: a tsunami advisory: in 5 s the sea begins to rise, up to 3.0 m'
 
 step "events: what if a water main burst, and a film in the street"

@@ -6,13 +6,17 @@ use crate::compare::Comparison;
 
 /// What is measured of every build with a built layer, and what of one that has a survey to be
 /// compared with. All are shares from 0 to 1.
-const KNOWN: [(&str, &str); 12] = [
+const KNOWN: [(&str, &str); 13] = [
     ("heights-guessed", "of the heights of buildings are guessed"),
     (
         "roofs-guessed",
         "of the roof shapes of buildings are guessed",
     ),
     ("trees-guessed", "of the trees stand where none is known"),
+    (
+        "floor-guessed",
+        "of the floor of the sea is modelled and was not measured",
+    ),
     (
         "tops-out",
         "of the buildings are far higher or lower than measured",
@@ -86,8 +90,8 @@ fn share(part: usize, of: usize) -> f64 {
     part as f64 / of.max(1) as f64
 }
 
-/// What of a build is guessed.
-pub fn guessed(built: &Summary) -> Vec<Found> {
+/// What of a build is guessed, if so large a share of the sea has a modelled floor.
+pub fn guessed(built: &Summary, floor_modelled: f64) -> Vec<Found> {
     let trees_guessed = built.trees.saturating_sub(built.trees_measured);
     vec![
         (
@@ -96,6 +100,7 @@ pub fn guessed(built: &Summary) -> Vec<Found> {
         ),
         ("roofs-guessed", share(built.roofs_guessed, built.buildings)),
         ("trees-guessed", share(trees_guessed, built.trees)),
+        ("floor-guessed", floor_modelled),
     ]
 }
 
@@ -170,7 +175,7 @@ mod tests {
 
     #[test]
     fn every_name_is_found_in_a_build_that_was_compared() {
-        let mut found = guessed(&Summary::default());
+        let mut found = guessed(&Summary::default(), 0.0);
         found.extend(out(&Comparison::default()));
         let names: Vec<&str> = found.iter().map(|(name, _)| *name).collect();
         assert_eq!(names, KNOWN.map(|(name, _)| name));
@@ -186,7 +191,10 @@ mod tests {
             trees_measured: 1,
             ..Summary::default()
         };
-        let shares: Vec<f64> = guessed(&built).iter().map(|(_, share)| *share).collect();
-        assert_eq!(shares, [0.9, 1.0, 0.75]);
+        let shares: Vec<f64> = guessed(&built, 0.0)
+            .iter()
+            .map(|(_, share)| *share)
+            .collect();
+        assert_eq!(shares, [0.9, 1.0, 0.75, 0.0]);
     }
 }

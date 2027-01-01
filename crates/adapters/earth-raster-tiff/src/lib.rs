@@ -9,4 +9,4 @@ mod georeference;
 mod raster;
 
 pub use georeference::Georeference;
-pub use raster::{GeoRaster, Grid, RasterError};
+pub use raster::{GeoRaster, Grid, RasterError, Source};
