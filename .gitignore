@@ -42,3 +42,6 @@ rustc-ice-*.txt
 
 # Downloaded sources and built tiles; neither belongs in git.
 /data/
+
+# Tables written by experiments.
+/results/

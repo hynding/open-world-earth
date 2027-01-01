@@ -7,6 +7,8 @@
 mod delayed;
 #[cfg(not(target_arch = "wasm32"))]
 mod doors;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod experiments;
 mod fallback;
 mod friends;
 pub mod mods;

@@ -1,0 +1,20 @@
+experiment rush-hour
+title How many vehicles get along Santa Monica Boulevard as it fills up
+about From half the usual number of places filled to all of them, twice as close as
+about usual: how many vehicles get past a place between two junctions, and how fast are they?
+start 34.01665 -118.49462 225
+watch 34.014890 -118.497060
+watch 34.017960 -118.493280
+hour 17.5
+rule traffic.car_every_m 30
+settles 120
+lasts 300
+every 60
+runs 5
+vary rule traffic.density 0.5 1 2 3
+line before_it vehicles 34.015987 -118.495567 34.016103 -118.495703
+line boulevard vehicles 34.016752 -118.494622 34.016868 -118.494758
+area block vehicles 34.01681 -118.49469 60
+area around vehicles 34.01681 -118.49469 200
+trip past_4th before_it boulevard
+tally junctions_crossed
