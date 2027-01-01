@@ -1,122 +1,14 @@
 //! How long the parts of a frame take.
 
 use ow_port_telemetry::{Severity, SpanId, TelemetryPort};
-use std::collections::BTreeMap;
+use ow_speed::{Measured, Recent, Watch};
 use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-/// Each bucket of a [`Spread`] begins this many times further out than the
-/// one before, so a percentile read from it is right to within 2 %.
-const BUCKET_RATIO: f64 = 1.02;
-/// Everything up to this is counted in the first bucket.
-const LEAST: f64 = 1e-4;
-/// How many buckets there are: enough to reach past 1e9.
-const BUCKETS: usize = 1_520;
-
-/// How a value was spread over all the times it was seen, in little memory
-/// however long the session.
-#[derive(Debug, Clone)]
-struct Spread {
-    buckets: Vec<u32>,
-    count: u64,
-    sum: f64,
-    most: f64,
-    /// When the largest was seen, in seconds since measuring began.
-    most_at_s: f64,
-}
-
-impl Spread {
-    fn new() -> Self {
-        Self {
-            buckets: vec![0; BUCKETS],
-            count: 0,
-            sum: 0.0,
-            most: 0.0,
-            most_at_s: 0.0,
-        }
-    }
-
-    fn add(&mut self, value: f64, at_s: f64) {
-        if !value.is_finite() {
-            return;
-        }
-        let steps = (value.max(LEAST) / LEAST).ln() / BUCKET_RATIO.ln();
-        let at = (steps as usize).min(BUCKETS - 1);
-        if let Some(bucket) = self.buckets.get_mut(at) {
-            *bucket = bucket.saturating_add(1);
-        }
-        self.count += 1;
-        self.sum += value;
-        if value > self.most {
-            self.most = value;
-            self.most_at_s = at_s;
-        }
-    }
-
-    fn mean(&self) -> f64 {
-        self.sum / (self.count.max(1) as f64)
-    }
-
-    /// The value that `share` of all those seen are no larger than.
-    fn at_share(&self, share: f64) -> f64 {
-        let wanted = (self.count as f64 * share).ceil() as u64;
-        let mut seen = 0;
-        for (index, bucket) in self.buckets.iter().enumerate() {
-            seen += u64::from(*bucket);
-            if seen >= wanted {
-                return (LEAST * BUCKET_RATIO.powf(index as f64 + 1.0)).min(self.most);
-            }
-        }
-        self.most
-    }
-}
-
-/// What has been measured so far.
-#[derive(Debug, Default)]
-struct Measured {
-    /// How long each span took, in milliseconds, by its name.
-    spans: BTreeMap<String, Spread>,
-    /// The values of each gauge, by its name.
-    gauges: BTreeMap<String, Spread>,
-    /// The running totals, by their names.
-    totals: BTreeMap<String, u64>,
-}
-
-impl Measured {
-    fn table(&self, title: &str) -> String {
-        let mut text = format!(
-            "{title:<34}{:>9}{:>10}{:>10}{:>10}{:>10}{:>10}{:>8}\n",
-            "times", "mean", "half", "95%", "99%", "most", "at s"
-        );
-        let spans = self
-            .spans
-            .iter()
-            .map(|(name, spread)| (name, " ms", spread));
-        let gauges = self.gauges.iter().map(|(name, spread)| (name, "", spread));
-        for (name, unit, spread) in spans.chain(gauges) {
-            text.push_str(&format!(
-                "{:<34}{:>9}{:>10.3}{:>10.3}{:>10.3}{:>10.3}{:>10.3}{:>8.1}\n",
-                format!("  {name}{unit}"),
-                spread.count,
-                spread.mean(),
-                spread.at_share(0.5),
-                spread.at_share(0.95),
-                spread.at_share(0.99),
-                spread.most,
-                spread.most_at_s
-            ));
-        }
-        for (name, total) in &self.totals {
-            text.push_str(&format!("{:<34}{total:>9}\n", format!("  {name}")));
-        }
-        text
-    }
-}
-
 /// A look at what a [`TimedTelemetry`] has measured, which outlives it.
-#[derive(Debug, Clone)]
-pub struct Timings(Arc<Mutex<Measured>>);
+#[derive(Clone)]
+pub struct Timings(Arc<Mutex<Watch>>);
 
 impl Timings {
     /// What has been measured so far as a table: for every span and gauge
@@ -124,58 +16,82 @@ impl Timings {
     /// 99 % of the times were no larger than, the largest, and how many
     /// seconds after measuring began the largest was seen.
     pub fn table(&self, title: &str) -> String {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .table(title)
+        self.read(|watch| watch.measured().table(title))
+    }
+
+    /// All that has been measured so far.
+    pub fn measured(&self) -> Measured {
+        self.read(|watch| watch.measured().clone())
+    }
+
+    /// Has measuring begin anew.
+    pub fn begin_anew(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Watch::new();
+    }
+
+    /// What the last second was like.
+    pub fn recent(&self) -> Arc<Recent> {
+        self.read(Watch::recent)
+    }
+
+    fn read<T>(&self, look: impl FnOnce(&Watch) -> T) -> T {
+        look(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
 /// Measures every span and gauge and passes log lines on to another
-/// telemetry adapter.
+/// telemetry adapter. It measures from its beginning to its end where that was asked for,
+/// and for the game while the game wants it. The rest of the time a span costs nothing.
 pub struct TimedTelemetry {
     log: Box<dyn TelemetryPort>,
-    measured: Timings,
-    open: Vec<(SpanId, String, Instant)>,
+    /// What is measured from beginning to end.
+    timings: Option<Timings>,
+    /// What is measured for the game.
+    watched: Option<Watch>,
     next_span: u64,
     began: Instant,
 }
 
 impl TimedTelemetry {
-    /// Telemetry that measures, and writes its log lines with `log`.
+    /// Telemetry that measures from now on, and writes its log lines with `log`.
     pub fn new(log: Box<dyn TelemetryPort>) -> Self {
         Self {
+            timings: Some(Timings(Arc::default())),
+            ..Self::when_watched(log)
+        }
+    }
+
+    /// Telemetry that measures only while the game asks for it.
+    pub fn when_watched(log: Box<dyn TelemetryPort>) -> Self {
+        Self {
             log,
-            measured: Timings(Arc::new(Mutex::new(Measured::default()))),
-            open: Vec::new(),
+            timings: None,
+            watched: None,
             next_span: 0,
             began: Instant::now(),
         }
     }
 
-    /// What is measured from now on, to be read at any time.
-    pub fn timings(&self) -> Timings {
-        self.measured.clone()
+    /// What is measured from beginning to end, to be read at any time. Nothing where that was
+    /// not asked for.
+    pub fn timings(&self) -> Option<Timings> {
+        self.timings.clone()
     }
 
-    fn measure(&self, change: impl FnOnce(&mut Measured)) {
-        change(
-            &mut self
-                .measured
-                .0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner),
-        );
-    }
-}
-
-fn add_to(spreads: &mut BTreeMap<String, Spread>, name: &str, value: f64, at_s: f64) {
-    match spreads.get_mut(name) {
-        Some(spread) => spread.add(value, at_s),
-        None => {
-            let mut spread = Spread::new();
-            spread.add(value, at_s);
-            spreads.insert(name.to_owned(), spread);
+    /// Tells every watch there is of something that happens now.
+    fn tell(&mut self, what: impl Fn(&mut Watch, f64)) {
+        if self.timings.is_none() && self.watched.is_none() {
+            return;
+        }
+        let now_s = self.began.elapsed().as_secs_f64();
+        if let Some(timings) = &self.timings {
+            what(
+                &mut timings.0.lock().unwrap_or_else(PoisonError::into_inner),
+                now_s,
+            );
+        }
+        if let Some(watched) = &mut self.watched {
+            what(watched, now_s);
         }
     }
 }
@@ -186,39 +102,44 @@ impl TelemetryPort for TimedTelemetry {
     }
 
     fn gauge(&mut self, name: &str, value: f64) {
-        let at_s = self.began.elapsed().as_secs_f64();
-        self.measure(|measured| add_to(&mut measured.gauges, name, value, at_s));
+        self.tell(|watch, now_s| watch.gauge(name, value, now_s));
     }
 
     fn count(&mut self, name: &str, amount: u64) {
-        self.measure(|measured| match measured.totals.get_mut(name) {
-            Some(total) => *total = total.saturating_add(amount),
-            None => {
-                measured.totals.insert(name.to_owned(), amount);
-            }
-        });
+        self.tell(|watch, _| watch.count(name, amount));
     }
 
     fn begin_span(&mut self, name: &str) -> SpanId {
         self.next_span += 1;
-        let id = SpanId(self.next_span);
-        self.open.push((id, name.to_owned(), Instant::now()));
-        id
+        let id = self.next_span;
+        self.tell(|watch, now_s| watch.begin_span(id, name, now_s));
+        SpanId(id)
     }
 
     fn end_span(&mut self, span: SpanId) {
-        // A span that is not open was closed before.
-        let Some(at) = self.open.iter().rposition(|(id, _, _)| *id == span) else {
-            return;
-        };
-        let (_, name, since) = self.open.remove(at);
-        let milliseconds = since.elapsed().as_secs_f64() * 1_000.0;
-        let at_s = since.duration_since(self.began).as_secs_f64();
-        self.measure(|measured| add_to(&mut measured.spans, &name, milliseconds, at_s));
+        self.tell(|watch, now_s| watch.end_span(span.0, now_s));
     }
 
     fn frame_mark(&mut self) {
         self.log.frame_mark();
+        self.tell(Watch::frame_mark);
+    }
+
+    fn watch(&mut self, is_on: bool) {
+        if is_on != self.watched.is_some() {
+            self.watched = is_on.then(Watch::new);
+        }
+    }
+
+    fn recent(&self) -> Arc<Recent> {
+        self.watched
+            .as_ref()
+            .map_or_else(Arc::default, Watch::recent)
+    }
+
+    fn measured(&self) -> Measured {
+        let watched = self.watched.as_ref();
+        watched.map_or_else(Measured::default, |watch| watch.measured().clone())
     }
 }
 
@@ -234,27 +155,9 @@ mod tests {
     use crate::StderrTelemetry;
 
     #[test]
-    fn a_spread_gives_its_mean_its_shares_and_its_most() {
-        let mut spread = Spread::new();
-        for value in 1..=1_000 {
-            spread.add(f64::from(value), f64::from(value) * 0.5);
-        }
-        spread.add(f64::NAN, 0.0);
-        assert_eq!(spread.most_at_s, 500.0);
-        assert_eq!(spread.count, 1_000);
-        assert!((spread.mean() - 500.5).abs() < 1e-9);
-        for (share, value) in [(0.5, 500.0), (0.95, 950.0), (0.99, 990.0)] {
-            let read = spread.at_share(share);
-            assert!((read / value - 1.0).abs() < 0.021, "{share}: {read}");
-        }
-        assert_eq!(spread.at_share(1.0), 1_000.0);
-        assert_eq!(Spread::new().at_share(0.5), 0.0);
-    }
-
-    #[test]
     fn spans_gauges_and_totals_end_up_in_the_table() {
         let mut telemetry = TimedTelemetry::new(Box::new(StderrTelemetry::new(Severity::Error)));
-        let timings = telemetry.timings();
+        let timings = telemetry.timings().unwrap();
         let outer = telemetry.begin_span("outer");
         let inner = telemetry.begin_span("inner");
         telemetry.end_span(inner);
@@ -269,5 +172,27 @@ mod tests {
             assert!(table.contains(part), "{part} in {table}");
         }
         assert_eq!(table.lines().count(), 5);
+        timings.begin_anew();
+        assert!(timings.measured().spans.is_empty());
+    }
+
+    #[test]
+    fn what_the_game_watches_is_apart_from_what_was_asked_for() {
+        let log = || Box::new(StderrTelemetry::new(Severity::Error));
+        let mut telemetry = TimedTelemetry::when_watched(log());
+        assert!(telemetry.timings().is_none());
+        telemetry.gauge("held", 1.0);
+        telemetry.watch(true);
+        telemetry.gauge("held", 2.0);
+        assert_eq!(telemetry.measured().gauges["held"].count(), 1);
+
+        let mut telemetry = TimedTelemetry::new(log());
+        telemetry.gauge("held", 1.0);
+        telemetry.watch(true);
+        telemetry.gauge("held", 2.0);
+        telemetry.watch(false);
+        assert!(telemetry.measured().gauges.is_empty());
+        let all = telemetry.timings().unwrap().measured();
+        assert_eq!(all.gauges["held"].count(), 2);
     }
 }

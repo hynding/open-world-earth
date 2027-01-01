@@ -1,5 +1,6 @@
 //! The client's command line.
 
+use crate::flight::Flight;
 use crate::script::{Stroke, parse_script};
 use earth_composition::EarthOptions;
 use earth_net_udp::Weather;
@@ -8,6 +9,11 @@ use earth_net_udp::Weather;
 const SETTINGS_FOLDER: &str = "settings";
 /// Where the game of whoever just starts it is saved unless they say otherwise.
 const SAVES_FOLDER: &str = "saves";
+
+/// How many frames a second a script counts, and a run with nothing drawn makes.
+pub(crate) const TICKS_PER_SECOND: f64 = earth_composition::TICK_RATE_HZ;
+/// The longest soak run, in hours of the world.
+const LONGEST_SOAK_HOURS: f64 = 1_000.0;
 
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -70,6 +76,14 @@ pub(crate) struct Options {
     pub(crate) loss_percent: f64,
     /// Say how long the parts of the frames took when the client closes.
     pub(crate) timings: bool,
+    /// The fixed way to go.
+    pub(crate) flight: Option<Flight>,
+    /// The file to add a record of the run's speed to.
+    pub(crate) speed_path: Option<String>,
+    /// How long to go on, in hours of the world.
+    pub(crate) soak_hours: Option<f64>,
+    /// The file to write every minute of the run to.
+    pub(crate) soak_path: Option<String>,
     /// With nothing drawn, keep real time and make tiles beside the frames.
     pub(crate) real_time: bool,
     /// Keeps to what a browser tab may take, on this machine.
@@ -88,8 +102,22 @@ pub(crate) struct Options {
 
 impl Options {
     /// Whether somebody sits at it: neither a script nor a picture says what happens.
-    fn is_played(&self) -> bool {
-        self.script.is_empty() && self.capture_path.is_none() && !self.headless
+    pub(crate) fn is_played(&self) -> bool {
+        self.script.is_empty()
+            && self.capture_path.is_none()
+            && !self.headless
+            && !self.is_measured()
+    }
+
+    /// Whether the run is measured from its beginning to its end.
+    pub(crate) fn is_measured(&self) -> bool {
+        self.flight.is_some() || self.speed_path.is_some() || self.soak_path.is_some()
+    }
+
+    /// When the run ends by itself, in seconds of the world.
+    pub(crate) fn ends_s(&self) -> Option<f64> {
+        let soak_s = self.soak_hours.map(|hours| hours * 3_600.0);
+        soak_s.or_else(|| self.flight.as_ref().map(|flight| flight.seconds))
     }
 
     /// The folder to keep the player's settings in. A run that nobody plays
@@ -133,6 +161,17 @@ usage: earth-client [options]
   --timings                                  say how long the parts of the
                                              frames took when the client
                                              closes
+  --flight FILE.flight                       go the fixed way in a file and
+                                             close; see flights/
+  --speed-file FILE                          add a record of how fast the run
+                                             was to a file, for earth-speed
+                                             to compare
+  --soak HOURS                               go on for so many hours of the
+                                             world, a --flight again and again
+  --soak-file FILE                           write memory, the time of a frame
+                                             and how much there is of what to a
+                                             file every minute of the world,
+                                             for earth-speed
   --real-time                                with --headless: keep the time of a
                                              clock and make tiles beside the
                                              frames, as when drawn, so that
@@ -261,6 +300,10 @@ and, each with -- in front:";
             lag_ms: 0.0,
             loss_percent: 0.0,
             timings: false,
+            flight: None,
+            speed_path: None,
+            soak_hours: None,
+            soak_path: None,
             real_time: false,
             as_a_tab: false,
             tone_microphone: false,
@@ -323,6 +366,29 @@ and, each with -- in front:";
                 }
                 "--headless" => options.headless = true,
                 "--timings" => options.timings = true,
+                "--flight" => {
+                    let file = value()?;
+                    let text = std::fs::read_to_string(file)
+                        .map_err(|error| format!("--flight: {file}: {error}"))?;
+                    let name = std::path::Path::new(file).file_stem();
+                    let name = name.map(|name| name.to_string_lossy()).unwrap_or_default();
+                    let flight = Flight::read(&name, &text, &mut options.earth)
+                        .map_err(|problem| format!("--flight: {file}: {problem}"))?;
+                    options.flight = Some(flight);
+                }
+                "--speed-file" => options.speed_path = Some(value()?.clone()),
+                "--soak" => {
+                    let text = value()?;
+                    options.soak_hours = Some(
+                        text.parse::<f64>()
+                            .ok()
+                            .filter(|hours| *hours > 0.0 && *hours <= LONGEST_SOAK_HOURS)
+                            .ok_or_else(|| {
+                                format!("--soak: {text} is not a number of hours up to {LONGEST_SOAK_HOURS}")
+                            })?,
+                    );
+                }
+                "--soak-file" => options.soak_path = Some(value()?.clone()),
                 "--real-time" => options.real_time = true,
                 "--as-a-tab" => options.as_a_tab = true,
                 "--record" => {
@@ -452,6 +518,19 @@ and, each with -- in front:";
                 }
             }
         }
+        if let (Some(flight), Some(ends_s)) = (&options.flight, options.ends_s()) {
+            if !options.script.is_empty() {
+                return Err("--flight and --script each say what is pressed".to_owned());
+            }
+            // Kept by the clock it counts as it was written.
+            let by_clock = options.real_time || !options.headless;
+            let frames_per_second = if by_clock {
+                TICKS_PER_SECOND
+            } else {
+                1.0 / options.frame_seconds
+            };
+            options.script = flight.lay(ends_s, frames_per_second, &mut options.earth);
+        }
         if options.is_played() && !options.test_scene {
             options.earth.receive_newcomers();
         }
@@ -545,6 +624,7 @@ mod tests {
     #[test]
     fn a_folder_of_saves_is_read() {
         let options = parse(&["--saves", "games", "--continue"]).unwrap();
+        assert_eq!((options.is_measured(), options.ends_s()), (false, None));
         assert_eq!(options.saves.as_deref(), Some("games"));
         assert!(options.carry_on && options.autosave_s > 0.0);
         let never = parse(&["--saves", "games", "--autosave-seconds", "0"]).unwrap();
@@ -553,6 +633,22 @@ mod tests {
         assert_eq!(usual.saves.as_deref(), Some(SAVES_FOLDER));
         assert!(parse(&["--saves", "games", "--connect", "a"]).is_err());
         assert!(parse(&["--autosave-seconds", "-1"]).is_err());
+    }
+
+    #[test]
+    fn a_flight_is_gone_to_its_end_or_for_hours() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../flights/walk.flight");
+        let once = parse(&["--flight", file, "--speed-file", "a"]).unwrap();
+        let flight = once.flight.as_ref().unwrap();
+        assert_eq!(flight.name, "walk");
+        assert_eq!(once.ends_s(), Some(flight.seconds));
+        assert!(once.is_measured() && once.settings_folder().is_none());
+        assert!(!once.script.is_empty());
+        let long = parse(&["--flight", file, "--soak", "2"]).unwrap();
+        assert_eq!(long.ends_s(), Some(7_200.0));
+        assert!(long.script.len() > once.script.len() * 10);
+        assert!(parse(&["--flight", file, "--script", "1:w"]).is_err());
+        assert!(parse(&["--soak", "0"]).is_err() && parse(&["--flight", "none"]).is_err());
     }
 
     #[test]

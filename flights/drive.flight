@@ -1,0 +1,8 @@
+# By car along a street in town: traffic, signals, and the map coming from ahead.
+seconds 40
+from 8
+option play street
+option time 2024-09-21T20:00Z
+option fixed-detail
+option quality high
+script 300:e 420:+w 1500:+d 1530:-d 2340:-w

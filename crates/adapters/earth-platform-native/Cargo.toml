@@ -9,11 +9,14 @@ repository.workspace = true
 
 [dependencies]
 ctrlc = { version = "3.5", features = ["termination"] }
+memory-stats = "1.2"
+starship-battery = "0.12"
 ow-port-platform.workspace = true
 ow-port-storage.workspace = true
 ow-port-task.workspace = true
 ow-port-telemetry.workspace = true
 ow-port-voice.workspace = true
+ow-speed.workspace = true
 
 [dev-dependencies]
 ow-conformance.workspace = true

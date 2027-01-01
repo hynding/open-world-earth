@@ -30,6 +30,7 @@ ow-port-audio.workspace = true
 ow-null.workspace = true
 ow-port-task.workspace = true
 ow-sound.workspace = true
+ow-speed.workspace = true
 ow-port-telemetry.workspace = true
 
 [lints]
