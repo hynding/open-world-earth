@@ -3379,6 +3379,7 @@ dependencies = [
  "ow-null",
  "ow-port-platform",
  "ow-port-render",
+ "ow-port-task",
  "ow-port-ui",
 ]
 

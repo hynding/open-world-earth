@@ -5,6 +5,7 @@
 //! shader, so that nothing is drawn. In a page the picture's own name is put wherever the
 //! other name stands, before a shader is made from the text.
 
+use crate::composing::is_made_beside;
 use bevy::prelude::*;
 use bevy::shader::{Shader, Source};
 use std::borrow::Cow;
@@ -33,7 +34,8 @@ pub(crate) fn use_own_names(
         let AssetEvent::Added { id } = event else {
             continue;
         };
-        let text = match shaders.get(*id).map(|shader| &shader.source) {
+        let shader = shaders.get(*id).filter(|shader| !is_made_beside(shader));
+        let text = match shader.map(|shader| &shader.source) {
             Some(Source::Wesl(text) | Source::Wgsl(text)) => {
                 let bare = without_remarks(text);
                 Some(with_own_names(&bare).unwrap_or(bare))
