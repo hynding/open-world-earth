@@ -609,12 +609,17 @@ play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00
 said play-skunk 'play: a skunk is about [0-9]* m from a player' \
     'play: a skunk sprayed a player'
 # Pelicans fly in a line over the bay and fall on fish beside the pier.
-play play-pelicans "swimming" --play 34.00750,-118.50000,230 --time 2024-07-15T20:00Z \
+play play-pelicans "swimming" --play 34.00875,-118.49925,105 --time 2024-07-15T20:00Z \
     --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
     --weather clear --frame-seconds 0.1 --frames 180
 said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
+# The picture is taken while one still lies there.
+play play-haulout-lies "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 215 \
+    --script '110:+w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
+    --rule rescue.enabled=0 --weather clear
+said play-haulout-lies 'play: sea lions on the sand [0-9]* m from a player'
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
     --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
     --rule rescue.enabled=0 --weather clear
@@ -688,6 +693,11 @@ play play-eclipse "on foot" --play 34.0106,-118.4966,150 --time 2024-04-08T18:12
     --script '100:p 104:+up 113:-up 131:h'
 said play-eclipse 'play: an eclipse over the players: The moon is passing before the sun'
 # A tree by the street burns, and a fire engine comes and puts it out.
+# The picture is taken as the engine arrives.
+play play-tree-alight "on foot" --play 34.01835,-118.49927,178 --frame-seconds 0.1 --frames 330 \
+    --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
+    --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
+said play-tree-alight 'play: a fire engine set out [0-9]* m from a fire'
 play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 640 \
     --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
     --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
