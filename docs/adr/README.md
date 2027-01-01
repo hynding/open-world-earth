@@ -156,3 +156,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1410](1410-jolt-is-a-third-physics-engine.md) | Jolt, in C++, is a third physics engine for the desktop and the server, chosen by an option |
 | [1430](1430-shaders-are-put-together-beside-the-page.md) | Shaders are put together by the helpers of a page, not in its frames |
 | [1431](1431-two-long-steps-do-not-come-in-one-turn.md) | A turn of a page ends before a second long step |
+| [1440](1440-the-machines-of-the-city-yards.md) | A forklift, a digger and a car carrier wait at the City Yards, and cranes turn over the sites of the map |
