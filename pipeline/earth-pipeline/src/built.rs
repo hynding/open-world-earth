@@ -20,6 +20,7 @@ mod halls;
 pub mod harbours;
 mod helipads;
 mod malls;
+mod measured;
 mod medians;
 mod named;
 mod onto_piers;
@@ -38,12 +39,15 @@ pub mod waters;
 mod yard_things;
 pub mod yards;
 
+use crate::forgotten::{Cover, forgotten, outline};
 use crate::region::Planted;
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Heights;
+use crate::survey::Survey;
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
+use measured::Found;
 use ow_built::{
     Building, BuiltTile, Crossroads, DOOR_HEIGHT_M, FittingKind, GeoPoint, Hall, LEANS_MOST, Label,
     LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Standing, Tree, room_places, signed_area_m2,
@@ -133,6 +137,8 @@ const TREE_MIN_GROUND_M: f32 = 3.0;
 /// The size of the cells used to tell where buildings are, in metres. Trees
 /// are planted only in or next to a cell with a building.
 const TOWN_CELL_M: f64 = 60.0;
+/// How far the trunk of a tree goes into the ground, in metres.
+const TREE_TRUNK_IN_M: f32 = 0.2;
 /// How far from the edges of runways and taxiways no tree stands, in metres.
 const TREELESS_M: f64 = 40.0;
 /// The size of the cells used to keep trees off roofs and roads, in metres.
@@ -330,6 +336,11 @@ fn centre(ring: &[Position]) -> Position {
         .iter()
         .fold((0.0, 0.0), |sum, point| (sum.0 + point.0, sum.1 + point.1));
     (sum.0 / count, sum.1 / count)
+}
+
+/// The middle of an outline's corners, in degrees.
+pub fn middle_of(ring: &[Position]) -> Position {
+    centre(ring)
 }
 
 /// The least longitude and latitude of an outline, and its greatest.
@@ -710,6 +721,8 @@ struct Sited {
     building: Building,
     area_m2: f64,
     centre: Position,
+    /// Whether its roof was measured.
+    is_measured: bool,
 }
 
 /// A road with the class it came with.
@@ -952,6 +965,16 @@ pub struct Summary {
     pub buildings: usize,
     /// Buildings whose height came from the source and was not estimated.
     pub buildings_with_height: usize,
+    /// Buildings whose height and roof were measured.
+    pub buildings_measured: usize,
+    /// Buildings whose height is a guess.
+    pub heights_guessed: usize,
+    /// Buildings whose roof is a guess.
+    pub roofs_guessed: usize,
+    /// Outlines left out because nothing stood there when it was measured.
+    pub buildings_absent: usize,
+    /// Buildings the source does not have, added because their roofs were measured.
+    pub buildings_added: usize,
     /// Road, rail and path lines read from the source inside the region.
     pub roads_in_source: usize,
     /// Lines left out because they are ferries, or tunnels under too little ground.
@@ -966,6 +989,8 @@ pub struct Summary {
     pub roundabouts: usize,
     /// Trees planted.
     pub trees: usize,
+    /// Trees that stand where one was measured.
+    pub trees_measured: usize,
     /// Names placed.
     pub labels: usize,
     /// Places in the source inside the region that sell something.
@@ -1016,12 +1041,26 @@ pub struct Summary {
     pub bytes: u64,
 }
 
+/// How far from the middle of a road no building is added, in metres.
+const ROAD_HALF_M: f64 = 5.0;
+
 /// Everything the built layer of a region is made from.
 pub struct City<'a> {
     bounds: GeoRect,
     metric: Metric,
     elevation: &'a (dyn Heights + Sync),
     scene: &'a Mosaic,
+    /// What was measured of the region, the trees in it that no street has yet, and how many of
+    /// those there are at most on a hectare.
+    survey: Option<&'a Survey>,
+    /// The day it was measured, as YYYY-MM-DD.
+    survey_date: String,
+    measured_trees: Option<measured::Standing>,
+    /// How high and wide the trees measured along each street are, by the street's number.
+    street_sizes: HashMap<u64, (f64, f64)>,
+    most_trees: usize,
+    /// What a tree far higher than it is wide is, if the region says so.
+    slender_trees: Option<ow_built::TreeSpecies>,
     buildings: Vec<Sited>,
     ways: Vec<Way>,
     piers: Vec<Vec<Position>>,
@@ -1099,6 +1138,12 @@ impl<'a> City<'a> {
             metric: Metric::at(middle),
             elevation,
             scene,
+            survey: None,
+            slender_trees: None,
+            survey_date: String::new(),
+            measured_trees: None,
+            street_sizes: HashMap::new(),
+            most_trees: 0,
             buildings: Vec::new(),
             ways: Vec::new(),
             piers: Vec::new(),
@@ -1258,6 +1303,7 @@ impl<'a> City<'a> {
             self.buildings.push(Sited {
                 area_m2: area_m2(&self.metric, &ring),
                 centre: centre(&ring),
+                is_measured: false,
                 building: Building {
                     footprint: ring.iter().map(|p| point(*p)).collect(),
                     base_m: PIER_DECK_M - PIER_TOP_BELOW_M - PIER_THICK_M,
@@ -1302,42 +1348,100 @@ impl<'a> City<'a> {
                 if ring.len() < 3 || area < SMALLEST_BUILDING_M2 {
                     continue;
                 }
-                let mut sited = self.building(row, ring, area);
-                let roof_m = match sited.building.roof {
-                    Roof::Flat => 0.0,
-                    _ => sited.building.roof_height_m,
-                };
-                let high_m = sited.building.height_m - FOUNDATION_M + roof_m;
-                let tower = self.made_for(row, &mut sited, high_m);
-                let parts = self.opened(row, sited, high_m);
-                let first = self.buildings.len();
-                self.buildings.extend(parts);
-                if halls::is_home(row) {
-                    self.homes.extend(first..self.buildings.len());
-                }
-                if let Some(hall) = halls::of_building(row) {
-                    self.halls.insert(first, hall);
-                }
-                self.buildings.extend(tower);
+                self.put_building(row, ring, area);
             }
         }
         self.summary.buildings = self.buildings.len() - self.summary.piers;
     }
 
-    fn building(&mut self, row: &Row, ring: Vec<Position>, area: f64) -> Sited {
+    /// Puts up what a row tells of, over an outline of so many square metres.
+    fn put_building(&mut self, row: &Row, ring: Vec<Position>, area: f64) {
+        let Some(mut sited) = self.building(row, ring, area) else {
+            self.summary.buildings_absent += 1;
+            return;
+        };
+        let roof_m = match sited.building.roof {
+            Roof::Flat => 0.0,
+            _ => sited.building.roof_height_m,
+        };
+        let high_m = sited.building.height_m - FOUNDATION_M + roof_m;
+        let tower = self.made_for(row, &mut sited, high_m);
+        let parts = self.opened(row, sited, high_m);
+        let first = self.buildings.len();
+        self.buildings.extend(parts);
+        if halls::is_home(row) {
+            self.homes.extend(first..self.buildings.len());
+        }
+        if let Some(hall) = halls::of_building(row) {
+            self.halls.insert(first, hall);
+        }
+        self.buildings.extend(tower);
+    }
+
+    /// Puts up the plain buildings that were measured where the map has none, clear of the
+    /// roads in the rows of the segments.
+    pub fn add_forgotten(&mut self, segments: &[Row]) {
+        let Some(survey) = self.survey else { return };
+        let mut cover = Cover::new(survey);
+        for sited in &self.buildings {
+            let corners = sited.building.footprint.iter();
+            let ring: Vec<Position> = corners
+                .map(|at| (at.longitude_deg, at.latitude_deg))
+                .collect();
+            cover.add_roof(survey, &ring);
+        }
+        for row in segments {
+            let class = text(row, "class").unwrap_or("");
+            if let Some(Shape::Lines(lines)) = shape(row)
+                && !matches!(class, "footway" | "path" | "steps" | "pedestrian")
+            {
+                for line in &lines {
+                    cover.add_road(survey, line, ROAD_HALF_M);
+                }
+            }
+        }
+        for patch in forgotten(survey, &cover, self.elevation, self.scene) {
+            let Some(ring) = outline(survey, &cover, self.elevation, &patch) else {
+                continue;
+            };
+            // Several smooth parts may be of one roof.
+            cover.add_roof(survey, &ring);
+            let area = area_m2(&self.metric, &ring);
+            if self.within(centre(&ring)) {
+                self.summary.buildings_added += 1;
+                self.put_building(&Row::new(), ring, area);
+            }
+        }
+        self.summary.buildings = self.buildings.len() - self.summary.piers;
+    }
+
+    /// The building with an outline. `None` if the survey shows that nothing stands there.
+    fn building(&mut self, row: &Row, ring: Vec<Position>, area: f64) -> Option<Sited> {
         let middle = centre(&ring);
         let seed = seed_of(middle);
+        let stands: Vec<f32> = ring.iter().map(|p| self.standing_m(*p)).collect();
+        let lowest = stands.iter().copied().fold(f32::INFINITY, f32::min);
+        let highest = stands.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let given = number(row, "height").filter(|height| *height > 1.0);
+        let measured = match self.measured(&ring, area, highest, given) {
+            Found::Nothing if !self.is_newer_than_survey(row) => return None,
+            Found::Nothing | Found::Unknown => None,
+            Found::Roof(measured) => Some(measured),
+        };
+        self.summary.buildings_measured += usize::from(measured.is_some());
         if given.is_some() {
             self.summary.buildings_with_height += 1;
         }
-        let total = given.map(|height| height as f32).unwrap_or_else(|| {
-            match number(row, "num_floors").filter(|floors| *floors >= 1.0) {
-                Some(floors) => floors as f32 * STOREY_M + 1.0,
-                None if area < 60.0 => 3.2,
-                None if area < 400.0 => 4.5 + 2.0 * chance(seed, 1) as f32,
-                None => 7.0 + 3.0 * chance(seed, 1) as f32,
-            }
+        let floors = number(row, "num_floors").filter(|floors| *floors >= 1.0);
+        let is_told = measured.is_some() || given.is_some() || floors.is_some();
+        self.summary.heights_guessed += usize::from(!is_told);
+        let known = measured.map(|it| it.total_m);
+        let known = known.or(given.map(|height| height as f32));
+        let total = known.unwrap_or_else(|| match floors {
+            Some(floors) => floors as f32 * STOREY_M + 1.0,
+            None if area < 60.0 => 3.2,
+            None if area < 400.0 => 4.5 + 2.0 * chance(seed, 1) as f32,
+            None => 7.0 + 3.0 * chance(seed, 1) as f32,
         });
         let is_known = purposes::purpose_of(row) == ow_built::Purpose::House;
         let is_small = total <= HOUSE_MAX_HEIGHT_M && area <= HOUSE_MAX_AREA_M2;
@@ -1355,6 +1459,7 @@ impl<'a> City<'a> {
             area_m2: area,
             high_m: total,
             is_house,
+            is_flat: measured.map(|it| it.roof == Roof::Flat),
             seen,
         };
         let style = self.style_of(row, &known);
@@ -1364,6 +1469,7 @@ impl<'a> City<'a> {
             Some("hipped" | "half_hipped" | "mansard") => Roof::Hipped,
             Some("pyramidal" | "dome" | "onion" | "cone") => Roof::Pyramid,
             Some(_) => Roof::Flat,
+            None if let Some(measured) = measured => measured.roof,
             None if habit.is_some() => {
                 let may_be_pitched = simple_house && area >= 40.0;
                 habit.map_or(Roof::Flat, |habit| habit.roof(seed, may_be_pitched))
@@ -1378,8 +1484,13 @@ impl<'a> City<'a> {
             }
             None => Roof::Flat,
         };
+        let has_roof = measured.is_some() || text(row, "roof_shape").is_some();
+        self.summary.roofs_guessed += usize::from(!has_roof);
+        let rise_m = measured.map(|it| it.rise_m).filter(|rise| *rise > 0.0);
         let rise = if roof == Roof::Flat {
             0.0
+        } else if let Some(rise_m) = rise_m {
+            rise_m.clamp(0.3, total * 0.6)
         } else {
             let short_side = if ring.len() == 4 {
                 ring.iter()
@@ -1406,9 +1517,6 @@ impl<'a> City<'a> {
                 })
                 .clamp(0.3, total * 0.6)
         };
-        let stands: Vec<f32> = ring.iter().map(|p| self.standing_m(*p)).collect();
-        let lowest = stands.iter().copied().fold(f32::INFINITY, f32::min);
-        let highest = stands.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let base = lowest - FOUNDATION_M;
         // The height in the data is from the ground to the top of the roof.
         let wall = (highest - base) + (total - rise).max(2.0);
@@ -1443,6 +1551,8 @@ impl<'a> City<'a> {
                 match seen {
                     Some(seen) => {
                         let lean = match (style, area >= 400.0) {
+                            // Tiles are red; the flat roofs behind their walls are not.
+                            (_, true) if roof == Roof::Flat => 0.9,
                             (ow_built::Style::Spanish, _) => 0.2,
                             (_, true) => 0.75,
                             (_, false) => 0.45,
@@ -1471,7 +1581,7 @@ impl<'a> City<'a> {
                 rank,
             });
         }
-        Sited {
+        Some(Sited {
             building: Building {
                 footprint: ring.iter().map(|p| point(*p)).collect(),
                 base_m: base,
@@ -1490,7 +1600,8 @@ impl<'a> City<'a> {
             },
             area_m2: area,
             centre: middle,
-        }
+            is_measured: measured.is_some(),
+        })
     }
 
     /// The stretches of a railway that are on bridges, as shares of its
@@ -2809,6 +2920,11 @@ impl<'a> City<'a> {
             }
         }
 
+        if self.survey.is_some() {
+            self.plant_measured(&taken);
+            self.count_trees();
+            return;
+        }
         let columns = (width_m / TREE_GRID_M) as i64;
         let rows = (height_m / TREE_GRID_M) as i64;
         for row in 0..rows {
@@ -2846,13 +2962,17 @@ impl<'a> City<'a> {
                 let species = self.species_at(&Planted::Gardens, position, chance(seed, 13));
                 self.trees.push(Tree {
                     point: point(position),
-                    base_m: ground - 0.2,
+                    base_m: ground - TREE_TRUNK_IN_M,
                     height_m: species.height_m(chance(seed, 14)) as f32,
                     crown_radius_m: species.crown_m(chance(seed, 15)) as f32,
                     species,
                 });
             }
         }
+        self.count_trees();
+    }
+
+    fn count_trees(&mut self) {
         self.summary.medians = self.medians.len();
         self.summary.trees = self.trees.len() + self.street_trees.len();
     }

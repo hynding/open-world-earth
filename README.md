@@ -29,7 +29,7 @@ standard library.
 ## Building the world
 
 The world is streamed from a tileset that the pipeline builds from open
-data. It is not committed; build it once (about 1.4 GB of downloads, then
+data. It is not committed; build it once (about 3.5 GB of downloads, then
 six minutes on four cores):
 
 ```sh
@@ -42,11 +42,24 @@ This writes two layers to `data/tiles`:
   Monica and Pacific Palisades down to 2.4 m per picture pixel, as they
   were in September 2024, with 227 pools, fountains and ponds and 128 km
   of creeks from Overture Maps.
-- `built`: 3,069 tiles (13 MB) holding the region's 80,009 buildings,
+- `built`: 3,069 tiles (18 MB) holding the region's 79,228 buildings,
   20,067 roads, railways and paths, 2,634 place and street names, five
-  piers and 118,335 trees, from the Overture Maps release of 18 December
-  2024, the last before the fire. Buildings and roads are as mapped; the
-  trees are placed from the ground picture and are not surveyed.
+  piers and 644,383 trees, from the Overture Maps release of 18 December
+  2024, the last before the fire. Buildings and roads are as mapped;
+  heights, roofs and trees are as a USGS laser survey measured them in
+  autumn 2023.
+
+The build then compares the town with the survey and the satellite picture,
+and fails if more is guessed or out than the region file allows. To look at
+tiles that are there already:
+
+```sh
+cargo run --release -p earth-pipeline -- compare --region regions/santa-monica-palisades.region \
+    --around -118.530,34.043,-118.520,34.051
+```
+
+This lists what is out in `data/tiles/compared.txt` and draws that part of
+the town over the survey in `data/tiles/compared.png`.
 
 `--only built` or `--only terrain` rebuilds one layer.
 

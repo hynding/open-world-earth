@@ -504,12 +504,12 @@ play play-hang "climbing" --play 34.04567,-118.52576,225 --aloft 25 --frame-seco
     --rule conflict.fall_knock_m_s=60 --rule time.fixed_hour=11 --weather clear
 # Down from the edge of a roof in Santa Monica, hand over hand along it and round the
 # corner of the building with one key held, and off its other side.
-play play-corner "on foot" --play 34.014882,-118.483716,225 --aloft 25 --frame-seconds 0.05 \
+play play-corner "on foot" --play 34.022171,-118.486944,226 --aloft 25 --frame-seconds 0.05 \
     --frames 760 --script '150:+c 151:+w 330:-w 335:-c 380:+d 700:-d 705:c' \
     --rule character.safe_landing_speed_m_s=60 --rule conflict.fall_knock_m_s=60 \
     --rule time.fixed_hour=11 --weather clear
 went_through play-corner climbing
-said play-corner 'play: now falling at 34.0148[67], -118.4836[345]'
+said play-corner 'play: now falling at 34.0221[678], -118.4868[678]'
 # Behind the wall of a house, along it and out round its end for a look.
 play play-cover "on foot" --play 34.01485,-118.48361,315 --frame-seconds 0.05 --frames 210 \
     --script '100:+w 130:-w 132:+c 150:+d' --rule time.fixed_hour=11 --weather clear
@@ -662,7 +662,7 @@ play play-meter "on foot" --play 34.017256,-118.496134,136 --frame-seconds 0.1 -
               144:+w 157:-w 157:+d 172:-d 172:+s 185:-s 188:e'
 said play-meter 'play: a player paid $2.00 at a parking meter'
 # In January the player picks two oranges from a tree in a front garden.
-play play-orange "on foot" --play 34.023917,-118.491298,0 --time 2024-01-20T19:00Z \
+play play-orange "on foot" --play 34.024054,-118.491088,0 --time 2024-01-20T19:00Z \
     --frame-seconds 0.1 --frames 118 --weather clear --script '100:e 110:e'
 said play-orange 'play: a player picked an orange'
 # After days of a storm a bank in the canyon comes down, and mud runs over the road.
@@ -1298,12 +1298,12 @@ fi
 
 if wanted damage; then
 step "damage: a car brings a tree down in a street of houses, and the game is saved"
-# A young yew pine beside a street stands 75 m ahead of the start, and the way to it is clear.
-# The brakes go on as the tree is reached, well before the next one on the same line.
+# A young tree stands 75 m ahead of the start, and the way to it is clear. The brakes go on as
+# the tree is reached.
 # The player gets into the car, drives at it, brakes, backs up to where
 # it fell and gets out.
 rm -f "$out/felled.owsv"
-play play-fell "on foot" --play 34.056231,-118.499993,282 --frame-seconds 0.1 --frames 360 \
+play play-fell "on foot" --play 34.030349,-118.500360,130 --frame-seconds 0.1 --frames 360 \
     --rule traffic.parked_share=0 --save "$out/felled.owsv" \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 193:-w 193:+s 262:-s 262:+space 300:-space 310:e'
 said play-fell 'play: a car at [0-9]* m/s brought down a [0-9]* m tree; 1 down in this session' \
@@ -1350,9 +1350,9 @@ play play-pile "boating" --scenario-file "$out/pile.scenario" --frame-seconds 0.
 said play-pile 'play: a boat at [0-9]* m/s struck a pier pile, which has 0% of its strength left'
 
 step "damage: a car at speed knocks a hole in the wall of a timber shop"
-# A low pitched-roof shop by the beach with a clear run of 125 m to its
-# wall. The car reaches it at about 27 m/s, more than a timber wall takes.
-play play-breach "driving" --play 34.014365,-118.502021,29 --frame-seconds 0.1 --frames 300 \
+# A low pitched-roof building by the beach with a clear run of 125 m to its
+# wall. The car reaches it at about 25 m/s, more than a timber wall takes.
+play play-breach "driving" --play 34.017032,-118.502986,316 --frame-seconds 0.1 --frames 300 \
     --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 250:-w'
 said play-breach 'play: a car at [0-9]* m/s broke through the timber wall of a building; 1 holes' \
     'earth_viewer: 1 things in the world are not as built; [1-9][0-9]* tiles drawn again'
@@ -1553,7 +1553,7 @@ said play-ice-cream 'play: an ice cream truck is on its round at ' \
 step "events: a yard sale"
 # On a morning of sales the player walks along the street to a table on the
 # grass before a house, and buys the first thing on it.
-play play-yard-sale "on foot" --play 34.031726,-118.498423,141 --weather clear \
+play play-yard-sale "on foot" --play 34.031720,-118.498415,141 --weather clear \
     --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=10 \
     --rule traffic.density=0 --rule street.yard_sale_days_a_week=7 \
     --rule street.yard_sale_share=1 --script '30:+w 90:-w 100:e 110:1'
@@ -1742,7 +1742,7 @@ play play-line "on foot" --play street $alone --carry line-launcher --frames 175
     --script '80:+right 83:-right 84:+up 85:-up 87:r 90:+right 92:-right 98:+up 101:-up 110:r 120:q 124:+a 142:-a'
 said play-line 'play: a player shot a line of [0-9]* m between two things'
 # A dozen blows bring a street tree down.
-play play-axe "on foot" --play 34.031433,-118.497671,236 $alone --carry axe --frames 215 \
+play play-axe "on foot" --play 34.031381,-118.497752,241 $alone --carry axe --frames 215 \
     --script '30:+w 40:-w 70:r 79:r 88:r 97:r 106:r 115:r 124:r 133:r 142:r 151:r 160:r 169:r 178:r 187:r 196:r'
 said play-axe 'play: a player felled a tree with an axe'
 play play-binoculars "on foot" --play beach $alone --carry binoculars --frames 100 --script '80:r'
@@ -1803,7 +1803,7 @@ said play-tent 'play: a player pitched a tent'
 
 step "events: up a jacaranda"
 # The player jumps at the trunk, climbs to the first limb and sits down there.
-play play-treetop "up a tree" --play 34.028199,-118.5004311,0 --weather clear \
+play play-treetop "up a tree" --play 34.028467,-118.500215,0 --weather clear \
     --frame-seconds 0.1 --frames 220 --rule time.fixed_hour=12 \
     --script '100:+w 101:space 180:-w 185:e'
 said play-treetop 'play: a player sat down in a tree'
@@ -1827,7 +1827,7 @@ step "events: a house is bought and a window of it broken"
 # window beside the door, a little higher each time.
 play play-house "on foot" --play 34.018974,-118.499775,35 --weather clear \
     --frame-seconds 0.1 --frames 262 --rule time.fixed_hour=13 \
-    --rule traffic.density=0 --rule economy.starting_money=3000 \
+    --rule traffic.density=0 --rule economy.starting_money=5000 \
     --rule economy.starter_gear=0 --carry slingshot,rubber-balls:8 \
     --script '110:e 120:1 130:0 140:+s 158:-s 165:+right 167:-right 170:+up 171:-up 180:r 184:+up 185:-up 190:r 194:+up 195:-up 200:r 204:+up 205:-up 210:r 214:+up 215:-up 220:r 224:+up 225:-up 230:r 234:+up 235:-up 240:r 244:+up 245:-up 250:r'
 said play-house 'play: a player bought a house for ' \
@@ -1855,7 +1855,7 @@ said play-sleep 'play: now asleep at' 'play: everybody slept for 9.9 hours, unti
 
 step "events: a shop is broken into at night"
 # Up to the wall of a shop that is shut, and through it with a sledgehammer.
-play play-alarm "on foot" --play 34.015460,-118.496450,285 --weather clear \
+play play-alarm "on foot" --play 34.015151,-118.496663,105 --weather clear \
     --frame-seconds 0.1 --frames 148 --rule time.fixed_hour=3 \
     --rule traffic.density=0 --rule traffic.parked_share=0 --rule bells.shop_share=1 \
     --rule economy.starter_gear=0 --carry sledgehammer \

@@ -168,3 +168,32 @@ fn spoiled_clouds_do_no_harm() {
         }
     }
 }
+
+#[test]
+fn each_point_is_given_with_what_the_laser_said_of_it() {
+    for is_packed in [false, true] {
+        let mut found = Vec::new();
+        each_return(town(is_packed, true), &mut |it| found.push(it)).unwrap();
+        assert_eq!(found.len(), 80 * 60 + 3);
+        let first = found[0];
+        assert!((first.x - EAST - 0.25).abs() < 0.01 && (first.y - NORTH - 0.25).abs() < 0.01);
+        assert!((first.z - 30.0).abs() < 0.01);
+        assert_eq!((first.kind, first.echoes, first.seconds), (2, 1, 0.0));
+        assert!(found.iter().any(|it| it.kind == 18 && it.z > 299.0));
+    }
+}
+
+#[test]
+fn a_spoiled_cloud_is_refused_or_ends_early() {
+    let good = town(true, true);
+    assert!(each_return(good[..200].to_vec(), &mut |_| {}).is_err());
+    assert!(each_return(b"not a cloud".to_vec(), &mut |_| {}).is_err());
+    for at in 0..375 {
+        let mut bytes = good.clone();
+        bytes[at] = 0xff;
+        let mut many = 0;
+        // Whatever it says, nothing falls over.
+        let _ = each_return(bytes, &mut |_| many += 1);
+        assert!(many <= 80 * 60 + 3, "{at}");
+    }
+}

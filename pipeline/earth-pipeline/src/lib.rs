@@ -7,15 +7,21 @@
 
 pub mod build;
 pub mod built;
+pub mod compare;
 pub mod fetch;
+pub mod forgotten;
 pub mod import;
+pub mod limits;
 pub mod manifest;
 pub mod plan;
 pub mod ranges;
 pub mod region;
 pub mod relief;
+pub mod roofs;
 pub mod seafloor;
 pub mod sources;
+pub mod survey;
+pub mod treetops;
 pub mod validate;
 pub mod wkb;
 pub mod world;

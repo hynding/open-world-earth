@@ -133,6 +133,7 @@ impl City<'_> {
         Sited {
             area_m2: area_m2(&self.metric, &ring),
             centre: centre(&ring),
+            is_measured: false,
             building: Building {
                 footprint: ring.iter().map(|at| point(*at)).collect(),
                 base_m: base_m as f32,

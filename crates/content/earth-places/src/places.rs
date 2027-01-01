@@ -177,11 +177,11 @@ pub const STARTS: [Start; 18] = [
     },
     Start {
         name: "shop",
-        description: "a few steps outside the door of a general store on the Third Street \
+        description: "a few steps outside the door of a general store by the Third Street \
                       Promenade in Santa Monica, facing in",
-        latitude_deg: 34.015460,
-        longitude_deg: -118.496450,
-        heading_deg: 316.0,
+        latitude_deg: 34.015151,
+        longitude_deg: -118.496663,
+        heading_deg: 136.0,
         deck_m: None,
     },
     Start {
