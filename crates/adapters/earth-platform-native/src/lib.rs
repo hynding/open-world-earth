@@ -8,9 +8,12 @@
 //! [`WorkerTasks`], jobs run beside the frame, and [`ToneMicrophone`], a
 //! stand-in for someone speaking, and [`SystemNarrator`], which reads
 //! aloud with the voices the system has. [`StopAsked`] says when the system asks the program
-//! to stop, for which it uses `ctrlc`; the rest needs nothing beyond the standard library.
+//! to stop, for which it uses `ctrlc`. [`DeviceWatch`] knows what memory the program takes,
+//! by `memory-stats`, and what the battery holds, by `starship-battery`; [`StopWatch`]
+//! notices that the game stopped by itself. The rest needs nothing beyond the standard library.
 
 mod device_token;
+mod device_watch;
 mod file_storage;
 mod folder_files;
 mod paced_host;
@@ -18,12 +21,14 @@ mod probe;
 mod secret;
 mod stderr_telemetry;
 mod stop;
+mod stop_report;
 mod system_narrator;
 mod timed_telemetry;
 mod tone_microphone;
 mod worker_tasks;
 
 pub use device_token::device_token;
+pub use device_watch::{DeviceWatch, memory_used_bytes};
 pub use file_storage::FileStorage;
 pub use folder_files::FolderFiles;
 pub use paced_host::PacedHost;
@@ -31,6 +36,7 @@ pub use probe::probe;
 pub use secret::secret_number;
 pub use stderr_telemetry::StderrTelemetry;
 pub use stop::StopAsked;
+pub use stop_report::{Notes, StopWatch};
 pub use system_narrator::SystemNarrator;
 pub use timed_telemetry::{TimedTelemetry, Timings, print_timings};
 pub use tone_microphone::ToneMicrophone;

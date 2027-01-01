@@ -1,0 +1,11 @@
+# From space down to the roofs and up again: every level of the map in one go.
+seconds 40
+from 4
+option time 2024-09-21T20:00Z
+option fixed-detail
+option quality high
+to 0 34.0100,-118.4900,4000000,0,-90
+to 10 34.0100,-118.4900,60000,0,-70
+to 22 34.0150,-118.4930,250,20,-25
+to 28 34.0190,-118.4900,250,40,-25
+to 40 34.0100,-118.4900,4000000,0,-90
