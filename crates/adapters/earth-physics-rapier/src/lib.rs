@@ -2152,6 +2152,13 @@ mod tests {
     }
 
     #[test]
+    fn order_is_kept_among_strangers_on_rapier() {
+        let report =
+            ow_runtime::play::check::check_order(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.lost_share > report.lost_safe_share, "{report:?}");
+    }
+
+    #[test]
     fn players_join_talk_leave_and_come_back_on_rapier() {
         let report = check_session(|| Box::new(RapierPhysics::new())).unwrap();
         assert_eq!(report.second_name, "Ada 2", "{report:?}");

@@ -15,11 +15,13 @@ mod kept;
 use earth_composition::mods::{every_rule, tell_of_mod};
 use earth_composition::{
     AdminRequest, BanList, ChallengeList, DayOnTheStreets, EarthOptions, Encryption,
-    HeadlessAdapters, ModeratorList, PhysicsChoice, PlaceList, SessionReplay, TICK_RATE_HZ,
-    ask_server, bans_of, between_servers, challenges_of, day_on_the_streets, dedicated_earth,
-    dedicated_test_scene, handovers_from, invite_friends, is_encrypted, keep_saves, keep_secrets,
-    moderators_of, open_doors, places_of, players_in, replay_session, said_across_from, set_bans,
-    set_challenges, set_invitation, set_moderators, set_places, shown_across_from, with_invitation,
+    HeadlessAdapters, ModeratorList, PhysicsChoice, PlaceList, ReportList, SafePlaces,
+    SessionReplay, TICK_RATE_HZ, ask_server, bans_of, between_servers, challenges_of,
+    day_on_the_streets, dedicated_earth, dedicated_test_scene, handovers_from, invite_friends,
+    is_encrypted, keep_saves, keep_secrets, moderators_of, open_doors, places_of, players_in,
+    replay_session, reports_of, safe_places_of, said_across_from, set_bans, set_challenges,
+    set_invitation, set_moderators, set_places, set_reports, set_safe_places, set_wall_clock,
+    shown_across_from, with_invitation,
 };
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
@@ -51,12 +53,16 @@ const CARRY_SECONDS: f64 = 10.0;
 const RETRY_SECONDS: f64 = 5.0;
 /// How often the world is saved into its folder, in seconds.
 const WORLD_SAVED_EVERY_S: f64 = 60.0;
+/// How many steps a second a server can be asked for.
+const STEPS_A_SECOND: [u32; 3] = [20, 30, 60];
 /// The files in the folder of a world that its lists and its invitation are kept in, unless
 /// other files are named.
 const BANS_FILE: &str = "bans.txt";
 const MODERATORS_FILE: &str = "moderators.txt";
 const CHALLENGES_FILE: &str = "challenges.txt";
 const PLACES_FILE: &str = "places.txt";
+const REPORTS_FILE: &str = "reports.txt";
+const SAFE_PLACES_FILE: &str = "safe-places.txt";
 const INVITATION_FILE: &str = "invitation.txt";
 /// How to call the program.
 const USAGE: &str = "\
@@ -65,7 +71,8 @@ usage: earth-server [--frames N]
                     [--encrypt | --certificate FILE --key FILE] [--private]
                     [--world FOLDER]
                     [--bans FILE] [--moderators FILE] [--challenges FILE]
-                    [--places FILE]
+                    [--places FILE] [--reports FILE] [--safe-places FILE]
+                    [--steps N]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
                     [--mod FILE]... [--timings]
                     [--area S,W,N,E --server-key N
@@ -84,8 +91,11 @@ usage: earth-server [--frames N]
                    on this address, such as 0.0.0.0:7777: WebSocket on
                    TCP, and UDP on the same number. While it runs,
                    type `kick NAME`, `ban NAME`, `unban NAME`, `say WORDS`,
-                   `moderator NAME` or `dismiss NAME` and Enter. A moderator
-                   can say /kick, /ban, /unban and /say in the chat
+                   `moderator NAME`, `dismiss NAME`, `reports`,
+                   `settle NUMBER`, `safe LAT LON METRES NAME` or
+                   `unsafe NAME` and Enter. A moderator can say /kick, /ban,
+                   /unban, /say, /reports, /settle, /safe METRES NAME and
+                   /unsafe in the chat
   --play START     where players of a shared session start (street, beach,
                    village, bluff, stables, airport, shop) or LAT,LON
   --private        let in only whoever comes with an invitation, and those who
@@ -125,6 +135,15 @@ usage: earth-server [--frames N]
                    the server stops. It holds players' private numbers too
   --places FILE    keep the places that players build and put up here in this
                    file, in the same way
+  --reports FILE   keep what players tell of others with /report in this file,
+                   in the same way; it holds players' private numbers
+  --safe-places FILE
+                   keep the places where nobody can be harmed in this file, one
+                   `LAT LON METRES NAME` to a line. The rule
+                   session.safe_everywhere=1 makes the whole world such a place
+  --steps N        advance the world 60, 30 or 20 times a second (60). With
+                   fewer, one server holds more players who are far apart from
+                   each other
   --lag-ms N       hold every message back N milliseconds each way
   --area S,W,N,E   the part of the map this server looks after, in degrees,
                    when several servers share the map
@@ -223,14 +242,8 @@ enum Mode {
         timings: bool,
         /// The folder the world is kept in, if it is kept.
         world: Option<String>,
-        /// The file the bans are kept in, if they are kept.
-        bans: Option<String>,
-        /// The file the moderators are kept in, if they are kept.
-        moderators: Option<String>,
-        /// The file the shared challenges are kept in, if they are kept.
-        challenges: Option<String>,
-        /// The file the places that players put up are kept in, if they are kept.
-        places: Option<String>,
+        /// The files its lists are kept in, those that are named.
+        files: Box<Files>,
     },
 }
 
@@ -242,14 +255,8 @@ struct ServerLoop {
     console: Option<std::sync::mpsc::Receiver<String>>,
     /// The standing connections to neighbouring servers.
     carrying: Vec<Carried>,
-    /// The file the bans are kept in, if they are kept.
-    bans: Option<Kept<BanList>>,
-    /// The file the moderators are kept in, if they are kept.
-    moderators: Option<Kept<ModeratorList>>,
-    /// The file the shared challenges are kept in, if they are kept.
-    challenges: Option<Kept<ChallengeList>>,
-    /// The file the places that players put up are kept in, if they are kept.
-    places: Option<Kept<PlaceList>>,
+    /// What is kept in files.
+    lists: Lists,
     /// The link to a private session, with a gap for its invitation.
     way_in: Option<String>,
     /// The file the invitation is kept in, if it is kept.
@@ -378,10 +385,16 @@ fn console_request(line: &str) -> Option<AdminRequest> {
     let line = line.trim();
     let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
     let rest = rest.trim();
+    if word == "reports" {
+        return Some(AdminRequest::Reports);
+    }
     if rest.is_empty() {
         return None;
     }
     match word {
+        "settle" => Some(AdminRequest::Settle(rest.to_owned())),
+        "safe" => Some(AdminRequest::MakeSafe(rest.to_owned())),
+        "unsafe" => Some(AdminRequest::MakeUnsafe(rest.to_owned())),
         "kick" => Some(AdminRequest::Kick(rest.to_owned())),
         "ban" => Some(AdminRequest::Ban(rest.to_owned())),
         "unban" => Some(AdminRequest::Unban(rest.to_owned())),
@@ -527,22 +540,17 @@ impl FrameHandler for ServerLoop {
                     let _ = writeln!(
                         std::io::stderr(),
                         "not understood: {line:?}. Type kick NAME, ban NAME, unban NAME, \
-                         say WORDS, moderator NAME, dismiss NAME or stop, or invitation on a private \
-                         server."
+                         say WORDS, moderator NAME, dismiss NAME, reports, settle NUMBER, \
+                         safe LAT LON METRES NAME, unsafe NAME or stop, or invitation on a \
+                         private server."
                     );
                 }
             }
         }
         keep_secrets(&mut self.simulation, secret_number);
+        set_wall_clock(&mut self.simulation, unix_s());
         let control = self.simulation.advance(elapsed_seconds);
-        keep(&mut self.bans, &bans_of(&self.simulation));
-        keep(&mut self.moderators, &moderators_of(&self.simulation));
-        if let Some(challenges) = challenges_of(&self.simulation) {
-            keep(&mut self.challenges, challenges);
-        }
-        if let Some(places) = places_of(&self.simulation) {
-            keep(&mut self.places, places);
-        }
+        self.lists.keep(&self.simulation);
         self.carry(elapsed_seconds);
         self.since_report_seconds += elapsed_seconds;
         if self.since_report_seconds >= REPORT_INTERVAL_SECONDS {
@@ -580,10 +588,8 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut certificate = None;
     let mut key = None;
     let mut world = None;
-    let mut bans = None;
-    let mut moderators = None;
-    let mut challenges = None;
-    let mut places = None;
+    let mut files = Files::default();
+    let mut steps = false;
     let mut rest = arguments.iter();
     while let Some(argument) = rest.next() {
         let mut value = || {
@@ -614,10 +620,18 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             "--certificate" => certificate = Some(value()?.clone()),
             "--key" => key = Some(value()?.clone()),
             "--world" => world = Some(value()?.clone()),
-            "--bans" => bans = Some(value()?.clone()),
-            "--moderators" => moderators = Some(value()?.clone()),
-            "--challenges" => challenges = Some(value()?.clone()),
-            "--places" => places = Some(value()?.clone()),
+            name @ ("--bans" | "--moderators" | "--challenges" | "--places" | "--reports"
+            | "--safe-places") => files.name(name, value()?),
+            "--steps" => {
+                let text = value()?;
+                earth.tick_rate_hz = text
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|steps| STEPS_A_SECOND.contains(steps))
+                    .map(f64::from)
+                    .ok_or_else(|| format!("--steps: {text} is not 20, 30 or 60"))?;
+                steps = true;
+            }
             "--play" => earth
                 .set("play", value()?)
                 .map_err(|problem| format!("--play: {problem}"))?,
@@ -755,10 +769,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             private,
             timings,
             world,
-            bans,
-            moderators,
-            challenges,
-            places,
+            files: Box::new(files),
         });
     }
     if encryption != Encryption::Plain {
@@ -775,17 +786,11 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     if world.is_some() {
         return Err("--world is for a shared session: give --listen too".to_owned());
     }
-    if bans.is_some() {
-        return Err("--bans is for a shared session: give --listen too".to_owned());
+    if steps {
+        return Err("--steps is for a shared session: give --listen too".to_owned());
     }
-    if moderators.is_some() {
-        return Err("--moderators is for a shared session: give --listen too".to_owned());
-    }
-    if challenges.is_some() {
-        return Err("--challenges is for a shared session: give --listen too".to_owned());
-    }
-    if places.is_some() {
-        return Err("--places is for a shared session: give --listen too".to_owned());
+    if let Some(name) = files.first_named() {
+        return Err(format!("{name} is for a shared session: give --listen too"));
     }
     match (replay, day) {
         (Some(_), true) => Err("--replay and --day cannot both be given".to_owned()),
@@ -1015,10 +1020,7 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
         since_report_seconds: 0.0,
         console: None,
         carrying: Vec::new(),
-        bans: None,
-        moderators: None,
-        challenges: None,
-        places: None,
+        lists: Lists::default(),
         way_in: None,
         invitation: None,
         stop: StopAsked::default(),
@@ -1045,46 +1047,135 @@ fn open_kept<L: KeptList>(option: &str, file: Option<String>) -> Result<Option<K
     .transpose()
 }
 
+/// The files that the lists of a shared session are kept in, those that were named.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Files {
+    bans: Option<String>,
+    moderators: Option<String>,
+    challenges: Option<String>,
+    places: Option<String>,
+    reports: Option<String>,
+    safe_places: Option<String>,
+}
+
+impl Files {
+    /// Each option that names one, the file, and what it is called in the folder of a world.
+    fn all(&mut self) -> [(&'static str, &mut Option<String>, &'static str); 6] {
+        [
+            ("--bans", &mut self.bans, BANS_FILE),
+            ("--moderators", &mut self.moderators, MODERATORS_FILE),
+            ("--challenges", &mut self.challenges, CHALLENGES_FILE),
+            ("--places", &mut self.places, PLACES_FILE),
+            ("--reports", &mut self.reports, REPORTS_FILE),
+            ("--safe-places", &mut self.safe_places, SAFE_PLACES_FILE),
+        ]
+    }
+
+    /// Takes the file that an option names.
+    fn name(&mut self, option: &str, file: &str) {
+        for (name, named, _) in self.all() {
+            if name == option {
+                *named = Some(file.to_owned());
+            }
+        }
+    }
+
+    /// The first option that named a file.
+    fn first_named(&mut self) -> Option<&'static str> {
+        let named = self.all().into_iter().find(|(_, file, _)| file.is_some());
+        named.map(|(name, ..)| name)
+    }
+
+    /// Has those that were not named be in the folder of a world.
+    fn or_in(mut self, folder: &Path) -> Self {
+        for (_, file, there) in self.all() {
+            file.get_or_insert_with(|| folder.join(there).to_string_lossy().into_owned());
+        }
+        self
+    }
+}
+
 /// The lists that a shared session keeps in files, those that it keeps.
+#[derive(Default)]
 struct Lists {
     bans: Option<Kept<BanList>>,
     moderators: Option<Kept<ModeratorList>>,
     challenges: Option<Kept<ChallengeList>>,
     places: Option<Kept<PlaceList>>,
+    reports: Option<Kept<ReportList>>,
+    safe_places: Option<Kept<SafePlaces>>,
     /// The folder the world is kept in.
     world: Option<PathBuf>,
 }
 
 impl Lists {
     /// Opens the files that were named, and those of the world for the others.
-    fn open(
-        world: Option<String>,
-        bans: Option<String>,
-        moderators: Option<String>,
-        challenges: Option<String>,
-        places: Option<String>,
-    ) -> Result<Self, String> {
+    fn open(world: Option<String>, files: Files) -> Result<Self, String> {
         let world = world.map(PathBuf::from);
-        let or_there = |named: Option<String>, file: &str| {
-            let folder = world.as_ref();
-            named.or_else(|| Some(folder?.join(file).to_string_lossy().into_owned()))
+        let files = match &world {
+            Some(folder) => files.or_in(folder),
+            None => files,
         };
-        let bans = or_there(bans, BANS_FILE);
-        let moderators = or_there(moderators, MODERATORS_FILE);
-        let challenges = or_there(challenges, CHALLENGES_FILE);
-        let places = or_there(places, PLACES_FILE);
         if let Some(folder) = &world {
             std::fs::create_dir_all(folder)
                 .map_err(|error| format!("--world: {}: {error}", folder.display()))?;
         }
         Ok(Self {
             world,
-            bans: open_kept("--bans", bans)?,
-            moderators: open_kept("--moderators", moderators)?,
-            challenges: open_kept("--challenges", challenges)?,
-            places: open_kept("--places", places)?,
+            bans: open_kept("--bans", files.bans)?,
+            moderators: open_kept("--moderators", files.moderators)?,
+            challenges: open_kept("--challenges", files.challenges)?,
+            places: open_kept("--places", files.places)?,
+            reports: open_kept("--reports", files.reports)?,
+            safe_places: open_kept("--safe-places", files.safe_places)?,
         })
     }
+
+    /// Gives a session what was kept from before.
+    fn give(&self, simulation: &mut Simulation) {
+        if let Some(kept) = &self.bans {
+            set_bans(simulation, kept.list().clone());
+        }
+        if let Some(kept) = &self.moderators {
+            set_moderators(simulation, kept.list().clone());
+        }
+        if let Some(kept) = &self.challenges {
+            set_challenges(simulation, kept.list().clone());
+        }
+        if let Some(kept) = &self.places {
+            set_places(simulation, kept.list().clone());
+        }
+        if let Some(kept) = &self.reports {
+            set_reports(simulation, kept.list().clone());
+        }
+        if let Some(kept) = &self.safe_places {
+            set_safe_places(simulation, kept.list().clone());
+        }
+    }
+
+    /// Writes those that have changed.
+    fn keep(&mut self, simulation: &Simulation) {
+        keep(&mut self.bans, &bans_of(simulation));
+        keep(&mut self.moderators, &moderators_of(simulation));
+        if let Some(challenges) = challenges_of(simulation) {
+            keep(&mut self.challenges, challenges);
+        }
+        if let Some(places) = places_of(simulation) {
+            keep(&mut self.places, places);
+        }
+        if let Some(reports) = reports_of(simulation) {
+            keep(&mut self.reports, reports);
+        }
+        if let Some(places) = safe_places_of(simulation) {
+            keep(&mut self.safe_places, places);
+        }
+    }
+}
+
+/// What the clock on the wall says, in seconds since the start of 1970.
+fn unix_s() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs())
 }
 
 /// Serves a shared session to whoever comes in by `net` until stopped, or for so many `frames`,
@@ -1096,15 +1187,10 @@ fn host(
     name: &str,
     (frames, timings): (Option<u64>, bool),
     way_in: Option<String>,
-    Lists {
-        bans,
-        moderators,
-        challenges,
-        places,
-        world,
-    }: Lists,
+    lists: Lists,
 ) -> Result<(), String> {
     let mut earth = earth.clone();
+    let world = lists.world.clone();
     if let Some(folder) = &world {
         let words = earth
             .set_kept_world(&mut FileStorage::read_only(folder))
@@ -1124,18 +1210,7 @@ fn host(
         keep_saves(&mut simulation, store, WORLD_SAVED_EVERY_S);
     }
     let invitation = world.map(|folder| folder.join(INVITATION_FILE));
-    if let Some(kept) = &bans {
-        set_bans(&mut simulation, kept.list().clone());
-    }
-    if let Some(kept) = &moderators {
-        set_moderators(&mut simulation, kept.list().clone());
-    }
-    if let Some(kept) = &challenges {
-        set_challenges(&mut simulation, kept.list().clone());
-    }
-    if let Some(kept) = &places {
-        set_places(&mut simulation, kept.list().clone());
-    }
+    lists.give(&mut simulation);
     if let Some(way_in) = &way_in {
         invite_as_before(&mut simulation, way_in, invitation.as_deref());
     }
@@ -1153,7 +1228,7 @@ fn host(
             }
         }
     });
-    let mut host = PacedHost::new(TICK_RATE_HZ);
+    let mut host = PacedHost::new(earth.tick_rate_hz);
     if let Some(frames) = frames {
         host = host.with_max_frames(frames);
     }
@@ -1162,10 +1237,7 @@ fn host(
         since_report_seconds: 0.0,
         console: Some(console),
         carrying: Vec::new(),
-        bans,
-        moderators,
-        challenges,
-        places,
+        lists,
         way_in,
         invitation,
         stop,
@@ -1219,16 +1291,14 @@ fn main() -> ExitCode {
             private,
             timings,
             world,
-            bans,
-            moderators,
-            challenges,
-            places,
-        }) => Lists::open(world, bans, moderators, challenges, places).and_then(|lists| {
+            files,
+        }) => Lists::open(world, *files).and_then(|lists| {
             let doors = open_doors(&listen, lag_ms / 1000.0, &encryption)?;
             let words = &doors.words;
             let _ = writeln!(
                 std::io::stdout(),
-                "earth-server \"{name}\" listening on {words}; {TICK_RATE_HZ} ticks a second"
+                "earth-server \"{name}\" listening on {words}; {} ticks a second",
+                earth.tick_rate_hz
             );
             let way_in = private.then_some(doors.way_in);
             let lasts = (frames, timings);
@@ -1365,10 +1435,7 @@ mod tests {
             name,
             frames,
             lag_ms,
-            bans,
-            moderators,
-            challenges,
-            places,
+            files,
             ..
         }) = read(&[
             "--listen",
@@ -1389,6 +1456,12 @@ mod tests {
             "challenges.txt",
             "--places",
             "places.txt",
+            "--reports",
+            "reports.txt",
+            "--safe-places",
+            "safe.txt",
+            "--steps",
+            "30",
             "--rule",
             "session.max_players=8",
         ])
@@ -1400,8 +1473,24 @@ mod tests {
             ("0.0.0.0:7777", "The bay")
         );
         assert_eq!((frames, lag_ms), (Some(600), 150.0));
-        assert_eq!(bans.as_deref(), Some("bans.txt"));
-        assert!(read(&["--bans", "bans.txt"]).is_err());
+        assert_eq!(earth.tick_rate_hz, 30.0);
+        assert!(read(&["--steps", "30"]).is_err());
+        assert!(read(&["--listen", "a", "--play", "beach", "--steps", "45"]).is_err());
+        let named = |file: &str| Some(file.to_owned());
+        assert_eq!(
+            files,
+            Box::new(Files {
+                bans: named("bans.txt"),
+                moderators: named("moderators.txt"),
+                challenges: named("challenges.txt"),
+                places: named("places.txt"),
+                reports: named("reports.txt"),
+                safe_places: named("safe.txt"),
+            })
+        );
+        for (option, ..) in Files::default().all() {
+            assert!(read(&[option, "list.txt"]).is_err(), "{option}");
+        }
         assert!(read(&["--world", "bay"]).is_err());
         assert!(read(&["--private"]).is_err());
         assert!(read(&["--timings"]).is_err());
@@ -1449,12 +1538,6 @@ mod tests {
         assert!(beside("ws://east.example:7778").is_err());
         let hash = "ab".repeat(32);
         assert!(beside(&format!("https://east.example:7778/#sha256={hash}")).is_ok());
-        assert_eq!(moderators.as_deref(), Some("moderators.txt"));
-        assert!(read(&["--moderators", "moderators.txt"]).is_err());
-        assert_eq!(challenges.as_deref(), Some("challenges.txt"));
-        assert!(read(&["--challenges", "challenges.txt"]).is_err());
-        assert_eq!(places.as_deref(), Some("places.txt"));
-        assert!(read(&["--places", "places.txt"]).is_err());
         assert!(earth.play.is_some());
         assert_eq!(earth.rules.get("session.max_players"), Some(8.0));
         assert!(read(&["--listen", "0.0.0.0:7777"]).is_err());
@@ -1467,8 +1550,11 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("earth-world-{}", std::process::id()));
         let world = folder.join("bay").to_string_lossy().into_owned();
         let named = folder.join("mine.txt").to_string_lossy().into_owned();
-        let mut lists =
-            Lists::open(Some(world.clone()), None, Some(named.clone()), None, None).unwrap();
+        let files = Files {
+            moderators: Some(named.clone()),
+            ..Files::default()
+        };
+        let mut lists = Lists::open(Some(world.clone()), files).unwrap();
         let bans = BanList::parse("beef Bo\n").unwrap();
         keep(&mut lists.bans, &bans);
         let mut moderators = ModeratorList::default();
@@ -1476,16 +1562,11 @@ mod tests {
         keep(&mut lists.moderators, &moderators);
         assert!(Path::new(&world).join(BANS_FILE).exists());
         assert!(Path::new(&named).exists());
-        let again = Lists::open(Some(world), None, None, None, None).unwrap();
+        let again = Lists::open(Some(world), Files::default()).unwrap();
         assert_eq!(again.bans.unwrap().list(), &bans);
         assert_eq!(again.moderators.unwrap().list(), &ModeratorList::default());
         // Without a world nothing is kept that was not asked for.
-        assert!(
-            Lists::open(None, None, None, None, None)
-                .unwrap()
-                .bans
-                .is_none()
-        );
+        assert!(Lists::open(None, Files::default()).unwrap().bans.is_none());
         std::fs::remove_dir_all(folder).unwrap();
     }
 
@@ -1494,6 +1575,15 @@ mod tests {
         assert_eq!(
             console_request("kick Ada 2\n"),
             Some(AdminRequest::Kick("Ada 2".to_owned()))
+        );
+        assert_eq!(console_request(" reports "), Some(AdminRequest::Reports));
+        assert_eq!(
+            console_request("settle 3"),
+            Some(AdminRequest::Settle("3".to_owned()))
+        );
+        assert_eq!(
+            console_request("safe 34 -118.5 50 The square"),
+            Some(AdminRequest::MakeSafe("34 -118.5 50 The square".to_owned()))
         );
         assert_eq!(
             console_request("ban Bo"),
