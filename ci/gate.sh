@@ -399,7 +399,7 @@ went_through play-deck swimming climbing
 # to it, hauls in the sail and turns it off the beach.
 play play-sail "sailing" --play 34.00962,-118.50085,35 --time 2024-12-20T23:00Z \
     --rule weather.fixed=1 --frame-seconds 0.1 --frames 250 \
-    --script '3:+w 145:e 160:+a 215:-a'
+    --script '3:+w 170:e 180:+a 235:-a'
 went_through play-sail swimming
 # The jet ski is moored on the boat's other side.
 play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-20T23:00Z \
