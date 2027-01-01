@@ -68,7 +68,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 18] = [
+pub const STARTS: [Start; 19] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -218,6 +218,15 @@ pub const STARTS: [Start; 18] = [
         latitude_deg: 34.01901,
         longitude_deg: -118.44697,
         heading_deg: 225.0,
+        deck_m: None,
+    },
+    Start {
+        name: "jets",
+        description: "the south apron of Santa Monica Airport, before the jets and the heavy \
+                      helicopters",
+        latitude_deg: 34.015_44,
+        longitude_deg: -118.450_42,
+        heading_deg: 222.0,
         deck_m: None,
     },
 ];
@@ -859,7 +868,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 15] = [
+const OUTINGS_DEG: [(&str, f64, f64); 16] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -869,6 +878,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 15] = [
         "An aeroplane to fly at the airport",
         34.019_010,
         -118.446_970,
+    ),
+    (
+        "A jet and a heavy helicopter to fly",
+        34.015_14,
+        -118.450_71,
     ),
     ("Trams to ride or drive", 34.013_950, -118.491_480),
     ("Tide pools and a sea cave", 34.039_450, -118.578_600),
@@ -960,7 +974,7 @@ pub fn newcomers() -> Newcomers {
 /// many there are. The dirt bikes stand where fire roads and trails begin, the golf carts by
 /// two clubhouses, and the kayaks lie off two beaches: their places are at the edge of the
 /// water.
-const YARDS: [(&str, YardKind, f64, f64, f64, u32); 7] = [
+const YARDS: [(&str, YardKind, f64, f64, f64, u32); 9] = [
     (
         "Sullivan Ridge",
         YardKind::DirtBikes,
@@ -1017,9 +1031,27 @@ const YARDS: [(&str, YardKind, f64, f64, f64, u32); 7] = [
         200.0,
         3,
     ),
+    // On the apron south of the runway, between two taxiways, where no light aeroplanes stand.
+    (
+        "Santa Monica Airport",
+        YardKind::Jets,
+        34.015_14,
+        -118.450_71,
+        315.0,
+        3,
+    ),
+    (
+        "Santa Monica Airport",
+        YardKind::HeavyHelicopters,
+        34.014_69,
+        -118.451_25,
+        315.0,
+        2,
+    ),
 ];
 
-/// The yards of the world, where dirt bikes, golf carts and kayaks wait.
+/// The yards of the world, where dirt bikes, golf carts, kayaks, jets and heavy
+/// helicopters wait.
 pub fn yards() -> Vec<Yard> {
     YARDS
         .iter()
