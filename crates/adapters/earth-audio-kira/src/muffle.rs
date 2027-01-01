@@ -1,8 +1,6 @@
 //! Takes the high part of a voice away, as walls and distance do.
 
 use kira::Frame;
-use kira::effect::{Effect, EffectBuilder};
-use kira::info::Info;
 use std::f32::consts::{FRAC_1_SQRT_2, PI};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -42,47 +40,54 @@ impl ClearBelow {
     }
 }
 
-/// The effect: a low-pass filter of the second order, whose numbers are
-/// worked out once for each short run of samples.
-struct Muffle {
+/// What is left of a voice below this is nothing, a hundred times quieter than
+/// the quietest step of a sound card of 24 bits.
+const NOTHING: f32 = 1.0e-9;
+
+/// A low-pass filter of the second order, whose numbers are worked out once
+/// for each short run of samples.
+pub(crate) struct Muffle {
     wanted: ClearBelow,
     now_hz: f32,
     first: Frame,
     second: Frame,
 }
 
-impl EffectBuilder for ClearBelow {
-    type Handle = ();
-
-    fn build(self) -> (Box<dyn Effect>, ()) {
-        let now_hz = self.get();
-        let muffle = Muffle {
-            wanted: self,
-            now_hz,
-            first: Frame::ZERO,
-            second: Frame::ZERO,
-        };
-        (Box::new(muffle), ())
-    }
+fn is_nothing(frame: Frame) -> bool {
+    frame.left.abs() < NOTHING && frame.right.abs() < NOTHING
 }
 
-impl Effect for Muffle {
-    fn process(&mut self, input: &mut [Frame], dt: f64, _info: &Info) {
+impl Muffle {
+    pub(crate) fn new(wanted: ClearBelow) -> Self {
+        Self {
+            now_hz: wanted.get(),
+            wanted,
+            first: Frame::ZERO,
+            second: Frame::ZERO,
+        }
+    }
+
+    /// Muffles a run of samples, which may be known to be silent, and says
+    /// whether it still is.
+    pub(crate) fn process(&mut self, run: &mut [Frame], dt: f64, is_silent: bool) -> bool {
         let wanted = self.wanted.get();
-        let run_s = dt as f32 * input.len() as f32;
-        let share = 1.0 - (-run_s / FOLLOWS_S).exp();
-        self.now_hz *= (wanted / self.now_hz).powf(share);
-        if self.now_hz > CLEAR_HZ * 0.98 {
+        if wanted != self.now_hz {
+            let run_s = dt as f32 * run.len() as f32;
+            let share = 1.0 - (-run_s / FOLLOWS_S).exp();
+            self.now_hz *= (wanted / self.now_hz).powf(share);
+        }
+        let is_clear = self.now_hz > CLEAR_HZ * 0.98;
+        if is_clear || (is_silent && is_nothing(self.first) && is_nothing(self.second)) {
             self.first = Frame::ZERO;
             self.second = Frame::ZERO;
-            return;
+            return is_silent;
         }
         // The filter as Andrew Simper writes it, which stays steady while it
         // is changed.
         let g = (PI * (self.now_hz * dt as f32).min(0.49)).tan();
         let k = 2.0 * FRAC_1_SQRT_2;
         let a = 1.0 / (1.0 + g * (g + k));
-        for frame in input {
+        for frame in run {
             let ahead = *frame - self.second;
             let middle = (self.first + ahead * g) * a;
             let low = self.second + middle * g;
@@ -90,5 +95,6 @@ impl Effect for Muffle {
             self.second = low * 2.0 - self.second;
             *frame = low;
         }
+        false
     }
 }
