@@ -10,6 +10,7 @@ pub mod built;
 pub mod fetch;
 pub mod import;
 pub mod manifest;
+pub mod new_region;
 pub mod plan;
 pub mod ranges;
 pub mod region;

@@ -1,7 +1,7 @@
 //! The choices a person can make when starting a client, shared by the
 //! command line and the page address.
 
-use crate::mods::{SHIPPED as SHIPPED_MODS, mod_named, shipped_mod};
+use crate::mods::{SHIPPED as SHIPPED_MODS, mod_named, needed_by};
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::Geodetic;
@@ -70,6 +70,8 @@ pub struct EarthOptions {
     pub rules: RuleSet,
     /// The mods laid over the world, in the order they were given.
     pub mods: Vec<Mod>,
+    /// Which of those nobody named: another needs them. By their names.
+    pub mods_brought: Vec<String>,
     /// Which engine simulates bodies where this app simulates any.
     pub physics: PhysicsChoice,
     /// When the player is heard by those nearby, in a session with others.
@@ -236,6 +238,7 @@ impl Default for EarthOptions {
             carries: Vec::new(),
             rules: RuleSet::new(),
             mods: Vec::new(),
+            mods_brought: Vec::new(),
             physics: PhysicsChoice::default(),
             voice: VoiceMode::default(),
             hearing: Hearing::default(),
@@ -338,11 +341,12 @@ impl EarthOptions {
                                              such as traffic.density=2; may
                                              be given many times
   mod NAME[,NAME...]                         lay a mod that ships over the
-                                             world: skate-plaza, quiet-streets
-                                             or surveyor. The later has its way
-                                             where two set the same thing. On
-                                             the server and the desktop also a
-                                             file, and given many times";
+                                             world, such as skate-plaza; those
+                                             it needs come with it. The later
+                                             has its way where two set the same
+                                             thing. On the server and the
+                                             desktop also a file, a folder or a
+                                             bundle, and given many times";
 
     /// Sets one option by name. A value that cannot be understood is
     /// reported and changes nothing.
@@ -529,12 +533,14 @@ impl EarthOptions {
             }
             "mod" => {
                 for name in value.split(',') {
-                    let it = shipped_mod(name.trim()).ok_or_else(|| {
+                    let name = name.trim();
+                    if !SHIPPED_MODS.iter().any(|(shipped, _)| *shipped == name) {
                         let shipped: Vec<&str> =
                             SHIPPED_MODS.iter().map(|(name, _)| *name).collect();
-                        format!("mod is {}, not {name:?}", shipped.join(", "))
-                    })?;
-                    self.add_mod(it)?;
+                        return Err(format!("mod is {}, not {name:?}", shipped.join(", ")));
+                    }
+                    let no_files = |_: &Path| Err(std::io::ErrorKind::NotFound.into());
+                    self.add_mod_named(name, no_files)?;
                 }
             }
             other => return Err(format!("unknown option {other:?}")),
@@ -587,8 +593,13 @@ impl EarthOptions {
         )
     }
 
-    /// Lays a mod over those there are already.
+    /// Lays a mod over those there are already, in place of one with its name
+    /// that came only because another needs it.
     pub fn add_mod(&mut self, it: Mod) -> Result<(), String> {
+        if let Some(index) = self.mods_brought.iter().position(|id| *id == it.id) {
+            self.mods_brought.remove(index);
+            self.mods.retain(|other| other.id != it.id);
+        }
         if self.mods.len() >= MOST_MODS {
             return Err(format!("a world has at most {MOST_MODS} mods"));
         }
@@ -599,14 +610,23 @@ impl EarthOptions {
         Ok(())
     }
 
-    /// Lays the mod that ships under a name, or the one in the file `read`
-    /// reads with what lies beside it, over those there are already.
+    /// Lays the mod that ships under a name, or the one in the file, bundle or
+    /// folder that `read` reads with what lies beside it, over those there are
+    /// already, and with it the mods it needs, where they are found.
     pub fn add_mod_named(
         &mut self,
         named: &str,
-        read: impl FnMut(&Path) -> std::io::Result<Vec<u8>>,
+        mut read: impl FnMut(&Path) -> std::io::Result<Vec<u8>>,
     ) -> Result<(), String> {
-        self.add_mod(mod_named(named, read)?)
+        let it = mod_named(named, &mut read)?;
+        let needed = needed_by(&it, named, &self.mods, read);
+        self.add_mod(it)?;
+        for other in needed {
+            let id = other.id.clone();
+            self.add_mod(other)?;
+            self.mods_brought.push(id);
+        }
+        Ok(())
     }
 
     /// Plays the scenario written in `text`, in the scenario file format;

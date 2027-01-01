@@ -3155,6 +3155,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "earth-mod"
+version = "0.1.0"
+dependencies = [
+ "earth-audio-kira",
+ "earth-composition",
+ "ow-inventory",
+ "ow-mods",
+ "ow-port-audio",
+ "ow-props",
+ "ow-runtime",
+ "ow-session",
+ "ow-weather",
+]
+
+[[package]]
 name = "earth-models-gltf"
 version = "0.1.0"
 dependencies = [

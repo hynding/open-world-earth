@@ -134,3 +134,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1180](1180-what-is-known-of-the-place-has-its-own-crate.md) | What is known of southern California has a crate of its own |
 | [1181](1181-a-page-lists-the-adapters-that-are-built.md) | A page lists the adapters that are built, and is checked |
 | [1200](1200-the-sun-glitters-along-bent-ripples.md) | The sun glitters on the sea along bent ripples |
+| [1280](1280-a-tool-for-those-who-make-mods.md) | A program of its own begins, checks and bundles mods, and writes reference pages |
+| [1281](1281-a-region-anywhere.md) | A region can be begun anywhere, from 30 m heights where there are no finer ones |

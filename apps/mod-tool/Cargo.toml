@@ -1,0 +1,22 @@
+[package]
+name = "earth-mod"
+description = "The mod tool: begins, checks and bundles mods, and writes the reference pages."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+earth-composition.workspace = true
+earth-audio-kira.workspace = true
+ow-inventory.workspace = true
+ow-mods.workspace = true
+ow-port-audio.workspace = true
+ow-props.workspace = true
+ow-runtime.workspace = true
+ow-session.workspace = true
+ow-weather.workspace = true
+
+[lints]
+workspace = true

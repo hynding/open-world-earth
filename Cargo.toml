@@ -51,6 +51,8 @@ ow-session = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d
 ow-sound = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-port-voice = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-port-task = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
+ow-inventory = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
+ow-props = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 
 # Adapters in this workspace.
 earth-render-bevy = { path = "crates/adapters/earth-render-bevy" }

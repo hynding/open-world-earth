@@ -197,7 +197,7 @@ check_city() {
     echo "  $shown built tiles drawn; tiles use $used MB of $allowed MB allowed"
 }
 
-cargo build --quiet -p earth-client -p earth-server
+cargo build --quiet -p earth-client -p earth-server -p earth-mod
 
 # Nobody on foot, in a car or on a motorcycle is ever under the ground or
 # in the air. The client says how high the player is each time what they
@@ -1181,6 +1181,27 @@ said play-mod 'mods: skate-plaza 1.0.0 is in use' 'session: Mods in this world: 
 target/debug/earth-server --replay "$out/mod.owrp" --tiles "$tiles" > "$out/server-mod-replay.log" \
     2> "$out/server-mod-replay.err"
 echo "  $(tail -1 "$out/server-mod-replay.log")"
+
+step "living world: mods are begun, put in one file and played together"
+# One of every kind is begun and passes as it is. The one with an event goes
+# into a bundle and is played from there: its board is read, a hunt is begun on
+# the panel, and everybody near is told. With it is the contest, which changes
+# the skate plaza and brings it. The mods are then played back from the
+# recording, without their files.
+rm -rf "$out/mods" "$out/mods.owrp"
+for kind in stand place item rules event change; do
+    target/debug/earth-mod new "a-$kind" --kind "$kind" --out "$out/mods" > /dev/null
+done
+target/debug/earth-mod check "$out"/mods/* plaza-contest > "$out/check-mods.log" 2> "$out/check-mods.err"
+grep -q 'They are laid down in this order: ' "$out/check-mods.log"
+target/debug/earth-mod bundle "$out/mods/a-event" --out "$out/mods/a-event.zip" > /dev/null 2>&1
+play_unseen mods --play 34.01075,-118.49794,315 --mod "$out/mods/a-event.zip" --mod plaza-contest \
+    --record "$out/mods.owrp" --frame-seconds 0.1 --frames 300 --script '150:e 170:1'
+said mods 'mods: a-event 1.0.0 is in use' 'mods: skate-plaza 1.0.0 is in use' \
+    'session: Mods in this world: .*A event.*Plaza contest' 'mods: a-event: the event hunt begins'
+target/debug/earth-server --replay "$out/mods.owrp" --tiles "$tiles" > "$out/server-mods-replay.log" \
+    2> "$out/server-mods-replay.err"
+echo "  $(tail -1 "$out/server-mods-replay.log")"
 
 step "living world: every timed scenario can be finished"
 ci/scenarios.sh "$out/scenarios"
