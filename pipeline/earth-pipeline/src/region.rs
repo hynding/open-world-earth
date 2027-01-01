@@ -249,6 +249,33 @@ impl FireStation {
     }
 }
 
+/// Steps from the deck of a pier down to the ground beside it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PierSteps {
+    /// Where they begin, on the deck, as longitude and latitude in degrees.
+    pub top: (f64, f64),
+    /// Where they come down, the same way.
+    pub foot: (f64, f64),
+}
+
+impl PierSteps {
+    /// Reads what follows the key `pier-steps`: the latitude and longitude of the top, then those
+    /// of the foot.
+    fn parse(rest: &str) -> Result<Self, String> {
+        let numbers: Option<Vec<f64>> = rest
+            .split_whitespace()
+            .map(|word| word.parse().ok().filter(|number: &f64| number.is_finite()))
+            .collect();
+        match numbers.as_deref() {
+            Some(&[top_north, top_east, foot_north, foot_east]) => Ok(Self {
+                top: (top_east, top_north),
+                foot: (foot_east, foot_north),
+            }),
+            _ => Err("pier-steps needs two places, each a latitude and a longitude".to_owned()),
+        }
+    }
+}
+
 /// What a region file says of the railways whose name has some words in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailRule {
@@ -353,6 +380,8 @@ pub struct Region {
     pub rails: Vec<RailRule>,
     /// Its fire stations, whose buildings get bays for their engines.
     pub fire_stations: Vec<FireStation>,
+    /// Where steps go down from piers.
+    pub pier_steps: Vec<PierSteps>,
 }
 
 /// Why a region file could not be read.
@@ -382,6 +411,7 @@ impl Region {
         let (mut styles, mut trees) = (Vec::new(), Vec::new());
         let (mut rails, mut rocks) = (Vec::new(), Vec::new());
         let mut fire_stations = Vec::new();
+        let mut pier_steps = Vec::new();
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
                 line: index + 1,
@@ -457,6 +487,9 @@ impl Region {
                     let station = FireStation::parse(rest);
                     fire_stations.push(station.map_err(|message| fail(&message))?);
                 }
+                "pier-steps" => {
+                    pier_steps.push(PierSteps::parse(rest).map_err(|message| fail(&message))?);
+                }
                 "cave" | "crag" | "tide-pools" | "sea-arch" | "sea-cave" | "rocks-by-trails" => {
                     let spec = RockSpec::parse(key, rest);
                     rocks.push(spec.map_err(|message| fail(&message))?);
@@ -490,6 +523,7 @@ impl Region {
             rocks,
             rails,
             fire_stations,
+            pier_steps,
         })
     }
 }
@@ -599,6 +633,15 @@ mod tests {
         for bad in ["fire-station 7", "fire-station x 34.1 -118.5"] {
             assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_region_says_where_steps_go_down_from_piers() {
+        let read = |line: &str| Region::parse(&format!("{line}\n{FILE}"));
+        let first = read("pier-steps 34.1 -118.5 34.2 -118.6").unwrap();
+        assert_eq!(first.pier_steps[0].top, (-118.5, 34.1));
+        assert_eq!(first.pier_steps[0].foot, (-118.6, 34.2));
+        assert_eq!(read("pier-steps 34.1 -118.5").unwrap_err().line, 1);
     }
 
     #[test]

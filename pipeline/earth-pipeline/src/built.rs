@@ -21,6 +21,7 @@ pub mod harbours;
 mod helipads;
 mod malls;
 mod medians;
+mod onto_piers;
 mod open_roofs;
 mod picnics;
 mod platforms;
@@ -1035,6 +1036,8 @@ pub struct City<'a> {
     /// What the region says of its railways.
     rails: Vec<crate::region::RailRule>,
     fire_stations: Vec<crate::region::FireStation>,
+    /// Where the region says that steps go down from piers.
+    pier_steps: Vec<crate::region::PierSteps>,
     trees: Vec<Tree>,
     /// Those along the streets.
     street_trees: Vec<Tree>,
@@ -1102,6 +1105,7 @@ impl<'a> City<'a> {
             trains: trams::Trams::default(),
             rails: Vec::new(),
             fire_stations: Vec::new(),
+            pier_steps: Vec::new(),
             trees: Vec::new(),
             street_trees: Vec::new(),
             medians: Vec::new(),
@@ -1589,7 +1593,7 @@ impl<'a> City<'a> {
                         *entry = (length, middle, rank);
                     }
                 }
-                let on_pier = self.on_pier(line.get(line.len() / 2).copied().unwrap_or((0.0, 0.0)));
+                let on_pier = self.lies_on_pier(&line);
                 // The pier is one deck, whatever stands on it.
                 let mut bridges = Vec::new();
                 for (from, to) in shares.iter().filter(|_| !on_pier) {
@@ -1656,6 +1660,7 @@ impl<'a> City<'a> {
         self.run_trams();
         self.run_trains();
         self.bridge_dips();
+        self.lead_onto_piers();
         self.raise_bridges();
         self.lay_boardwalks();
         self.lift_railways();
@@ -1805,11 +1810,13 @@ impl<'a> City<'a> {
         for way in &self.ways {
             for (index, pair) in way.points.windows(2).enumerate() {
                 let [a, b] = pair else { continue };
-                if way.on_pier || way.is_bridge(index) {
+                if way.is_bridge(index) {
                     continue;
                 }
                 for at in [a, b] {
-                    if ends.contains(&meeting(*at)) {
+                    if way.on_pier && ends.contains(&meeting(*at)) {
+                        grounded.insert(meeting(*at), f64::from(PIER_DECK_M));
+                    } else if ends.contains(&meeting(*at)) {
                         let height_m = f64::from(self.beside_m(way.width_m, *a, *b, *at));
                         let held = grounded.entry(meeting(*at)).or_insert(height_m);
                         *held = held.max(height_m);

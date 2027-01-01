@@ -360,6 +360,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             city.build_in(&region.styles);
             city.run_on(&region.rails);
             city.call_out_from(&region.fire_stations);
+            city.step_down_from_piers(&region.pier_steps);
             city.plant_with(&region.trees);
             city.lies_on_graded_ground();
             city.keep_clear_of(&waters);
@@ -539,6 +540,7 @@ fn city_of_roads<T>(
     let no_pictures = Mosaic::new(Vec::new());
     let mut city = City::new(region.bounds, ground, &no_pictures);
     city.run_on(&region.rails);
+    city.step_down_from_piers(&region.pier_steps);
     if is_graded {
         city.lies_on_graded_ground();
     }
