@@ -68,6 +68,8 @@ region of your own with `earth-pipeline new-region`: see `docs/new-region.md`.
 
 ## Running
 
+Building takes Rust, CMake and a C++ compiler: one of the three physics engines is C++.
+
 ```sh
 cargo run -p earth-client                        # a window on Santa Monica Bay
 cargo run -p earth-client -- --view globe        # start in space

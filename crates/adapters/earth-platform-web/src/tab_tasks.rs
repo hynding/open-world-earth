@@ -328,8 +328,12 @@ impl Shared {
         self.go_on_between();
     }
 
-    /// Runs the most urgent jobs until `turn_ms` have gone by since `began_ms`.
+    /// Runs the most urgent jobs until `turn_ms` have gone by since `began_ms`. Once the game
+    /// has started, it stops too when they would have gone by if the next step took as long as
+    /// the one before it: two long ones are not to come in one frame.
     fn run_for(&self, began_ms: f64, turn_ms: f64) {
+        let is_played = self.with_queue(|queue| queue.start == Start::Over);
+        let mut before_ms = began_ms;
         loop {
             // The queue is let go while a job runs.
             let Some(mut next) = self.with_queue(|queue| queue.waiting.pop()) else {
@@ -345,9 +349,13 @@ impl Shared {
                     }
                 }
             });
-            if (self.page.clock_ms)() - began_ms >= turn_ms {
+            let now_ms = (self.page.clock_ms)();
+            let next_ms = if is_played { now_ms - before_ms } else { 0.0 };
+            let gone_ms = now_ms - began_ms;
+            if gone_ms >= turn_ms || gone_ms + next_ms > turn_ms {
                 break;
             }
+            before_ms = now_ms;
         }
     }
 
@@ -535,6 +543,17 @@ mod tests {
         }
         pass(16.0);
         assert_eq!(names(tasks.poll()), [2]);
+    }
+
+    #[test]
+    fn two_long_steps_do_not_come_in_one_turn() {
+        let mut tasks = TabTasks::with_clock(now_ms);
+        for (name, takes_ms) in [(1, 0.5), (2, 2.0), (3, 2.0)] {
+            tasks.spawn(0.0, job(name, takes_ms));
+        }
+        assert_eq!(names(tasks.poll()), [1, 2]);
+        pass(16.0);
+        assert_eq!(names(tasks.poll()), [3]);
     }
 
     #[test]

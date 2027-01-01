@@ -153,4 +153,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [1361](1361-bark-is-worked-out-in-the-shader.md) | Bark is worked out in the shader |
 | [1362](1362-walls-throw-shadows-from-both-sides.md) | Walls and roofs throw shadows from both sides |
 | [1370](1370-car-parks-freeways-and-wild-land-are-furnished.md) | Car parks, gas stations, freeways and wild land are furnished, and scenes are set in parks |
+| [1410](1410-jolt-is-a-third-physics-engine.md) | Jolt, in C++, is a third physics engine for the desktop and the server, chosen by an option |
+| [1430](1430-shaders-are-put-together-beside-the-page.md) | Shaders are put together by the helpers of a page, not in its frames |
+| [1431](1431-two-long-steps-do-not-come-in-one-turn.md) | A turn of a page ends before a second long step |
 | [1540](1540-schools-hospitals-cemeteries-and-the-airport-are-furnished.md) | Schools, hospitals, cemeteries and the airport are furnished |
