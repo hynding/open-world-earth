@@ -927,7 +927,7 @@ world_as_ann() {
         --connect "$address" --name Ann --token 9031 --script "$2" > "$3" 2>&1 || true
 }
 serve_world "$out/world-first.log"
-world_as_ann 1100 "200:+w 200:+d 350:-w 350:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
+world_as_ann 1100 "200:+w 200:+d 325:-w 325:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
 kill -TERM "$serving"
 bans_say "$out/world-first.log" '^stopping'
 # A second request would end it at once, before it has saved.
@@ -2472,7 +2472,8 @@ if [ "$rode" != 'welcomed to "West" as Kay|play: now riding|welcomed to "East" a
 fi
 
 # Ivy walks to the first server's car, gets in and drives up the street
-# and over the edge. The car goes with her. A car may stand in her way:
+# and over the edge. The car goes with her. She is at its door from frame
+# 290 to 365, and stops in the middle of that. A car may stand in her way:
 # so she then backs off, pulls out to the left and goes on past it, which
 # takes her only further up the street when nothing did.
 ivy_drives='420:+w 600:-w 600:+space 650:-space'
@@ -2480,7 +2481,7 @@ ivy_passes='650:+s 800:-s 800:+space 850:-space 850:+w 880:+a 945:-a 965:+d 995:
 ivy_goes_on='1300:-space 1300:+w 1480:-w 1480:+space 1700:-space'
 timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
     --frames 2100 --connect "ws://127.0.0.1:$west_port" --name Ivy --token 9005 \
-    --script "200:+w 200:+d 350:-w 350:-d 370:e $ivy_drives $ivy_passes $ivy_goes_on" \
+    --script "200:+w 200:+d 325:-w 325:-d 370:e $ivy_drives $ivy_passes $ivy_goes_on" \
     > "$out/servers-Ivy.log" 2>&1 \
     || { echo "servers: the driving client failed; see $out/servers-Ivy.log" >&2; exit 1; }
 await_line "$out/servers-east.log" 'lobby: Ivy left' 60
