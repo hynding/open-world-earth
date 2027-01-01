@@ -10,9 +10,9 @@ use ow_runtime::play::check::{
     check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_death, check_deck,
     check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower, check_equipment,
     check_escalator, check_far_rescue, check_fares, check_felling, check_fence,
-    check_fence_by_hand, check_fetch, check_film, check_fire, check_fishing, check_fixtures,
-    check_flats, check_flats_together, check_flowers, check_followed_in, check_garage,
-    check_garden_wall, check_gas, check_gear, check_golf, check_groups, check_halls,
+    check_fence_by_hand, check_fetch, check_film, check_finds_together, check_fire, check_fishing,
+    check_fixtures, check_flats, check_flats_together, check_flowers, check_followed_in,
+    check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_groups, check_halls,
     check_handover, check_haul, check_haulout, check_heavy_helicopter, check_helicopter,
     check_hitch, check_home, check_horse, check_hurt, check_hydrant, check_ice_cream,
     check_indoors, check_jet, check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb,
@@ -460,6 +460,13 @@ fn two_players_ride_one_lift_to_floors_of_their_own() {
     let report = check_flats_together(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
     assert!(report.let_out_s > 3.5, "{report:?}");
     assert!(report.back_within_m < 2.0, "{report:?}");
+}
+
+#[test]
+fn two_players_share_a_tent_a_purse_and_a_question() {
+    let report = check_finds_together(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(report.lay_apart_m > 0.4, "{report:?}");
+    assert!(report.purse_cents > 0 && report.picked > 0, "{report:?}");
 }
 
 #[test]
