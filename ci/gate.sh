@@ -2001,7 +2001,7 @@ step "events: a wave caught and ridden at the beach"
 # there takes a swimmer out to where the first is not steep yet, so they
 # paddle in for the next. The frame is taken on the wave.
 play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 600 \
-    --script '95:+left 97:-left 100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
+    --script '95:+left 97:-left 100:+w 100:+shift 480:-w 480:-shift 481:+left 498:-left 500:+w'
 said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
 echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
 
