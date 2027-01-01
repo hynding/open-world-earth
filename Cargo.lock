@@ -3035,13 +3035,12 @@ dependencies = [
  "earth-net-webtransport",
  "earth-physics-avian",
  "earth-physics-rapier",
+ "earth-places",
  "earth-script-rhai",
  "earth-script-wasm",
  "earth-voice-opus",
- "ow-assembly",
  "ow-conformance",
  "ow-geo",
- "ow-math",
  "ow-mods",
  "ow-null",
  "ow-port-audio",
@@ -3063,7 +3062,6 @@ dependencies = [
  "ow-sky",
  "ow-sound",
  "ow-tile-store",
- "ow-traffic",
  "ow-viewer",
  "ow-weather",
  "ow-world",
@@ -3252,6 +3250,22 @@ dependencies = [
  "ow-terrain",
  "ow-viewer",
  "ow-world",
+]
+
+[[package]]
+name = "earth-places"
+version = "0.1.0"
+dependencies = [
+ "earth-landmarks",
+ "ow-agents",
+ "ow-assembly",
+ "ow-geo",
+ "ow-math",
+ "ow-runtime",
+ "ow-scenario",
+ "ow-sound",
+ "ow-traffic",
+ "ow-weather",
 ]
 
 [[package]]
@@ -5950,13 +5964,11 @@ dependencies = [
  "ow-nature",
  "ow-null",
  "ow-ocean",
- "ow-port-animation",
  "ow-port-audio",
  "ow-port-codec",
  "ow-port-dialogue",
  "ow-port-geodata",
  "ow-port-models",
- "ow-port-nav",
  "ow-port-net",
  "ow-port-physics",
  "ow-port-platform",

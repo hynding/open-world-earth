@@ -44,6 +44,7 @@ ow-mods = { git = "https://github.com/hynding/open-world", rev = "98c66251edb449
 ow-port-script = { git = "https://github.com/hynding/open-world", rev = "98c66251edb44959184437e6e65a7d1001b886a6" }
 ow-traffic = { git = "https://github.com/hynding/open-world", rev = "98c66251edb44959184437e6e65a7d1001b886a6" }
 ow-weather = { git = "https://github.com/hynding/open-world", rev = "98c66251edb44959184437e6e65a7d1001b886a6" }
+ow-agents = { git = "https://github.com/hynding/open-world", rev = "98c66251edb44959184437e6e65a7d1001b886a6" }
 ow-rules = { git = "https://github.com/hynding/open-world", rev = "98c66251edb44959184437e6e65a7d1001b886a6" }
 ow-viewer = { git = "https://github.com/hynding/open-world", rev = "98c66251edb44959184437e6e65a7d1001b886a6" }
 ow-session = { git = "https://github.com/hynding/open-world", rev = "98c66251edb44959184437e6e65a7d1001b886a6" }
@@ -76,6 +77,7 @@ earth-script-rhai = { path = "crates/adapters/earth-script-rhai" }
 earth-script-wasm = { path = "crates/adapters/earth-script-wasm" }
 earth-render-wgpu = { path = "crates/adapters/earth-render-wgpu" }
 earth-landmarks = { path = "crates/content/earth-landmarks" }
+earth-places = { path = "crates/content/earth-places" }
 earth-composition = { path = "crates/composition/earth-composition" }
 
 # Third-party libraries. Each is named by exactly one adapter crate.

@@ -111,16 +111,6 @@ fn transport() -> QuicTransportConfig {
     transport
 }
 
-fn check_size(bytes: &[u8]) -> Result<(), NetError> {
-    if bytes.len() > MAX_MESSAGE_BYTES {
-        return Err(NetError::MessageTooLarge {
-            bytes: bytes.len(),
-            limit: MAX_MESSAGE_BYTES,
-        });
-    }
-    Ok(())
-}
-
 /// The server's end: listens on an address and serves every client that
 /// connects.
 pub struct WtServer {
@@ -226,7 +216,7 @@ impl NetPort for WtServer {
     }
 
     fn send(&mut self, to: PeerId, delivery: Delivery, bytes: Vec<u8>) -> Result<(), NetError> {
-        check_size(&bytes)?;
+        NetError::check_size(&bytes, MAX_MESSAGE_BYTES)?;
         self.links
             .get(&to)
             .ok_or(NetError::UnknownPeer(to))?
@@ -234,7 +224,7 @@ impl NetPort for WtServer {
     }
 
     fn broadcast(&mut self, delivery: Delivery, bytes: Vec<u8>) -> Result<(), NetError> {
-        check_size(&bytes)?;
+        NetError::check_size(&bytes, MAX_MESSAGE_BYTES)?;
         for link in self.links.values() {
             // One client's trouble is not the others'; it shows as a
             // disconnection on the next poll.
@@ -374,7 +364,7 @@ impl NetPort for WtClient {
     }
 
     fn send(&mut self, to: PeerId, delivery: Delivery, bytes: Vec<u8>) -> Result<(), NetError> {
-        check_size(&bytes)?;
+        NetError::check_size(&bytes, MAX_MESSAGE_BYTES)?;
         match &self.state {
             State::Connected(link) if to == SERVER => link.send(delivery, bytes),
             _ => Err(NetError::UnknownPeer(to)),
@@ -382,7 +372,7 @@ impl NetPort for WtClient {
     }
 
     fn broadcast(&mut self, delivery: Delivery, bytes: Vec<u8>) -> Result<(), NetError> {
-        check_size(&bytes)?;
+        NetError::check_size(&bytes, MAX_MESSAGE_BYTES)?;
         match &self.state {
             State::Connected(link) => link.send(delivery, bytes),
             // Not connected, or not yet: there is nobody to tell.

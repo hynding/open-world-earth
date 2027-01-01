@@ -54,12 +54,7 @@ impl NetPort for WebTransportNet {
     }
 
     fn send(&mut self, to: PeerId, delivery: Delivery, bytes: Vec<u8>) -> Result<(), NetError> {
-        if bytes.len() > MAX_MESSAGE_BYTES {
-            return Err(NetError::MessageTooLarge {
-                bytes: bytes.len(),
-                limit: MAX_MESSAGE_BYTES,
-            });
-        }
+        NetError::check_size(&bytes, MAX_MESSAGE_BYTES)?;
         if to != SERVER || !lock(&self.shared).open {
             return Err(NetError::UnknownPeer(to));
         }
