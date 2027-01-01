@@ -50,6 +50,7 @@ ow-session = { git = "https://github.com/hynding/open-world", rev = "3ce1af92dbd
 ow-sound = { git = "https://github.com/hynding/open-world", rev = "3ce1af92dbdea20c7fbe5ebae17cd64bc322f0b9" }
 ow-port-voice = { git = "https://github.com/hynding/open-world", rev = "3ce1af92dbdea20c7fbe5ebae17cd64bc322f0b9" }
 ow-port-task = { git = "https://github.com/hynding/open-world", rev = "3ce1af92dbdea20c7fbe5ebae17cd64bc322f0b9" }
+ow-agents = { git = "https://github.com/hynding/open-world", rev = "f60610731ae64c9ab702f1a7d4e58930559604dd" }
 
 # Adapters in this workspace.
 earth-render-bevy = { path = "crates/adapters/earth-render-bevy" }
@@ -76,6 +77,7 @@ earth-script-rhai = { path = "crates/adapters/earth-script-rhai" }
 earth-script-wasm = { path = "crates/adapters/earth-script-wasm" }
 earth-render-wgpu = { path = "crates/adapters/earth-render-wgpu" }
 earth-landmarks = { path = "crates/content/earth-landmarks" }
+earth-places = { path = "crates/content/earth-places" }
 earth-composition = { path = "crates/composition/earth-composition" }
 
 # Third-party libraries. Each is named by exactly one adapter crate.
