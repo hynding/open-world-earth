@@ -1740,6 +1740,26 @@ play play-swing "on a swing" --play 34.028346,-118.500388,-135 --weather clear \
     --rule playground.used_share=1 --script '100:e 110:+w'
 said play-swing 'play: a player sat down on a swing' 'play: somebody is at the swings at '
 
+step "events: hand over hand along the bars"
+# The player takes hold of the bars of the playground by the beach and goes along them.
+play play-bars "on the bars" --play 34.0082745,-118.4941847,-63 --weather clear \
+    --frame-seconds 0.1 --frames 120 --rule time.fixed_hour=15 --script '100:e 104:+w'
+said play-bars 'play: a player took hold of the bars'
+
+step "events: down a manhole and along the storm drain"
+# The player lifts the cover they stand by, climbs down and walks on toward the next.
+play play-drain "in a storm drain" --play 34.0156479,-118.4942988,-43 --weather clear \
+    --frame-seconds 0.1 --frames 190 --rule time.fixed_hour=12 \
+    --rule traffic.parked_share=0 --script '100:e 150:+w'
+said play-drain 'play: a player climbed down into a storm drain at '
+
+step "events: a tent on the beach"
+# The player takes the tent out of the bag and puts it up.
+play play-tent "on foot" --play 34.0083045,-118.4955,40 --weather clear \
+    --frame-seconds 0.1 --frames 135 --rule time.fixed_hour=12 --carry tent \
+    --script '100:i 106:7 114:i'
+said play-tent 'play: a player pitched a tent'
+
 step "events: up a jacaranda"
 # The player jumps at the trunk, climbs to the first limb and sits down there.
 play play-treetop "up a tree" --play 34.028199,-118.5004311,0 --weather clear \
