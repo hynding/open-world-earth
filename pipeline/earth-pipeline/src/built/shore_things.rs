@@ -63,6 +63,11 @@ const BY_THE_PATH: Shares = &[
     (0.05, OutdoorKind::DuneGrass),
     (0.04, OutdoorKind::IcePlant),
     (0.03, OutdoorKind::SurferStatue),
+    (0.03, OutdoorKind::BeachWaySign),
+    (0.03, OutdoorKind::SagoPalm),
+    (0.03, OutdoorKind::ParadiseClump),
+    (0.02, OutdoorKind::SpunSugarCart),
+    (0.015, OutdoorKind::PhotoBooth),
     (0.02, OutdoorKind::DolphinStatue),
     (0.02, OutdoorKind::BeachTractor),
     (0.02, OutdoorKind::HangingRings),
@@ -150,7 +155,7 @@ fn pick(shares: Shares, share: f64) -> Option<OutdoorKind> {
 }
 
 /// How far a thing reaches from its middle, in metres.
-fn reach_m(kind: FittingKind) -> f64 {
+pub(super) fn reach_m(kind: FittingKind) -> f64 {
     let (long, deep, _) = kind.size_m();
     long.hypot(deep) * 0.5
 }
@@ -304,7 +309,7 @@ impl City<'_> {
         }
     }
 
-    fn stand(&mut self, kind: OutdoorKind, at: Plan, heading_rad: f64) {
+    pub(super) fn stand(&mut self, kind: OutdoorKind, at: Plan, heading_rad: f64) {
         let place = self.metric.position(at);
         self.standing.push(Standing {
             kind: FittingKind::Outdoor(kind),
@@ -313,7 +318,7 @@ impl City<'_> {
             heading_rad: Some(heading_rad),
         });
         self.summary.standing += 1;
-        self.summary.shore_things += 1;
+        self.summary.set_out += 1;
     }
 
     /// Whether all round a place there is land: no dock, no boat and no water of a harbour.
@@ -330,7 +335,10 @@ impl City<'_> {
     }
 
     /// What stands between these places already: its middle and how far it reaches, in metres.
-    fn taken_in(&self, ((west, east), (south, north)): (Plan, Plan)) -> Vec<(Plan, f64)> {
+    pub(super) fn taken_in(
+        &self,
+        ((west, east), (south, north)): (Plan, Plan),
+    ) -> Vec<(Plan, f64)> {
         let things = self.standing.iter().filter_map(|thing| {
             let at = (thing.point.longitude_deg, thing.point.latitude_deg);
             let at = self.metric.metres(at);
@@ -355,7 +363,7 @@ impl City<'_> {
         (east.hypot(north) < STEEPEST).then(|| f64::from(-east).atan2(f64::from(-north)))
     }
 
-    fn can_stand<'a>(
+    pub(super) fn can_stand<'a>(
         &self,
         there: &InTheWay,
         mut taken: impl Iterator<Item = &'a (Plan, f64)>,

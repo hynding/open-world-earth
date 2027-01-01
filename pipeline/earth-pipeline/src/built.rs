@@ -15,6 +15,7 @@ mod dips;
 mod flags;
 mod gardens;
 pub mod grading;
+mod ground_things;
 mod grounds;
 mod halls;
 pub mod harbours;
@@ -27,6 +28,7 @@ mod open_roofs;
 mod picnics;
 mod platforms;
 mod purposes;
+mod road_signs;
 pub mod rocks;
 mod roundabouts;
 mod shore_things;
@@ -998,8 +1000,10 @@ pub struct Summary {
     pub flagpoles: usize,
     /// How many picnic tables were put in the parks.
     pub picnic_tables: usize,
-    /// How many things were put on beaches and quays.
-    pub shore_things: usize,
+    /// How many things were put on beaches and quays, by sports grounds and where trails begin.
+    pub set_out: usize,
+    /// How many signs were put beside the roads.
+    pub road_signs: usize,
     /// Car parks and aprons.
     pub car_parks: usize,
     /// How many sports grounds, playgrounds and parts of golf courses there are.

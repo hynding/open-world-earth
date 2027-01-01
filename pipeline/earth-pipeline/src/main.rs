@@ -700,6 +700,9 @@ fn build_city(
     say("putting things on the beaches and the quays");
     city.add_beach_things(&land);
     city.add_quay_things(harbours);
+    say("putting things round the sports grounds and signs by the roads");
+    city.add_ground_things();
+    city.add_road_signs(&land_use);
     say("planting trees");
     city.plant_trees();
     city.finish();
@@ -737,7 +740,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, {} roundabouts, \
-         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches and quays, {} pieces of wall, fence and hedge ({} between gardens), \
+         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches, quays and by sports grounds and {} signs by the roads, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
         summary.buildings_in_source,
@@ -754,7 +757,8 @@ fn build_city(
         summary.crossing_gates,
         summary.platforms,
         summary.standing,
-        summary.shore_things,
+        summary.set_out,
+        summary.road_signs,
         summary.barriers,
         summary.garden_fences,
         summary.poles,

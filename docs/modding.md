@@ -337,6 +337,69 @@ picture does, and have their front away from the wall:
   `traffic-drum`, `tram-totem`, `trunk-guard`, `valet-stand`, `wall-fountain`,
   `warning-flags`, `water-barrier`, `water-hose-post`, `water-refill-post`,
   `wave-sculpture`, `way-pillar`, `wetsuit-rail`, `wind-spinner`
+- From the sixth library, by letter: `african-lilies`, `aloe-plant`,
+  `archery-target`, `azalea-bush`, `ball-scoreboard`, `ball-washer`,
+  `balloon-arch`, `bamboo-clump`, `banana-plant`, `barber-pole`,
+  `barrel-smoker`, `batting-backstop`, `bay-window`, `beach-way-sign`,
+  `bean-poles`, `bear-proof-bin`, `bends-sign`, `bike-pump-track`,
+  `bike-route-sign`, `birthday-table`, `blossom-tree`, `blue-fescue`,
+  `board-gate`, `bounce-castle`, `bread-stand`, `brick-chimney`,
+  `brick-mailbox`, `bubbling-cauldron`, `bump-ahead-sign`, `bus-bench`,
+  `butterfly-bush`, `camellia-bush`, `camp-grill`, `candy-canes`,
+  `carved-pumpkin`, `century-bloom`, `christmas-tree`, `climbing-dome`,
+  `climbing-roses`, `clipped-hedge`, `cloth-ghost`, `cone-topiary`,
+  `cooling-unit`, `corn-and-pumpkins`, `corn-rows`, `crawl-tunnel`,
+  `curb-mailbox`, `curb-ramp`, `cut-flower-stall`, `daffodils`, `dahlias`,
+  `dance-lights`, `dead-end-sign`, `deer-sign`, `disabled-parking-sign`,
+  `diving-board`, `dormer-window`, `double-street-lamp`, `dragon-tree`,
+  `drinks-tub`, `dry-stone-wall`, `egg-stand`, `elephant-ears`,
+  `fallen-log-seat`, `farm-tool-rack`, `farm-tractor`, `farm-windmill`,
+  `field-gate`, `field-goal-posts`, `fig-tree`, `fire-danger-board`,
+  `fireworks-rack`, `flag-bunting`, `flashing-beacon`, `floodlight-mast`,
+  `flowering-hedge`, `foxgloves`, `freeway-entrance-sign`, `front-steps`,
+  `fruit-stand`, `game-panel`, `garden-gazebo`, `gas-meter`, `gate-pillar`,
+  `geranium-bed`, `giant-spider`, `glass-tower`, `globe-street-lamp`,
+  `golden-poppies`, `grain-silo`, `grandstand`, `grape-vines`, `grind-rail`,
+  `ground-transformer`, `hanging-fern`, `hanging-shop-sign`, `hanging-tire`,
+  `hanukkah-lamp`, `haunted-sign`, `hay-rack`, `hay-wagon`, `heart-arch`,
+  `hedge-arch`, `herb-spiral`, `hibiscus-bush`, `high-jump`, `highway-shield`,
+  `hitching-rail`, `hollyhocks`, `home-battery`, `home-plate`, `honey-stand`,
+  `horse-wash-post`, `hospital-sign`, `ice-swan`, `iris-bed`, `iron-balcony`,
+  `iron-gate`, `iron-railing`, `ivy-wall`, `joshua-tree`, `keep-right-sign`,
+  `kicker-ramp`, `koi-pond`, `lantana-bush`, `large-dish-antenna`, `lemon-tree`,
+  `lettuce-rows`, `lights-ahead-sign`, `lion-dance-head`, `manhole-cover`,
+  `manure-cart`, `manzanita-bush`, `marigolds`, `market-canopy`, `market-scale`,
+  `milk-churns`, `milk-crate-planter`, `monkey-bars`, `mounting-block`,
+  `neon-open-sign`, `no-entry-sign`, `no-u-turn-sign`, `number-stone`,
+  `old-plow`, `oleander-bush`, `one-way-sign`, `outdoor-kitchen`,
+  `outdoor-shower`, `packed-tent-site`, `painted-eggs`, `paper-lantern-string`,
+  `paper-pinata`, `paradise-clump`, `parcel-drop-box`, `parking-place-sign`,
+  `party-lights`, `party-marquee`, `party-stage`, `path-light`, `phone-mast`,
+  `photo-booth`, `picket-fence`, `picket-gate`, `pile-of-gifts`,
+  `pipeline-marker`, `pitching-machine`, `planter-barrier`, `pool-pump`,
+  `pool-slide`, `porch-bench`, `porch-lantern-post`, `porch-roof`,
+  `potato-sack`, `potting-bench`, `power-pole`, `propane-tank`, `pumpkin-patch`,
+  `pumpkin-pile`, `putting-flag`, `quarter-pipe`, `rabbit-topiary`,
+  `raised-hen-house`, `red-carpet`, `red-maple`, `red-sleigh`,
+  `remembrance-altar`, `road-tubes`, `roof-aerial`, `roof-fan-box`,
+  `roof-skylight`, `roof-vent`, `roof-water-heater`, `roof-water-tank`,
+  `rope-pyramid`, `rosemary-bush`, `round-hay-bale`, `saddle-stand`,
+  `sage-brush`, `sago-palm`, `sand-digger`, `sand-net`, `satellite-dish`,
+  `school-sign`, `show-jump`, `skate-box`, `slippery-sign`, `snowman`,
+  `soccer-goal`, `solar-street-lamp`, `spanish-yucca`, `speed-hump`,
+  `speed-limit-sign`, `spinning-roundabout`, `spiral-slide`, `spiral-topiary`,
+  `spun-sugar-cart`, `staked-sapling`, `stall-front`, `standby-generator`,
+  `starting-blocks`, `steep-hill-sign`, `stepping-stones`, `strawberry-tower`,
+  `street-cleaning-sign`, `street-drain`, `street-name-sign`, `striped-awning`,
+  `team-shelter`, `telephone-cabinet`, `tennis-net`, `timber-steps`,
+  `tomato-plants`, `toy-gravestones`, `toy-soldier`, `track-hurdle`,
+  `traffic-light`, `trail-map-board`, `trail-toilet`, `tree-fern`, `tree-grate`,
+  `tree-house`, `turn-lanes-sign`, `umpire-chair`, `vegetable-stand`,
+  `velvet-rope-line`, `viewpoint-sign`, `walk-signal`, `walkers-ahead-sign`,
+  `wall-clock-sign`, `wall-flag`, `water-trough`, `water-valves`,
+  `weather-vane`, `welcome-plank`, `welcome-to-town`, `wheel-stop`,
+  `white-birch`, `window-box`, `window-cooler`, `wire-fence-panel`,
+  `wire-reindeer`, `wooden-shutters`, `wooden-stile`, `wrong-way-sign`
 
 The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
 
@@ -520,6 +583,37 @@ one carries is `hand-lantern` here.
 |  | Posts, bins and signs of the street | `hanging-baskets`, `banner-post`, `chained-posts`, `water-refill-post`, `sorting-bins`, `ash-post`, `mist-arch`, `corner-mirror`, `speed-display` |
 |  | More posts and signs | `crossing-button`, `valet-stand`, `hosts-stand`, `menu-case`, `patio-rail`, `cab-rank-sign`, `way-pillar`, `tram-totem`, `trunk-guard` |
 |  | For works in the road | `crowd-rail`, `water-barrier`, `road-plates`, `hole-guard`, `traffic-drum`, `detour-sign`, `roadworks-sign`, `road-light-trailer`, `cone-pile` |
+| Road signs and signals | Signs with a rule | `speed-limit-sign`, `no-entry-sign`, `one-way-sign`, `wrong-way-sign`, `no-u-turn-sign`, `keep-right-sign`, `turn-lanes-sign`, `street-cleaning-sign`, `disabled-parking-sign` |
+|  | Signs that warn | `walkers-ahead-sign`, `school-sign`, `bends-sign`, `steep-hill-sign`, `deer-sign`, `slippery-sign`, `dead-end-sign`, `bump-ahead-sign`, `lights-ahead-sign` |
+|  | Signs that show the way | `street-name-sign`, `parking-place-sign`, `hospital-sign`, `highway-shield`, `bike-route-sign`, `beach-way-sign`, `welcome-to-town`, `viewpoint-sign`, `freeway-entrance-sign` |
+|  | Lights and signals | `traffic-light`, `walk-signal`, `flashing-beacon`, `double-street-lamp`, `globe-street-lamp`, `path-light`, `solar-street-lamp`, `floodlight-mast` |
+|  | Set into the street | `speed-hump`, `wheel-stop`, `street-drain`, `manhole-cover`, `curb-ramp`, `tree-grate`, `bus-bench`, `road-tubes`, `planter-barrier` |
+|  | Wires, pipes and boxes | `power-pole`, `ground-transformer`, `telephone-cabinet`, `gas-meter`, `water-valves`, `phone-mast`, `large-dish-antenna`, `pipeline-marker` |
+| Trees, bushes and flowers | Flowering bushes | `hibiscus-bush`, `oleander-bush`, `azalea-bush`, `lantana-bush`, `camellia-bush`, `rosemary-bush`, `manzanita-bush`, `sage-brush`, `butterfly-bush` |
+|  | Small trees | `lemon-tree`, `fig-tree`, `banana-plant`, `joshua-tree`, `red-maple`, `white-birch`, `blossom-tree`, `staked-sapling`, `tree-fern` |
+|  | Large leaves and spikes | `bamboo-clump`, `blue-fescue`, `elephant-ears`, `paradise-clump`, `spanish-yucca`, `aloe-plant`, `dragon-tree`, `sago-palm`, `century-bloom` |
+|  | Beds of flowers | `iris-bed`, `african-lilies`, `golden-poppies`, `daffodils`, `marigolds`, `hollyhocks`, `geranium-bed`, `foxgloves`, `dahlias` |
+|  | Hedges and climbers | `clipped-hedge`, `flowering-hedge`, `ivy-wall`, `climbing-roses`, `hedge-arch`, `spiral-topiary`, `cone-topiary`, `rabbit-topiary`, `hanging-fern` |
+|  | Vegetables and fruit that grow | `tomato-plants`, `corn-rows`, `grape-vines`, `pumpkin-patch`, `lettuce-rows`, `herb-spiral`, `strawberry-tower`, `bean-poles`, `potato-sack` |
+| Outside a house and on its roof | Machines by a house | `cooling-unit`, `window-cooler`, `propane-tank`, `standby-generator`, `pool-pump`, `roof-water-heater`, `home-battery`, `satellite-dish`, `roof-vent` |
+|  | By the street and the door | `curb-mailbox`, `brick-mailbox`, `number-stone`, `porch-lantern-post`, `porch-bench`, `parcel-drop-box`, `milk-crate-planter`, `welcome-plank`, `wall-flag` |
+|  | Parts of a house | `striped-awning`, `window-box`, `iron-balcony`, `wooden-shutters`, `brick-chimney`, `dormer-window`, `front-steps`, `porch-roof`, `bay-window` |
+|  | On a roof or a shop front | `hanging-shop-sign`, `barber-pole`, `neon-open-sign`, `roof-water-tank`, `weather-vane`, `roof-aerial`, `roof-skylight`, `roof-fan-box`, `wall-clock-sign` |
+|  | Large things for a yard | `garden-gazebo`, `tree-house`, `pool-slide`, `diving-board`, `potting-bench`, `koi-pond`, `outdoor-kitchen`, `outdoor-shower`, `stepping-stones` |
+|  | Gates, walls and fences | `iron-gate`, `picket-gate`, `picket-fence`, `iron-railing`, `dry-stone-wall`, `gate-pillar`, `timber-steps`, `board-gate`, `wire-fence-panel` |
+| Sports grounds, playgrounds and trails | Ball games | `soccer-goal`, `field-goal-posts`, `tennis-net`, `umpire-chair`, `batting-backstop`, `home-plate`, `pitching-machine`, `grandstand` |
+|  | Sports, second part | `ball-scoreboard`, `team-shelter`, `putting-flag`, `ball-washer`, `archery-target`, `track-hurdle`, `high-jump`, `starting-blocks`, `sand-net` |
+|  | A skate park | `quarter-pipe`, `grind-rail`, `skate-box`, `kicker-ramp`, `bike-pump-track` |
+|  | A playground | `spiral-slide`, `rope-pyramid`, `spinning-roundabout`, `climbing-dome`, `crawl-tunnel`, `monkey-bars`, `hanging-tire`, `game-panel`, `sand-digger` |
+|  | Trails and camps | `trail-map-board`, `bear-proof-bin`, `trail-toilet`, `camp-grill`, `hitching-rail`, `fire-danger-board`, `wooden-stile`, `packed-tent-site`, `fallen-log-seat` |
+| Ranch, farm and market | A stable | `water-trough`, `hay-rack`, `saddle-stand`, `mounting-block`, `show-jump`, `round-hay-bale`, `stall-front`, `horse-wash-post`, `manure-cart` |
+|  | A farm | `farm-windmill`, `farm-tractor`, `hay-wagon`, `milk-churns`, `grain-silo`, `old-plow`, `field-gate`, `raised-hen-house`, `farm-tool-rack` |
+|  | A farmers market | `fruit-stand`, `vegetable-stand`, `cut-flower-stall`, `honey-stand`, `bread-stand`, `pumpkin-pile`, `market-scale`, `market-canopy`, `egg-stand` |
+| Parties and holidays | Winter holidays | `christmas-tree`, `pile-of-gifts`, `snowman`, `candy-canes`, `hanukkah-lamp`, `red-sleigh`, `wire-reindeer`, `toy-soldier` |
+|  | Autumn and scary things | `carved-pumpkin`, `cloth-ghost`, `toy-gravestones`, `bubbling-cauldron`, `giant-spider`, `corn-and-pumpkins`, `remembrance-altar`, `haunted-sign` |
+|  | Children's parties | `bounce-castle`, `party-marquee`, `balloon-arch`, `paper-pinata`, `birthday-table`, `photo-booth`, `party-lights`, `spun-sugar-cart` |
+|  | Feasts round the world | `lion-dance-head`, `paper-lantern-string`, `fireworks-rack`, `painted-eggs`, `heart-arch`, `flag-bunting` |
+|  | Big evenings | `party-stage`, `barrel-smoker`, `drinks-tub`, `glass-tower`, `ice-swan`, `velvet-rope-line`, `red-carpet`, `dance-lights` |
 
 ### What the map has
 
@@ -585,7 +679,42 @@ Those on beaches and quays, the carts, and more in parks and along streets are `
 `steel-road-plates`, `manhole-guard`, `traffic-drum`, `detour-sign`, `roadworks-sign`,
 `portable-traffic-light` and `pile-of-cones`.
 
-What stands on a floating dock is not one of these and cannot be taken away.
+Those in gardens, on farms, at stables and sports grounds, by trails and roads and on docks are
+`pedestrian-sign`, `school-sign`, `winding-road-sign`, `steep-hill-sign`, `deer-sign`,
+`slippery-road-sign`, `dead-end-sign`, `speed-bump-sign`, `traffic-light-ahead-sign`,
+`street-cleaning-sign`, `disabled-parking-sign`, `car-park-sign`, `hospital-sign`,
+`bike-route-sign`, `keep-right-sign`, `no-u-turn-sign`, `street-name-sign`, `sign-to-the-beach`,
+`viewpoint-sign`, `flashing-crossing-sign`, `lamp-with-globes`, `solar-street-lamp`,
+`path-light`, `bench-with-an-advertisement`, `planter-barrier`, `telephone-cabinet`,
+`transformer`, `pipeline-marker`, `water-valves`, `phone-mast`, `azalea`, `lantana`, `rosemary`,
+`sagebrush`, `blue-fescue`, `aloe`, `sago-palm`, `bed-of-irises`, `African-lilies`,
+`golden-poppies`, `bed-of-daffodils`, `bed-of-marigolds`, `bed-of-geraniums`, `bed-of-dahlias`,
+`bed-of-foxgloves`, `hibiscus`, `oleander`, `camellia`, `manzanita`, `butterfly-bush`,
+`elephant-ears`, `clump-of-birds-of-paradise`, `hollyhocks`, `bamboo`, `yucca`, `clipped-hedge`,
+`flowering-hedge`, `climbing-roses`, `hedge-arch`, `spiral-topiary`, `cone-topiary`,
+`rabbit-topiary`, `tomato-plants`, `grape-vines`, `bean-poles`, `pumpkin-patch`,
+`rows-of-lettuce`, `herb-spiral`, `strawberry-tower`, `cooling-unit`, `propane-tank`,
+`standby-generator`, `pool-pump`, `home-battery`, `mailbox-on-a-post`, `brick-mailbox`,
+`number-stone`, `garden-lantern`, `porch-bench`, `parcel-box`, `flowers-in-crates`,
+`welcome-board`, `gazebo`, `tree-house`, `potting-bench`, `koi-pond`, `outdoor-kitchen`,
+`outdoor-shower`, `raised-hen-house`, `barrel-smoker`, `tub-of-drinks`, `party-lights`,
+`birthday-table`, `bounce-castle`, `party-tent`, `balloon-arch`, `umpire-chair`, `bleachers`,
+`scoreboard`, `team-shelter`, `pitching-machine`, `golf-ball-washer`, `pair-of-hurdles`,
+`high-jump-mat`, `archery-target`, `grind-rail`, `jump-ramp`, `dirt-humps-for-bikes`,
+`spiral-slide`, `rope-pyramid`, `roundabout-for-children`, `climbing-dome`, `crawl-tunnel`,
+`monkey-bars`, `tire-swing`, `play-panel`, `sand-digger`, `trail-map`, `bear-proof-bin`,
+`trail-toilet`, `camp-grill`, `hitching-rail`, `fire-danger-board`, `pitched-tent`, `log-seat`,
+`water-trough`, `hay-rack`, `saddle-on-a-stand`, `mounting-block`, `show-jump`,
+`round-hay-bale`, `horse-wash`, `stable-cart`, `farm-windmill`, `farm-tractor`, `hay-wagon`,
+`milk-churns`, `grain-silo`, `old-plow`, `rack-of-farm-tools`, `fruit-stand`, `vegetable-stand`,
+`cut-flower-stall`, `honey-stand`, `bread-stand`, `pile-of-pumpkins`, `market-scale`,
+`market-tent`, `egg-stand`, `spun-sugar-cart`, `photo-booth`, `small-stage`, `rope-barrier`,
+`red-carpet`, `bunting`, `dock-box`, `dock-steps`, `hose-post`, `shore-power-post`,
+`life-ring-post`, `boat-fenders`, `dock-cart`, `crab-pot`, `fish-crates`, `heap-of-nets`,
+`coil-of-rope`, `fish-cleaning-table`, `bait-tank` and `dock-cleat`.
+
+What is put down on a floating dock this way goes up and down with the tide, as what stands
+there already does. A model of the library that is built there stays at the height it was given.
 
 | Line | What it puts down |
 | --- | --- |
