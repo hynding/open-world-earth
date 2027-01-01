@@ -976,20 +976,21 @@ mod tests {
         check_occasions, check_off_road, check_onlookers, check_orchard, check_paddleboard,
         check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets, check_phone,
         check_pile, check_play, check_playground, check_pool, check_poor_lines, check_power_pole,
-        check_pursuit, check_quake, check_race, check_ragdoll, check_railway, check_refresh,
-        check_refuel, check_rejoin, check_rescue, check_rescuers, check_rewind, check_riders,
-        check_rides_together, check_rip, check_roadside, check_rope_crew, check_rough_street,
-        check_round, check_roundabout, check_sail, check_sandcastle, check_scooter, check_seaplane,
-        check_search, check_session, check_shared, check_shove, check_skateboard, check_skunks,
-        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
-        check_sport, check_stands, check_station_bays, check_stations, check_street_things,
-        check_strike, check_struck_neighbour, check_stuck, check_stuck_lift, check_sub, check_surf,
-        check_surge, check_surprises, check_swim_lead, check_theft, check_thicket, check_tide,
-        check_together, check_tow, check_tow_in, check_town, check_train, check_tram,
-        check_tram_driver, check_tram_riders, check_treetops, check_truck, check_tunnel,
-        check_turnover, check_visits, check_voice, check_voice_across, check_volley, check_walls,
-        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
-        check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
+        check_pursuit, check_quake, check_race, check_ragdoll, check_railway, check_rebuilding,
+        check_refresh, check_refuel, check_rejoin, check_rescue, check_rescuers, check_rewind,
+        check_riders, check_rides_together, check_rip, check_roadside, check_rope_crew,
+        check_rough_street, check_round, check_roundabout, check_sail, check_sandcastle,
+        check_scooter, check_seaplane, check_search, check_session, check_shared, check_shove,
+        check_skateboard, check_skunks, check_slide, check_snakes, check_solid, check_sound,
+        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_station_bays,
+        check_stations, check_street_things, check_strike, check_struck_neighbour, check_stuck,
+        check_stuck_lift, check_sub, check_surf, check_surge, check_surprises, check_swim_lead,
+        check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in,
+        check_town, check_train, check_tram, check_tram_driver, check_tram_riders, check_treetops,
+        check_truck, check_tunnel, check_turnover, check_visits, check_voice, check_voice_across,
+        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
+        check_window_shot, check_windsurfer, check_wishes, check_works, check_yard_sale,
+        check_yards,
     };
 
     #[test]
@@ -1210,6 +1211,11 @@ mod tests {
     #[test]
     fn shops_come_and_go_and_festivals_are_held() {
         check_turnover(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn houses_are_taken_down_and_built_anew() {
+        check_rebuilding(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]

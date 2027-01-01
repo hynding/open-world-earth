@@ -1649,6 +1649,21 @@ play play-festival "on foot" --play 34.01620,-118.49668,315 --weather clear \
     --rule economy.starter_gear=0
 said play-festival 'play: the Lantern Festival is held under [1-9][0-9]* garlands at '
 
+step "events: a guess at the Harvest Festival"
+# The player steps up to the booth where pumpkins are weighed by eye and says a number.
+play_unseen play-guess --play 34.016417,-118.496921,44 --weather clear \
+    --frame-seconds 0.1 --frames 190 --time 2025-02-22T21:30Z \
+    --rule festival.every_day=4 --script '160:e 170:1'
+said play-guess 'play: at the Harvest Festival a guessing game is played at ' \
+    'play: a player guessed \(right\|wrong\) at a festival'
+
+step "events: houses that are being built"
+# Every house that can be is a timber frame, and people are at work in them.
+play_unseen play-building --play 34.038766,-118.489986,315 --weather clear \
+    --frame-seconds 0.1 --frames 150 --time 2027-01-05T19:00Z \
+    --rule rebuild.everywhere=4
+said play-building 'play: [1-9] are at work on a house (Framed) at '
+
 step "events: somebody leaves their house"
 # In the morning somebody comes out of the front door before the player, and down the path.
 play play-leaves-home "on foot" --play 34.032435,-118.497395,218 --weather clear \
