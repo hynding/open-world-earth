@@ -6019,6 +6019,7 @@ source = "git+https://github.com/hynding/open-world?rev=4b8c428e56d0a09d2eb29c7c
 dependencies = [
  "ow-games",
  "ow-rules",
+ "ow-weather",
 ]
 
 [[package]]

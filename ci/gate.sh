@@ -898,7 +898,7 @@ stop_serving
 grep -q 'Ann shares the challenge' "$out/shared-first.log" && grep -q '^shared 1 ' "$shared" \
     || { echo "challenges: Ann's was not shared and kept" >&2; exit 1; }
 serve_challenges "$out/shared-second.log"
-share_as Bo 9023 1500 '200:u 220:2 260:1 300:1 380:+w 1100:-w'
+share_as Bo 9023 1500 '200:u 220:4 260:1 300:1 380:+w 1100:-w'
 stop_serving
 trap - EXIT
 grep -q 'Bo has the best time on "My challenge"' "$out/shared-second.log" && grep -q '^best .* Bo$' "$shared" \
@@ -1246,10 +1246,25 @@ grep -q 'challenges: You can share it now' "$out/challenge-maker.log" \
     && grep -q 'challenges: my-challenge.scenario is in ' "$out/challenge-maker.log" \
     && [ -s "$out/passed-on/my-challenge.scenario" ] ||
     { echo "a player could not make a challenge and share it" >&2; exit 1; }
-passing taker 260 '40:u 42:2 50:u 52:2 54:1 56:1 70:+w 220:-w'
-grep -q 'challenges: My challenge is with your challenges' "$out/challenge-taker.log" \
+passing taker 260 '40:u 42:4 50:u 52:4 54:1 56:1 70:+w 220:-w'
+grep -q 'challenges: My challenge is with yours' "$out/challenge-taker.log" \
     && grep -q 'a player finished "My challenge"' "$out/challenge-taker.log" ||
     { echo "a player could not take a challenge in and finish it" >&2; exit 1; }
+
+step "living world: a player makes a mission and passes it on as a file"
+# Ann is put down by the beach path, asks for a parcel further along it, and it rains after a
+# while. The player tries it, comes to its end, which makes it theirs to share, and a second
+# player, with nothing kept, takes the file in and comes to its end too.
+rm -rf "$out/teller" "$out/listener" "$out/passed-on"
+passing teller 445 '40:+w 70:-w 78:u 81:2 84:1 87:1 90:1 93:1 96:a 97:n 98:n 100:enter 104:0 107:u 110:+w 150:-w 158:u 161:2 164:3 167:1 170:2 173:0 176:3 179:1 182:1 185:0 188:0 191:3 194:1 197:3 200:1 203:7 206:1 209:1 212:2 215:2 218:2 221:2 224:0 227:0 230:0 233:5 248:e 254:1 260:+d 271:-d 276:+w 319:-w 322:+a 333:-a 340:e 346:+s 389:-s 394:e 400:1 413:u 416:6 419:3 422:1'
+grep -q 'challenges: You came to its end. You can share it now' "$out/challenge-teller.log" \
+    && grep -q '^do weather rain$' "$out/passed-on/my-mission.scenario" ||
+    { echo "a player could not make a mission and share it" >&2; exit 1; }
+passing listener 259 '40:u 43:4 50:u 53:4 56:1 59:1 74:e 80:1 86:+d 97:-d 102:+w 145:-w 148:+a 159:-a 166:e 172:+s 215:-s 220:e 226:1'
+grep -q 'challenges: My mission is with yours' "$out/challenge-listener.log" \
+    && grep -q 'the weather turns at .*: rain' "$out/challenge-listener.log" \
+    && grep -q 'a player finished the mission "My mission": e1' "$out/challenge-listener.log" ||
+    { echo "a player could not take a mission in and finish it" >&2; exit 1; }
 
 step "living world: a player builds a place and passes it on as a file"
 # The player puts a house and somebody who dances down on the beach at the camera they build

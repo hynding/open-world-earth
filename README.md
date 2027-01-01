@@ -185,10 +185,10 @@ what it is about. What you answer and what you do decide how it ends.
 The phone (N) has them under `8 Jobs`, shows the way to each, and lets you give
 one up. `--scenario NAME` starts beside one. `earth-server --attempt NAME
 --ending ENDING` has the automatic player go to one of its endings. A mission is
-a text file: those in `missions/` show all there is to it, and
-`--scenario-file FILE` plays one of your own.
+a text file: [docs/missions.md](docs/missions.md) tells how to make one in the
+game or by hand, and `--scenario-file FILE` plays one of your own.
 
-To make a challenge of your own, open Challenges with U (or from the menu) and
+To make a challenge of your own, open "Challenges and missions" with U (or from the menu) and
 choose "Make a challenge from here". Go to where it is to begin and put the
 start line there, then do the same at each place to reach. Vehicle, size of the
 places, medals and name are in the same list. "Try it" takes you to its start;
@@ -196,6 +196,11 @@ once you have finished it yourself it can be shared, with everybody on a server
 or as a file. The desktop client puts such files into the folder `challenges`
 (`--challenges FOLDER`) and takes in those it finds there; a browser downloads them and asks for them.
 A server keeps what players share with `--challenges FILE`.
+
+"Make a mission from here", in the same list, tells a story instead: people with something to
+say, answers that lead to different scenes, weather and events by the clock, and several
+endings. "Make a mission of what you do from now on" notes where you go, what you drive, whom
+you talk to and what the weather does while you play, and makes the scenes of it.
 
 ### With friends
 

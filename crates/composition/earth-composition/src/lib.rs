@@ -914,6 +914,31 @@ mod tests {
     }
 
     #[test]
+    fn the_mission_in_the_guide_can_be_passed_on() {
+        use ow_scenario::{Happening, Scenario};
+        let guide = include_str!("../../../../docs/missions.md");
+        let text = guide.split("```text\n").nth(1).unwrap();
+        let text = text.split("```").next().unwrap();
+        let scenario = Scenario::from_player(text).unwrap();
+        assert_eq!(
+            Scenario::from_player(&scenario.to_text()).unwrap(),
+            scenario
+        );
+        for kind in Happening::ALL {
+            assert!(guide.contains(&format!("`{}`", kind.word())), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_player_plays_a_mission_of_their_own_on_both_engines() {
+        use ow_runtime::play::check::{check_made_mission, check_made_together};
+        check_made_mission(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_made_mission(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        check_made_together(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_made_together(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
     fn places_are_put_up_while_people_play_on_both_engines() {
         use ow_runtime::play::check::{check_built, check_built_together};
         check_built(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
