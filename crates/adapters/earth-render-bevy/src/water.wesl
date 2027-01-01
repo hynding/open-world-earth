@@ -60,6 +60,15 @@ const BREAKS_LONG_M: f32 = 38.0;
 const GUSTS_LONG_M: f32 = 140.0;
 const GUSTS: vec2<f32> = vec2<f32>(0.15, 1.55);
 const HELD_TURNS: f32 = 0.8;
+// Straight crests that cross make a lattice, and the sun glints in it as in a grid. So each
+// train is bent a little here and there, no two alike: how long the bends are in metres, large
+// ones and small ones, and by how many turns from end to end.
+const BENDS_LONG_M: vec2<f32> = vec2<f32>(9.0, 2.6);
+const BENDS_TURNS: vec2<f32> = vec2<f32>(1.1, 0.7);
+// The same of the finest waves, and how much of their steepness comes and goes with it.
+const FINE_BENDS_LONG_M: f32 = 0.42;
+const FINE_BENDS_TURNS: f32 = 1.5;
+const FINE_COMES: f32 = 1.7;
 // How large the large bubbles are, as in water.rs, in metres.
 const BUBBLE_M: f32 = 1.25;
 // The white edge of the water on the sand, in metres of depth.
@@ -308,19 +317,28 @@ fn ripple(
     // without it their crests run on for kilometres, as straight as a comb.
     var gust = 1.0;
     var held = 0.0;
+    var bends = vec2<f32>(0.0);
     if waves.foam.z > 0.0 {
         let wide = max(round(waves.bubbles.xy * BUBBLE_M / GUSTS_LONG_M), vec2<f32>(1.0));
         let patch_large = patches(uv * wide, wide);
         let patch_small = patches(uv * wide * 3.0 + 0.5, wide * 3.0);
         gust = mix(GUSTS.x, GUSTS.y, 0.5 * (patch_large + patch_small));
         held = HELD_TURNS * (patch_large + 0.4 * patch_small);
+        let bent = max(round(waves.bubbles.xyxy * BUBBLE_M / BENDS_LONG_M.xxyy), vec4<f32>(1.0));
+        bends = BENDS_TURNS
+            * (vec2<f32>(patches(uv * bent.xy, bent.xy), patches(uv * bent.zw, bent.zw)) - 0.5);
     }
     // Where each train is, in turns, for those after it to follow.
     var at: array<f32, 8>;
     var seen: array<f32, 8>;
     for (var index = 0u; index < TRAINS; index++) {
         let train = waves.ripples[index];
-        at[index] = fract(dot(train.xy, uv) + turned(train.w, index) + held);
+        // The long ones by the large bends, the short ones by the small ones too.
+        let way = vec2<f32>(
+            1.0 - 2.0 * f32(index % 2u),
+            (f32((index * 2u) % 3u) - 1.0) * f32(index) / f32(TRAINS - 1u),
+        );
+        at[index] = fract(dot(train.xy, uv) + turned(train.w, index) + held + dot(bends, way));
         let covered = max(abs(dot(train.xy, uv_across)), abs(dot(train.xy, uv_down)));
         seen[index] = 1.0 - smoothstep(LOST_FROM, LOST_BY, covered);
         var turns = at[index];
@@ -334,12 +352,20 @@ fn ripple(
     }
     // The finest of all, which only show close by. They are whole numbers of the shortest
     // trains, so they join over the edges of tiles as those do.
+    // What bends them, where the sea is near enough for them to be seen.
+    var fine = vec2<f32>(0.5);
+    if waves.foam.z > 0.0 && seen[TRAINS - 1u] > 0.5 {
+        let wide = max(round(waves.bubbles.xy * BUBBLE_M / FINE_BENDS_LONG_M), vec2<f32>(1.0));
+        fine = vec2<f32>(patches(uv * wide, wide), patches(uv * wide + 7.5, wide));
+    }
     for (var index = TRAINS - FINEST; index < TRAINS; index++) {
         let train = waves.ripples[index];
         let across = waves.ripples[index - 1u];
-        let turns = FINER * at[index] - at[index - 1u];
+        let own = mix(fine.x, fine.y, 0.5 * f32(index + FINEST - TRAINS));
+        let turns = FINER * at[index] - at[index - 1u] + FINE_BENDS_TURNS * (own - 0.5);
         let bent = turns + 2.0 * BENT_TURNS * sin(at[index - FOLLOWS] * TURN);
-        out = with_wave(out, FINER * train.xy - across.xy, bent, train.z * FINEST_SHARE, grows);
+        let steepness = train.z * FINEST_SHARE * (1.0 + FINE_COMES * (0.5 - own));
+        out = with_wave(out, FINER * train.xy - across.xy, bent, steepness, grows);
     }
     if waves.foam.z > 0.0 {
         out.foam = foam_of(at, seen, uv, deep);
