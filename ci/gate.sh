@@ -2081,6 +2081,13 @@ if ! awk -v l="$lit" -v d="$dark" 'BEGIN { exit !(l > d * 1.3) }'; then
     exit 1
 fi
 echo "  brightness $lit with the lights on, $dark in the power cut"
+
+step "events: a dark quarter beside one with its lights on"
+# The quarter ends 25 m ahead: its houses are dark, and those behind them lit.
+play play-quarter-dark "on foot" --play 34.039500,-118.498261,255 --frame-seconds 0.2 \
+    --frames 75 --time 2024-02-06T04:30Z --weather clear \
+    --scenario-file scenarios/what-if-dark-quarter.scenario
+said play-quarter-dark 'play: Power fails in a quarter'
 fi
 
 if wanted together; then
