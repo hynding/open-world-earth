@@ -4,8 +4,8 @@
 //! so. It is decoded a packet at a time, and given up once more has come out
 //! than was allowed.
 
+use crate::loaded::{Recorded, Samples};
 use kira::Frame;
-use kira::sound::static_sound::{StaticSoundData, StaticSoundSettings};
 use ow_port_audio::AudioError;
 use std::io::Cursor;
 use symphonia::core::codecs::CodecParameters;
@@ -22,7 +22,7 @@ fn malformed(why: impl ToString) -> AudioError {
 }
 
 /// Decodes a sound that goes on for no longer than `most_s` seconds.
-pub(crate) fn decode(bytes: &[u8], most_s: f64) -> Result<StaticSoundData, AudioError> {
+pub(crate) fn decode(bytes: &[u8], most_s: f64) -> Result<Recorded, AudioError> {
     let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
     let mut reader = symphonia::default::get_probe()
         .probe(
@@ -81,11 +81,14 @@ pub(crate) fn decode(bytes: &[u8], most_s: f64) -> Result<StaticSoundData, Audio
     if frames.is_empty() {
         return Err(malformed("there is nothing to hear in it"));
     }
-    Ok(StaticSoundData {
-        sample_rate: rate_hz,
-        frames: frames.into(),
-        settings: StaticSoundSettings::default(),
-        slice: None,
+    let is_one = frames.iter().all(|it| it.left == it.right);
+    Ok(Recorded {
+        rate_hz,
+        samples: if is_one {
+            Samples::Middle(frames.iter().map(|it| it.left).collect())
+        } else {
+            Samples::Sides(frames.into())
+        },
     })
 }
 
@@ -100,9 +103,12 @@ mod tests {
     #[test]
     fn an_ogg_file_is_decoded_no_further_than_it_may_go() {
         let tone = decode(TONE, 1.0).unwrap();
-        assert_eq!(tone.sample_rate, 16_000);
-        assert!((7_900..=8_200).contains(&tone.frames.len()));
-        let loudest = (tone.frames.iter()).fold(0.0, |most: f32, it| most.max(it.left.abs()));
+        assert_eq!(tone.rate_hz, 16_000);
+        assert!((7_900..=8_200).contains(&tone.samples.len()));
+        let Samples::Middle(samples) = &tone.samples else {
+            panic!("it is the same on both sides");
+        };
+        let loudest = (samples.iter()).fold(0.0, |most: f32, it| most.max(it.abs()));
         assert!(loudest > 0.05, "{loudest}");
         assert!(matches!(decode(TONE, 0.3), Err(AudioError::TooLong)));
         assert!(matches!(decode(TONE, f64::NAN), Err(AudioError::TooLong)));
@@ -121,7 +127,11 @@ mod tests {
                 bad.truncate(rng.index(bad.len()));
             }
             if let Ok(sound) = decode(&bad, 1.0) {
-                assert!(sound.frames.iter().all(|it| it.left.is_finite()));
+                assert!(match &sound.samples {
+                    Samples::Middle(samples) => samples.iter().all(|it| it.is_finite()),
+                    Samples::Sides(samples) =>
+                        samples.iter().all(|it| (it.left + it.right).is_finite()),
+                });
             }
         }
     }
