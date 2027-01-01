@@ -145,3 +145,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1310](1310-fs4-says-how-much-room-a-disk-has.md) | `fs4` says how much room a disk has |
 | [1340](1340-the-town-is-as-a-laser-measured-it.md) | Buildings, roofs and trees are as a laser measured them in autumn 2023 |
 | [1341](1341-a-build-fails-when-too-much-is-guessed.md) | A build is compared with the real place, and fails when too much is guessed or out |
+| [1460](1460-the-sea-floor-is-as-it-was-measured.md) | The floor of the sea is as it was measured, from the coastal model of the USGS |
+| [1461](1461-heights-are-named-by-their-day.md) | Files of heights are named by their day, from before the fire; downtown is as a laser measured it |

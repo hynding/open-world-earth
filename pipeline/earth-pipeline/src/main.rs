@@ -29,7 +29,8 @@ use earth_pipeline::manifest;
 use earth_pipeline::new_region::{self, Online, Talk, Wanted};
 use earth_pipeline::plan::{FINEST_LEVEL, detailed_area, plan, tiles_of};
 use earth_pipeline::region::Region;
-use earth_pipeline::seafloor::SeaFloor;
+use earth_pipeline::seafloor::{SeaFloor, WithFloor};
+use earth_pipeline::sources::coned::{self, MeasuredFloor};
 use earth_pipeline::sources::copernicus;
 use earth_pipeline::sources::land_cover::{self, LandCover};
 use earth_pipeline::sources::lidar;
@@ -44,6 +45,7 @@ use earth_pipeline::treetops::treetops;
 use earth_pipeline::validate::validate;
 use earth_pipeline::world;
 use ow_built::BuiltTile;
+use ow_geo::{GeoRect, TileId};
 use ow_viewer::Atlas;
 use ow_world::TilesetIndex;
 use std::collections::HashMap;
@@ -112,6 +114,7 @@ struct Chosen {
     elevation_tiles: Vec<String>,
     scene_paths: Vec<String>,
     records: Vec<SourceRecord>,
+    sea_floor: Option<coned::Chosen>,
     survey: Option<lidar::Chosen>,
     overture: Option<Overture>,
     natural_earth: Option<NaturalEarth>,
@@ -167,6 +170,17 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             .map(|(scene_path, date)| sentinel2::record(scene_path, date, cache)),
     );
     records.push(terrarium::record());
+    let sea_floor = match &region.sea_floor {
+        None => None,
+        Some(source) if source.kind != coned::KIND => {
+            return Err(format!("sea floor source {} is not supported", source.kind));
+        }
+        Some(source) => {
+            let sea_floor = coned::Chosen::parse(&source.arguments)?;
+            records.push(sea_floor.record());
+            Some(sea_floor)
+        }
+    };
     let survey = match &region.survey {
         None => None,
         Some(source) if source.kind != "usgs-lidar" => {
@@ -233,6 +247,7 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             .map(|(scene_path, _)| scene_path)
             .collect(),
         records,
+        sea_floor,
         survey,
         overture,
         natural_earth,
@@ -376,14 +391,9 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     }
     // The city is built and let go before the ground's own sources are
     // loaded, because a large region's would not fit in memory together.
-    let harbours = match &chosen.overture {
-        Some(overture) => Harbours::of(&overture.rows(
-            collections::WATER,
-            &area_of(&region),
-            &["geometry", "source_tags"],
-        )?),
-        None => Harbours::default(),
-    };
+    let harbours = harbours_of(&region, &chosen)?;
+    say("measuring the sea");
+    let sea_floor = measure_sea(&chosen, harbours.clone(), &cache, &detailed_area)?;
     let mut found = Vec::new();
     let built_summary = match (&chosen.overture, only) {
         (Some(overture), None | Some("built")) => {
@@ -419,10 +429,15 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
                 &overture.record().attribution,
                 &out,
             )?;
-            found = limits::guessed(&summary);
+            found = limits::guessed(&summary, sea_floor.modelled_share());
             if let Some(survey) = &survey {
                 say("comparing the town with what was measured");
-                let (compared, _) = compare(&finest_tiles(&out)?, survey, &elevation, &scene);
+                let bed = WithFloor {
+                    land: &elevation,
+                    sea: &sea_floor,
+                };
+                let (compared, _) =
+                    compare(&finest_tiles(&out)?, survey, (&elevation, &bed), &scene);
                 compared.lines().iter().for_each(|line| say(line));
                 found.extend(limits::out(&compared));
             }
@@ -448,10 +463,6 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     say("loading imagery");
     let scene = load_scenes(&chosen.scene_paths, &cache, Scene::load)?;
-    say("measuring the sea");
-    let sea_floor = SeaFloor::new(&detailed_area, harbours, |latitude, longitude| {
-        elevation.sample(latitude, longitude)
-    });
     let land_cover = match &chosen.natural_earth {
         Some(natural_earth) if chosen.has_land_cover => {
             say("colouring the land of the world");
@@ -561,6 +572,37 @@ fn within_limits(region: &Region, found: &[Found]) -> Result<(), String> {
         "too much is guessed, or is not as the real place is:\n  {}",
         broken.join("\n  ")
     ))
+}
+
+/// The water of the region's harbours.
+fn harbours_of(region: &Region, chosen: &Chosen) -> Result<Harbours, String> {
+    let Some(overture) = &chosen.overture else {
+        return Ok(Harbours::default());
+    };
+    let columns = ["geometry", "source_tags"];
+    let rows = overture.rows(collections::WATER, &area_of(region), &columns)?;
+    Ok(Harbours::of(&rows))
+}
+
+/// Finds the sea inside `area`, and its floor.
+fn measure_sea(
+    chosen: &Chosen,
+    harbours: Harbours,
+    cache: &Path,
+    area: &GeoRect,
+) -> Result<SeaFloor, String> {
+    let elevation =
+        Elevation::load(&chosen.elevation_tiles, cache, area).map_err(|error| error.to_string())?;
+    let load = |it: &coned::Chosen| it.load(area, cache);
+    let measured: Option<MeasuredFloor> = chosen.sea_floor.as_ref().map(load).transpose()?;
+    let floor = SeaFloor::new(area, harbours, measured, |latitude, longitude| {
+        elevation.sample(latitude, longitude)
+    });
+    say(&format!(
+        "the floor under {:.1} in 100 of the sea is modelled",
+        floor.modelled_share() * 100.0
+    ));
+    Ok(floor)
 }
 
 /// Loads the region's survey, if it has one. The first time it takes some minutes.
@@ -1051,13 +1093,19 @@ fn compare_tiles(options: &HashMap<String, String>) -> Result<(), String> {
     let chosen = choose_sources(&region, &cache)?;
     let survey = load_survey(&region, chosen.survey.as_ref(), &cache)?;
     let survey = survey.ok_or("the region file names no survey")?;
-    let ground = Elevation::load(&chosen.elevation_tiles, &cache, &region.bounds)
+    let elevation = Elevation::load(&chosen.elevation_tiles, &cache, &region.bounds)
         .map_err(|error| error.to_string())?;
+    let harbours = harbours_of(&region, &chosen)?;
+    let sea_floor = measure_sea(&chosen, harbours, &cache, &region.bounds)?;
+    let bed = WithFloor {
+        land: &elevation,
+        sea: &sea_floor,
+    };
     let scene = load_scenes(&chosen.scene_paths, &cache, |path| {
         Scene::load_part(path, &region.bounds)
     })?;
     let tiles = finest_tiles(&out)?;
-    let (comparison, findings) = compare(&tiles, &survey, &ground, &scene);
+    let (comparison, findings) = compare(&tiles, &survey, (&elevation, &bed), &scene);
     comparison.lines().iter().for_each(|line| say(line));
     if let Some(area) = options.get("around") {
         let [west, south, east, north] = numbers(area, "around", 4)?[..] else {
@@ -1066,7 +1114,7 @@ fn compare_tiles(options: &HashMap<String, String>) -> Result<(), String> {
         let picture = compare::picture(
             &tiles,
             &survey,
-            &ground,
+            &elevation,
             &findings,
             [west, south, east, north],
         );

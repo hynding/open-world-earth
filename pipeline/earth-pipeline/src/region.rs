@@ -362,6 +362,9 @@ pub struct Region {
     pub elevation: SourceSpec,
     /// Ground colour for the region.
     pub imagery: Vec<SourceSpec>,
+    /// The floor of the sea as it was measured. A region without this line has one that is
+    /// modelled from how far the shore is.
+    pub sea_floor: Option<SourceSpec>,
     /// What stands on the ground, as it was measured from the air. A region without this line
     /// guesses the heights and roofs that its map does not have, and is compared with nothing.
     pub survey: Option<SourceSpec>,
@@ -427,6 +430,7 @@ impl Region {
         let (mut elevation, mut imagery, mut global_elevation, mut built) =
             (None, Vec::new(), None, None);
         let (mut world, mut land_cover, mut survey) = (None, None, None);
+        let mut sea_floor = None;
         let (mut styles, mut trees) = (Vec::new(), Vec::new());
         let (mut rails, mut rocks) = (Vec::new(), Vec::new());
         let mut fire_stations = Vec::new();
@@ -530,6 +534,7 @@ impl Region {
                     let spec = RockSpec::parse(key, rest);
                     rocks.push(spec.map_err(|message| fail(&message))?);
                 }
+                "sea-floor" => sea_floor = Some(source()?),
                 "survey" => survey = Some(source()?),
                 "at-most" => {
                     limits.push(Limit::parse(rest).map_err(|message| fail(&message))?);
@@ -554,6 +559,7 @@ impl Region {
             } else {
                 imagery
             },
+            sea_floor,
             survey,
             limits,
             global_elevation: global_elevation.ok_or_else(|| missing("global-elevation"))?,
@@ -597,11 +603,30 @@ mod tests {
         let world = region.world.unwrap();
         assert_eq!(world.kind, "natural-earth");
         assert_eq!(world.arguments, ["v5.1.2"]);
-        assert_eq!(region.elevation.arguments, ["n35w119", "n34w119"]);
+        assert_eq!(
+            region.elevation.arguments,
+            ["n35w119@2024-02-07", "n34w119@2019-09-17"]
+        );
         assert_eq!(
             region.imagery[0].arguments.last().map(String::as_str),
             Some("2024-09-04")
         );
+    }
+
+    #[test]
+    fn a_region_from_before_the_fire_names_the_edition_of_its_heights() {
+        let others = [
+            include_str!("../../../regions/downtown-los-angeles.region"),
+            include_str!("../../../regions/greater-los-angeles.region"),
+        ];
+        for file in [FILE, others[0], others[1]] {
+            let region = Region::parse(file).unwrap();
+            let limit = region.snapshot_before.unwrap();
+            for tile in &region.elevation.arguments {
+                let (_, day) = tile.split_once('@').unwrap();
+                assert!(day < limit.as_str(), "{tile} in {}", region.name);
+            }
+        }
     }
 
     #[test]

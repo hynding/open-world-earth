@@ -1,6 +1,7 @@
 # 1340: The town is as a laser measured it
 
-Date: 2027-01-01. Status: accepted. Adds to 0006 and 0029.
+Date: 2027-01-01. Status: accepted. Adds to 0006 and 0029. The ground in the
+hills was put right in 1461.
 
 ## Context
 

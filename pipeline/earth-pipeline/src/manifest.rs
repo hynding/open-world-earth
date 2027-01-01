@@ -57,9 +57,9 @@ pub fn problems(region: &Region, sources: &[SourceRecord]) -> Vec<String> {
         if source.attribution.trim().is_empty() {
             problems.push(format!("{} has no attribution", source.name));
         }
-        // Dates are YYYY-MM-DD, which compare correctly as text. Imagery, the
-        // built layer and what was measured of it are what the fire changed.
-        if let (Some(limit), "imagery" | "built" | "survey") =
+        // Dates are YYYY-MM-DD, which compare correctly as text. All but
+        // the heights and the colours of the rest of the world show what the fire changed.
+        if let (Some(limit), "elevation" | "imagery" | "built" | "sea floor" | "survey") =
             (&region.snapshot_before, source.layer.as_str())
         {
             match &source.date {
@@ -68,6 +68,8 @@ pub fn problems(region: &Region, sources: &[SourceRecord]) -> Vec<String> {
                     "{} is dated {date}, not before {limit}",
                     source.name
                 )),
+                // A region that is begun by the tool takes the newest heights there are.
+                None if source.layer == "elevation" => {}
                 None => problems.push(format!(
                     "{} has no date to check against {limit}",
                     source.name
@@ -180,9 +182,11 @@ pub fn to_json(
                 text(roofs),
                 text(trees),
                 text("Heights above sea level are used as heights above the WGS 84 ellipsoid."),
-                text(
-                    "The sea floor in the detailed area is modelled from the distance to the shore, not surveyed: 3 m deeper for every 100 m out to 300 m, then 0.8 m for every 100 m. It rises back to the surface at the edge of the detailed area.",
-                ),
+                text(if region.sea_floor.is_some() {
+                    "The sea floor in the detailed area is as it was measured, and modelled from the distance to the shore where it was not. It rises back to the surface at the edge of the detailed area."
+                } else {
+                    "The sea floor in the detailed area is modelled from the distance to the shore, not surveyed: 3 m deeper for every 100 m out to 300 m, then 0.8 m for every 100 m. It rises back to the surface at the edge of the detailed area."
+                }),
                 text("Elsewhere, ground below sea level is drawn as the sea surface."),
                 text("Ground colour outside the imagery is drawn from heights, not photographed."),
             ]),
