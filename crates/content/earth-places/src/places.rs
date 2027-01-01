@@ -1067,8 +1067,8 @@ const YARDS: [(&str, YardKind, f64, f64, f64, u32); 11] = [
     (
         "City Yards",
         YardKind::CarCarriers,
-        34.025_678,
-        -118.472_058,
+        34.025_750,
+        -118.472_015,
         135.0,
         1,
     ),
