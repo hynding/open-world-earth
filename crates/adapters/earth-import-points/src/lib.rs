@@ -6,11 +6,17 @@
 //! out, for the game has its own ground and trees. Where they do not, all of it
 //! is one surface.
 //!
+//! [`each_return`] hands out the points one by one instead, for the pipeline, which measures
+//! what stands on the ground.
+//!
 //! Only the tools use it. The library is given the file through the port, so it
 //! reads nothing else. Should it panic over a spoiled file, that is an error
 //! here like any other. No type of it appears in this crate's interface.
 
+mod returns;
 mod surface;
+
+pub use returns::{Return, each_return};
 
 use las::{Header, PointData, Reader};
 use ow_geo::{Geodetic, LocalFrame, Survey};

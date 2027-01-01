@@ -103,7 +103,7 @@ impl City<'_> {
     /// Makes a building look like what the source says it is for. `high_m` is how high it is
     /// over the ground, in metres. Returns the tower of a church that has one.
     pub(super) fn made_for(&self, row: &Row, sited: &mut Sited, high_m: f32) -> Option<Sited> {
-        let has_roof = text(row, "roof_shape").is_some();
+        let has_roof = sited.is_measured || text(row, "roof_shape").is_some();
         let has_color = text(row, "facade_color").is_some();
         if is_mobile_home(row) {
             if !has_roof {

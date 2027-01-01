@@ -2,6 +2,7 @@
 
 pub mod copernicus;
 pub mod land_cover;
+pub mod lidar;
 pub mod natural_earth;
 pub mod overture;
 pub mod sentinel2;

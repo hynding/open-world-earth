@@ -6,11 +6,13 @@
 //! both pavements. They keep clear of junctions, buildings and bridges here,
 //! and of the lamps and poles of a tile when the tile is made.
 
+use super::measured::{Standing, grown, species_like};
 use super::{
-    CellSet, City, KEEP_CLEAR_CELL_M, METRES_PER_DEGREE, Position, TREE_MIN_GROUND_M, Way, chance,
-    point,
+    CellSet, City, KEEP_CLEAR_CELL_M, METRES_PER_DEGREE, Position, TREE_MIN_GROUND_M,
+    TREE_TRUNK_IN_M, Way, chance, point,
 };
 use crate::region::{Planted, TreeMix};
+use crate::roofs::at_share;
 use ow_built::{BuiltTile, GeoPoint, RoadKind, Tree, TreeSpecies, street_lights};
 use std::collections::{HashMap, HashSet};
 
@@ -38,6 +40,9 @@ const FROM_POSTS_M: f64 = 3.0;
 /// Streets of one part of the town, so many metres across, that have the same name, or none and
 /// run the same way, are lined with trees of the same kind.
 const QUARTER_M: f64 = 1_200.0;
+/// How far apart the places are at which a street is looked at for the trees measured along it,
+/// in metres.
+const LOOK_EVERY_M: f64 = 10.0;
 /// The narrowest a crown is cut back to where there is no room for a whole one, in metres, and
 /// how much of it is left with each cut.
 const LEAST_CROWN_M: f64 = 1.6;
@@ -150,8 +155,6 @@ impl City<'_> {
     /// for all such streets about that run the same way.
     fn lining(&self, way: &Way) -> Option<Lining<'_>> {
         let start = *way.points.first()?;
-        let first = self.metric.metres(start);
-        let last = self.metric.metres(*way.points.last()?);
         if let Some(name) = &way.name {
             let own = self.tree_mixes.iter().find(|mix| {
                 matches!(&mix.planted, Planted::On(street) if **street == **name)
@@ -161,9 +164,27 @@ impl City<'_> {
                 return Some(Lining::Mixed(mix));
             }
         }
+        let seed = self.street_seed(way)?;
+        if let Some(size) = self.street_sizes.get(&seed) {
+            let draw = chance(seed, 32);
+            let species = self.species_measured(&Planted::Streets, start, *size, draw);
+            return Some(Lining::With(species));
+        }
+        // Where trees were measured, a street without any has none.
+        if self.survey.is_some() || chance(seed, 31) > LINED {
+            return None;
+        }
+        let species = self.species_at(&Planted::Streets, start, chance(seed, 32));
+        Some(Lining::With(species))
+    }
+
+    /// A number that the streets have in common which are lined with one kind of tree.
+    fn street_seed(&self, way: &Way) -> Option<u64> {
+        let first = self.metric.metres(*way.points.first()?);
+        let last = self.metric.metres(*way.points.last()?);
         let quarter = |metres: f64| (metres / QUARTER_M).floor() as i64 as u64 & 0xFFFF;
         let place = quarter(first.0) << 24 | quarter(first.1) << 8;
-        let seed = match &way.name {
+        Some(match &way.name {
             Some(name) => name.bytes().fold(place, |seed, byte| {
                 seed.rotate_left(7).wrapping_mul(0x100_0193) ^ u64::from(byte)
             }),
@@ -173,12 +194,67 @@ impl City<'_> {
                 let turn = (north.atan2(east).to_degrees().rem_euclid(180.0) / 90.0).floor();
                 place | (turn as u64) << 4 | way.kind as u64
             }
+        })
+    }
+
+    /// The places on both sides of a street where trees `every_m` metres apart stand, in metres.
+    fn places_along(&self, way: &Way, every_m: f64) -> Vec<(f64, f64)> {
+        let Some(beside_m) = beside_m(way.kind) else {
+            return Vec::new();
         };
-        if chance(seed, 31) > LINED {
-            return None;
+        let out_m = f64::from(way.width_m) / 2.0 + beside_m;
+        let line: Vec<(f64, f64)> = way.points.iter().map(|p| self.metric.metres(*p)).collect();
+        let long_m = |pair: &[(f64, f64)]| match pair {
+            [a, b] => (b.0 - a.0).hypot(b.1 - a.1),
+            _ => 0.0,
+        };
+        let whole_m: f64 = line.windows(2).map(long_m).sum();
+        let (mut gone_m, mut next_m) = (0.0, FROM_ENDS_M);
+        let mut places = Vec::new();
+        for (index, pair) in line.windows(2).enumerate() {
+            let &[a, b] = pair else { continue };
+            let length_m = long_m(pair);
+            while next_m < gone_m + length_m {
+                let share = (next_m - gone_m) / length_m;
+                let along = ((b.0 - a.0) / length_m, (b.1 - a.1) / length_m);
+                let at_m = next_m;
+                next_m += every_m;
+                if at_m > whole_m - FROM_ENDS_M || way.is_bridge(index) {
+                    continue;
+                }
+                places.extend([-1.0, 1.0].map(|side| {
+                    (
+                        a.0 + (b.0 - a.0) * share - along.1 * out_m * side,
+                        a.1 + (b.1 - a.1) * share + along.0 * out_m * side,
+                    )
+                }));
+            }
+            gone_m += length_m;
         }
-        let species = self.species_at(&Planted::Streets, start, chance(seed, 32));
-        Some(Lining::With(species))
+        places
+    }
+
+    /// How high and wide the middle one of the trees measured along each street is, in metres.
+    fn sizes_along(&self, standing: &Standing) -> HashMap<u64, (f64, f64)> {
+        let mut along: HashMap<u64, (Vec<f32>, Vec<f32>)> = HashMap::new();
+        for way in &self.ways {
+            let Some(seed) = self.street_seed(way) else {
+                continue;
+            };
+            let places = self.places_along(way, LOOK_EVERY_M);
+            for at in places {
+                if let Some((top, _)) = standing.near(at, LOOK_EVERY_M * 0.5) {
+                    let sizes = along.entry(seed).or_default();
+                    sizes.0.push(top.height_m);
+                    sizes.1.push(top.crown_m);
+                }
+            }
+        }
+        let middle = |mut sizes: Vec<f32>| at_share(&mut sizes, 0.5).map(f64::from);
+        along
+            .into_iter()
+            .filter_map(|(seed, (high, wide))| Some((seed, (middle(high)?, middle(wide)?))))
+            .collect()
     }
 
     /// Plants trees along the streets. `built_on` holds the cells of
@@ -186,6 +262,11 @@ impl City<'_> {
     /// of the region, and `town` those of [`super::TOWN_CELL_M`] with
     /// buildings.
     pub(super) fn line_streets(&mut self, built_on: &CellSet, town: &HashSet<(i64, i64)>) {
+        // Where trees were measured, a place has one if one stands about there.
+        let mut measured = self.measured_trees.take();
+        self.street_sizes = measured
+            .as_ref()
+            .map_or_else(HashMap::new, |standing| self.sizes_along(standing));
         let mut roads: HashMap<(i64, i64), Vec<Stretch>> = HashMap::new();
         for (number, way) in self.ways.iter().enumerate() {
             let half_m = f64::from(way.width_m) / 2.0;
@@ -245,70 +326,70 @@ impl City<'_> {
             clear_of_roads && clear_of_walls && in_town
         };
         let mut planted = Vec::new();
+        let mut from_survey = 0;
         for (number, way) in self.ways.iter().enumerate() {
-            let (Some(beside_m), Some(lining)) = (beside_m(way.kind), self.lining(way)) else {
+            let (true, Some(lining)) = (beside_m(way.kind).is_some(), self.lining(way)) else {
                 continue;
             };
             if way.on_pier || way.round.is_some() {
                 continue;
             }
-            let out_m = f64::from(way.width_m) / 2.0 + beside_m;
-            let line: Vec<(f64, f64)> = way.points.iter().map(|p| self.metric.metres(*p)).collect();
-            let long_m = |pair: &[(f64, f64)]| match pair {
-                [a, b] => (b.0 - a.0).hypot(b.1 - a.1),
-                _ => 0.0,
-            };
-            let whole_m: f64 = line.windows(2).map(long_m).sum();
-            let mut gone_m = 0.0;
-            let mut next_m = FROM_ENDS_M;
-            for (index, pair) in line.windows(2).enumerate() {
-                let &[a, b] = pair else { continue };
-                let length_m = long_m(pair);
-                while next_m < gone_m + length_m {
-                    let share = (next_m - gone_m) / length_m;
-                    let along = ((b.0 - a.0) / length_m, (b.1 - a.1) / length_m);
-                    let at_m = next_m;
-                    next_m += lining.every_m();
-                    if at_m > whole_m - FROM_ENDS_M || way.is_bridge(index) {
-                        continue;
-                    }
-                    for side in [-1.0, 1.0] {
-                        let at = (
-                            a.0 + (b.0 - a.0) * share - along.1 * out_m * side,
-                            a.1 + (b.1 - a.1) * share + along.0 * out_m * side,
-                        );
-                        let seed =
-                            (at.0 * 10.0) as i64 as u64 ^ ((at.1 * 10.0) as i64 as u64) << 24;
-                        if chance(seed, 41) < MISSING {
-                            continue;
-                        }
-                        let species = lining.species(chance(seed, 44));
-                        // Where a wall is near, the crown is cut back until it fits.
-                        let whole_m = species.crown_m(chance(seed, 43));
-                        let cuts = std::iter::successors(Some(whole_m), |m| Some(m * CUT_TO));
-                        let mut fits = cuts
-                            .take_while(|m| *m == whole_m || *m >= LEAST_CROWN_M)
-                            .filter(|crown_m| has_room(at, number, *crown_m));
-                        let Some(crown_m) = fits.next() else {
-                            continue;
-                        };
-                        let place = self.metric.position(at);
-                        let ground = self.ground_m(place);
-                        if ground < TREE_MIN_GROUND_M {
-                            continue;
-                        }
-                        planted.push(Tree {
-                            point: point(place),
-                            base_m: ground - 0.2,
-                            height_m: species.height_m(chance(seed, 42)) as f32,
-                            crown_radius_m: crown_m as f32,
-                            species,
-                        });
-                    }
+            for at in self.places_along(way, lining.every_m()) {
+                let seed = (at.0 * 10.0) as i64 as u64 ^ ((at.1 * 10.0) as i64 as u64) << 24;
+                let top = measured
+                    .as_ref()
+                    .map(|it| it.near(at, lining.every_m() * 0.5));
+                let (top, is_missing) = match top {
+                    Some(top) => (top, top.is_none()),
+                    None => (None, chance(seed, 41) < MISSING),
+                };
+                if is_missing {
+                    continue;
                 }
-                gone_m += length_m;
+                let place = self.metric.position(at);
+                let ground = self.ground_m(place);
+                let mut tree = match (&lining, &top) {
+                    (Lining::Mixed(mix), Some((top, _))) => {
+                        let size = (top.height_m.into(), top.crown_m.into());
+                        let species = species_like(mix, size, chance(seed, 44));
+                        grown(self.or_slender(species, top), top, place, ground)
+                    }
+                    (Lining::With(species), Some((top, _))) => {
+                        grown(self.or_slender(*species, top), top, place, ground)
+                    }
+                    (lining, None) => {
+                        let species = lining.species(chance(seed, 44));
+                        Tree {
+                            point: point(place),
+                            base_m: ground - TREE_TRUNK_IN_M,
+                            height_m: species.height_m(chance(seed, 42)) as f32,
+                            crown_radius_m: species.crown_m(chance(seed, 43)) as f32,
+                            species,
+                        }
+                    }
+                };
+                // Where a wall is near, the crown is cut back until it fits.
+                let whole_m = f64::from(tree.crown_radius_m);
+                let cuts = std::iter::successors(Some(whole_m), |m| Some(m * CUT_TO));
+                let mut fits = cuts
+                    .take_while(|m| *m == whole_m || *m >= LEAST_CROWN_M)
+                    .filter(|crown_m| has_room(at, number, *crown_m));
+                let Some(crown_m) = fits.next() else {
+                    continue;
+                };
+                if ground < TREE_MIN_GROUND_M {
+                    continue;
+                }
+                if let (Some(standing), Some((_, index))) = (&mut measured, top) {
+                    standing.take(index);
+                    from_survey += 1;
+                }
+                tree.crown_radius_m = crown_m as f32;
+                planted.push(tree);
             }
         }
+        self.measured_trees = measured;
+        self.summary.trees_measured += from_survey;
         self.street_trees = planted;
     }
 }
