@@ -1579,11 +1579,12 @@ play play-wedding "on foot" --play 34.010000,-118.498790,205 --weather clear \
 said play-wedding 'play: people marry on the beach at '
 
 step "events: a wallet somebody drops"
-# The player walks up to it and picks it up, and is told whose it is.
+# The player walks up to it and picks it up, and is told whose it is. The shops are those of
+# the map, so that the same people are out as ever.
 play play-wallet "on foot" --play 34.01628,-118.49685,128 --weather clear \
     --frame-seconds 0.1 --frames 125 --rule time.fixed_hour=11 --rule street.markets=0 \
     --rule finds.not_before_s=0 --rule finds.wallet_every_s=2 \
-    --script '60:+w 106:-w 108:e'
+    --rule tenancy.enabled=0 --script '60:+w 106:-w 108:e'
 said play-wallet 'play: somebody drops a wallet at ' \
     'play: a player is told: The wallet of '
 
@@ -1632,6 +1633,21 @@ play play-shoppers "on foot" --play 34.01628,-118.49685,135 --weather clear \
     --rule street.markets=0 --script '30:+w 118:-w'
 said play-shoppers 'play: somebody goes into a shop, at ' \
     'play: two people stop to talk, at '
+
+step "events: shops that close down, and coffee that is short"
+# Every shop sells out at half price while the ships with the coffee wait outside the harbour.
+play play-closing "on foot" --play shop --weather clear --frame-seconds 0.1 --frames 170 \
+    --rule tenancy.everywhere=1 --rule supply.always=1 --script '110:+w 127:-w 135:e 150:1'
+said play-closing 'play: of the shops round the players [1-9][0-9]* close down' \
+    'play: in all the shops: Coffee is short' \
+    'play: a player bought a .* for \$[0-9.]* at '
+
+step "events: the Lantern Festival"
+# On an evening in February the player comes up to the gate of the festival.
+play play-festival "on foot" --play 34.01620,-118.49668,315 --weather clear \
+    --frame-seconds 0.1 --frames 130 --time 2025-02-23T03:30Z \
+    --rule economy.starter_gear=0
+said play-festival 'play: the Lantern Festival is held under [1-9][0-9]* garlands at '
 
 step "events: somebody leaves their house"
 # In the morning somebody comes out of the front door before the player, and down the path.
