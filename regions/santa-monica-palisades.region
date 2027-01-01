@@ -126,6 +126,24 @@ no-track Metro B Line
 no-track Metro D Line
 # Nothing but the trams of the E Line, which the map's stops tell of, runs in this region.
 
+# Buildings are shown with their name only when the source says that they are for learning, for
+# worship or the town's, because it also names businesses and private homes. These are public
+# too: whatever has one of these in its name.
+public-name Museum
+public-name Getty
+public-name Skirball Cultural Center
+public-name Lifeguard Station
+public-name Santa Monica Airport
+public-name Barnum Hall
+public-name Bergamot Station
+public-name Annenberg Beach House
+public-name Will Rogers Home
+public-name Villa Aurora
+public-name Pacific Wheel
+public-name West Coaster
+public-name Pauley Pavilion
+public-name Ronald Reagan UCLA Medical Center
+
 # The fire stations, each with its number, latitude and longitude, as Overture's places of the
 # same release have them. The building there gets two bays for its engines. Their names and
 # kinds in the source are not always right, so they are written out here.

@@ -380,6 +380,9 @@ pub struct Region {
     pub rails: Vec<RailRule>,
     /// Its fire stations, whose buildings get bays for their engines.
     pub fire_stations: Vec<FireStation>,
+    /// Words in the names of buildings that are shown with them though the source does not say
+    /// that they are public.
+    pub public_names: Vec<String>,
     /// Where steps go down from piers.
     pub pier_steps: Vec<PierSteps>,
 }
@@ -411,6 +414,7 @@ impl Region {
         let (mut styles, mut trees) = (Vec::new(), Vec::new());
         let (mut rails, mut rocks) = (Vec::new(), Vec::new());
         let mut fire_stations = Vec::new();
+        let mut public_names = Vec::new();
         let mut pier_steps = Vec::new();
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
@@ -487,6 +491,10 @@ impl Region {
                     let station = FireStation::parse(rest);
                     fire_stations.push(station.map_err(|message| fail(&message))?);
                 }
+                "public-name" if rest.trim().is_empty() => {
+                    return Err(fail("a public name has words"));
+                }
+                "public-name" => public_names.push(rest.trim().to_owned()),
                 "pier-steps" => {
                     pier_steps.push(PierSteps::parse(rest).map_err(|message| fail(&message))?);
                 }
@@ -523,6 +531,7 @@ impl Region {
             rocks,
             rails,
             fire_stations,
+            public_names,
             pier_steps,
         })
     }
@@ -622,6 +631,16 @@ mod tests {
         for bad in ["trains-on Coast Line", "trains-on X: ghosts", "no-track"] {
             assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_region_says_which_names_are_public() {
+        let region = Region::parse(FILE).unwrap();
+        assert!(region.public_names.iter().any(|name| name == "Getty"));
+        let read = |line: &str| Region::parse(&format!("{line}\n{FILE}"));
+        let first = read("public-name Old Mill").unwrap();
+        assert_eq!(first.public_names[0], "Old Mill");
+        assert_eq!(read("public-name").unwrap_err().line, 1);
     }
 
     #[test]

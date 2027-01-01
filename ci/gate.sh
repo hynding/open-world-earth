@@ -399,7 +399,7 @@ went_through play-deck swimming climbing
 # to it, hauls in the sail and turns it off the beach.
 play play-sail "sailing" --play 34.00962,-118.50085,35 --time 2024-12-20T23:00Z \
     --rule weather.fixed=1 --frame-seconds 0.1 --frames 250 \
-    --script '3:+w 145:e 160:+a 215:-a'
+    --script '3:+w 170:e 180:+a 235:-a'
 went_through play-sail swimming
 # The jet ski is moored on the boat's other side.
 play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-20T23:00Z \
@@ -1908,6 +1908,12 @@ play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 600 \
     --script '95:+left 97:-left 100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
 said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
 echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
+
+# At low water a rip current beside the pier carries a swimmer out who lies still, and lets
+# go of them past the breakers.
+play_unseen play-rip --play 34.00890,-118.49960,225 --time 2024-02-20T23:00Z \
+    --weather clear --rule sea.waves=1 --rule sea.swell_m=1 --frame-seconds 0.1 --frames 700
+said play-rip 'play: a rip current let go of a player [1-9][0-9] m from where it took them'
 
 step "events: what if there were a storm surge"
 # The scenario asks for a sea 3 m over its level. The player walks down

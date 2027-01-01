@@ -365,6 +365,7 @@ impl City<'_> {
                     kind: kind.stop,
                     point: point(*stop),
                     base_m: height_m,
+                    heading_rad: None,
                 });
             }
         }

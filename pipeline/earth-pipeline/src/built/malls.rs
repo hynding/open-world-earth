@@ -345,6 +345,7 @@ impl City<'_> {
                 kind: FittingKind::Bench,
                 point: point(place),
                 base_m,
+                heading_rad: None,
             });
             self.summary.standing += 1;
             return;
