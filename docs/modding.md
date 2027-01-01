@@ -435,6 +435,7 @@ picture does, and have their front away from the wall:
   `weather-vane`, `welcome-plank`, `welcome-to-town`, `wheel-stop`,
   `white-birch`, `window-box`, `window-cooler`, `wire-fence-panel`,
   `wire-reindeer`, `wooden-shutters`, `wooden-stile`, `wrong-way-sign`
+- The two parts of a diving board that springs: `diving-stand`, `diving-plank`
 - From the seventh library, by letter: `acorn-tree`, `air-and-water-post`,
   `air-bottle-rack`, `art-table`, `atlas-stand`, `baby-bath`, `baby-bouncer`,
   `baby-play-arch`, `badminton-net`, `ball-pit`, `banquet-table`, `bat-house`,
@@ -703,6 +704,7 @@ one carries is `hand-lantern` here.
 |  | Sports, second part | `ball-scoreboard`, `team-shelter`, `putting-flag`, `ball-washer`, `archery-target`, `track-hurdle`, `high-jump`, `starting-blocks`, `sand-net` |
 |  | A skate park | `quarter-pipe`, `grind-rail`, `skate-box`, `kicker-ramp`, `bike-pump-track` |
 |  | A playground | `spiral-slide`, `rope-pyramid`, `spinning-roundabout`, `climbing-dome`, `crawl-tunnel`, `monkey-bars`, `hanging-tire`, `game-panel`, `sand-digger` |
+|  | At a pool | `diving-stand`, `diving-plank` |
 |  | Trails and camps | `trail-map-board`, `bear-proof-bin`, `trail-toilet`, `camp-grill`, `hitching-rail`, `fire-danger-board`, `wooden-stile`, `packed-tent-site`, `fallen-log-seat` |
 | Ranch, farm and market | A stable | `water-trough`, `hay-rack`, `saddle-stand`, `mounting-block`, `show-jump`, `round-hay-bale`, `stall-front`, `horse-wash-post`, `manure-cart` |
 |  | A farm | `farm-windmill`, `farm-tractor`, `hay-wagon`, `milk-churns`, `grain-silo`, `old-plow`, `field-gate`, `raised-hen-house`, `farm-tool-rack` |
