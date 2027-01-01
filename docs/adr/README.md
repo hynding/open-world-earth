@@ -143,3 +143,6 @@ and the runtime are in open-world's `docs/adr/`.
 | [1290](1290-kira-plays-round-a-head-of-our-own.md) | Kira plays each sound through a head of our own when headphones are worn |
 | [1300](1300-sports-grounds-arenas-trails-and-roads-are-furnished.md) | Sports grounds, arenas, trails and roads are furnished when tiles are made |
 | [1310](1310-fs4-says-how-much-room-a-disk-has.md) | `fs4` says how much room a disk has |
+| [1360](1360-the-shade-of-corners-comes-from-the-depth.md) | The shade of corners comes from the depth of the finished picture |
+| [1361](1361-bark-is-worked-out-in-the-shader.md) | Bark is worked out in the shader |
+| [1362](1362-walls-throw-shadows-from-both-sides.md) | Walls and roofs throw shadows from both sides |
