@@ -950,6 +950,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 19] = [
         34.008_275,
         -118.494_185,
     ),
+    (
+        "Bars with music, from five in the evening",
+        34.016_913,
+        -118.493_706,
+    ),
     ("Chess tables by the beach", 34.009_515, -118.495_110),
     ("The rings of Muscle Beach", 34.008_954, -118.494_740),
     ("Telescopes that look out to sea", 34.015_724, -118.500_435),

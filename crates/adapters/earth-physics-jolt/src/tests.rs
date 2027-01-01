@@ -28,14 +28,14 @@ use ow_runtime::play::check::{
     check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
     check_shared, check_shove, check_shutters, check_skateboard, check_skunks, check_slide,
     check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
-    check_stands, check_station_bays, check_stations, check_street_things, check_street_trouble,
-    check_strike, check_struck_neighbour, check_stuck, check_stuck_lift, check_stunts, check_sub,
-    check_surf, check_surge, check_surprises, check_swim_lead, check_theft, check_thicket,
-    check_tide, check_together, check_tow, check_tow_in, check_town, check_train, check_tram,
-    check_tram_driver, check_tram_riders, check_treetops, check_truck, check_tunnel,
-    check_turnover, check_visits, check_voice, check_voice_across, check_volley, check_walls,
-    check_warmth, check_water_main, check_waves, check_wheel, check_window_shot, check_windsurfer,
-    check_wishes, check_works, check_yard_sale, check_yards,
+    check_stands, check_station_bays, check_stations, check_street_life, check_street_things,
+    check_street_trouble, check_strike, check_struck_neighbour, check_stuck, check_stuck_lift,
+    check_stunts, check_sub, check_surf, check_surge, check_surprises, check_swim_lead,
+    check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in, check_town,
+    check_train, check_tram, check_tram_driver, check_tram_riders, check_treetops, check_truck,
+    check_tunnel, check_turnover, check_visits, check_voice, check_voice_across, check_volley,
+    check_walls, check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+    check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
 };
 
 #[test]
@@ -1601,4 +1601,9 @@ fn a_car_brings_a_shelter_down() {
 fn a_jet_ski_breaks_a_weak_pile_and_not_a_strong_one() {
     let report = check_pile(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
     println!("{report:?}");
+}
+
+#[test]
+fn bars_fill_goods_arrive_and_people_quarrel() {
+    check_street_life(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
 }
