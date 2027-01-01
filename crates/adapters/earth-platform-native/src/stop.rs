@@ -33,6 +33,16 @@ impl StopAsked {
     }
 }
 
+/// Has the program do this last and end when the system asks it to stop. It takes the place of
+/// a [`StopAsked`].
+pub(crate) fn end_at_once_after(last: impl Fn() + Send + 'static) -> Result<(), String> {
+    ctrlc::set_handler(move || {
+        last();
+        std::process::exit(STOPPED);
+    })
+    .map_err(|error| format!("the system does not tell when to stop: {error}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

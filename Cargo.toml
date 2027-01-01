@@ -48,6 +48,7 @@ ow-rules = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a
 ow-viewer = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-session = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-sound = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
+ow-speed = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-port-voice = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-port-task = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-inventory = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }

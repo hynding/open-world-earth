@@ -1,0 +1,12 @@
+# Along the coast from the pier to the Palisades at 200 m, out over the sea and back:
+# ground, buildings, trees and names come and go all the way.
+seconds 40
+from 4
+option time 2024-09-21T20:00Z
+option fixed-detail
+option quality high
+to 0 34.0080,-118.5050,200,330,-15
+to 12 34.0250,-118.5170,200,320,-15
+to 24 34.0400,-118.5350,250,30,-20
+to 32 34.0300,-118.5400,200,140,-15
+to 40 34.0080,-118.5050,200,330,-15
