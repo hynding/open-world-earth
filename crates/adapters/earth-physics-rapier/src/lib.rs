@@ -746,10 +746,10 @@ mod tests {
         check_strike, check_struck_neighbour, check_stuck, check_stuck_lift, check_sub, check_surf,
         check_surge, check_surprises, check_swim_lead, check_theft, check_thicket, check_tide,
         check_together, check_tow, check_tow_in, check_town, check_train, check_tram,
-        check_tram_driver, check_tram_riders, check_truck, check_tunnel, check_visits, check_voice,
-        check_voice_across, check_volley, check_walls, check_warmth, check_water_main, check_waves,
-        check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
-        check_yard_sale, check_yards,
+        check_tram_driver, check_tram_riders, check_truck, check_tunnel, check_turnover,
+        check_visits, check_voice, check_voice_across, check_volley, check_walls, check_warmth,
+        check_water_main, check_waves, check_wheel, check_window_shot, check_windsurfer,
+        check_wishes, check_works, check_yard_sale, check_yards,
     };
 
     #[test]
@@ -965,6 +965,11 @@ mod tests {
     #[test]
     fn a_band_plays_on_a_solid_stage() {
         check_concert(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn shops_come_and_go_and_festivals_are_held() {
+        check_turnover(|| Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]

@@ -3252,6 +3252,7 @@ impl<'a> City<'a> {
                 };
                 if let Some(tile) = tiles.get_mut(id) {
                     tile.places.push(Place {
+                        letting: ow_built::Letting::default(),
                         building: *building,
                         edge: front.edge,
                         along: front.along,
