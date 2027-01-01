@@ -45,6 +45,8 @@ struct WavesUniform {
     /// metres; what the clock showed when the trains were where they are said to be, in
     /// seconds; and by what share of its distance the surface counts as nearer than it is.
     depths: Vec4,
+    /// How strong the rip currents are, 0 to 1; the rest is not used.
+    rips: Vec4,
 }
 
 /// How many rows of four the rates of all trains take.
@@ -119,6 +121,7 @@ impl Waves {
                 room: Vec4::new(desc.swell_room_m, 0.0, from, to),
                 foam: Vec4::ZERO,
                 depths: Vec4::ZERO,
+                rips: Vec4::ZERO,
                 bubbles: desc.foam.map_or(Vec4::ONE, |foam| {
                     let [large, small] = BUBBLES_M.map(|size_m| {
                         foam.metres_per_uv
@@ -174,6 +177,7 @@ impl Waves {
         self.now.room.y = self.swell.iter().map(|train| train.size * height_m).sum();
         let [least, most] = Foam::DEPTHS_M.map(|depth_m| depth_m + sea.tide_m);
         self.now.depths = Vec4::new(least, most, clock.showed_s(), self.nearer);
+        self.now.rips.x = sea.rips.clamp(0.0, 1.0);
         let white = sea.white.clamp(0.0, 1.0);
         let surf = if height_m > 0.0 {
             (height_m / FULL_SURF_M).clamp(LEAST_SURF, 1.0)
@@ -252,6 +256,7 @@ mod tests {
             ripple_scale: 1.5,
             white: 0.05,
             tide_m: 0.5,
+            rips: 0.7,
             ..ow_port_render::SeaDesc::default()
         };
         let now = Waves::new(&desc, &SeaClock::set(sea, 7.0, 7.0)).now;
@@ -261,6 +266,7 @@ mod tests {
         assert_eq!(now.room, Vec4::new(6.0, 0.5, 1_000.0, 2_000.0));
         // One in twenty is more than 1.645 times the spread over the middle.
         assert!(now.foam.distance(Vec4::new(1.645, 0.05, 0.5, 1.0)) < 1e-3);
+        assert_eq!(now.rips.x, 0.7);
         assert_eq!(now.bubbles, Vec4::new(184.0, 368.0, 548.0, 1_096.0));
         assert_eq!(now.depths, Vec4::new(-5.5, 12.5, 7.0, 0.0));
         assert_eq!(now.rates[1], Vec4::new(0.5, 0.0, 0.0, 0.0));

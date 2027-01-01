@@ -360,6 +360,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             city.build_in(&region.styles);
             city.run_on(&region.rails);
             city.call_out_from(&region.fire_stations);
+            city.name_in_public(&region.public_names);
             city.step_down_from_piers(&region.pier_steps);
             city.plant_with(&region.trees);
             city.lies_on_graded_ground();
@@ -643,6 +644,7 @@ fn build_city(
                 "height",
                 "num_floors",
                 "class",
+                "subtype",
                 "roof_shape",
                 "roof_height",
                 "facade_color",

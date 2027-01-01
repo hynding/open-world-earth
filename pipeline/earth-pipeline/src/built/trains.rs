@@ -170,6 +170,7 @@ impl City<'_> {
             kind: FittingKind::CrossingGate,
             point: point(at),
             base_m: self.ground_m(at),
+            heading_rad: None,
         })
     }
 }

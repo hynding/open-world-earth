@@ -21,6 +21,7 @@ pub mod harbours;
 mod helipads;
 mod malls;
 mod medians;
+mod named;
 mod onto_piers;
 mod open_roofs;
 mod picnics;
@@ -33,6 +34,7 @@ mod trains;
 mod trams;
 pub mod tunnels;
 pub mod waters;
+mod yard_things;
 pub mod yards;
 
 use crate::region::Planted;
@@ -1036,6 +1038,7 @@ pub struct City<'a> {
     /// What the region says of its railways.
     rails: Vec<crate::region::RailRule>,
     fire_stations: Vec<crate::region::FireStation>,
+    public_names: Vec<String>,
     /// Where the region says that steps go down from piers.
     pier_steps: Vec<crate::region::PierSteps>,
     trees: Vec<Tree>,
@@ -1105,6 +1108,7 @@ impl<'a> City<'a> {
             trains: trams::Trams::default(),
             rails: Vec::new(),
             fire_stations: Vec::new(),
+            public_names: Vec::new(),
             pier_steps: Vec::new(),
             trees: Vec::new(),
             street_trees: Vec::new(),
@@ -1191,6 +1195,7 @@ impl<'a> City<'a> {
                     kind,
                     point: point(position),
                     base_m: self.standing_m(position),
+                    heading_rad: None,
                 });
                 self.summary.standing += 1;
             }
@@ -1449,6 +1454,7 @@ impl<'a> City<'a> {
                 }
             });
         if let Some(name) = primary_name(row)
+            && self.is_told(row, &name)
             && (area >= 1_500.0 || total >= 25.0)
         {
             // Only the tallest carry their name far; the rest are read from
@@ -3259,6 +3265,7 @@ impl<'a> City<'a> {
                 };
                 if let Some(tile) = tiles.get_mut(id) {
                     tile.places.push(Place {
+                        letting: ow_built::Letting::default(),
                         building: *building,
                         edge: front.edge,
                         along: front.along,
@@ -3289,6 +3296,7 @@ impl<'a> City<'a> {
             for (id, tile) in &mut tiles {
                 let from = wild.get(id).copied().unwrap_or_default();
                 avenues::keep_clear_of_posts(tile, from);
+                self.lay_yards(tile);
             }
         }
 
