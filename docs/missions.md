@@ -94,6 +94,7 @@ fail late | Somebody else took it.
 | `take THING`, `have ITEM COUNT` | picks it up, or has so many |
 | `harm WHO` | hurts somebody |
 | `wait SECONDS` | has let so much time go by: in a `when`, since the mission was taken on |
+| `stunt KIND SIZE` | does one: `wheelie`, `stoppie`, `jump`, `drift`, `base-jump` or `skim` for so many metres, or so many `flips` |
 | `enter`, `exit`, `travel METRES`, `sprint SECONDS`, `jump COUNT`, `swim METRES`, `drive METRES`, `speed KM_PER_HOUR` | does so |
 
 **What it does**, in `do` lines after a step, an answer, a `way`, a `when` or an `end`

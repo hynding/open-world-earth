@@ -43,10 +43,6 @@ fn quat(r: Rotation) -> Quat {
     Quat::from_xyzw(r.x, r.y, r.z, r.w)
 }
 
-fn is_finite(v: Vec3) -> bool {
-    v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
-}
-
 /// The least angle of a cone that is only limited outward: below any angle
 /// the cone measures, so that the limit never holds the joint at rest.
 const NO_LEAST_RAD: f32 = -1.0;
@@ -327,7 +323,7 @@ impl PhysicsPort for RapierPhysics {
     }
 
     fn set_gravity(&mut self, gravity: Vec3) {
-        if is_finite(gravity) {
+        if gravity.is_finite() {
             self.world.gravity = vector(gravity);
         }
     }
@@ -345,20 +341,7 @@ impl PhysicsPort for RapierPhysics {
     }
 
     fn create_body(&mut self, desc: BodyDesc) -> Result<BodyId, PhysicsError> {
-        let t = &desc.transform;
-        let numbers_ok = t.translation.x.is_finite()
-            && t.translation.y.is_finite()
-            && t.translation.z.is_finite()
-            && is_finite(desc.linear_velocity)
-            && is_finite(desc.angular_velocity)
-            && desc.linear_damping.is_finite()
-            && desc.angular_damping.is_finite()
-            && desc.gravity_scale.is_finite();
-        if !numbers_ok {
-            return Err(PhysicsError::InvalidData(
-                "a body description holds a number that is not finite".to_owned(),
-            ));
-        }
+        desc.check()?;
         let id = self.next_id;
         self.next_id += 1;
         let builder = match desc.kind {
@@ -413,15 +396,7 @@ impl PhysicsPort for RapierPhysics {
         collider: ColliderDesc,
     ) -> Result<ColliderId, PhysicsError> {
         let handle = self.handle(body)?;
-        let numbers_ok = is_finite(collider.offset_m)
-            && collider.density_kg_m3.is_finite()
-            && collider.friction.is_finite()
-            && collider.restitution.is_finite();
-        if !numbers_ok {
-            return Err(PhysicsError::InvalidData(
-                "a collider description holds a number that is not finite".to_owned(),
-            ));
-        }
+        collider.check()?;
         let shape = Self::shape(&collider.shape)?;
         // The ground and what stands on it never move, and to weigh a mesh of many
         // triangles takes longer than a frame.
@@ -534,7 +509,7 @@ impl PhysicsPort for RapierPhysics {
         angular: Vec3,
     ) -> Result<(), PhysicsError> {
         let held = self.body_mut(body)?;
-        if !is_finite(linear) || !is_finite(angular) {
+        if !linear.is_finite() || !angular.is_finite() {
             return Err(PhysicsError::InvalidData(
                 "a velocity is not a finite number".to_owned(),
             ));
@@ -546,7 +521,7 @@ impl PhysicsPort for RapierPhysics {
 
     fn apply_force(&mut self, body: BodyId, force: Vec3) -> Result<(), PhysicsError> {
         let held = self.body_mut(body)?;
-        if is_finite(force) {
+        if force.is_finite() {
             held.add_force(vector(force), true);
             self.pushed.insert(body.0);
         }
@@ -561,7 +536,7 @@ impl PhysicsPort for RapierPhysics {
     ) -> Result<(), PhysicsError> {
         let at = self.local(point);
         let held = self.body_mut(body)?;
-        if is_finite(force) && at.is_finite() {
+        if force.is_finite() && at.is_finite() {
             held.add_force_at_point(vector(force), at, true);
             self.pushed.insert(body.0);
         }
@@ -570,7 +545,7 @@ impl PhysicsPort for RapierPhysics {
 
     fn apply_impulse(&mut self, body: BodyId, impulse: Vec3) -> Result<(), PhysicsError> {
         let held = self.body_mut(body)?;
-        if is_finite(impulse) {
+        if impulse.is_finite() {
             held.apply_impulse(vector(impulse), true);
         }
         Ok(())
@@ -578,7 +553,7 @@ impl PhysicsPort for RapierPhysics {
 
     fn apply_torque(&mut self, body: BodyId, torque: Vec3) -> Result<(), PhysicsError> {
         let held = self.body_mut(body)?;
-        if is_finite(torque) {
+        if torque.is_finite() {
             held.add_torque(vector(torque), true);
             self.pushed.insert(body.0);
         }
@@ -770,14 +745,15 @@ mod tests {
         check_occasions, check_off_road, check_onlookers, check_orchard, check_paddleboard,
         check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets, check_phone,
         check_pile, check_play, check_playground, check_pool, check_poor_lines, check_power_pole,
-        check_pursuit, check_quake, check_race, check_ragdoll, check_railway, check_refresh,
-        check_refuel, check_rejoin, check_rescue, check_rescuers, check_rewind, check_riders,
-        check_rides_together, check_rip, check_roadside, check_rope_crew, check_rough_street,
-        check_round, check_roundabout, check_sail, check_sandcastle, check_scooter, check_seaplane,
-        check_search, check_session, check_shared, check_shove, check_skateboard, check_skunks,
-        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
-        check_sport, check_stands, check_station_bays, check_stations, check_street_things,
-        check_strike, check_struck_neighbour, check_stuck, check_stuck_lift, check_sub, check_surf,
+        check_pursuit, check_quake, check_race, check_ragdoll, check_railway, check_rebuilding,
+        check_refresh, check_refuel, check_rejoin, check_rescue, check_rescuers, check_rewind,
+        check_riders, check_rides_together, check_rip, check_roadside, check_rope_crew,
+        check_rough_street, check_round, check_roundabout, check_sail, check_sandcastle,
+        check_scooter, check_seaplane, check_search, check_session, check_shared, check_shove,
+        check_skateboard, check_skunks, check_slide, check_snakes, check_solid, check_sound,
+        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_station_bays,
+        check_stations, check_street_things, check_street_trouble, check_strike,
+        check_struck_neighbour, check_stuck, check_stuck_lift, check_stunts, check_sub, check_surf,
         check_surge, check_surprises, check_swim_lead, check_theft, check_thicket, check_tide,
         check_together, check_tow, check_tow_in, check_town, check_train, check_tram,
         check_tram_driver, check_tram_riders, check_treetops, check_truck, check_tunnel,
@@ -1004,6 +980,11 @@ mod tests {
     #[test]
     fn shops_come_and_go_and_festivals_are_held() {
         check_turnover(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn houses_are_taken_down_and_built_anew() {
+        check_rebuilding(|| Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]
@@ -1920,6 +1901,17 @@ mod tests {
     fn mail_is_brought_from_house_to_house_on_rapier() {
         let report = check_mail(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.houses >= 2, "{report:?}");
+    }
+
+    #[test]
+    fn trouble_in_the_streets_comes_and_goes_on_rapier() {
+        let report = check_street_trouble(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.let_go >= 4 && report.chasing >= 1, "{report:?}");
+    }
+
+    #[test]
+    fn stunts_are_measured_and_kept_on_rapier() {
+        check_stunts(|| Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]

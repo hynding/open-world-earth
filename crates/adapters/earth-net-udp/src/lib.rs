@@ -74,16 +74,6 @@ fn capabilities(name: &str) -> NetCapabilities {
     }
 }
 
-fn check_size(bytes: &[u8]) -> Result<(), NetError> {
-    if bytes.len() > MAX_MESSAGE_BYTES {
-        return Err(NetError::MessageTooLarge {
-            bytes: bytes.len(),
-            limit: MAX_MESSAGE_BYTES,
-        });
-    }
-    Ok(())
-}
-
 /// A hello, a cookie or a proof: a kind, the mark and up to two numbers.
 fn greeting(kind: u8, numbers: &[u64]) -> Vec<u8> {
     let mut out = vec![kind];
@@ -388,7 +378,7 @@ impl NetPort for UdpServer {
     }
 
     fn send(&mut self, to: PeerId, delivery: Delivery, bytes: Vec<u8>) -> Result<(), NetError> {
-        check_size(&bytes)?;
+        NetError::check_size(&bytes, MAX_MESSAGE_BYTES)?;
         let guest = self.guests.get_mut(&to).ok_or(NetError::UnknownPeer(to))?;
         say(
             &mut guest.link,
@@ -401,7 +391,7 @@ impl NetPort for UdpServer {
     }
 
     fn broadcast(&mut self, delivery: Delivery, bytes: Vec<u8>) -> Result<(), NetError> {
-        check_size(&bytes)?;
+        NetError::check_size(&bytes, MAX_MESSAGE_BYTES)?;
         for guest in self.guests.values_mut() {
             say(
                 &mut guest.link,
@@ -635,7 +625,7 @@ impl NetPort for UdpClient {
     }
 
     fn send(&mut self, to: PeerId, delivery: Delivery, bytes: Vec<u8>) -> Result<(), NetError> {
-        check_size(&bytes)?;
+        NetError::check_size(&bytes, MAX_MESSAGE_BYTES)?;
         let Stage::In(link, _) = &mut self.stage else {
             return Err(NetError::UnknownPeer(to));
         };

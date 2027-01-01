@@ -1,0 +1,23 @@
+[package]
+name = "earth-places"
+description = "What is known of southern California: its coast and climate, places, transit, missions and words."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+earth-landmarks.workspace = true
+ow-agents.workspace = true
+ow-assembly.workspace = true
+ow-geo.workspace = true
+ow-math.workspace = true
+ow-runtime.workspace = true
+ow-scenario.workspace = true
+ow-sound.workspace = true
+ow-traffic.workspace = true
+ow-weather.workspace = true
+
+[lints]
+workspace = true
