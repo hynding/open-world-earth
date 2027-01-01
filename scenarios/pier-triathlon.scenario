@@ -2,9 +2,9 @@ scenario pier-triathlon
 title Pier triathlon
 start 34.01000 -118.49830 225
 limit 1090
-medal gold 520
-medal silver 645
-medal bronze 845
+medal gold 552
+medal silver 683
+medal bronze 893
 place bicycle 34.01424 -118.50012 318
 step reach 34.00990 -118.49860 6 | Go to the start line on the sand.
 step reach 34.00930 -118.50080 10 | Swim out past the breakers.

@@ -1894,6 +1894,12 @@ play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 600 \
 said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
 echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
 
+# At low water a rip current beside the pier carries a swimmer out who lies still, and lets
+# go of them past the breakers.
+play_unseen play-rip --play 34.00890,-118.49960,225 --time 2024-02-20T23:00Z \
+    --weather clear --rule sea.waves=1 --rule sea.swell_m=1 --frame-seconds 0.1 --frames 700
+said play-rip 'play: a rip current let go of a player [1-9][0-9] m from where it took them'
+
 step "events: what if there were a storm surge"
 # The scenario asks for a sea 3 m over its level. The player walks down
 # the beach and is floated off the sand where they stood.
