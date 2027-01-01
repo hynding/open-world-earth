@@ -6,6 +6,7 @@ use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::Geodetic;
 use ow_mods::{MOST_MODS, Mod};
+use ow_port_audio::Outlet;
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
@@ -317,6 +318,11 @@ impl EarthOptions {
                                              as [car horn, to the left]
   mono                                       play everything in the middle, for
                                              one ear or one speaker
+  headphones                                 the sounds of the world come from
+                                             all round the head, above and below
+                                             too; for headphones only
+  no-score                                   without the music that follows what
+                                             happens
   volume NAME=SHARE                          how loud effects, ambience, music,
                                              voice or interface is, from 0 to 2
                                              (1 unless said); may be given for
@@ -392,6 +398,8 @@ impl EarthOptions {
             }
             "captions" => self.hearing.captions = true,
             "mono" => self.hearing.mono = true,
+            "headphones" => self.hearing.outlet = Outlet::Headphones,
+            "no-score" => self.hearing.score = false,
             "volume" => {
                 let problem = || {
                     format!(
@@ -590,6 +598,8 @@ impl EarthOptions {
                 | "arcade"
                 | "captions"
                 | "mono"
+                | "headphones"
+                | "no-score"
         )
     }
 
@@ -1135,7 +1145,7 @@ mod tests {
     fn how_the_world_is_heard_can_be_set() {
         let mut options = EarthOptions::default();
         assert_eq!(options.viewer_config().hearing, Hearing::default());
-        for name in ["captions", "mono"] {
+        for name in ["captions", "mono", "headphones", "no-score"] {
             assert!(EarthOptions::is_switch(name));
             options.set(name, "").unwrap();
         }
@@ -1143,6 +1153,8 @@ mod tests {
         options.set("volume", "music=0.5").unwrap();
         let config = options.viewer_config();
         assert!(config.hearing.captions && config.hearing.mono);
+        assert_eq!(config.hearing.outlet, Outlet::Headphones);
+        assert!(!config.hearing.score);
         assert_eq!(config.hearing.ear, EarRules::night());
         assert_eq!(config.hearing.volumes.music, 0.5);
         assert_eq!(config.hearing.volumes.effects, 1.0);

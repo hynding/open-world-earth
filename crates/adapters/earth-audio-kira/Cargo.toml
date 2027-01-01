@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 ow-math.workspace = true
 ow-port-audio.workspace = true
+ow-sound.workspace = true
 kira.workspace = true
 symphonia.workspace = true
 

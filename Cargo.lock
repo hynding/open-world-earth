@@ -2962,6 +2962,7 @@ dependencies = [
  "ow-conformance",
  "ow-math",
  "ow-port-audio",
+ "ow-sound",
  "symphonia",
  "wasm-bindgen",
 ]

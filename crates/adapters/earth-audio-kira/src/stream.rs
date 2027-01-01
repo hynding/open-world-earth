@@ -18,6 +18,7 @@ const WAITING_MOST_S: usize = 5;
 
 /// What both ends share.
 struct Shared {
+    /// Those of the left and the right by turns, if there are two channels.
     samples: VecDeque<f32>,
     gain: f32,
     side: f32,
@@ -36,6 +37,7 @@ fn lock(channel: &Channel) -> MutexGuard<'_, Shared> {
 /// The end that is fed.
 pub(crate) struct Tap {
     channel: Channel,
+    /// How many samples go by in a second, in all its channels.
     rate_hz: u32,
 }
 
@@ -77,8 +79,10 @@ pub(crate) struct LiveSound {
     side: f32,
     /// What is left of the sound as it ends, 1 down to 0.
     left: f64,
+    /// Whether it has two channels.
+    is_wide: bool,
     /// The two samples being played between, and how far along.
-    between: (f32, f32),
+    between: (Frame, Frame),
     along: f64,
 }
 
@@ -95,8 +99,17 @@ impl LiveSound {
             gain,
             side,
             left: 1.0,
-            between: (0.0, 0.0),
+            is_wide: false,
+            between: (Frame::ZERO, Frame::ZERO),
             along: 0.0,
+        }
+    }
+
+    /// The same with two channels.
+    pub(crate) fn wide(rate_hz: u32, gain: f32) -> Self {
+        Self {
+            is_wide: true,
+            ..Self::new(rate_hz, gain, 0.0)
         }
     }
 }
@@ -108,7 +121,7 @@ impl SoundData for LiveSound {
     fn into_sound(self) -> Result<(Box<dyn Sound>, Tap), Infallible> {
         let tap = Tap {
             channel: Arc::clone(&self.channel),
-            rate_hz: self.rate_hz,
+            rate_hz: self.rate_hz * if self.is_wide { 2 } else { 1 },
         };
         Ok((Box::new(self), tap))
     }
@@ -124,7 +137,12 @@ impl Sound for LiveSound {
             while self.along >= 1.0 {
                 self.along -= 1.0;
                 self.between.0 = self.between.1;
-                self.between.1 = shared.samples.pop_front().unwrap_or(self.between.1 * dies);
+                let mut next = || shared.samples.pop_front();
+                let fed = match next() {
+                    Some(left) if self.is_wide => Some(Frame::new(left, next().unwrap_or(left))),
+                    both => both.map(Frame::from_mono),
+                };
+                self.between.1 = fed.unwrap_or(self.between.1 * dies);
             }
             if let Some(seconds) = shared.ending_s {
                 self.left = (self.left - dt / seconds.max(dt)).max(0.0);
@@ -133,8 +151,7 @@ impl Sound for LiveSound {
             self.side += (shared.side - self.side) * follows;
             let (from, to) = self.between;
             let sample = from + (to - from) * self.along as f32;
-            *frame =
-                Frame::from_mono(sample * self.gain * self.left as f32).panned(Panning(self.side));
+            *frame = (sample * self.gain * self.left as f32).panned(Panning(self.side));
         }
     }
 
