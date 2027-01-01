@@ -82,7 +82,7 @@ mod start {
         report_fault_to_console, report_panics_to_console, require_webgpu, show_message,
         show_way_on, when_it_panics, when_the_page_leaves,
     };
-    use earth_render_bevy::{BevyHostConfig, bevy_adapters};
+    use earth_render_bevy::{BevyHostConfig, SHADER_ERRAND, bevy_adapters, compose_shader};
     use ow_port_net::ServerAddress;
     use ow_port_platform::{FrameHandler, HostPort};
     use ow_port_telemetry::Severity;
@@ -174,6 +174,9 @@ mod start {
     /// Called in a helper of the page for each errand it is sent.
     #[wasm_bindgen]
     pub fn run_errand(name: &str, input: &[u8]) -> Option<Vec<u8>> {
+        if name == SHADER_ERRAND {
+            return compose_shader(input);
+        }
         earth_composition::run_errand(name, input, earth_render_bevy::meshes_to_send())
     }
 
@@ -226,6 +229,7 @@ mod start {
                 .and_then(|number| number.parse().ok())
                 .unwrap_or_else(|| (cores / 2).clamp(1, MOST_HELPERS));
             tasks.start_helpers(SCRIPT_URL, helpers);
+            host.make_shaders_beside(Box::new(tasks.beside()));
             let mut adapters = ClientAdapters {
                 render: Box::new(render),
                 platform: Box::new(WebRumble::new(Box::new(platform))),

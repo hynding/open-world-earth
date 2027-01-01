@@ -25,7 +25,7 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 | Files of other programs (`ImportPort`) | `earth-import-usd` (OpenUSD), `earth-import-maps` (CityGML, CityJSON, 3D Tiles, PMTiles), `earth-import-points` (LAS, LAZ) | the mod maker, by the kind of file |
 | Pictures (`CodecPort`) | `earth-codec-image` (JPEG, PNG, KTX2) | `ClientAdapters::ports` |
 | Scripts (`ScriptPort`) | `earth-script-rhai` (Rhai), `earth-script-wasm` (WebAssembly, by wasmi) | by what the script is written in (`Scripts`) |
-| Background jobs (`TaskPort`) | `earth-platform-native` (threads), `earth-platform-web` (spare time of the page, and web workers) | by the app |
+| Background jobs (`TaskPort`) | `earth-platform-native` (threads), `earth-platform-web` (spare time of the page, and web workers); `earth-render-bevy` is given it in a page, and sends the helpers for its shaders | by the app |
 | Logs and times (`TelemetryPort`) | `earth-platform-native`, `earth-platform-web` (the console) | both time the parts of a frame while the speed page is shown; `--timings` always |
 | How the device does (`DevicePort`) | `earth-platform-native` (`memory-stats`, `starship-battery`, and a report of a stop), `earth-platform-web` (the browser) | by the app |
 | Made-up talk (`DialoguePort`) | none but the null one: townspeople speak written lines | |

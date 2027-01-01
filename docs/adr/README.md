@@ -147,3 +147,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1290](1290-kira-plays-round-a-head-of-our-own.md) | Kira plays each sound through a head of our own when headphones are worn |
 | [1300](1300-sports-grounds-arenas-trails-and-roads-are-furnished.md) | Sports grounds, arenas, trails and roads are furnished when tiles are made |
 | [1310](1310-fs4-says-how-much-room-a-disk-has.md) | `fs4` says how much room a disk has |
+| [1430](1430-shaders-are-put-together-beside-the-page.md) | Shaders are put together by the helpers of a page, not in its frames |
+| [1431](1431-two-long-steps-do-not-come-in-one-turn.md) | A turn of a page ends before a second long step |
