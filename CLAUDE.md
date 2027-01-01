@@ -10,6 +10,9 @@ your task. Decisions are in `docs/adr/` here and in open-world.
   composition or content crate. `ci/boundaries.sh` fails otherwise.
 - **No library type leaves an adapter.** The public interface of an adapter
   crate uses only standard library and `ow-*` types.
+- **Facts of the place live in `crates/content/`**, never in open-world or in
+  the composition: climate, places, bus lines, missions, phrases.
+- **Every adapter is listed** in `docs/ports-and-adapters.md`.
 - **Interfaces live in open-world.** If an adapter needs something a port
   does not offer, change the port there (with its null adapter and
   conformance check), then bump the pinned revision here.

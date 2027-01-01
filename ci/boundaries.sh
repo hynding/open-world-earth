@@ -6,6 +6,7 @@
 #     in the crate that exports the start function (decision record 0002).
 #   - Each third-party library is named by exactly one adapter crate.
 #     Bevy is also named by the Avian physics adapter (decision record 0012).
+#   - Every adapter crate is listed in docs/ports-and-adapters.md.
 #   - There are no hosted workflow files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,6 +50,13 @@ for name in $(echo "$third_party" | awk '{print $1}' | sort | uniq -d); do
     echo "$name is named by more than one adapter crate:"
     echo "$third_party" | awk -v n="$name" '$1 == n {print "  " $2}'
     failed=1
+done
+
+for adapter in crates/adapters/*/; do
+    name="$(basename "$adapter")"
+    if ! grep -q "\`$name\`" docs/ports-and-adapters.md; then
+        echo "$name is not listed in docs/ports-and-adapters.md"; failed=1
+    fi
 done
 
 if [ -d .github/workflows ]; then
