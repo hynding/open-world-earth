@@ -144,3 +144,8 @@ fire-station 69 34.044921 -118.522589
 world natural-earth v5.1.2
 # The colour of all land from afar.
 land-cover natural-earth
+
+# Steps from the deck of Santa Monica Pier down to the beach, north of it by the games and south
+# of it by Muscle Beach: where they begin on the deck, and where they come down.
+pier-steps 34.00952 -118.49725 34.00963 -118.49740
+pier-steps 34.00872 -118.49696 34.00879 -118.49666

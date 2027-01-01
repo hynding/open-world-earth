@@ -62,7 +62,7 @@ const POOLS_AT_M: (f64, f64) = (0.45, 1.75);
 /// The steepest shore they lie on, in metres up for each metre along, how far apart they are at
 /// the least, in metres, and how many places are tried for each.
 const POOL_SLOPE: f64 = 0.16;
-const POOLS_APART_M: f64 = 6.0;
+const POOLS_APART_M: f64 = 4.4;
 const POOL_TRIES: usize = 60;
 /// How far they reach along and how high they are, from and to, in metres, how much wide they
 /// are for that length, and how far their edge is under the top, in metres.
@@ -70,6 +70,9 @@ const POOL_LONG_M: (f64, f64) = (1.6, 2.9);
 const POOL_HIGH_M: (f64, f64) = (0.8, 1.05);
 const POOL_WIDE: (f64, f64) = (0.7, 0.95);
 const POOL_EDGE_UNDER_M: f64 = 0.28;
+/// How much further than their top their foot reaches, from and to, as a share of it: such rocks
+/// slope down into the sand and into each other, and do not stand on it like pots.
+const POOL_FOOT: (f64, f64) = (1.35, 1.75);
 
 /// How a cave is to be.
 #[derive(Debug, Clone, Copy)]
@@ -310,7 +313,7 @@ fn lay_pools(
             half_m: [long_m, long_m * draws.range(POOL_WIDE.0, POOL_WIDE.1)],
             high_m,
             edge_m: high_m - POOL_EDGE_UNDER_M,
-            foot: 1.0,
+            foot: draws.range(POOL_FOOT.0, POOL_FOOT.1),
             foot_aside: 0.0,
         };
         let (Some(base_m), Some((steep, _))) = (site.ground_m(at), site.rises(at)) else {
@@ -321,7 +324,7 @@ fn lay_pools(
         if (POOLS_AT_M.0..POOLS_AT_M.1).contains(&base_m)
             && steep < POOL_SLOPE
             && is_apart
-            && is_in_one_tile(&[site.position(at)], long_m)
+            && is_in_one_tile(&[site.position(at)], long_m * crag.foot)
         {
             laid.push((at, Crag { base_m, ..crag }));
         }
@@ -767,7 +770,7 @@ mod tests {
             assert!(
                 others
                     .into_iter()
-                    .all(|(other, _)| metric.distance_m(*at, *other) > 5.9)
+                    .all(|(other, _)| metric.distance_m(*at, *other) > 4.3)
             );
         }
         assert!(
