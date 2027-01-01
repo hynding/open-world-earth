@@ -450,7 +450,14 @@ mod tests {
             shader.shader_defs.splice(0..0, given.iter().cloned());
             cache.set_shader(handle.id(), shader);
         }
-        assert_eq!(*cache.get(0, whole_kept.id(), &defs).unwrap(), made);
+        // The parts come in any order, which changes from run to run and means nothing.
+        let parts = |text: &str| {
+            let mut parts: Vec<String> = text.trim().split("\n\n").map(str::to_owned).collect();
+            parts.sort();
+            parts
+        };
+        let in_the_page = cache.get(0, whole_kept.id(), &defs).unwrap();
+        assert_eq!(parts(&in_the_page), parts(&made));
         for part in ["-2", "7", "3.0", "0.5"] {
             assert!(made.contains(part), "{part} is not in {made}");
         }
