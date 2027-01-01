@@ -134,3 +134,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1180](1180-what-is-known-of-the-place-has-its-own-crate.md) | What is known of southern California has a crate of its own |
 | [1181](1181-a-page-lists-the-adapters-that-are-built.md) | A page lists the adapters that are built, and is checked |
 | [1230](1230-loaded-sounds-share-a-track-and-are-mixed-by-the-adapter.md) | Loaded sounds share a track and are played by the adapter's own player |
+| [1290](1290-kira-plays-round-a-head-of-our-own.md) | Kira plays each sound through a head of our own when headphones are worn |

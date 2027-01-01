@@ -124,6 +124,10 @@ kept between sessions, in the browser or in the folder `settings`
 of its own; they go to the folder `pictures` (`--pictures FOLDER`) or are
 downloaded.
 
+Under "Sound" in the settings, "Headphones" has the sounds of the world come from all round
+the head, and "Music that follows what happens" turns the score on and off. "Shoes", on the
+page of clothes of "Your look", are heard with each step.
+
 The phone (N) has a camera of its own, for what is before you or for yourself, and
 an album under its line 9, which the menu calls "Pictures and films". The album
 keeps 60 pictures between sessions, with your settings. It also keeps the last

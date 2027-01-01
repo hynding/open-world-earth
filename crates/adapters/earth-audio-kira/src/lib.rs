@@ -2,8 +2,8 @@
 //!
 //! [`KiraAudio`] decodes sounds and plays them through the device Kira
 //! opens. Where a sound has a position, the adapter makes it quieter with
-//! distance and moves it left or right of the listener itself, so any
-//! number of placed sounds can play. What a sound loses to walls, how much
+//! distance and moves it left or right of the listener itself, or gives each
+//! ear its own share for headphones, so any number of placed sounds can play. What a sound loses to walls, how much
 //! of it echoes, and how its pitch changes as it goes by are done here too.
 //! When the machine has no audio device the adapter still decodes and keeps
 //! count, and says in its capabilities that nothing is audible. [`recorded`]
@@ -33,8 +33,8 @@ use limit::Limit;
 use loaded::{Loaded, LoadedHandle, Recorded};
 use ow_math::{DVec3, Transform, Vec3};
 use ow_port_audio::{
-    AudioBus, AudioCapabilities, AudioError, AudioPort, AudioTape, PlayDesc, Played, SoundHandle,
-    Space, VoiceHandle,
+    AudioBus, AudioCapabilities, AudioError, AudioPort, AudioTape, Outlet, PlayDesc, Played,
+    SoundHandle, Space, VoiceHandle,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -164,6 +164,7 @@ struct Mixer<B: Backend> {
     listener: Transform,
     /// How fast the listener moves, in metres per second.
     listener_velocity: Vec3,
+    outlet: Outlet,
     bus_gains: [f32; 5],
     ears: Ears,
     /// Whether the device plays what it is given now.
@@ -238,11 +239,23 @@ impl<B: Backend> Mixer<B> {
             next_id: 1,
             listener: Transform::default(),
             listener_velocity: Vec3::ZERO,
+            outlet: Outlet::default(),
             is_awake: || true,
             echo: None,
             track: None,
             bus_gains: [1.0; 5],
         }
+    }
+
+    /// Where a sound is beside the head of a listener with headphones: so many
+    /// metres to the right of it, above it and behind it. `None` for what has
+    /// no place, and with loudspeakers.
+    fn beside_head(&self, desc: &PlayDesc) -> Option<Vec3> {
+        let place = desc
+            .position
+            .filter(|_| self.outlet == Outlet::Headphones)?;
+        let offset = (place - self.listener.translation).as_vec3();
+        Some(self.listener.rotation.inverse().rotate(offset))
     }
 
     /// The gain and the side (-1 left to 1 right) a sound is heard at.
@@ -269,7 +282,7 @@ impl<B: Backend> Mixer<B> {
         // range so a sound does not cut out at its edge.
         let inverse = reference / distance.max(reference);
         let edge = ((farthest - distance) / (farthest * 0.2)).clamp(0.0, 1.0);
-        let side = if distance > 0.05 {
+        let side = if self.outlet == Outlet::Speakers && distance > 0.05 {
             let right = self.listener.rotation.rotate(Vec3::X).as_dvec3();
             (offset.dot(right) as f32 / distance).clamp(-1.0, 1.0) * WIDEST_PAN
         } else {
@@ -301,6 +314,7 @@ impl<B: Backend> Mixer<B> {
         sound: D,
         desc: &PlayDesc,
     ) -> Result<Option<(D::Handle, WayHandle)>, AudioError> {
+        let beside_head = self.beside_head(desc);
         let (Some(track), Some(echo)) = (&mut self.track, &self.echo) else {
             return Ok(None);
         };
@@ -309,8 +323,39 @@ impl<B: Backend> Mixer<B> {
             clear_below_hz: desc.clear_below_hz,
             echo: decibels(share(desc.echo)),
             basin: echo.basin.clone(),
+            beside_head,
         });
         sent.map(Some).map_err(|_| AudioError::NoDevice)
+    }
+
+    /// Has every sound with a position heard from where it is to the listener
+    /// now.
+    fn place_anew(&mut self) {
+        let placed: Vec<u64> = self
+            .voices
+            .iter()
+            .filter(|(_, voice)| voice.desc.position.is_some())
+            .map(|(id, _)| *id)
+            .collect();
+        for id in placed {
+            self.apply(id);
+        }
+    }
+
+    fn open_live(&mut self, sound: LiveSound, desc: PlayDesc) -> Result<VoiceHandle, AudioError> {
+        if !self.make_room() {
+            return Err(AudioError::NoDevice);
+        }
+        let (playing, way) = match self.send_off(sound, &desc)? {
+            Some((tap, way)) => (Playing::Live(tap), Some(way)),
+            None => (Playing::Nowhere, None),
+        };
+        Ok(self.keep(Voice {
+            playing,
+            live: true,
+            desc,
+            way,
+        }))
     }
 
     fn apply(&mut self, id: u64) {
@@ -319,11 +364,13 @@ impl<B: Backend> Mixer<B> {
         };
         let (gain, side) = self.heard(&desc);
         let rate = self.rate(&desc);
+        let beside_head = self.beside_head(&desc);
         let Some(voice) = self.voices.get_mut(&id) else {
             return;
         };
         if let Some(way) = &mut voice.way {
-            way.set(desc.clear_below_hz, decibels(share(desc.echo)), smooth());
+            let echo = decibels(share(desc.echo));
+            way.set(desc.clear_below_hz, echo, beside_head, smooth());
         }
         match &mut voice.playing {
             Playing::Loaded(handle) => handle.set(decibels(gain), side, rate, smooth()),
@@ -456,21 +503,21 @@ where
         sample_rate_hz: u32,
         desc: PlayDesc,
     ) -> Result<VoiceHandle, AudioError> {
-        if !self.make_room() {
-            return Err(AudioError::NoDevice);
-        }
         let (gain, side) = self.heard(&desc);
-        let sound = LiveSound::new(sample_rate_hz, gain, side);
-        let (playing, way) = match self.send_off(sound, &desc)? {
-            Some((tap, way)) => (Playing::Live(tap), Some(way)),
-            None => (Playing::Nowhere, None),
+        self.open_live(LiveSound::new(sample_rate_hz, gain, side), desc)
+    }
+
+    fn open_wide_stream(
+        &mut self,
+        sample_rate_hz: u32,
+        desc: PlayDesc,
+    ) -> Result<VoiceHandle, AudioError> {
+        let desc = PlayDesc {
+            position: None,
+            ..desc
         };
-        Ok(self.keep(Voice {
-            playing,
-            live: true,
-            desc,
-            way,
-        }))
+        let (gain, _) = self.heard(&desc);
+        self.open_live(LiveSound::wide(sample_rate_hz, gain), desc)
     }
 
     fn feed_stream(&mut self, stream: VoiceHandle, samples: &[f32]) -> Result<(), AudioError> {
@@ -530,14 +577,13 @@ where
         self.listener = transform;
         self.listener_velocity = velocity;
         self.forget_finished();
-        let placed: Vec<u64> = self
-            .voices
-            .iter()
-            .filter(|(_, voice)| voice.desc.position.is_some())
-            .map(|(id, _)| *id)
-            .collect();
-        for id in placed {
-            self.apply(id);
+        self.place_anew();
+    }
+
+    fn set_outlet(&mut self, outlet: Outlet) {
+        if self.outlet != outlet {
+            self.outlet = outlet;
+            self.place_anew();
         }
     }
 
@@ -624,6 +670,16 @@ macro_rules! through_its_mixer {
                 desc: PlayDesc,
             ) -> Result<VoiceHandle, AudioError> {
                 self.$mixer.open_stream(sample_rate_hz, desc)
+            }
+            fn open_wide_stream(
+                &mut self,
+                sample_rate_hz: u32,
+                desc: PlayDesc,
+            ) -> Result<VoiceHandle, AudioError> {
+                self.$mixer.open_wide_stream(sample_rate_hz, desc)
+            }
+            fn set_outlet(&mut self, outlet: Outlet) {
+                self.$mixer.set_outlet(outlet);
             }
             fn feed_stream(
                 &mut self,
@@ -1018,6 +1074,63 @@ mod tests {
         let (sounding, soon, late) = after(1.0);
         assert!(soon > sounding * 1e-3 && soon < sounding, "{soon}");
         assert!(late < soon * 1e-3, "{late} after {soon}");
+    }
+
+    #[test]
+    fn headphones_tell_sides_and_ahead_from_behind() {
+        // The power of both ears for a sound at a place, with a click for a tone.
+        let heard = |outlet: Outlet, place: DVec3| {
+            let tape = Tape::new(48_000);
+            let recorder = Recorder::new(tape.clone());
+            let mut mixer = Mixer::<Tape>::open(tape);
+            let hiss: Vec<u8> = (0..800_u32)
+                .flat_map(|n| ((n.wrapping_mul(2_654_435_761) >> 18) as i16 - 8_192).to_le_bytes())
+                .collect();
+            let mut wav = tone();
+            wav.truncate(44);
+            wav[24..28].copy_from_slice(&48_000_u32.to_le_bytes());
+            wav.extend_from_slice(&hiss);
+            let sound = mixer.load_sound(&wav).unwrap();
+            mixer.set_outlet(outlet);
+            let at = PlayDesc {
+                position: Some(place),
+                reference_distance_m: 100.0,
+                max_distance_m: 1_000.0,
+                ..looping()
+            };
+            mixer.play(sound, at).unwrap();
+            recorder.wind(0.5);
+            let both = recorder.take();
+            let ear = |side: usize| {
+                let one: Vec<f32> = both.iter().skip(side).step_by(2).copied().collect();
+                power(&one)
+            };
+            (ear(0), ear(1))
+        };
+        let [ahead, behind] = [-5.0, 5.0].map(|z| DVec3::new(0.0, 0.0, z));
+        assert_eq!(
+            heard(Outlet::Speakers, ahead),
+            heard(Outlet::Speakers, behind)
+        );
+        let (left, right) = heard(Outlet::Headphones, ahead);
+        assert!((left / right - 1.0).abs() < 0.01, "{left} {right}");
+        let (duller, _) = heard(Outlet::Headphones, behind);
+        assert!(duller < left * 0.6, "{duller} behind and {left} ahead");
+        let (left, right) = heard(Outlet::Headphones, DVec3::new(-5.0, 0.0, 0.0));
+        assert!(left > right * 3.0, "{left} {right}");
+    }
+
+    #[test]
+    fn a_wide_stream_keeps_its_channels_apart() {
+        let (mut mixer, recorder, _) = taped();
+        let stream = mixer.open_wide_stream(8_000, PlayDesc::default()).unwrap();
+        let fed: Vec<f32> = (0..1_600).map(|at| [0.5, -0.25][at % 2]).collect();
+        mixer.feed_stream(stream, &fed).unwrap();
+        assert!((mixer.stream_waiting_seconds(stream).unwrap() - 0.1).abs() < 1e-9);
+        recorder.wind(0.05);
+        let played = recorder.take();
+        assert!((played[200] - 0.5).abs() < 1e-3 && (played[201] + 0.25).abs() < 1e-3);
+        assert!((mixer.stream_waiting_seconds(stream).unwrap() - 0.05).abs() < 0.01);
     }
 
     #[test]
