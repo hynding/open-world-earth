@@ -859,7 +859,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 11] = [
+const OUTINGS_DEG: [(&str, f64, f64); 15] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -869,6 +869,18 @@ const OUTINGS_DEG: [(&str, f64, f64); 11] = [
         "An aeroplane to fly at the airport",
         34.019_010,
         -118.446_970,
+    ),
+    ("Trams to ride or drive", 34.013_950, -118.491_480),
+    ("Tide pools and a sea cave", 34.039_450, -118.578_600),
+    (
+        "A lift up to flats with somebody in",
+        34.015_061,
+        -118.491_914,
+    ),
+    (
+        "A fire station with its engine inside",
+        34.019_190,
+        -118.492_850,
     ),
     (
         "Nell, whose friend is hurt on the trail",
@@ -901,12 +913,23 @@ const OUTINGS_DEG: [(&str, f64, f64); 11] = [
     ("Telescopes that look out to sea", 34.007_597, -118.500_159),
 ];
 
+/// Which of them are on the deck of the pier: they are given with its height, so that nobody is
+/// led to the sand under it.
+const ON_THE_PIER_DEG: [(f64, f64); 2] = [(34.009_237, -118.497_199), (34.007_597, -118.500_159)];
+
 /// How somebody new is received: where they step in, where their first steps lead, and what
 /// there is to do.
 pub fn newcomers() -> Newcomers {
     let outing = |words: &str, (latitude_deg, longitude_deg): (f64, f64)| Outing {
         words: words.to_owned(),
         at: Geodetic::from_degrees(latitude_deg, longitude_deg, 0.0),
+    };
+    let on_the_pier = |outing: Outing| Outing {
+        at: Geodetic {
+            height_m: PIER_DECK_M,
+            ..outing.at
+        },
+        ..outing
     };
     let (north, east, heading_deg) = NEWCOMERS_START_DEG;
     Newcomers {
@@ -915,12 +938,19 @@ pub fn newcomers() -> Newcomers {
             Geodetic::from_degrees(north, east, 0.0),
             heading_deg.to_radians(),
         )),
-        fairground: Some(outing("Rides on the pier", RIDES_AT_DEG)),
+        fairground: Some(on_the_pier(outing("Rides on the pier", RIDES_AT_DEG))),
         shore: Some(outing("The beach and the sea", SHORE_AT_DEG)),
         shop: Some(outing("Shops on the Promenade", SHOP_AT_DEG)),
         outings: OUTINGS_DEG
             .iter()
-            .map(|(words, north, east)| outing(words, (*north, *east)))
+            .map(|(words, north, east)| {
+                let outing = outing(words, (*north, *east));
+                if ON_THE_PIER_DEG.contains(&(*north, *east)) {
+                    on_the_pier(outing)
+                } else {
+                    outing
+                }
+            })
             .collect(),
     }
 }
