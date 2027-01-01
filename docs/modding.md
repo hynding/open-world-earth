@@ -502,6 +502,72 @@ picture does, and have their front away from the wall:
   `window-wash-stand`, `x-ray-arm`, `yard-waste-bags`
 - Of what supplies a quarter: `pump-house`, `substation-gantry`,
   `substation-transformer`, `switch-cabinets`
+- From the eighth library, by letter: `aeroplane-tied-down`, `aircraft-stairs`,
+  `airfield-radar`, `airfield-windsock`, `ambulance-only-sign`,
+  `apron-floodlights`, `aquarium-wall`, `back-bar`, `baggage-tug`,
+  `balance-stumps`, `bar-chalkboard`, `bar-nuts`, `bar-with-stools`,
+  `bargain-bin`, `barrel-planter-pair`, `barrel-table`, `basket-of-loaves`,
+  `beer-fridge`, `beer-mugs`, `bench-with-baskets`, `bike-cage`,
+  `bike-locked-to-post`, `board-of-bread-and-cheese`, `bowl-of-cereal`,
+  `bowl-of-keys`, `bowl-of-noodle-soup`, `bowl-of-salad`, `box-of-crayons`,
+  `branch-coat-stand`, `breakfast-tray`, `broken-glass`, `buckets-of-bouquets`,
+  `bulb-arrow-sign`, `candle-and-wine`, `cards-and-chips`, `cat-on-a-cushion`,
+  `celtic-cross`, `cemetery-gateway`, `chemistry-hood`, `class-garden`,
+  `cocktail-shaker`, `cocktail-station`, `concierge-desk`, `crate-of-empties`,
+  `crates-of-flowers`, `cups-of-gelato`, `curved-sofa`, `dialysis-chair`,
+  `dog-water-bowl`, `door-rope-and-stand`, `dropped-ice-cream`,
+  `emergency-sign`, `fallen-scooters`, `family-grave`, `feather-flag`,
+  `fire-bottle-on-wheels`, `fish-and-chips`, `fish-on-ice`, `flame-heater`,
+  `flattened-cans`, `flowers-and-balloons`, `folded-newspaper`, `framed-family`,
+  `fruit-cup`, `fuel-bowser`, `gallery-of-hats`, `gas-bottle-trolley`,
+  `gene-sequencer`, `glass-washer`, `globe-of-the-night-sky`, `grave-lanterns`,
+  `grave-with-flowers`, `ground-power-cart`, `guitar-on-stand`,
+  `hand-drawn-fire-pump`, `handball-wall`, `hanging-glasses`, `hearing-booth`,
+  `heat-pump-row`, `high-bar-table`, `home-office-printer-stand`,
+  `hopscotch-squares`, `horned-dinosaur`, `hospital-canopy`, `hotel-fountain`,
+  `ice-bucket`, `ice-well`, `inflatable-flamingo`, `iron-printing-press`,
+  `jet-engine-on-stand`, `karaoke-corner`, `keg-seats`, `kitchen-exhaust-fan`,
+  `ladder-and-paint-by-wall`, `lift-motor-house`, `linen-cage`,
+  `loaded-baggage-cart`, `loaded-hand-truck`, `loading-ramp`,
+  `long-lunch-table`, `long-skylight`, `lost-cat-poster`, `lost-glove-on-post`,
+  `lost-shoe`, `lost-umbrella`, `maintenance-steps`, `mausoleum`,
+  `memorial-bench`, `mirror-ball`, `model-of-a-mountain`, `moon-lander`,
+  `neon-wave`, `notebook-and-mug`, `old-newspapers-blown`, `one-armed-bandit`,
+  `outdoor-daybed`, `oxygen-tank`, `pack-of-batteries`, `paint-by-numbers-set`,
+  `pallet-jack`, `pallet-of-boxes`, `pallet-of-drinks`, `paper-globe-lamp`,
+  `parcel-heap`, `pasta-pot-and-plates`, `pens-in-a-pot`, `phone-cases-row`,
+  `photo-strip-wall`, `pigeon-loft`, `pile-of-move-out-stuff`, `pile-of-post`,
+  `pilots-bench`, `place-settings`, `planetarium-projector`, `plants-for-sale`,
+  `police-tape`, `pool-net-on-hooks`, `pool-rules-board`, `portable-classroom`,
+  `potters-wheel`, `praying-angel-grave`, `propeller-on-a-stand`,
+  `pyramid-skylight`, `queue-number-stand`, `rack-of-warm-bread`,
+  `reading-glasses-on-book`, `red-waste-bins`, `ring-and-noodles`,
+  `roadside-memorial`, `robot-vacuum-dock`, `rolled-pool-towels`,
+  `roller-conveyor`, `roof-air-unit`, `roof-antenna-mast`, `roof-bar-hut`,
+  `roof-beehives`, `roof-cooling-tower`, `roof-dish-cluster`, `roof-duct-run`,
+  `roof-garden-beds`, `roof-hatch-and-ladder`, `roof-lounge`, `roof-pipes`,
+  `roof-sun-sail`, `roof-washing`, `roof-water-drum`, `roof-yoga-deck`,
+  `rotisserie-box`, `round-booth`, `row-of-beer-bottles`,
+  `row-of-lockers-and-bench`, `row-of-roof-vents`, `row-of-typewriters`,
+  `row-of-wheelchairs`, `runway-edge-lights`, `sale-chalkboard`, `sale-rail`,
+  `samurai-armour`, `scented-candles`, `school-marquee`,
+  `shelf-of-plants-hanging`, `shop-bench-and-pots`, `shot-glasses`,
+  `side-table-with-drinks`, `sliced-lemons`, `small-sea-shells-dish`,
+  `small-stage-corner`, `smoke-free-sign`, `smoke-vent-dome`,
+  `snorkel-set-in-a-box`, `soup-in-a-cup`, `spilled-groceries`, `squat-rack`,
+  `stack-of-doughnut-boxes`, `stack-of-gold`, `stack-of-pallets`,
+  `stack-of-postcards`, `stack-of-sacks`, `stack-of-vegetable-crates`,
+  `standing-ashtray-barrel`, `steam-engine`, `stone-tablet`,
+  `string-light-posts`, `sun-tube-heater`, `sunscreen-and-balm`,
+  `tall-beer-taps`, `tall-thin-shelf`, `tall-totem-of-screens`, `tattoo-chair`,
+  `taxiway-sign`, `tea-for-two`, `theatre-throne`, `three-tier-plant-stand`,
+  `tip-jar`, `totem-pole`, `tow-bar`, `toy-shelf`, `tray-of-canapes`,
+  `tripod-lamp`, `vase-of-sunflowers`, `velvet-armchair`, `viking-boat-prow`,
+  `wall-of-urns`, `water-jug-rack`, `weaving-loom`, `whale-skeleton`,
+  `wheel-chocks`, `whiskey-decanter`, `white-ghost-bike`, `wind-tee-and-circle`,
+  `window-cleaners-arm`, `window-seat`, `wine-wall`, `wooden-toy-animals`,
+  `wrapped-pallet`, `wrapped-sandwiches`, `yard-sale-sign`, `yard-sale-table`,
+  `yard-school-bell`, `yoga-corner`
 
 The sizes are in `models.md` of the reference pages that `earth-mod reference`
 writes, and the items of the game, which are written the same way, in `items.md`.
@@ -750,6 +816,35 @@ one carries is `hand-lantern` here.
 |  | Small buildings of a park | `picnic-shelter`, `park-toilets`, `ranger-booth`, `picnic-blanket`, `stone-grill`, `hot-coal-bin`, `food-storage-locker`, `bird-blind` |
 |  | On wild ground | `fallen-palm-fronds`, `eucalyptus-bark`, `hollow-log`, `dead-tree`, `uprooted-tree`, `mushroom-log`, `pine-cones`, `dry-creek-stones`, `thistle-patch` |
 |  | Homes of wild animals | `insect-hotel`, `bat-house`, `wasp-nest`, `spider-web`, `acorn-tree`, `pack-rat-nest`, `hummingbird-feeder`, `swallow-nests` |
+| Bars and nights out | Behind the bar | `back-bar`, `beer-fridge`, `tall-beer-taps`, `hanging-glasses`, `ice-well`, `cocktail-station`, `glass-washer`, `wine-wall`, `crate-of-empties` |
+|  | On the bar | `cocktail-shaker`, `ice-bucket`, `shot-glasses`, `beer-mugs`, `whiskey-decanter`, `row-of-beer-bottles`, `sliced-lemons`, `bar-nuts`, `tip-jar` |
+|  | In a bar | `bar-with-stools`, `high-bar-table`, `barrel-table`, `round-booth`, `karaoke-corner`, `mirror-ball`, `one-armed-bandit`, `small-stage-corner`, `photo-strip-wall` |
+|  | Before the door | `door-rope-and-stand`, `flame-heater`, `standing-ashtray-barrel`, `bar-chalkboard`, `bulb-arrow-sign`, `barrel-planter-pair`, `keg-seats`, `string-light-posts` |
+| Goods on their way | By the truck | `pallet-of-boxes`, `pallet-of-drinks`, `pallet-jack`, `loaded-hand-truck`, `parcel-heap`, `crates-of-flowers`, `fish-on-ice`, `stack-of-vegetable-crates`, `rack-of-warm-bread` |
+|  | At a loading dock | `loading-ramp`, `stack-of-pallets`, `wrapped-pallet`, `gas-bottle-trolley`, `linen-cage`, `water-jug-rack`, `stack-of-sacks`, `roller-conveyor` |
+| On flat roofs | Machines on a roof | `roof-air-unit`, `roof-duct-run`, `row-of-roof-vents`, `roof-cooling-tower`, `kitchen-exhaust-fan`, `roof-pipes`, `roof-antenna-mast`, `roof-dish-cluster`, `heat-pump-row` |
+|  | Light, tanks and ladders | `pyramid-skylight`, `long-skylight`, `sun-tube-heater`, `lift-motor-house`, `smoke-vent-dome`, `roof-hatch-and-ladder`, `window-cleaners-arm`, `roof-water-drum` |
+|  | Life on a roof | `roof-garden-beds`, `roof-lounge`, `roof-sun-sail`, `pigeon-loft`, `roof-yoga-deck`, `roof-bar-hut`, `roof-washing`, `roof-beehives` |
+| Airport and cemetery | By the aeroplanes | `wheel-chocks`, `aircraft-stairs`, `fuel-bowser`, `loaded-baggage-cart`, `baggage-tug`, `ground-power-cart`, `tow-bar`, `aeroplane-tied-down` |
+|  | On the airfield | `jet-engine-on-stand`, `propeller-on-a-stand`, `maintenance-steps`, `fire-bottle-on-wheels`, `pilots-bench` |
+|  | Lights and signs for pilots | `airfield-windsock`, `wind-tee-and-circle`, `taxiway-sign`, `runway-edge-lights`, `apron-floodlights`, `airfield-radar` |
+|  | Among the graves | `mausoleum`, `praying-angel-grave`, `family-grave`, `celtic-cross`, `grave-with-flowers`, `memorial-bench`, `cemetery-gateway`, `wall-of-urns`, `grave-lanterns` |
+| Schools, hospitals and shop doors | In the school yard | `long-lunch-table`, `portable-classroom`, `bike-cage`, `hopscotch-squares`, `handball-wall`, `yard-school-bell`, `class-garden`, `school-marquee`, `balance-stumps` |
+|  | At the hospital door | `oxygen-tank`, `emergency-sign`, `row-of-wheelchairs`, `ambulance-only-sign`, `hospital-canopy`, `red-waste-bins`, `smoke-free-sign`, `flowers-and-balloons` |
+|  | Before a shop's door | `dog-water-bowl`, `sale-chalkboard`, `sale-rail`, `bargain-bin`, `plants-for-sale`, `buckets-of-bouquets`, `shop-bench-and-pots`, `feather-flag`, `basket-of-loaves` |
+| More for large halls | Of old times | `samurai-armour`, `whale-skeleton`, `horned-dinosaur`, `viking-boat-prow`, `steam-engine`, `moon-lander`, `stone-tablet`, `totem-pole` |
+|  | In halls of every kind | `aquarium-wall`, `tattoo-chair`, `squat-rack`, `hand-drawn-fire-pump`, `planetarium-projector`, `row-of-typewriters`, `weaving-loom`, `potters-wheel`, `row-of-lockers-and-bench` |
+|  | Guests, money and care | `concierge-desk`, `hotel-fountain`, `queue-number-stand`, `stack-of-gold`, `gene-sequencer`, `dialysis-chair`, `hearing-booth` |
+|  | Large things for halls | `model-of-a-mountain`, `globe-of-the-night-sky`, `chemistry-hood`, `theatre-throne`, `tall-totem-of-screens`, `iron-printing-press` |
+| More for homes | On a laid table | `place-settings`, `bowl-of-salad`, `pasta-pot-and-plates`, `board-of-bread-and-cheese`, `tea-for-two`, `breakfast-tray`, `candle-and-wine`, `cards-and-chips`, `bowl-of-cereal` |
+|  | On desks and sideboards | `notebook-and-mug`, `pens-in-a-pot`, `pile-of-post`, `bowl-of-keys`, `framed-family`, `reading-glasses-on-book`, `vase-of-sunflowers`, `small-sea-shells-dish`, `folded-newspaper` |
+|  | Seats, shelves and lamps | `curved-sofa`, `velvet-armchair`, `window-seat`, `bench-with-baskets`, `tripod-lamp`, `paper-globe-lamp`, `branch-coat-stand`, `three-tier-plant-stand`, `tall-thin-shelf` |
+|  | Corners and walls of a home | `cat-on-a-cushion`, `robot-vacuum-dock`, `yoga-corner`, `guitar-on-stand`, `home-office-printer-stand`, `toy-shelf`, `shelf-of-plants-hanging`, `gallery-of-hats`, `neon-wave` |
+| On the ground and by the pool | Dropped in the street | `spilled-groceries`, `broken-glass`, `dropped-ice-cream`, `lost-shoe`, `flattened-cans`, `old-newspapers-blown`, `lost-glove-on-post`, `police-tape`, `lost-umbrella` |
+|  | Left in the street | `yard-sale-table`, `yard-sale-sign`, `lost-cat-poster`, `fallen-scooters`, `bike-locked-to-post`, `white-ghost-bike`, `roadside-memorial`, `ladder-and-paint-by-wall`, `pile-of-move-out-stuff` |
+|  | By the pool | `rolled-pool-towels`, `pool-net-on-hooks`, `inflatable-flamingo`, `ring-and-noodles`, `pool-rules-board`, `outdoor-daybed`, `side-table-with-drinks` |
+|  | Small things for sale | `box-of-crayons`, `sunscreen-and-balm`, `paint-by-numbers-set`, `pack-of-batteries`, `phone-cases-row`, `wooden-toy-animals`, `stack-of-postcards`, `scented-candles`, `snorkel-set-in-a-box` |
+|  | Food ready to eat | `wrapped-sandwiches`, `soup-in-a-cup`, `fruit-cup`, `fish-and-chips`, `bowl-of-noodle-soup`, `stack-of-doughnut-boxes`, `rotisserie-box`, `cups-of-gelato`, `tray-of-canapes` |
 
 ### What the map has
 
@@ -848,6 +943,38 @@ Those in gardens, on farms, at stables and sports grounds, by trails and roads a
 `red-carpet`, `bunting`, `dock-box`, `dock-steps`, `hose-post`, `shore-power-post`,
 `life-ring-post`, `boat-fenders`, `dock-cart`, `crab-pot`, `fish-crates`, `heap-of-nets`,
 `coil-of-rope`, `fish-cleaning-table`, `bait-tank` and `dock-cleat`.
+
+Those on roofs, before shops and bars, where goods come in, at airports, schools, hospitals and
+pools and in cemeteries are `rope-at-a-door`, `tall-flame-heater`, `barrel-for-ash`,
+`board-of-a-bar`, `arrow-of-bulbs`, `plants-in-barrels`, `seats-made-of-kegs`,
+`lights-on-two-posts`, `crates-of-empties`, `tall-table-with-stools`, `barrel-table`,
+`pallet-of-boxes`, `pallet-of-drinks`, `pallet-jack`, `loaded-hand-truck`, `heap-of-parcels`,
+`buckets-of-cut-flowers`, `boxes-of-fish`, `crates-of-vegetables`, `rack-of-bread`,
+`loading-ramp`, `stack-of-pallets`, `wrapped-pallet`, `gas-bottles-on-a-trolley`,
+`cage-of-linen`, `rack-of-water-bottles`, `stack-of-sacks`, `roller-conveyor`,
+`large-air-conditioner`, `air-duct-on-a-roof`, `vents-of-a-roof`, `cooling-tower`,
+`fan-of-a-kitchen`, `pipes-on-a-roof`, `mast-of-antennas`, `dishes-on-a-roof`,
+`row-of-heat-pumps`, `pyramid-skylight`, `long-skylight`, `sun-tube-heater`, `lift-motor-house`,
+`smoke-vent`, `roof-hatch`, `window-cleaners'-arm`, `black-water-tank`, `beds-of-a-roof-garden`,
+`lounge-on-a-roof`, `sun-sail`, `pigeon-loft`, `wooden-deck`, `bar-with-a-straw-roof`,
+`washing-on-a-roof`, `hives-on-a-roof`, `wheel-chocks`, `aircraft-stairs`, `small-fuel-tanker`,
+`baggage-cart`, `baggage-tug`, `power-cart-of-an-airfield`, `tow-bar`, `small-aeroplane`,
+`jet-engine`, `propeller`, `maintenance-steps`, `fire-bottle-on-wheels`, `pilots'-bench`,
+`windsock`, `wind-tee`, `taxiway-sign`, `runway-lights`, `floodlights-on-a-trailer`,
+`turning-radar`, `mausoleum`, `grave-with-an-angel`, `family-grave`, `celtic-cross`,
+`grave-with-fresh-flowers`, `memorial-bench`, `gateway-of-a-cemetery`, `wall-of-urns`,
+`grave-lanterns`, `long-lunch-table`, `portable-classroom`, `cage-for-bicycles`,
+`painted-squares`, `handball-wall`, `bell-of-a-school`, `garden-of-a-class`, `sign-of-a-school`,
+`stumps-to-walk-on`, `oxygen-tank`, `emergency-sign`, `waiting-wheelchairs`, `ambulance-sign`,
+`canopy-of-a-hospital`, `red-waste-bins`, `no-smoking-sign`, `balloons-and-flowers`,
+`water-for-dogs`, `board-of-offers`, `rail-of-cheap-clothes`, `bin-of-bargains`,
+`plants-for-sale`, `buckets-of-bouquets`, `bench-between-pots`, `feather-flag`,
+`basket-of-bread`, `spilled-groceries`, `broken-glass`, `dropped-ice-cream`, `lost-shoe`,
+`flattened-cans`, `blown-newspapers`, `glove-on-a-post`, `police-tape`, `broken-umbrella`,
+`table-of-old-things`, `yard-sale-sign`, `lost-cat-poster`, `fallen-scooters`, `locked-bicycle`,
+`white-bicycle`, `roadside-memorial`, `ladder-and-paint`, `things-of-somebody-who-moved`,
+`towels-by-a-pool`, `net-of-a-pool`, `inflatable-flamingo`, `swim-ring-and-noodles`,
+`rules-of-a-pool`, `round-garden-bed` and `table-with-cold-drinks`.
 
 Those behind shops, at the kerb, by car parks, gas stations and freeways, and in parks and wild
 land are `trash-bag-heap`, `burst-trash-bag`, `heap-of-cardboard`, `bale-of-cardboard`,

@@ -824,6 +824,7 @@ fn build_city(
     city.add_quay_things(harbours);
     say("putting things round sports grounds, car parks and gas stations and by the roads");
     city.add_scenes(&land_use);
+    city.add_campus_things(&land_use);
     city.add_ground_things();
     city.add_freeway_things();
     city.add_road_signs(&land_use);

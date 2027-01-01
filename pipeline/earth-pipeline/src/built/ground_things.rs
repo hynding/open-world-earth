@@ -80,6 +80,27 @@ const BY_PUMPS: [OutdoorKind; 6] = [
     OutdoorKind::FirewoodStand,
     OutdoorKind::BottledGasCage,
 ];
+/// What stands by the places where aeroplanes are parked.
+const BY_AN_APRON: [OutdoorKind; 15] = [
+    OutdoorKind::AeroplaneTiedDown,
+    OutdoorKind::FuelBowser,
+    OutdoorKind::PilotsBench,
+    OutdoorKind::MaintenanceSteps,
+    OutdoorKind::BaggageTug,
+    OutdoorKind::LoadedBaggageCart,
+    OutdoorKind::ApronFloodlights,
+    OutdoorKind::GroundPowerCart,
+    OutdoorKind::FireBottleOnWheels,
+    OutdoorKind::JetEngineOnStand,
+    OutdoorKind::AircraftStairs,
+    OutdoorKind::PropellerOnAStand,
+    OutdoorKind::AirfieldRadar,
+    OutdoorKind::TowBar,
+    OutdoorKind::WheelChocks,
+];
+/// How much of an apron there is to each of its things, in square metres, and the most of them.
+const TO_AN_APRON_THING_M2: f64 = 1_500.0;
+const MOST_BY_AN_APRON: usize = 14;
 const PLAYTHINGS: [OutdoorKind; 9] = [
     OutdoorKind::SpinningRoundabout,
     OutdoorKind::MonkeyBars,
@@ -200,6 +221,21 @@ fn round_about(kind: PavedKind, area_m2: f64, turn: f64) -> Vec<OutdoorKind> {
             let first = [Kind::FuelPriceSign, Kind::AirAndWaterPost];
             first.into_iter().chain(few).chain(wash).collect()
         }
+        PavedKind::Apron => {
+            let count = (area_m2 / TO_AN_APRON_THING_M2).ceil() as usize;
+            from(&BY_AN_APRON, count.clamp(2, MOST_BY_AN_APRON))
+        }
+        PavedKind::Runway => vec![
+            Kind::AirfieldWindsock,
+            Kind::WindTeeAndCircle,
+            Kind::RunwayEdgeLights,
+            Kind::RunwayEdgeLights,
+            Kind::RunwayEdgeLights,
+            Kind::RunwayEdgeLights,
+            Kind::TaxiwaySign,
+            Kind::TaxiwaySign,
+        ],
+        PavedKind::Taxiway => vec![Kind::TaxiwaySign],
         PavedKind::Tee if turn < WASHER_SHARE => vec![Kind::BallWasher],
         _ => Vec::new(),
     }
