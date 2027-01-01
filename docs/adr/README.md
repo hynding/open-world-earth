@@ -119,5 +119,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [1020](1020-fires-are-in-the-shimmer-pass.md) | The air over fires is drawn by the pass for hot air |
 | [1050](1050-we-set-how-loud-a-sound-is.md) | We set how loud a sound is, not Kira |
 | [1051](1051-meshes-are-packed-here-as-bevy-packs-them.md) | Meshes are packed here, to the same numbers as Bevy packs them |
+| [1060](1060-ways-lead-onto-the-piers.md) | Ways lead onto the piers |
+| [1080](1080-the-water-of-a-rip-is-sandy.md) | The water of a rip current is sandy and breaks less |
 | [1090](1090-yards-and-parks-are-furnished-when-tiles-are-made.md) | Yards and parks are furnished when tiles are made |
 | [1160](1160-beaches-and-quays-are-furnished-when-tiles-are-made.md) | Beaches and quays are furnished when tiles are made |

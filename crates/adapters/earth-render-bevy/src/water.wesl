@@ -67,6 +67,17 @@ const EDGE_M: f32 = 0.14;
 // Over how many metres of depth the sea hides most of what it ever does, and the least.
 const CLEAR_M: f32 = 0.32;
 const HIDES_LEAST: f32 = 0.1;
+// Rip currents: the colour of the sand their water carries, how much of it there is at most, how
+// much of what is under it that hides, how much of the surf they keep from breaking, and between
+// which depths they fade in from the sand and out to sea, in metres.
+const SANDY: vec3<f32> = vec3<f32>(0.23, 0.2, 0.125);
+const SANDY_MOST: f32 = 0.62;
+const SANDY_HIDES: f32 = 0.88;
+const RIP_HOLDS: f32 = 0.9;
+const RIP_FROM_M: vec2<f32> = vec2<f32>(0.1, 0.9);
+const RIP_TO_M: vec2<f32> = vec2<f32>(3.0, 6.5);
+// How large the clouds of sand are, in metres.
+const CLOUDS_LONG_M: f32 = 17.0;
 // The most waves stand over the still sea, as a share of how deep it is with the tide: their
 // troughs would bare the bed.
 const HIGH_BY_DEPTH: f32 = 0.5;
@@ -92,6 +103,8 @@ struct Waves {
     // How deep it is where a vertex says 0 and where it says 1, in metres, what the clock showed
     // when it was read, in seconds, and by what share of its distance the surface counts as nearer.
     depths: vec4<f32>,
+    // How strong the rip currents are, 0 to 1.
+    rips: vec4<f32>,
 };
 
 @group(3) @binding(100) var<uniform> waves: Waves;
@@ -229,6 +242,17 @@ fn surf_of(deep: f32, deepens: f32, away: f32, uv: vec2<f32>) -> f32 {
     return far * max(white * breaking * SURF_WHITE, edge) * step(0.001, waves.foam.w);
 }
 
+// How much of a rip current there is where the sea is `deep` metres and a vertex says it is
+// `within` one, 0 to 1. Its edges are torn, and the sand in it goes in clouds.
+fn rip_of(within: f32, deep: f32, uv: vec2<f32>) -> f32 {
+    let wide = max(round(waves.bubbles.xy * BUBBLE_M / CLOUDS_LONG_M), vec2<f32>(1.0));
+    let cloud = 0.65 * patches(uv * wide, wide) + 0.35 * patches(uv * wide * 3.0, wide * 3.0);
+    let torn = smoothstep(0.1, 0.75, within + 0.5 * (cloud - 0.5));
+    let depth = smoothstep(RIP_FROM_M.x, RIP_FROM_M.y, deep)
+        * (1.0 - smoothstep(RIP_TO_M.x, RIP_TO_M.y, deep));
+    return torn * depth * (0.55 + 0.6 * cloud) * waves.rips.x;
+}
+
 // A number from 0 to 1 for each place that changes smoothly over about one unit, where `across`
 // of them repeat.
 fn patches(place: vec2<f32>, across: vec2<f32>) -> f32 {
@@ -254,6 +278,7 @@ fn ripple(
     normal: vec3<f32>,
     kept: f32,
     deep: f32,
+    rip: f32,
 ) -> Rippled {
     // How u and v grow over the surface, from how they grow over the screen.
     let across = dpdx(position);
@@ -320,7 +345,8 @@ fn ripple(
         out.foam = foam_of(at, seen, uv, deep);
         if deep < BREAKS_M.x * 1.3 {
             let away = distance(position, view.world_position);
-            out.foam = max(out.foam, surf_of(deep, deepens, away, uv) * waves.foam.z);
+            let breaks = 1.0 - RIP_HOLDS * min(rip * 1.4, 1.0);
+            out.foam = max(out.foam, surf_of(deep, deepens, away, uv) * waves.foam.z * breaks);
         }
     }
     return out;
@@ -383,9 +409,10 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     out.position = position_world_to_clip(out.world_position.xyz);
     // As in nearer.wesl.
     out.position.z *= 1.0 + waves.depths.w;
-    // The colour carries how much of the swell is kept, and how deep it is, to the pixels.
+    // The colour carries how much of the swell is kept, how deep it is and what is not in a rip
+    // current to the pixels.
     @if(VERTEX_COLORS)
-    out.color = vec4<f32>(vertex.color.r, 1.0, 1.0, kept);
+    out.color = vec4<f32>(vertex.color.r, vertex.color.g, 1.0, kept);
     @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = vertex_in.instance_index;
     @if(VISIBILITY_RANGE_DITHER)
@@ -399,10 +426,15 @@ fn fragment(vertex_out: VertexOutput, @builtin(front_facing) is_front: bool) -> 
     var in = vertex_out;
     var kept = 0.0;
     var deep = 1000.0;
+    var rip = 0.0;
     @if(VERTEX_COLORS)
     kept = in.color.a;
     @if(VERTEX_COLORS)
     deep = mix(waves.depths.x, waves.depths.y, in.color.r);
+    @if(VERTEX_COLORS)
+    if waves.rips.x * waves.foam.z > 0.0 && in.color.g < 0.995 {
+        rip = rip_of(1.0 - in.color.g, deep, in.uv);
+    }
     @if(VERTEX_COLORS)
     in.color = vec4<f32>(1.0);
     var pbr_input = pbr_input_from_standard_material(in, is_front);
@@ -411,7 +443,7 @@ fn fragment(vertex_out: VertexOutput, @builtin(front_facing) is_front: bool) -> 
         pbr_input.material.alpha_cutoff,
         pbr_input.material.base_color,
     );
-    let rippled = ripple(in.world_position.xyz, in.uv, pbr_input.world_normal, kept, deep);
+    let rippled = ripple(in.world_position.xyz, in.uv, pbr_input.world_normal, kept, deep, rip);
     let up = pbr_input.N;
     pbr_input.N = mirrors_the_sky(normalize(up - rippled.slope), up, pbr_input.V);
     // Roughness squared is the surface's own spread of slopes, and squared
@@ -421,6 +453,10 @@ fn fragment(vertex_out: VertexOutput, @builtin(front_facing) is_front: bool) -> 
     if waves.foam.z > 0.0 {
         let hides = 1.0 - (1.0 - HIDES_LEAST) * exp(-max(deep, 0.0) / CLEAR_M);
         pbr_input.material.base_color.a *= hides;
+        let sandy = SANDY_MOST * rip;
+        let clear = pbr_input.material.base_color;
+        pbr_input.material.base_color =
+            vec4<f32>(mix(clear.rgb, SANDY, sandy), mix(clear.a, max(clear.a, SANDY_HIDES), sandy));
     }
     if rippled.foam > 0.0 {
         let under = pbr_input.material.base_color;

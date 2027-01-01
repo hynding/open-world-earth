@@ -399,7 +399,7 @@ went_through play-deck swimming climbing
 # to it, hauls in the sail and turns it off the beach.
 play play-sail "sailing" --play 34.00962,-118.50085,35 --time 2024-12-20T23:00Z \
     --rule weather.fixed=1 --frame-seconds 0.1 --frames 250 \
-    --script '3:+w 145:e 160:+a 215:-a'
+    --script '3:+w 170:e 180:+a 235:-a'
 went_through play-sail swimming
 # The jet ski is moored on the boat's other side.
 play play-jet-ski "on a jet ski" --play 34.00962,-118.50085,325 --time 2024-12-20T23:00Z \
@@ -1579,11 +1579,12 @@ play play-wedding "on foot" --play 34.010000,-118.498790,205 --weather clear \
 said play-wedding 'play: people marry on the beach at '
 
 step "events: a wallet somebody drops"
-# The player walks up to it and picks it up, and is told whose it is.
+# The player walks up to it and picks it up, and is told whose it is. The shops are those of
+# the map, so that the same people are out as ever.
 play play-wallet "on foot" --play 34.01628,-118.49685,128 --weather clear \
     --frame-seconds 0.1 --frames 125 --rule time.fixed_hour=11 --rule street.markets=0 \
     --rule finds.not_before_s=0 --rule finds.wallet_every_s=2 \
-    --script '60:+w 106:-w 108:e'
+    --rule tenancy.enabled=0 --script '60:+w 106:-w 108:e'
 said play-wallet 'play: somebody drops a wallet at ' \
     'play: a player is told: The wallet of '
 
@@ -1632,6 +1633,21 @@ play play-shoppers "on foot" --play 34.01628,-118.49685,135 --weather clear \
     --rule street.markets=0 --script '30:+w 118:-w'
 said play-shoppers 'play: somebody goes into a shop, at ' \
     'play: two people stop to talk, at '
+
+step "events: shops that close down, and coffee that is short"
+# Every shop sells out at half price while the ships with the coffee wait outside the harbour.
+play play-closing "on foot" --play shop --weather clear --frame-seconds 0.1 --frames 170 \
+    --rule tenancy.everywhere=1 --rule supply.always=1 --script '110:+w 127:-w 135:e 150:1'
+said play-closing 'play: of the shops round the players [1-9][0-9]* close down' \
+    'play: in all the shops: Coffee is short' \
+    'play: a player bought a .* for \$[0-9.]* at '
+
+step "events: the Lantern Festival"
+# On an evening in February the player comes up to the gate of the festival.
+play play-festival "on foot" --play 34.01620,-118.49668,315 --weather clear \
+    --frame-seconds 0.1 --frames 130 --time 2025-02-23T03:30Z \
+    --rule economy.starter_gear=0
+said play-festival 'play: the Lantern Festival is held under [1-9][0-9]* garlands at '
 
 step "events: somebody leaves their house"
 # In the morning somebody comes out of the front door before the player, and down the path.
@@ -1877,6 +1893,12 @@ play play-surf "surfing" --play beach --frame-seconds 0.1 --frames 600 \
     --script '95:+left 97:-left 100:+w 100:+shift 520:-w 520:-shift 521:+left 538:-left 540:+w'
 said play-surf 'play: a player caught a wave in [0-9.]* m of water, its face [0-9.]* m tall'
 echo "  $(grep -o 'a player caught a wave.*' "$out/native-play-surf.log")"
+
+# At low water a rip current beside the pier carries a swimmer out who lies still, and lets
+# go of them past the breakers.
+play_unseen play-rip --play 34.00890,-118.49960,225 --time 2024-02-20T23:00Z \
+    --weather clear --rule sea.waves=1 --rule sea.swell_m=1 --frame-seconds 0.1 --frames 700
+said play-rip 'play: a rip current let go of a player [1-9][0-9] m from where it took them'
 
 step "events: what if there were a storm surge"
 # The scenario asks for a sea 3 m over its level. The player walks down

@@ -965,29 +965,30 @@ mod tests {
         check_day, check_deck, check_detector, check_dig, check_dock, check_drive_lead,
         check_drop_tower, check_equipment, check_escalator, check_far_rescue, check_fares,
         check_felling, check_fence, check_fence_by_hand, check_fetch, check_film, check_fire,
-        check_fishing, check_fixtures, check_flats, check_flowers, check_followed_in, check_garage,
-        check_garden_wall, check_gas, check_gear, check_golf, check_groups, check_halls,
-        check_handover, check_haul, check_haulout, check_helicopter, check_hitch, check_home,
-        check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet_ski,
-        check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
-        check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law, check_lift,
-        check_lines, check_low, check_mail, check_manners, check_market, check_medics,
-        check_meters, check_missions, check_nature, check_occasions, check_off_road,
-        check_onlookers, check_orchard, check_paddleboard, check_parking, check_parts, check_pass,
-        check_patrol, check_pet, check_pets, check_phone, check_pile, check_play, check_playground,
-        check_pool, check_poor_lines, check_power_pole, check_pursuit, check_quake, check_race,
-        check_ragdoll, check_railway, check_refresh, check_refuel, check_rejoin, check_rescue,
-        check_rescuers, check_rewind, check_riders, check_rip, check_roadside, check_rope_crew,
-        check_rough_street, check_round, check_roundabout, check_sail, check_sandcastle,
-        check_scooter, check_seaplane, check_search, check_session, check_shared, check_shove,
-        check_skateboard, check_skunks, check_slide, check_snakes, check_solid, check_sound,
-        check_spikes, check_spikes_in_traffic, check_sport, check_stands, check_station_bays,
-        check_stations, check_street_things, check_strike, check_struck_neighbour, check_stuck,
-        check_stuck_lift, check_sub, check_surf, check_surge, check_surprises, check_swim_lead,
-        check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in,
-        check_town, check_train, check_tram, check_tram_driver, check_tram_riders, check_treetops,
-        check_truck, check_tunnel, check_visits, check_voice, check_voice_across, check_volley,
-        check_walls, check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
+        check_fishing, check_fixtures, check_flats, check_flats_together, check_flowers,
+        check_followed_in, check_garage, check_garden_wall, check_gas, check_gear, check_golf,
+        check_groups, check_halls, check_handover, check_haul, check_haulout, check_helicopter,
+        check_hitch, check_home, check_horse, check_hurt, check_hydrant, check_ice_cream,
+        check_indoors, check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb,
+        check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps,
+        check_large_collapse, check_law, check_lift, check_lines, check_low, check_mail,
+        check_manners, check_market, check_medics, check_meters, check_missions, check_nature,
+        check_occasions, check_off_road, check_onlookers, check_orchard, check_paddleboard,
+        check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets, check_phone,
+        check_pile, check_play, check_playground, check_pool, check_poor_lines, check_power_pole,
+        check_pursuit, check_quake, check_race, check_ragdoll, check_railway, check_refresh,
+        check_refuel, check_rejoin, check_rescue, check_rescuers, check_rewind, check_riders,
+        check_rides_together, check_rip, check_roadside, check_rope_crew, check_rough_street,
+        check_round, check_roundabout, check_sail, check_sandcastle, check_scooter, check_seaplane,
+        check_search, check_session, check_shared, check_shove, check_skateboard, check_skunks,
+        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_sport, check_stands, check_station_bays, check_stations, check_street_things,
+        check_strike, check_struck_neighbour, check_stuck, check_stuck_lift, check_sub, check_surf,
+        check_surge, check_surprises, check_swim_lead, check_theft, check_thicket, check_tide,
+        check_together, check_tow, check_tow_in, check_town, check_train, check_tram,
+        check_tram_driver, check_tram_riders, check_treetops, check_truck, check_tunnel,
+        check_turnover, check_visits, check_voice, check_voice_across, check_volley, check_walls,
+        check_warmth, check_water_main, check_waves, check_wheel, check_window_shot,
         check_windsurfer, check_wishes, check_works, check_yard_sale, check_yards,
     };
 
@@ -1207,6 +1208,11 @@ mod tests {
     }
 
     #[test]
+    fn shops_come_and_go_and_festivals_are_held() {
+        check_turnover(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
     fn a_bank_comes_down_after_days_of_rain() {
         let report = check_slide(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.on_the_road >= 2, "{report:?}");
@@ -1377,6 +1383,20 @@ mod tests {
         let report = check_flats(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.climbed_m > 2.5 && report.rode_m > 6.0, "{report:?}");
         assert!(report.came_to_roof, "{report:?}");
+    }
+
+    #[test]
+    fn two_players_ride_one_lift_to_floors_of_their_own() {
+        let report = check_flats_together(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.let_out_s > 3.5, "{report:?}");
+        assert!(report.back_within_m < 2.0, "{report:?}");
+    }
+
+    #[test]
+    fn whoever_leaves_on_a_ride_comes_back_beside_it() {
+        let report = check_rides_together(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.sat_apart_m > 0.7, "{report:?}");
+        assert!(report.off_track_m > 1.6, "{report:?}");
     }
 
     #[test]
