@@ -131,6 +131,8 @@ and the runtime are in open-world's `docs/adr/`.
 | [1152](1152-bevy-bends-meshes.md) | Bevy bends meshes, with joints that hang on nothing but their instance |
 | [1153](1153-adapters-for-files-of-other-programs.md) | Three crates read the files of other programs, for the tools only |
 | [1160](1160-beaches-and-quays-are-furnished-when-tiles-are-made.md) | Beaches and quays are furnished when tiles are made |
+| [1180](1180-what-is-known-of-the-place-has-its-own-crate.md) | What is known of southern California has a crate of its own |
+| [1181](1181-a-page-lists-the-adapters-that-are-built.md) | A page lists the adapters that are built, and is checked |
 | [1270](1270-fixed-flights-are-gone-by-every-version.md) | Fixed flights are gone by every version, and two are held against each other |
 | [1271](1271-a-run-of-hours.md) | A run of hours goes a flight again and again |
 | [1272](1272-a-lock-tells-that-the-game-stopped.md) | A locked file tells that the game stopped by itself |
