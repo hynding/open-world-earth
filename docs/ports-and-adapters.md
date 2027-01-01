@@ -22,7 +22,8 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 | Network (`NetPort`) | `earth-net-udp`, `earth-net-webtransport`, `earth-net-tungstenite` (WebSocket), `earth-platform-web` (WebTransport and WebSocket of the browser), and in one process `ow-null` | the address joined; the quick way first and WebSocket where it is closed (`FallbackNet`) |
 | Map tiles (`GeodataPort`) | `ow-tile-store` over any storage, `earth-geodata-pack` (one file, read by ranges) | `--tiles` |
 | Models (`ModelPort`) | `earth-models-gltf` (glTF 2.0) | `ClientAdapters::ports` |
-| Pictures (`CodecPort`) | `earth-codec-image` (JPEG, PNG) | `ClientAdapters::ports` |
+| Files of other programs (`ImportPort`) | `earth-import-usd` (OpenUSD), `earth-import-maps` (CityGML, CityJSON, 3D Tiles, PMTiles), `earth-import-points` (LAS, LAZ) | the mod maker, by the kind of file |
+| Pictures (`CodecPort`) | `earth-codec-image` (JPEG, PNG, KTX2) | `ClientAdapters::ports` |
 | Scripts (`ScriptPort`) | `earth-script-rhai` (Rhai), `earth-script-wasm` (WebAssembly, by wasmi) | by what the script is written in (`Scripts`) |
 | Background jobs (`TaskPort`) | `earth-platform-native` (threads), `earth-platform-web` (spare time of the page, and web workers) | by the app |
 | Logs (`TelemetryPort`) | `earth-platform-native`, `earth-platform-web` (the console) | `--timings` adds times |
@@ -31,12 +32,6 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 Storage (`StoragePort`, `FilePort`) has adapters in `earth-platform-native` and
 `earth-platform-web`. They are handed to whoever keeps something (saves,
 settings, pictures, runs), not put in a set of ports.
-
-## Ports only the tools call
-
-| Port | Adapters | Which one runs |
-| --- | --- | --- |
-| Files of other programs (`ImportPort`) | `earth-import-usd` (OpenUSD), `earth-import-maps` (CityGML, CityJSON, 3D Tiles, PMTiles, glTF and VRM), `earth-import-points` (LAS and LAZ) | the one that knows the file |
 
 ## Ports nothing calls yet
 
