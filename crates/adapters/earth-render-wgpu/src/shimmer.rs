@@ -2,7 +2,7 @@
 
 use crate::gpu::COLOR_FORMAT;
 use ow_math::DVec3;
-use ow_port_render::{CameraDesc, Projection, Shimmer};
+use ow_port_render::{CameraDesc, MAX_PLUMES, Projection, Shimmer};
 
 /// How near a pole of the world's axes a place counts as being at it.
 const AT_POLE: f64 = 0.999;
@@ -49,7 +49,19 @@ pub(crate) fn told(air: &Shimmer, camera: &CameraDesc, aspect: f32) -> Vec<u8> {
         0.0,
         0.0,
     ];
-    numbers.iter().flat_map(|n| n.to_ne_bytes()).collect()
+    let seen = |at: DVec3| to_view.rotate(at - camera.transform.translation);
+    let plumes = air.plumes.iter().take_while(|plume| plume.is_there());
+    let mut plumes: Vec<f32> = plumes
+        .flat_map(|plume| {
+            let (foot, top) = (seen(plume.foot), seen(plume.top));
+            [(foot, plume.wide_m), (top, 0.0)]
+                .map(|(at, last)| [at.x as f32, at.y as f32, at.z as f32, last])
+        })
+        .flatten()
+        .collect();
+    plumes.resize(MAX_PLUMES * 8, 0.0);
+    let all = numbers.iter().chain(&plumes);
+    all.flat_map(|n| n.to_ne_bytes()).collect()
 }
 
 /// The pass that lays hot air over the finished picture.

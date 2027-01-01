@@ -6,6 +6,7 @@ use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
 use crate::nearer::{Laid, LaidMaterial, nearer, share};
+use crate::pack::{pack_normals, pack_positions, pack_uvs};
 use crate::relief::{WallMaterial, WallRelief};
 use crate::sea_clock::SeaClock;
 use crate::shared::RenderCommand;
@@ -23,8 +24,8 @@ use bevy::light::{
     CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightTexture, NotShadowCaster,
 };
 use bevy::mesh::{
-    AttributeQuantization, Indices, MeshAttributeCompressionFlags, MeshCompressionArgs,
-    MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues, VertexFormat,
+    AttributeQuantization, Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues,
+    VertexFormat,
 };
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::post_process::bloom::Bloom;
@@ -190,28 +191,21 @@ const TEN_BIT_COLOR: MeshVertexAttribute = MeshVertexAttribute {
 /// The same mesh in less memory. A normal always takes 4 bytes instead of 12. Texture
 /// coordinates that stay within one picture take 4 instead of 8: a step is then a 32nd of a
 /// dot of a picture 2048 dots wide. Those of streets are metres and stay as they are.
-fn packed(mesh: Mesh, packing: MeshPacking) -> Mesh {
-    let mut compress_attributes = MeshAttributeCompressionFlags::COMPRESS_NORMAL;
-    compress_attributes.set(
-        MeshAttributeCompressionFlags::COMPRESS_POSITION,
-        packing.packs_positions,
-    );
-    compress_attributes.set(
-        MeshAttributeCompressionFlags::COMPRESS_UV0,
-        packing.packs_uvs == Some(true),
-    );
-    let quantize_attributes = if packing.colors == ColorPacking::Halves {
-        vec![(Mesh::ATTRIBUTE_COLOR.id, AttributeQuantization::Float16)]
-    } else {
-        Vec::new()
-    };
-    let args = MeshCompressionArgs {
-        compress_indices: true,
-        quantize_attributes: quantize_attributes.into(),
-        compress_attributes,
-    };
-    // A mesh that cannot be packed is drawn as it is.
-    mesh.compressed_mesh(&args).unwrap_or_else(|(mesh, _)| mesh)
+fn packed(mut mesh: Mesh, packing: MeshPacking) -> Mesh {
+    if packing.packs_positions {
+        pack_positions(&mut mesh);
+    }
+    pack_normals(&mut mesh);
+    if packing.packs_uvs == Some(true) {
+        pack_uvs(&mut mesh);
+    }
+    if packing.colors == ColorPacking::Halves {
+        // A mesh without colours has none to pack.
+        let color = Mesh::ATTRIBUTE_COLOR.id;
+        let _ = mesh.quantize_float32_attribute(color, AttributeQuantization::Float16);
+    }
+    mesh.compress_indices();
+    mesh
 }
 
 fn build_image(data: TextureData) -> Image {
@@ -516,6 +510,9 @@ fn replace_all(commands: &mut Commands, mirror: &Mirror) {
         commands
             .entity(*entity)
             .insert(place(&desc.transform, mirror.origin));
+        if let Some(environment) = &mirror.environment {
+            shimmer::set(commands, *entity, environment.shimmer, mirror.origin);
+        }
     }
 }
 
@@ -768,7 +765,7 @@ pub(crate) fn apply_commands(
                             .id();
                         if let Some(environment) = &mirror.environment {
                             insert_fog(&mut commands, entity, environment);
-                            shimmer::set(&mut commands, entity, environment.shimmer);
+                            shimmer::set(&mut commands, entity, environment.shimmer, mirror.origin);
                         }
                         entity
                     }
@@ -789,7 +786,7 @@ pub(crate) fn apply_commands(
                 ambient.brightness = 0.0;
                 if let Some((camera, _)) = mirror.camera {
                     insert_fog(&mut commands, camera, &environment);
-                    shimmer::set(&mut commands, camera, environment.shimmer);
+                    shimmer::set(&mut commands, camera, environment.shimmer, mirror.origin);
                 }
                 mirror.environment = Some(environment);
             }
