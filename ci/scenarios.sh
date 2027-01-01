@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Has the automatic player finish every timed scenario that ships and come to
 # every ending of every mission, on the real map, and plays one of the recordings
-# back on the other physics engine. Needs data/tiles and a built earth-server;
+# back on the other physics engines. Needs data/tiles and a built earth-server;
 # takes about three minutes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -45,9 +45,11 @@ for file in missions/*.scenario; do
 done
 for one in "${running[@]}"; do wait "$one"; done
 
-"$server" --replay "$out/coast-drive.owrp" --tiles "$tiles" --physics avian \
-    > "$out/replay.log" 2>&1 || { tail -n 5 "$out/replay.log"; exit 1; }
-echo "  $(tail -n 1 "$out/replay.log")"
+for engine in avian jolt; do
+    "$server" --replay "$out/coast-drive.owrp" --tiles "$tiles" --physics "$engine" \
+        > "$out/replay-$engine.log" 2>&1 || { tail -n 5 "$out/replay-$engine.log"; exit 1; }
+    echo "  $(tail -n 1 "$out/replay-$engine.log")"
+done
 
 "$server" --replay "$out/down-from-the-ridge-walked.owrp" --tiles "$tiles" \
     > "$out/replay-mission.log" 2>&1 || { tail -n 5 "$out/replay-mission.log"; exit 1; }
