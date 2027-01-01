@@ -27,6 +27,7 @@ mod platforms;
 mod purposes;
 pub mod rocks;
 mod roundabouts;
+mod shore_things;
 mod styles;
 mod trains;
 mod trams;
@@ -995,6 +996,8 @@ pub struct Summary {
     pub flagpoles: usize,
     /// How many picnic tables were put in the parks.
     pub picnic_tables: usize,
+    /// How many things were put on beaches and quays.
+    pub shore_things: usize,
     /// Car parks and aprons.
     pub car_parks: usize,
     /// How many sports grounds, playgrounds and parts of golf courses there are.

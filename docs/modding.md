@@ -290,6 +290,52 @@ picture does, and have their front away from the wall:
   `vanity-unit`, `waffles`, `waste-skip`, `water-heater`, `water-lilies`,
   `water-scooter`, `whale-bones`, `whale-sculpture`, `wheeled-bins`,
   `windbreak`, `wine-fridge`, `wishing-well`
+- From the fifth library, by letter: `agave-trough`, `air-bed`, `angel-statue`,
+  `arch-sculpture`, `ash-post`, `bait-tank`, `balance-beam`, `balanced-stones`,
+  `ball-fountain`, `banner-post`, `barometer`, `beach-bins`, `beach-cabana`,
+  `beach-fire-ring`, `beach-goal`, `beach-locker-wall`, `beach-snack-bar`,
+  `beach-tractor`, `beach-wagon`, `bean-bag-boards`, `bear-statue`, `bike-pump`,
+  `boardwalk-mat`, `boat-fenders`, `boat-hoist`, `boat-on-stands`, `book-cart`,
+  `bougainvillea-pot`, `bounce-net`, `buoy-heap`, `cab-rank-sign`, `cargo-bike`,
+  `chain-heap`, `chained-posts`, `changing-hut`, `channel-marker`,
+  `charging-bench`, `climbing-rope-frame`, `clipped-box-pot`, `coffee-cart`,
+  `compass-box`, `cone-pile`, `coral-branch`, `corn-cart`, `corner-mirror`,
+  `cotton-candy-cart`, `crab-shell`, `crossing-button`, `crowd-rail`,
+  `cube-sculpture`, `curved-bench`, `dancer-statue`, `deer-statue`,
+  `delivery-robot`, `detour-sign`, `dinghy-trailer`, `dock-cart`, `dock-ladder`,
+  `dock-steps`, `dolphin-fountain`, `dolphin-statue`, `dune-grass`,
+  `eagle-statue`, `elephant-statue`, `explorer-statue`, `first-aid-hut`,
+  `fish-cleaning-table`, `fish-drying-rack`, `fish-scale`, `fisherman-statue`,
+  `fishing-skiff`, `foot-wash`, `fruit-cart`, `fuel-dock-pump`, `gangway-gate`,
+  `giant-propeller`, `ground-jets`, `hand-truck`, `hanging-baskets`,
+  `hanging-rings`, `harbor-bell`, `harbor-light`, `hat-cart`, `high-bars`,
+  `hole-guard`, `hooded-beach-chair`, `hosts-stand`, `ice-cream-cart`,
+  `ice-plant`, `iron-bench`, `juice-cart`, `kayak-rack`, `knot-sculpture`,
+  `lavender-box`, `lemonade-stand`, `life-jacket`, `life-ring-post`,
+  `lobster-trap-stack`, `lounger-pair`, `low-beach-chair`, `memorial-wall`,
+  `menu-case`, `mist-arch`, `mobility-scooter`, `moon-gate`, `mooring-pile`,
+  `mooring-ring-stone`, `mosaic-bench`, `mounted-fish`, `musician-statue`,
+  `net-rack`, `oil-skin-hat`, `outdoor-rower`, `owl-post`, `oyster-baskets`,
+  `paddle-ball-set`, `paddle-rack`, `painters-stand`, `paradise-flower-pot`,
+  `parallel-bars`, `patio-rail`, `pedicab`, `pelican-statue`, `plant-stall`,
+  `potted-olive`, `potted-orange-tree`, `potted-palm`, `pretzel-cart`,
+  `quay-crane`, `racing-shell`, `reading-statue`, `rescue-board`, `ring-toss`,
+  `rip-current-sign`, `road-light-trailer`, `road-plates`, `roadworks-sign`,
+  `rope-barrel`, `rope-mat`, `runner-statue`, `sail-rack`, `sail-sculpture`,
+  `sailing-dinghy`, `sand-castle-large`, `sand-dollar`, `sand-dolphins`,
+  `sand-fence`, `sand-sled`, `sand-wheelchair`, `sea-chart`, `sea-glass`,
+  `sea-kayak`, `sea-lion-statue`, `sea-urchin`, `sextant`, `ship-bell`,
+  `ship-in-a-bottle`, `shirt-stand`, `shopping-trolley-bag`, `signal-mast`,
+  `sit-up-bench`, `sorting-bins`, `souvenir-cart`, `speed-display`,
+  `spiral-sculpture`, `steel-flower`, `step-posts`, `stone-lantern`,
+  `stone-ping-pong`, `stone-seats`, `stranded-jellyfish`, `straw-parasol`,
+  `street-deck`, `street-piano`, `stretch-post`, `stroller`, `succulent-bowl`,
+  `sun-shelter`, `surfboard-rack`, `surfer-statue`, `swan-pedal-boat`,
+  `sweepers-cart`, `swim-ring`, `swing-bench`, `taco-stand`, `ticket-hut`,
+  `tide-board`, `tide-pool-rock`, `tortoise-statue`, `towel-and-bag`,
+  `traffic-drum`, `tram-totem`, `trunk-guard`, `valet-stand`, `wall-fountain`,
+  `warning-flags`, `water-barrier`, `water-hose-post`, `water-refill-post`,
+  `wave-sculpture`, `way-pillar`, `wetsuit-rail`, `wind-spinner`
 
 The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
 
@@ -449,6 +495,30 @@ one carries is `hand-lantern` here.
 | | Carts and stalls | `hot-dog-cart`, `flower-cart`, `newspaper-kiosk`, `shoeshine-stand`, `balloon-stand`, `popcorn-cart`, `bike-share`, `car-charger` |
 | | Signs, gates and towers | `advert-totem`, `gas-lamp`, `barrier-arm`, `guard-booth`, `camera-mast`, `no-parking-sign`, `finger-post`, `bike-locker`, `lifeguard-hut` |
 | | On a square | `obelisk`, `horse-statue`, `hero-statue`, `plaza-fountain`, `old-cannon`, `clock-tower`, `whale-sculpture`, `sphere-sculpture`, `giant-chess` |
+| Docks and harbor | Small boats | `sailing-dinghy`, `fishing-skiff`, `swan-pedal-boat`, `sea-kayak`, `racing-shell`, `kayak-rack`, `boat-on-stands`, `dinghy-trailer`, `paddle-rack` |
+|  | On a dock | `dock-ladder`, `dock-steps`, `dock-cart`, `rope-mat`, `boat-fenders`, `fish-cleaning-table`, `life-ring-post` |
+|  | For boats at a dock | `water-hose-post`, `fuel-dock-pump`, `bait-tank`, `fish-scale`, `gangway-gate`, `mooring-pile` |
+|  | On the quay | `quay-crane`, `boat-hoist`, `lobster-trap-stack`, `buoy-heap`, `giant-propeller`, `chain-heap`, `channel-marker`, `harbor-light`, `ticket-hut` |
+|  | More on the quay | `net-rack`, `sail-rack`, `tide-board`, `oyster-baskets`, `rope-barrel`, `mooring-ring-stone`, `harbor-bell`, `fish-drying-rack`, `signal-mast` |
+|  | Kept from the sea | `ship-bell`, `sextant`, `compass-box`, `ship-in-a-bottle`, `mounted-fish`, `sea-chart`, `barometer`, `oil-skin-hat`, `life-jacket` |
+| Beach life | To lie on at the beach | `lounger-pair`, `beach-cabana`, `straw-parasol`, `hooded-beach-chair`, `low-beach-chair`, `towel-and-bag`, `sun-shelter`, `air-bed`, `swim-ring` |
+|  | Games on the sand | `sand-castle-large`, `sand-dolphins`, `bean-bag-boards`, `bounce-net`, `paddle-ball-set`, `beach-goal`, `ring-toss`, `sand-sled` |
+|  | For swimmers and surfers | `surfboard-rack`, `rescue-board`, `warning-flags`, `rip-current-sign`, `foot-wash`, `changing-hut`, `sand-wheelchair`, `beach-wagon`, `wetsuit-rail` |
+|  | Looked after at the beach | `beach-fire-ring`, `beach-snack-bar`, `sand-fence`, `boardwalk-mat`, `beach-tractor`, `beach-bins`, `first-aid-hut`, `beach-locker-wall` |
+|  | On bars and rings | `hanging-rings`, `parallel-bars`, `high-bars`, `climbing-rope-frame`, `balance-beam`, `sit-up-bench`, `step-posts`, `outdoor-rower`, `stretch-post` |
+|  | Small finds of the shore | `sand-dollar`, `sea-urchin`, `crab-shell`, `stranded-jellyfish`, `coral-branch`, `tide-pool-rock`, `dune-grass`, `ice-plant`, `sea-glass` |
+| Statues and fountains | People in bronze and stone | `surfer-statue`, `fisherman-statue`, `reading-statue`, `dancer-statue`, `angel-statue`, `explorer-statue`, `musician-statue`, `runner-statue` |
+|  | Animals in bronze and stone | `dolphin-statue`, `sea-lion-statue`, `pelican-statue`, `bear-statue`, `eagle-statue`, `deer-statue`, `elephant-statue`, `tortoise-statue`, `owl-post` |
+|  | Shapes on a square | `sail-sculpture`, `wave-sculpture`, `arch-sculpture`, `cube-sculpture`, `spiral-sculpture`, `knot-sculpture`, `balanced-stones`, `steel-flower`, `wind-spinner` |
+|  | Fountains and memorials | `dolphin-fountain`, `ground-jets`, `wall-fountain`, `ball-fountain`, `memorial-wall`, `moon-gate`, `stone-lantern`, `mosaic-bench` |
+| Carts and street trade | Carts with food | `ice-cream-cart`, `fruit-cart`, `coffee-cart`, `pretzel-cart`, `juice-cart`, `corn-cart`, `cotton-candy-cart`, `taco-stand`, `lemonade-stand` |
+|  | Stands that sell things | `souvenir-cart`, `hat-cart`, `book-cart`, `painters-stand`, `shirt-stand`, `plant-stall`, `delivery-robot`, `cargo-bike`, `pedicab` |
+|  | Pushed along the street | `sweepers-cart`, `hand-truck`, `mobility-scooter`, `stroller`, `shopping-trolley-bag` |
+| Seats, plants and signs in the street | Seats and things to do in the street | `curved-bench`, `swing-bench`, `iron-bench`, `charging-bench`, `street-deck`, `stone-ping-pong`, `street-piano`, `stone-seats`, `bike-pump` |
+|  | Plants in pots for the street | `potted-palm`, `potted-olive`, `potted-orange-tree`, `clipped-box-pot`, `bougainvillea-pot`, `paradise-flower-pot`, `agave-trough`, `succulent-bowl`, `lavender-box` |
+|  | Posts, bins and signs of the street | `hanging-baskets`, `banner-post`, `chained-posts`, `water-refill-post`, `sorting-bins`, `ash-post`, `mist-arch`, `corner-mirror`, `speed-display` |
+|  | More posts and signs | `crossing-button`, `valet-stand`, `hosts-stand`, `menu-case`, `patio-rail`, `cab-rank-sign`, `way-pillar`, `tram-totem`, `trunk-guard` |
+|  | For works in the road | `crowd-rail`, `water-barrier`, `road-plates`, `hole-guard`, `traffic-drum`, `detour-sign`, `roadworks-sign`, `road-light-trailer`, `cone-pile` |
 
 ### What the map has
 
@@ -481,6 +551,40 @@ Those in yards, in parks and on building sites are `garden-table`, `trampoline`,
 `light-tower`, `building-site-sign`, `flower-bed`, `chess-table`, `signpost`, `park-map`,
 `round-seat`, `statue`, `horse-statue`, `sculpture`, `large-rock`, `group-of-rocks`,
 `fallen-log`, `advertising-screen` and `borrowed-bicycles`.
+
+Those on beaches and quays, the carts, and more in parks and along streets are `quay-crane`,
+`boat-hoist`, `stack-of-lobster-traps`, `heap-of-buoys`, `ship-propeller`, `heap-of-chain`,
+`harbor-light`, `ticket-hut`, `rack-of-nets`, `rack-of-sails`, `tide-board`, `oyster-baskets`,
+`barrel-of-rope`, `mooring-stone`, `harbor-bell`, `rack-of-drying-fish`, `signal-mast`,
+`rack-of-kayaks`, `boat-on-stands`, `dinghy-on-a-trailer`, `rack-of-paddles`, `sailing-dinghy`,
+`ship-anchor`, `rack-of-surfboards`, `rescue-board`, `warning-flag`, `foot-wash`,
+`changing-hut`, `beach-wagon`, `rail-of-wetsuits`, `fire-ring`, `snack-bar`, `sand-fence`,
+`boardwalk-mat`, `beach-tractor`, `beach-bins`, `first-aid-hut`, `beach-lockers`,
+`pair-of-loungers`, `beach-cabana`, `straw-parasol`, `hooded-beach-chair`, `beach-chair`,
+`towel-and-bag`, `sun-shelter`, `large-sand-castle`, `dolphins-of-sand`, `bean-bag-game`,
+`bounce-net-game`, `beach-goal`, `ring-toss-game`, `hanging-rings`, `parallel-bars`,
+`pull-up-bars`, `climbing-ropes`, `balance-beam`, `sit-up-bench`, `stepping-posts`,
+`rowing-machine`, `stretching-post`, `dune-grass`, `ice-plant`, `dolphin-statue`,
+`sea-lion-statue`, `pelican-statue`, `bear-statue`, `eagle-statue`, `deer-statue`,
+`elephant-statue`, `tortoise-statue`, `carved-owl`, `surfer-statue`, `fisherman-statue`,
+`statue-of-a-reader`, `dancer-statue`, `angel-statue`, `explorer-statue`, `musician-statue`,
+`runner-statue`, `sculpture-of-sails`, `sculpture-of-waves`, `sculpture-of-an-arch`,
+`sculpture-of-cubes`, `spiral-sculpture`, `sculpture-of-a-knot`, `balanced-stones`,
+`steel-flower`, `wind-spinner`, `dolphin-fountain`, `water-jets`, `wall-fountain`,
+`ball-fountain`, `memorial-wall`, `moon-gate`, `stone-lantern`, `mosaic-bench`,
+`ice-cream-cart`, `fruit-cart`, `coffee-cart`, `pretzel-cart`, `juice-cart`, `corn-cart`,
+`cotton-candy-cart`, `taco-stand`, `lemonade-stand`, `souvenir-cart`, `hat-cart`, `book-cart`,
+`portrait-stand`, `shirt-stand`, `plant-stall`, `bike-taxi`, `cargo-bike`, `delivery-robot`,
+`curved-bench`, `swing-bench`, `iron-bench`, `charging-bench`, `ping-pong-table`,
+`street-piano`, `stone-seats`, `bike-pump`, `potted-palm`, `potted-olive-tree`,
+`potted-orange-tree`, `clipped-box-tree`, `potted-bougainvillea`, `bird-of-paradise`,
+`trough-of-agaves`, `box-of-lavender`, `flower-post`, `banner-post`, `posts-with-chains`,
+`water-bottle-filler`, `sorting-bins`, `mist-arch`, `corner-mirror`, `speed-display`,
+`valet-stand`, `street-map-pillar`, `cab-rank-sign`, `crowd-barrier`, `water-filled-barrier`,
+`steel-road-plates`, `manhole-guard`, `traffic-drum`, `detour-sign`, `roadworks-sign`,
+`portable-traffic-light` and `pile-of-cones`.
+
+What stands on a floating dock is not one of these and cannot be taken away.
 
 | Line | What it puts down |
 | --- | --- |
