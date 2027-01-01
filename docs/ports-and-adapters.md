@@ -31,7 +31,8 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 
 Storage (`StoragePort`, `FilePort`) has adapters in `earth-platform-native` and
 `earth-platform-web`. They are handed to whoever keeps something (saves,
-settings, pictures, runs), not put in a set of ports.
+settings, pictures, runs), not put in a set of ports. Both say how much room is
+left: the desktop asks the system through `fs4`, and a page counts what it keeps.
 
 ## Ports nothing calls yet
 

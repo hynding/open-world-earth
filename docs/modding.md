@@ -5,14 +5,19 @@ models, places, people and a script, in one text file, with the models, pictures
 sounds it brings beside it. Whoever runs the world chooses the mods. Those who
 join need to do nothing, for what there is to see and hear is sent to them.
 
+The quickest way in is to begin with one that works and change it:
+
 ```sh
-cargo run -p earth-client -- --check-mod my.mod          # what it holds, and what is wrong with it
-cargo run -p earth-client -- --play beach --mod my.mod   # play with it
-cargo run -p earth-server -- --listen 0.0.0.0:7777 --play beach --mod my.mod
+cargo run -p earth-mod -- new lemonade --kind stand      # begins lemonade/lemonade.mod
+cargo run -p earth-mod -- check lemonade                 # what it holds, and what is wrong with it
+cargo run -p earth-client -- --play beach --mod lemonade # play with it
+cargo run -p earth-server -- --listen 0.0.0.0:7777 --play beach --mod lemonade
+cargo run -p earth-mod -- bundle lemonade                # lemonade.zip, to pass on
 ```
 
-`--mod` may be given up to 12 times, and takes the name of a mod that ships
-too. In a browser add `mod=skate-plaza` to the address. These ship, and are
+[The tool](#the-tool) does more than that. `--mod` may be given up to 12 times. It
+takes a mod file, a folder that holds one of its own name, a bundle, or the name
+of a mod that ships. In a browser add `mod=skate-plaza` to the address. These ship, and are
 good to begin from:
 
 | Mod | What it shows |
@@ -20,6 +25,7 @@ good to begin from:
 | [`skate-plaza`](../mods/skate-plaza.mod) | Models, places, something to use, and a script that remembers |
 | [`street-organ`](../mods/street-organ/street-organ.mod) | A model, a picture and sounds from files |
 | [`tin-robot`](../mods/tin-robot/tin-robot.mod) | Somebody to play as |
+| [`plaza-contest`](../mods/plaza-contest.mod) | A mod that changes another, with an event, a panel and a line on the screen |
 | [`quiet-streets`](../mods/quiet-streets.mod) | Rules alone |
 | [`surveyor`](../mods/surveyor.mod) | An item with a script. It tells you where you stand, for your `place` lines |
 
@@ -27,6 +33,33 @@ A mod of places and people alone can be built in the game: open the menu, then
 "Building, your look, pictures and saving" and "Build a place". "Make a file to
 send to friends" gives the text of the mod, which goes on from there by hand if
 you like, and anybody takes it in from the same list or starts a world with it.
+
+## The tool
+
+`cargo run -p earth-mod -- COMMAND`, or `earth-mod COMMAND` once it is built. It reads
+and judges mods with the game's own code, so what it passes the game takes.
+
+| Command | What it does |
+| --- | --- |
+| `new NAME` | Begins a mod that works as it is. `--kind` is `stand`, `place`, `item`, `rules`, `event` or `change`. `--title`, `--by` and `--at LATITUDE,LONGITUDE,DEGREES` do what they say, and `--out FOLDER` puts it elsewhere |
+| `check MOD...` | Says what mods hold and what is wrong with them, each and all together: what cannot be used, in which order they are laid down, and what more than one of them sets |
+| `show MOD` | The names of all it has, for a mod that changes it |
+| `bundle MOD` | One file of a mod and all it brings, if nothing is wrong with it. `--out FILE` |
+| `unpack FILE` | The other way round. `--out FOLDER` |
+| `version MOD minor` | Raises its version: `major`, `minor`, `patch`, or a number |
+| `list` | The mods that ship |
+| `reference` | Writes pages on every line, function, rule, item and model there is, into `target/reference`. `--out FOLDER` |
+
+The reference pages come from the game's own tables, so they are always those of
+the game you have: what every rule is, its value and what a mod may make of it,
+and what every model is.
+
+A bundle is a ZIP archive whose files are not compressed, since models, pictures
+and sounds are so already. One that another program made is read too, if that
+compressed nothing ("store").
+
+What a mod needs is brought by itself: from the mods that ship, and else from
+beside it, as `NAME.mod`, `NAME/NAME.mod` or `NAME.zip`.
 
 ## The file
 
@@ -52,6 +85,8 @@ may players
 | `version 1.2.3` | One to three numbers |
 | `for 1` | The version of this format |
 | `needs NAME VERSION` | Another mod that has to be there, that version or a later one. It is laid down first |
+| `after NAME` | A mod that is laid down first if it is there. This one then has its way where both set the same |
+| `not-with NAME` | A mod it cannot be together with. The later of the two is left out |
 | `may players weather disasters` | What the script may change; see below. Leave out what it does not need |
 
 ### Rules
@@ -66,7 +101,7 @@ Any rule of the simulation may be set to 0, or to between a tenth and ten
 times what it is; one that is 0 may go to between -1 and 1. Rules that begin
 with `lobby.`, `voice.` or `view.` are for whoever runs the server. A rule a
 person gives with `--rule`, and those of a scenario, go over a mod's.
-`cargo run -p earth-server -- --list-rules` writes every rule with its value.
+`earth-mod reference` writes every rule with what it is, its value and its limits.
 
 ### Items
 
@@ -337,11 +372,72 @@ picture does, and have their front away from the wall:
   `traffic-drum`, `tram-totem`, `trunk-guard`, `valet-stand`, `wall-fountain`,
   `warning-flags`, `water-barrier`, `water-hose-post`, `water-refill-post`,
   `wave-sculpture`, `way-pillar`, `wetsuit-rail`, `wind-spinner`
+- From the sixth library, by letter: `african-lilies`, `aloe-plant`,
+  `archery-target`, `azalea-bush`, `ball-scoreboard`, `ball-washer`,
+  `balloon-arch`, `bamboo-clump`, `banana-plant`, `barber-pole`,
+  `barrel-smoker`, `batting-backstop`, `bay-window`, `beach-way-sign`,
+  `bean-poles`, `bear-proof-bin`, `bends-sign`, `bike-pump-track`,
+  `bike-route-sign`, `birthday-table`, `blossom-tree`, `blue-fescue`,
+  `board-gate`, `bounce-castle`, `bread-stand`, `brick-chimney`,
+  `brick-mailbox`, `bubbling-cauldron`, `bump-ahead-sign`, `bus-bench`,
+  `butterfly-bush`, `camellia-bush`, `camp-grill`, `candy-canes`,
+  `carved-pumpkin`, `century-bloom`, `christmas-tree`, `climbing-dome`,
+  `climbing-roses`, `clipped-hedge`, `cloth-ghost`, `cone-topiary`,
+  `cooling-unit`, `corn-and-pumpkins`, `corn-rows`, `crawl-tunnel`,
+  `curb-mailbox`, `curb-ramp`, `cut-flower-stall`, `daffodils`, `dahlias`,
+  `dance-lights`, `dead-end-sign`, `deer-sign`, `disabled-parking-sign`,
+  `diving-board`, `dormer-window`, `double-street-lamp`, `dragon-tree`,
+  `drinks-tub`, `dry-stone-wall`, `egg-stand`, `elephant-ears`,
+  `fallen-log-seat`, `farm-tool-rack`, `farm-tractor`, `farm-windmill`,
+  `field-gate`, `field-goal-posts`, `fig-tree`, `fire-danger-board`,
+  `fireworks-rack`, `flag-bunting`, `flashing-beacon`, `floodlight-mast`,
+  `flowering-hedge`, `foxgloves`, `freeway-entrance-sign`, `front-steps`,
+  `fruit-stand`, `game-panel`, `garden-gazebo`, `gas-meter`, `gate-pillar`,
+  `geranium-bed`, `giant-spider`, `glass-tower`, `globe-street-lamp`,
+  `golden-poppies`, `grain-silo`, `grandstand`, `grape-vines`, `grind-rail`,
+  `ground-transformer`, `hanging-fern`, `hanging-shop-sign`, `hanging-tire`,
+  `hanukkah-lamp`, `haunted-sign`, `hay-rack`, `hay-wagon`, `heart-arch`,
+  `hedge-arch`, `herb-spiral`, `hibiscus-bush`, `high-jump`, `highway-shield`,
+  `hitching-rail`, `hollyhocks`, `home-battery`, `home-plate`, `honey-stand`,
+  `horse-wash-post`, `hospital-sign`, `ice-swan`, `iris-bed`, `iron-balcony`,
+  `iron-gate`, `iron-railing`, `ivy-wall`, `joshua-tree`, `keep-right-sign`,
+  `kicker-ramp`, `koi-pond`, `lantana-bush`, `large-dish-antenna`, `lemon-tree`,
+  `lettuce-rows`, `lights-ahead-sign`, `lion-dance-head`, `manhole-cover`,
+  `manure-cart`, `manzanita-bush`, `marigolds`, `market-canopy`, `market-scale`,
+  `milk-churns`, `milk-crate-planter`, `monkey-bars`, `mounting-block`,
+  `neon-open-sign`, `no-entry-sign`, `no-u-turn-sign`, `number-stone`,
+  `old-plow`, `oleander-bush`, `one-way-sign`, `outdoor-kitchen`,
+  `outdoor-shower`, `packed-tent-site`, `painted-eggs`, `paper-lantern-string`,
+  `paper-pinata`, `paradise-clump`, `parcel-drop-box`, `parking-place-sign`,
+  `party-lights`, `party-marquee`, `party-stage`, `path-light`, `phone-mast`,
+  `photo-booth`, `picket-fence`, `picket-gate`, `pile-of-gifts`,
+  `pipeline-marker`, `pitching-machine`, `planter-barrier`, `pool-pump`,
+  `pool-slide`, `porch-bench`, `porch-lantern-post`, `porch-roof`,
+  `potato-sack`, `potting-bench`, `power-pole`, `propane-tank`, `pumpkin-patch`,
+  `pumpkin-pile`, `putting-flag`, `quarter-pipe`, `rabbit-topiary`,
+  `raised-hen-house`, `red-carpet`, `red-maple`, `red-sleigh`,
+  `remembrance-altar`, `road-tubes`, `roof-aerial`, `roof-fan-box`,
+  `roof-skylight`, `roof-vent`, `roof-water-heater`, `roof-water-tank`,
+  `rope-pyramid`, `rosemary-bush`, `round-hay-bale`, `saddle-stand`,
+  `sage-brush`, `sago-palm`, `sand-digger`, `sand-net`, `satellite-dish`,
+  `school-sign`, `show-jump`, `skate-box`, `slippery-sign`, `snowman`,
+  `soccer-goal`, `solar-street-lamp`, `spanish-yucca`, `speed-hump`,
+  `speed-limit-sign`, `spinning-roundabout`, `spiral-slide`, `spiral-topiary`,
+  `spun-sugar-cart`, `staked-sapling`, `stall-front`, `standby-generator`,
+  `starting-blocks`, `steep-hill-sign`, `stepping-stones`, `strawberry-tower`,
+  `street-cleaning-sign`, `street-drain`, `street-name-sign`, `striped-awning`,
+  `team-shelter`, `telephone-cabinet`, `tennis-net`, `timber-steps`,
+  `tomato-plants`, `toy-gravestones`, `toy-soldier`, `track-hurdle`,
+  `traffic-light`, `trail-map-board`, `trail-toilet`, `tree-fern`, `tree-grate`,
+  `tree-house`, `turn-lanes-sign`, `umpire-chair`, `vegetable-stand`,
+  `velvet-rope-line`, `viewpoint-sign`, `walk-signal`, `walkers-ahead-sign`,
+  `wall-clock-sign`, `wall-flag`, `water-trough`, `water-valves`,
+  `weather-vane`, `welcome-plank`, `welcome-to-town`, `wheel-stop`,
+  `white-birch`, `window-box`, `window-cooler`, `wire-fence-panel`,
+  `wire-reindeer`, `wooden-shutters`, `wooden-stile`, `wrong-way-sign`
 
-The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
-
-The items of the game are written the same way, in
-`crates/core/ow-inventory/src/catalogue.rs` of open-world.
+The sizes are in `models.md` of the reference pages that `earth-mod reference`
+writes, and the items of the game, which are written the same way, in `items.md`.
 
 ### Models and places
 
@@ -520,6 +616,37 @@ one carries is `hand-lantern` here.
 |  | Posts, bins and signs of the street | `hanging-baskets`, `banner-post`, `chained-posts`, `water-refill-post`, `sorting-bins`, `ash-post`, `mist-arch`, `corner-mirror`, `speed-display` |
 |  | More posts and signs | `crossing-button`, `valet-stand`, `hosts-stand`, `menu-case`, `patio-rail`, `cab-rank-sign`, `way-pillar`, `tram-totem`, `trunk-guard` |
 |  | For works in the road | `crowd-rail`, `water-barrier`, `road-plates`, `hole-guard`, `traffic-drum`, `detour-sign`, `roadworks-sign`, `road-light-trailer`, `cone-pile` |
+| Road signs and signals | Signs with a rule | `speed-limit-sign`, `no-entry-sign`, `one-way-sign`, `wrong-way-sign`, `no-u-turn-sign`, `keep-right-sign`, `turn-lanes-sign`, `street-cleaning-sign`, `disabled-parking-sign` |
+|  | Signs that warn | `walkers-ahead-sign`, `school-sign`, `bends-sign`, `steep-hill-sign`, `deer-sign`, `slippery-sign`, `dead-end-sign`, `bump-ahead-sign`, `lights-ahead-sign` |
+|  | Signs that show the way | `street-name-sign`, `parking-place-sign`, `hospital-sign`, `highway-shield`, `bike-route-sign`, `beach-way-sign`, `welcome-to-town`, `viewpoint-sign`, `freeway-entrance-sign` |
+|  | Lights and signals | `traffic-light`, `walk-signal`, `flashing-beacon`, `double-street-lamp`, `globe-street-lamp`, `path-light`, `solar-street-lamp`, `floodlight-mast` |
+|  | Set into the street | `speed-hump`, `wheel-stop`, `street-drain`, `manhole-cover`, `curb-ramp`, `tree-grate`, `bus-bench`, `road-tubes`, `planter-barrier` |
+|  | Wires, pipes and boxes | `power-pole`, `ground-transformer`, `telephone-cabinet`, `gas-meter`, `water-valves`, `phone-mast`, `large-dish-antenna`, `pipeline-marker` |
+| Trees, bushes and flowers | Flowering bushes | `hibiscus-bush`, `oleander-bush`, `azalea-bush`, `lantana-bush`, `camellia-bush`, `rosemary-bush`, `manzanita-bush`, `sage-brush`, `butterfly-bush` |
+|  | Small trees | `lemon-tree`, `fig-tree`, `banana-plant`, `joshua-tree`, `red-maple`, `white-birch`, `blossom-tree`, `staked-sapling`, `tree-fern` |
+|  | Large leaves and spikes | `bamboo-clump`, `blue-fescue`, `elephant-ears`, `paradise-clump`, `spanish-yucca`, `aloe-plant`, `dragon-tree`, `sago-palm`, `century-bloom` |
+|  | Beds of flowers | `iris-bed`, `african-lilies`, `golden-poppies`, `daffodils`, `marigolds`, `hollyhocks`, `geranium-bed`, `foxgloves`, `dahlias` |
+|  | Hedges and climbers | `clipped-hedge`, `flowering-hedge`, `ivy-wall`, `climbing-roses`, `hedge-arch`, `spiral-topiary`, `cone-topiary`, `rabbit-topiary`, `hanging-fern` |
+|  | Vegetables and fruit that grow | `tomato-plants`, `corn-rows`, `grape-vines`, `pumpkin-patch`, `lettuce-rows`, `herb-spiral`, `strawberry-tower`, `bean-poles`, `potato-sack` |
+| Outside a house and on its roof | Machines by a house | `cooling-unit`, `window-cooler`, `propane-tank`, `standby-generator`, `pool-pump`, `roof-water-heater`, `home-battery`, `satellite-dish`, `roof-vent` |
+|  | By the street and the door | `curb-mailbox`, `brick-mailbox`, `number-stone`, `porch-lantern-post`, `porch-bench`, `parcel-drop-box`, `milk-crate-planter`, `welcome-plank`, `wall-flag` |
+|  | Parts of a house | `striped-awning`, `window-box`, `iron-balcony`, `wooden-shutters`, `brick-chimney`, `dormer-window`, `front-steps`, `porch-roof`, `bay-window` |
+|  | On a roof or a shop front | `hanging-shop-sign`, `barber-pole`, `neon-open-sign`, `roof-water-tank`, `weather-vane`, `roof-aerial`, `roof-skylight`, `roof-fan-box`, `wall-clock-sign` |
+|  | Large things for a yard | `garden-gazebo`, `tree-house`, `pool-slide`, `diving-board`, `potting-bench`, `koi-pond`, `outdoor-kitchen`, `outdoor-shower`, `stepping-stones` |
+|  | Gates, walls and fences | `iron-gate`, `picket-gate`, `picket-fence`, `iron-railing`, `dry-stone-wall`, `gate-pillar`, `timber-steps`, `board-gate`, `wire-fence-panel` |
+| Sports grounds, playgrounds and trails | Ball games | `soccer-goal`, `field-goal-posts`, `tennis-net`, `umpire-chair`, `batting-backstop`, `home-plate`, `pitching-machine`, `grandstand` |
+|  | Sports, second part | `ball-scoreboard`, `team-shelter`, `putting-flag`, `ball-washer`, `archery-target`, `track-hurdle`, `high-jump`, `starting-blocks`, `sand-net` |
+|  | A skate park | `quarter-pipe`, `grind-rail`, `skate-box`, `kicker-ramp`, `bike-pump-track` |
+|  | A playground | `spiral-slide`, `rope-pyramid`, `spinning-roundabout`, `climbing-dome`, `crawl-tunnel`, `monkey-bars`, `hanging-tire`, `game-panel`, `sand-digger` |
+|  | Trails and camps | `trail-map-board`, `bear-proof-bin`, `trail-toilet`, `camp-grill`, `hitching-rail`, `fire-danger-board`, `wooden-stile`, `packed-tent-site`, `fallen-log-seat` |
+| Ranch, farm and market | A stable | `water-trough`, `hay-rack`, `saddle-stand`, `mounting-block`, `show-jump`, `round-hay-bale`, `stall-front`, `horse-wash-post`, `manure-cart` |
+|  | A farm | `farm-windmill`, `farm-tractor`, `hay-wagon`, `milk-churns`, `grain-silo`, `old-plow`, `field-gate`, `raised-hen-house`, `farm-tool-rack` |
+|  | A farmers market | `fruit-stand`, `vegetable-stand`, `cut-flower-stall`, `honey-stand`, `bread-stand`, `pumpkin-pile`, `market-scale`, `market-canopy`, `egg-stand` |
+| Parties and holidays | Winter holidays | `christmas-tree`, `pile-of-gifts`, `snowman`, `candy-canes`, `hanukkah-lamp`, `red-sleigh`, `wire-reindeer`, `toy-soldier` |
+|  | Autumn and scary things | `carved-pumpkin`, `cloth-ghost`, `toy-gravestones`, `bubbling-cauldron`, `giant-spider`, `corn-and-pumpkins`, `remembrance-altar`, `haunted-sign` |
+|  | Children's parties | `bounce-castle`, `party-marquee`, `balloon-arch`, `paper-pinata`, `birthday-table`, `photo-booth`, `party-lights`, `spun-sugar-cart` |
+|  | Feasts round the world | `lion-dance-head`, `paper-lantern-string`, `fireworks-rack`, `painted-eggs`, `heart-arch`, `flag-bunting` |
+|  | Big evenings | `party-stage`, `barrel-smoker`, `drinks-tub`, `glass-tower`, `ice-swan`, `velvet-rope-line`, `red-carpet`, `dance-lights` |
 
 ### What the map has
 
@@ -585,7 +712,42 @@ Those on beaches and quays, the carts, and more in parks and along streets are `
 `steel-road-plates`, `manhole-guard`, `traffic-drum`, `detour-sign`, `roadworks-sign`,
 `portable-traffic-light` and `pile-of-cones`.
 
-What stands on a floating dock is not one of these and cannot be taken away.
+Those in gardens, on farms, at stables and sports grounds, by trails and roads and on docks are
+`pedestrian-sign`, `school-sign`, `winding-road-sign`, `steep-hill-sign`, `deer-sign`,
+`slippery-road-sign`, `dead-end-sign`, `speed-bump-sign`, `traffic-light-ahead-sign`,
+`street-cleaning-sign`, `disabled-parking-sign`, `car-park-sign`, `hospital-sign`,
+`bike-route-sign`, `keep-right-sign`, `no-u-turn-sign`, `street-name-sign`, `sign-to-the-beach`,
+`viewpoint-sign`, `flashing-crossing-sign`, `lamp-with-globes`, `solar-street-lamp`,
+`path-light`, `bench-with-an-advertisement`, `planter-barrier`, `telephone-cabinet`,
+`transformer`, `pipeline-marker`, `water-valves`, `phone-mast`, `azalea`, `lantana`, `rosemary`,
+`sagebrush`, `blue-fescue`, `aloe`, `sago-palm`, `bed-of-irises`, `African-lilies`,
+`golden-poppies`, `bed-of-daffodils`, `bed-of-marigolds`, `bed-of-geraniums`, `bed-of-dahlias`,
+`bed-of-foxgloves`, `hibiscus`, `oleander`, `camellia`, `manzanita`, `butterfly-bush`,
+`elephant-ears`, `clump-of-birds-of-paradise`, `hollyhocks`, `bamboo`, `yucca`, `clipped-hedge`,
+`flowering-hedge`, `climbing-roses`, `hedge-arch`, `spiral-topiary`, `cone-topiary`,
+`rabbit-topiary`, `tomato-plants`, `grape-vines`, `bean-poles`, `pumpkin-patch`,
+`rows-of-lettuce`, `herb-spiral`, `strawberry-tower`, `cooling-unit`, `propane-tank`,
+`standby-generator`, `pool-pump`, `home-battery`, `mailbox-on-a-post`, `brick-mailbox`,
+`number-stone`, `garden-lantern`, `porch-bench`, `parcel-box`, `flowers-in-crates`,
+`welcome-board`, `gazebo`, `tree-house`, `potting-bench`, `koi-pond`, `outdoor-kitchen`,
+`outdoor-shower`, `raised-hen-house`, `barrel-smoker`, `tub-of-drinks`, `party-lights`,
+`birthday-table`, `bounce-castle`, `party-tent`, `balloon-arch`, `umpire-chair`, `bleachers`,
+`scoreboard`, `team-shelter`, `pitching-machine`, `golf-ball-washer`, `pair-of-hurdles`,
+`high-jump-mat`, `archery-target`, `grind-rail`, `jump-ramp`, `dirt-humps-for-bikes`,
+`spiral-slide`, `rope-pyramid`, `roundabout-for-children`, `climbing-dome`, `crawl-tunnel`,
+`monkey-bars`, `tire-swing`, `play-panel`, `sand-digger`, `trail-map`, `bear-proof-bin`,
+`trail-toilet`, `camp-grill`, `hitching-rail`, `fire-danger-board`, `pitched-tent`, `log-seat`,
+`water-trough`, `hay-rack`, `saddle-on-a-stand`, `mounting-block`, `show-jump`,
+`round-hay-bale`, `horse-wash`, `stable-cart`, `farm-windmill`, `farm-tractor`, `hay-wagon`,
+`milk-churns`, `grain-silo`, `old-plow`, `rack-of-farm-tools`, `fruit-stand`, `vegetable-stand`,
+`cut-flower-stall`, `honey-stand`, `bread-stand`, `pile-of-pumpkins`, `market-scale`,
+`market-tent`, `egg-stand`, `spun-sugar-cart`, `photo-booth`, `small-stage`, `rope-barrier`,
+`red-carpet`, `bunting`, `dock-box`, `dock-steps`, `hose-post`, `shore-power-post`,
+`life-ring-post`, `boat-fenders`, `dock-cart`, `crab-pot`, `fish-crates`, `heap-of-nets`,
+`coil-of-rope`, `fish-cleaning-table`, `bait-tank` and `dock-cleat`.
+
+What is put down on a floating dock this way goes up and down with the tide, as what stands
+there already does. A model of the library that is built there stays at the height it was given.
 
 | Line | What it puts down |
 | --- | --- |
@@ -653,7 +815,7 @@ sound kiosk hum.ogg 12
 
 **What is seen is not what is solid.** The server opens no file, so a `mesh`
 alone is a ghost that players walk through. Put a few `solid` lines under it:
-`--check-mod` offers one for a model that has none. They also say how it breaks.
+`earth-mod check` offers one for a model that has none. They also say how it breaks.
 When a solid is broken, the part of the model nearest to it goes too, so a
 model with a solid for each leg, wall and roof comes apart the way it should.
 Until a file has come to a player, or if theirs cannot show it, they see the
@@ -706,7 +868,7 @@ A figure may have 80,000 corners, 32 materials, 16 pictures and 24 MiB of
 pictures, and its file 4 MiB. Most are larger than that as they come, and
 `earth-pipeline import` makes them lighter (see below). A mod has at most 8.
 Faces do not move, hair and clothes do not swing, and the shading is that of the
-world. **Look at its maker's terms**, which `--check-mod` tells: the file goes to
+world. **Look at its maker's terms**, which `earth-mod check` tells: the file goes to
 everybody who plays with you.
 
 [`mods/tin-robot/make.py`](../mods/tin-robot/make.py) writes one from nothing, which
@@ -744,6 +906,104 @@ What is solid is worked out and written as `solid` lines, which you can change.
 The mod is an ordinary one: whoever plays with it needs nothing of this. See that
 you may pass on what you bring in; who made it is in the `by` and `about` lines.
 
+### Changing another mod
+
+A mod that `needs` another can change it, and take models from it. The other
+stays as it is for everybody else.
+
+```text
+mod night-plaza
+title Night plaza
+version 1.0
+for 1
+needs skate-plaza 1.0
+
+borrow skate-plaza rail
+place my-rail rail 34.01146 -118.49827 315 raised 0.35
+
+change skate-plaza
+use stand 3 borrow a board, if you dare
+without place rail
+model stand
+piece box 0 0.5 0 2.4 1 0.7 0.1 0.1 0.15
+end model
+end change
+```
+
+Between `change MOD` and `end change` stand lines as the other mod has them. What
+has the name of something there takes its place, and the rest is added:
+
+| Line | What it does |
+| --- | --- |
+| `model NAME` ... `end model` | Another model of that name, or one more |
+| `place ...`, `person ...`, `character ...` | The same for a place, somebody, or a figure to play as |
+| `use PLACE METRES WORDS` | What can be done at a place of it. Its own script is still what answers |
+| `sound PLACE FILE METRES` | What is heard there, in place of all it had |
+| `says NAME WORDS` | What somebody says, in place of all they said |
+| `without KIND NAME` | Takes away a `model`, `place`, `person`, `character`, `item` or `rule` |
+
+`borrow MOD MODEL` gives you a model of it to `place`, with its files. Files that
+changed lines name are yours: give each its `file` line outside the block. An item
+or a rule of another mod is changed as one of the game is, by setting it again.
+
+With `after MOD` instead of `needs MOD` the change is made only where the other is
+there. A mod that changes something and no longer fits, because the other has a new
+version, is left out with a line that says why. `earth-mod show` tells the names.
+
+### Events
+
+An event happens now and then while somebody is near, or when the script says so.
+
+```text
+event market
+title Night market
+about Everything is half the price by the stand.
+every 20 minutes
+chance 50
+between 18 23
+weather clear
+lasts 5 minutes
+near stand 200
+end event
+```
+
+| Line | What it says |
+| --- | --- |
+| `title WORDS`, `about WORDS` | What players read as it begins |
+| `every NUMBER UNIT` | How often it may begin, in time of play: `seconds`, `minutes` or `hours`. Without it only the script begins it |
+| `chance PERCENT` | How likely it is each time. Without it, it always begins |
+| `between HOUR HOUR` | The hours of the day, past midnight if the second is smaller |
+| `weather WORDS` | The kind of weather it needs |
+| `lasts NUMBER UNIT` | How long it goes on. Without it, it is over at once |
+| `near PLACE METRES` | Who is part of it. Without it, everybody is |
+
+What comes of it is for the script: `event_began` is called for each player who
+becomes part of it, also for one who comes near later, and `event_ended` when it
+is over. At most 16 events in a mod.
+
+### Panels
+
+A panel is a page with lines to choose from, like those of the game.
+
+```text
+panel prices
+title What would you like?
+text Today everything is fresh.
+button small A small lemonade, $2.00
+button large A large lemonade, $3.50
+end panel
+```
+
+It has a `title`, up to two lines of `text` and up to eight of `button NAME WORDS`.
+The script shows it with `show_panel("prices")`, and `pressed("prices", "small")` is
+called when a player chooses. It is closed by then: show it again to go on. Before
+it is shown, `set_words("prices", "text", "Sold out of large ones.")` puts other words
+on a part for this player: `title`, `text`, `text-2` or the name of a button. A part
+with `""` is not shown. Every panel has the title of the mod over it.
+
+`show_board("3 of 5 found")` keeps a line in sight until `show_board("")`, where the
+tasks of missions stand.
+
 ### The script
 
 Between `script` and `end script` stands a script in
@@ -754,9 +1014,14 @@ These of its functions are called, where it has them:
 | --- | --- |
 | `fn start()` | Once, when somebody is in the world |
 | `fn joined()` | For each player who comes in |
-| `fn tick(seconds)` | Once a second for each player |
+| `fn tick(seconds)` | Once a second for each player, with the seconds of play so far |
 | `fn used(place)` | When a player uses one of the mod's places |
 | `fn used_item(item)` | When a player uses an item the mod brought |
+| `fn pressed(panel, button)` | When a player chooses on one of the mod's panels |
+| `fn event_began(event)` | When a player becomes part of one of the mod's events |
+| `fn event_ended(event)` | When it is over, for each player who was part of it |
+| `fn heard(mod, name, value)` | When a mod, this one too, has raised something for the player |
+| `fn happened(what)` | When the world or the player does something |
 
 ```
 script
@@ -766,6 +1031,15 @@ fn used(place) {
 }
 end script
 ```
+
+`happened` is called with `fire` when something has caught fire and `fire-out` when
+nothing burns any more, `quake`, `flood` and `flood-over`, `power-off` and `power-on`,
+`rain` and `rain-over`, `hurt` and `down` for the player's health, and `activity` when
+`activity()` gives something else than before.
+
+With `raise(name, value)` a script tells the others that something has happened, and
+`heard` is called in every mod that has it. So two mods can work together, or one can
+be made for others to build on.
 
 "The player" is the one it is called for. A script remembers nothing between
 calls but what it keeps. Players see the mod's title before all it says.
@@ -809,6 +1083,14 @@ It may always call these:
 | `random()` | a number from 0 up to 1, another each time |
 | `keep_for_all(name, value)` | keeps a truth, a number or text for the mod as long as the world runs |
 | `kept_for_all(name)` | what was kept for the mod under a name, or nothing |
+| `begin_event(event)` | has one of the mod's events begin; false if it goes on already |
+| `end_event(event)` | ends one of the mod's events; false if it does not go on |
+| `going_on(event)` | whether one of the mod's events goes on |
+| `raise(name, value)` | has `heard` called for the player in every mod; false after 16 in a second |
+| `show_panel(panel)` | shows the player one of the mod's panels; false while they have something else open or no hand free |
+| `close_panel()` | closes the mod's panel if the player has one open |
+| `set_words(panel, part, words)` | puts other words on a part of a panel for the player |
+| `show_board(words)` | keeps a line before the player while they have no task; `""` takes it away |
 
 With `may players`:
 
@@ -851,8 +1133,9 @@ stopped, and the world goes on without it: the server's log says why.
 - Mods run on the server, or on your own machine when you play by yourself.
   A player's machine is sent models and places, in words, and the files. It
   reads them with the same limits, and runs nothing that is in them.
-- When two mods set the same rule or item, the later has its way and the log
-  says so.
+- When two mods set the same rule or item, or change the same thing of a third, the
+  later has its way and the log says so, unless it says itself that it `needs` or comes
+  `after` the other. `earth-mod check one.mod other.mod` tells it beforehand.
 - A saved game keeps things from a mod that is not there, out of sight, until
   it is there again. What a script kept is not saved.
 - A recording holds its mods and their files, and plays back without them.

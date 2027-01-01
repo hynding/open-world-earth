@@ -1,7 +1,7 @@
 //! Ground heights from the USGS 3D Elevation Program, at a third of an
 //! arc-second (about 10 m).
 
-use super::SourceRecord;
+use super::{SourceRecord, copernicus, heights_download};
 use crate::fetch::Download;
 use earth_raster_tiff::{GeoRaster, Georeference, RasterError};
 use ow_geo::GeoRect;
@@ -12,6 +12,17 @@ const BASE_URL: &str = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevatio
 /// Heights below this, in metres, are treated as missing whatever the file's
 /// own marker says; nothing on Earth's land is this low.
 const LOWEST_VALID_M: f32 = -1000.0;
+
+/// The name of the tile with this corner in the south-west, in whole degrees:
+/// it is named by the one in the north-west.
+pub fn tile_at(south_deg: i32, west_deg: i32) -> String {
+    let north_deg = south_deg + 1;
+    let (ns, ew) = (
+        if north_deg < 0 { 's' } else { 'n' },
+        if west_deg < 0 { 'w' } else { 'e' },
+    );
+    format!("{ns}{:02}{ew}{:03}", north_deg.abs(), west_deg.abs())
+}
 
 /// The download for one tile, named like `n35w119`.
 pub fn download(tile: &str, cache: &Path) -> Download {
@@ -45,10 +56,27 @@ struct Patch {
     height: u32,
     heights_m: Vec<f32>,
     no_data: Option<f32>,
+    /// How many columns and rows the whole raster has, if it ends where the next one
+    /// begins. What lies between the two is then as high as the edge. Other rasters reach
+    /// over each other.
+    whole: Option<(i64, i64)>,
+}
+
+/// An index that is one past an end of `count`, moved back to that end.
+fn kept_in(index: i64, count: i64) -> i64 {
+    match index {
+        -1 => 0,
+        past if past == count => count - 1,
+        inside => inside,
+    }
 }
 
 impl Patch {
     fn height_at(&self, column: i64, row: i64) -> Option<f32> {
+        let (column, row) = match self.whole {
+            Some((columns, rows)) => (kept_in(column, columns), kept_in(row, rows)),
+            None => (column, row),
+        };
         let column = u32::try_from(column - i64::from(self.column))
             .ok()
             .filter(|c| *c < self.width)?;
@@ -90,7 +118,7 @@ impl Elevation {
     pub fn load(tiles: &[String], cache: &Path, area: &GeoRect) -> Result<Self, RasterError> {
         let mut patches = Vec::new();
         for tile in tiles {
-            let mut raster = GeoRaster::open(&download(tile, cache).path)?;
+            let mut raster = GeoRaster::open(&heights_download(tile, cache).path)?;
             let placement = raster.georeference();
             let (left, top) =
                 placement.pixel_of(area.west_rad.to_degrees(), area.north_rad.to_degrees());
@@ -114,6 +142,8 @@ impl Elevation {
                 height,
                 heights_m: grid.values,
                 no_data: raster.no_data(),
+                whole: copernicus::is_tile(tile)
+                    .then(|| (i64::from(raster.width()), i64::from(raster.height()))),
             });
         }
         Ok(Self { patches })
@@ -157,6 +187,7 @@ mod tests {
             height: 3,
             heights_m,
             no_data: Some(-999_999.0),
+            whole: None,
         };
         assert_eq!(patch.sample(34.75, -118.75), Some(10.0));
         assert_eq!(patch.sample(34.75, -118.5), Some(15.0));
@@ -168,10 +199,21 @@ mod tests {
             "a missing pixel poisons the blend"
         );
         assert_eq!(patch.sample(36.0, -118.75), None, "outside the patch");
+        // The first column and row begin where another raster ends.
+        assert_eq!(patch.sample(34.75, -118.9), None);
+        let patch = Patch {
+            whole: Some((3, 3)),
+            ..patch
+        };
+        assert_eq!(patch.sample(34.75, -118.9), Some(10.0));
+        assert_eq!(patch.sample(34.95, -118.9), Some(10.0));
+        assert_eq!(patch.sample(36.0, -118.75), None, "outside the patch");
     }
 
     #[test]
     fn tiles_are_named_by_their_north_west_corner() {
+        assert_eq!(tile_at(34, -119), "n35w119");
+        assert_eq!(tile_at(-1, 100), "n00e100");
         let download = download("n35w119", Path::new("cache"));
         assert!(download.url.ends_with("/n35w119/USGS_13_n35w119.tif"));
         assert_eq!(download.path, Path::new("cache/usgs/USGS_13_n35w119.tif"));

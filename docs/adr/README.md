@@ -133,3 +133,13 @@ and the runtime are in open-world's `docs/adr/`.
 | [1160](1160-beaches-and-quays-are-furnished-when-tiles-are-made.md) | Beaches and quays are furnished when tiles are made |
 | [1180](1180-what-is-known-of-the-place-has-its-own-crate.md) | What is known of southern California has a crate of its own |
 | [1181](1181-a-page-lists-the-adapters-that-are-built.md) | A page lists the adapters that are built, and is checked |
+| [1200](1200-the-sun-glitters-along-bent-ripples.md) | The sun glitters on the sea along bent ripples |
+| [1230](1230-loaded-sounds-share-a-track-and-are-mixed-by-the-adapter.md) | Loaded sounds share a track and are played by the adapter's own player |
+| [1240](1240-jets-and-heavy-helicopters-stand-on-the-south-apron.md) | Jets and heavy helicopters stand on the south apron of Santa Monica Airport |
+| [1260](1260-a-crowd-without-screens-tries-a-server.md) | A crowd without screens tries a server |
+| [1261](1261-a-server-can-take-fewer-steps-a-second.md) | A server can take fewer steps a second |
+| [1280](1280-a-tool-for-those-who-make-mods.md) | A program of its own begins, checks and bundles mods, and writes reference pages |
+| [1281](1281-a-region-anywhere.md) | A region can be begun anywhere, from 30 m heights where there are no finer ones |
+| [1290](1290-kira-plays-round-a-head-of-our-own.md) | Kira plays each sound through a head of our own when headphones are worn |
+| [1300](1300-sports-grounds-arenas-trails-and-roads-are-furnished.md) | Sports grounds, arenas, trails and roads are furnished when tiles are made |
+| [1310](1310-fs4-says-how-much-room-a-disk-has.md) | `fs4` says how much room a disk has |

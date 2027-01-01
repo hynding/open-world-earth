@@ -31,7 +31,9 @@ pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
 pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen, MissionAttempt};
 pub use ow_runtime::{AdminRequest, INVITATION_GAP, Reach, Reached, SaveAtHand, ServerBoard};
-pub use ow_session::{BanList, ChallengeList, ModeratorList, PlaceList, parse_servers};
+pub use ow_session::{
+    BanList, ChallengeList, ModeratorList, PlaceList, ReportList, SafePlaces, parse_servers,
+};
 pub use scripts::{Scripts, is_webassembly_text};
 pub use together::Together;
 
@@ -55,7 +57,8 @@ use ow_runtime::play::{Lasting, PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
     AdminRequests, Bans, Client, ClientPorts, Handovers, Members, Moderators, PutUpPlaces, Rejoin,
-    Server, ServerKey, ServerName, ServerPorts, SharedChallenges, Simulation, WorldMaker,
+    Reports, SafeHere, Server, ServerKey, ServerName, ServerPorts, SharedChallenges, Simulation,
+    WallClock, WorldMaker,
 };
 use std::sync::Arc;
 
@@ -63,7 +66,7 @@ use std::sync::Arc;
 /// with a plus where work was not committed, the kind of computer and the
 /// profile. A recording made by an equal build plays back exactly.
 pub const BUILD: &str = env!("EARTH_BUILD");
-/// How many times a second the server advances the world.
+/// How many times a second the server advances the world, unless it is told otherwise.
 pub const TICK_RATE_HZ: f64 = 60.0;
 
 /// The adapters a client app supplies. Every other port has its null adapter.
@@ -179,7 +182,9 @@ pub fn speak(client: &mut Client, tag: &str) -> bool {
 pub fn suit(client: &mut Client, calm: bool, stand_out: bool) {
     let mut settings = client.settings().clone();
     settings.calm_lights |= calm;
-    settings.steady |= calm;
+    if calm && !settings.steady.is_level() {
+        settings.steady = ow_runtime::Steadiness::Level;
+    }
     settings.contrast |= stand_out;
     client.set_settings(settings);
 }
@@ -336,7 +341,7 @@ pub fn dedicated_earth(
     }
     let mut ports = adapters.server_ports(options.physics);
     ports.net = net;
-    let mut simulation = Simulation::dedicated_server(ports, TICK_RATE_HZ);
+    let mut simulation = Simulation::dedicated_server(ports, options.tick_rate_hz);
     if let Some(server) = simulation.server_mut() {
         server
             .world_mut()
@@ -606,6 +611,40 @@ pub fn bans_of(simulation: &Simulation) -> BanList {
         .and_then(|server| server.world().resource::<Bans>())
         .map(|bans| bans.0.clone())
         .unwrap_or_default()
+}
+
+/// What players have told of each other in a dedicated session, as it stands now.
+pub fn reports_of(simulation: &Simulation) -> Option<&ReportList> {
+    let reports = simulation.server()?.world().resource::<Reports>()?;
+    Some(&reports.0)
+}
+
+/// Gives a dedicated session what players told of each other before.
+pub fn set_reports(simulation: &mut Simulation, reports: ReportList) {
+    if let Some(server) = simulation.server_mut() {
+        server.world_mut().insert_resource(Reports(reports));
+    }
+}
+
+/// Where nobody can be harmed in a dedicated session, as it stands now.
+pub fn safe_places_of(simulation: &Simulation) -> Option<&SafePlaces> {
+    let places = simulation.server()?.world().resource::<SafeHere>()?;
+    Some(&places.0)
+}
+
+/// Gives a dedicated session the places where nobody can be harmed.
+pub fn set_safe_places(simulation: &mut Simulation, places: SafePlaces) {
+    if let Some(server) = simulation.server_mut() {
+        server.world_mut().insert_resource(SafeHere(places));
+    }
+}
+
+/// Tells a dedicated session what the clock on the wall says, in seconds since the start of
+/// 1970, to date reports by.
+pub fn set_wall_clock(simulation: &mut Simulation, unix_s: u64) {
+    if let Some(server) = simulation.server_mut() {
+        server.world_mut().insert_resource(WallClock(unix_s));
+    }
 }
 
 /// Gives a dedicated session the list of who may not come in.
@@ -911,6 +950,31 @@ mod tests {
         check_chosen(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
         check_passed_on(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
         check_passed_on(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn the_mission_in_the_guide_can_be_passed_on() {
+        use ow_scenario::{Happening, Scenario};
+        let guide = include_str!("../../../../docs/missions.md");
+        let text = guide.split("```text\n").nth(1).unwrap();
+        let text = text.split("```").next().unwrap();
+        let scenario = Scenario::from_player(text).unwrap();
+        assert_eq!(
+            Scenario::from_player(&scenario.to_text()).unwrap(),
+            scenario
+        );
+        for kind in Happening::ALL {
+            assert!(guide.contains(&format!("`{}`", kind.word())), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_player_plays_a_mission_of_their_own_on_both_engines() {
+        use ow_runtime::play::check::{check_made_mission, check_made_together};
+        check_made_mission(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_made_mission(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        check_made_together(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
+        check_made_together(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
     }
 
     #[test]

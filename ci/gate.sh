@@ -197,7 +197,7 @@ check_city() {
     echo "  $shown built tiles drawn; tiles use $used MB of $allowed MB allowed"
 }
 
-cargo build --quiet -p earth-client -p earth-server
+cargo build --quiet -p earth-client -p earth-server -p earth-mod
 
 # Nobody on foot, in a car or on a motorcycle is ever under the ground or
 # in the air. The client says how high the player is each time what they
@@ -446,6 +446,16 @@ play play-bucket "flying a helicopter" --play 34.0105,-118.4985,315 \
     --weather clear --rule time.fixed_hour=11 --frame-seconds 0.1 --frames 245 \
     --script '3:+right 15:-right 16:+w 86:e 90:-w 92:+space 215:-space 216:f 217:+w 232:-w'
 said play-bucket 'play: a helicopter lets its water bucket down'
+# A jet from the south side of the airport: across to the runway, flaps out a notch, up over
+# its end, and the wheels and the flaps in.
+play play-jet "flying" --play jets --weather clear --rule time.fixed_hour=10 \
+    --rule traffic.density=0 --frame-seconds 0.1 --frames 430 \
+    --script '60:+w 125:-w 130:e 140:f 150:+w 190:-w 222:+a 257:-a 260:+w 322:+space 380:-space 400:g 410:f 415:f'
+# The heavy helicopter there: up, over the car by the start, and away with it on a line.
+play play-load "flying a helicopter" --play 34.014893,-118.451205,180 --weather clear \
+    --rule time.fixed_hour=10 --rule traffic.density=0 --frame-seconds 0.1 --frames 590 \
+    --script '91:+w 124:-w 131:e 141:+space 201:-space 222:+space 297:-space 313:+w 325:-w 351:+w 357:-w 371:+c 403:-c 422:+c 446:-c 452:+s 458:-s 495:g 510:+space 530:-space 570:g'
+said play-load 'play: a helicopter hooks up something of' 'play: a helicopter lets its load go'
 # The big wheel on the pier: the player starts on the deck, not in the
 # water under it, walks to the foot of the wheel and is carried round.
 play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
@@ -888,7 +898,7 @@ stop_serving
 grep -q 'Ann shares the challenge' "$out/shared-first.log" && grep -q '^shared 1 ' "$shared" \
     || { echo "challenges: Ann's was not shared and kept" >&2; exit 1; }
 serve_challenges "$out/shared-second.log"
-share_as Bo 9023 1500 '200:u 220:2 260:1 300:1 380:+w 1100:-w'
+share_as Bo 9023 1500 '200:u 220:4 260:1 300:1 380:+w 1100:-w'
 stop_serving
 trap - EXIT
 grep -q 'Bo has the best time on "My challenge"' "$out/shared-second.log" && grep -q '^best .* Bo$' "$shared" \
@@ -920,10 +930,13 @@ serve_world "$out/world-first.log"
 world_as_ann 1100 "200:+w 200:+d 350:-w 350:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
 kill -TERM "$serving"
 bans_say "$out/world-first.log" '^stopping'
+# A second request would end it at once, before it has saved.
+wait "$serving" || true
 stop_serving
 ls "$world"/*.owsv > /dev/null 2>&1 || { echo "world: nothing was saved" >&2; exit 1; }
 serve_world "$out/world-second.log"
-world_as_ann 500 '300:e' "$out/world-Ann-again.log"
+# If it was knocked in traffic it is looked over first, and the first choice is to get in.
+world_as_ann 500 '300:e 330:1' "$out/world-Ann-again.log"
 stop_serving
 # Where she last was on foot, and where she first was the next time, as one number each.
 stood() { sed -n 's/.*play: now on foot at \([-0-9.]*\), \([-0-9.]*\),.*/\1 \2/p' "$1" | "$2" -n 1; }
@@ -1179,6 +1192,27 @@ target/debug/earth-server --replay "$out/mod.owrp" --tiles "$tiles" > "$out/serv
     2> "$out/server-mod-replay.err"
 echo "  $(tail -1 "$out/server-mod-replay.log")"
 
+step "living world: mods are begun, put in one file and played together"
+# One of every kind is begun and passes as it is. The one with an event goes
+# into a bundle and is played from there: its board is read, a hunt is begun on
+# the panel, and everybody near is told. With it is the contest, which changes
+# the skate plaza and brings it. The mods are then played back from the
+# recording, without their files.
+rm -rf "$out/mods" "$out/mods.owrp"
+for kind in stand place item rules event change; do
+    target/debug/earth-mod new "a-$kind" --kind "$kind" --out "$out/mods" > /dev/null
+done
+target/debug/earth-mod check "$out"/mods/* plaza-contest > "$out/check-mods.log" 2> "$out/check-mods.err"
+grep -q 'They are laid down in this order: ' "$out/check-mods.log"
+target/debug/earth-mod bundle "$out/mods/a-event" --out "$out/mods/a-event.zip" > /dev/null 2>&1
+play_unseen mods --play 34.01075,-118.49794,315 --mod "$out/mods/a-event.zip" --mod plaza-contest \
+    --record "$out/mods.owrp" --frame-seconds 0.1 --frames 300 --script '150:e 170:1'
+said mods 'mods: a-event 1.0.0 is in use' 'mods: skate-plaza 1.0.0 is in use' \
+    'session: Mods in this world: .*A event.*Plaza contest' 'mods: a-event: the event hunt begins'
+target/debug/earth-server --replay "$out/mods.owrp" --tiles "$tiles" > "$out/server-mods-replay.log" \
+    2> "$out/server-mods-replay.err"
+echo "  $(tail -1 "$out/server-mods-replay.log")"
+
 step "living world: every timed scenario can be finished"
 ci/scenarios.sh "$out/scenarios"
 
@@ -1212,10 +1246,25 @@ grep -q 'challenges: You can share it now' "$out/challenge-maker.log" \
     && grep -q 'challenges: my-challenge.scenario is in ' "$out/challenge-maker.log" \
     && [ -s "$out/passed-on/my-challenge.scenario" ] ||
     { echo "a player could not make a challenge and share it" >&2; exit 1; }
-passing taker 260 '40:u 42:2 50:u 52:2 54:1 56:1 70:+w 220:-w'
-grep -q 'challenges: My challenge is with your challenges' "$out/challenge-taker.log" \
+passing taker 260 '40:u 42:4 50:u 52:4 54:1 56:1 70:+w 220:-w'
+grep -q 'challenges: My challenge is with yours' "$out/challenge-taker.log" \
     && grep -q 'a player finished "My challenge"' "$out/challenge-taker.log" ||
     { echo "a player could not take a challenge in and finish it" >&2; exit 1; }
+
+step "living world: a player makes a mission and passes it on as a file"
+# Ann is put down by the beach path, asks for a parcel further along it, and it rains after a
+# while. The player tries it, comes to its end, which makes it theirs to share, and a second
+# player, with nothing kept, takes the file in and comes to its end too.
+rm -rf "$out/teller" "$out/listener" "$out/passed-on"
+passing teller 445 '40:+w 70:-w 78:u 81:2 84:1 87:1 90:1 93:1 96:a 97:n 98:n 100:enter 104:0 107:u 110:+w 150:-w 158:u 161:2 164:3 167:1 170:2 173:0 176:3 179:1 182:1 185:0 188:0 191:3 194:1 197:3 200:1 203:7 206:1 209:1 212:2 215:2 218:2 221:2 224:0 227:0 230:0 233:5 248:e 254:1 260:+d 271:-d 276:+w 319:-w 322:+a 333:-a 340:e 346:+s 389:-s 394:e 400:1 413:u 416:6 419:3 422:1'
+grep -q 'challenges: You came to its end. You can share it now' "$out/challenge-teller.log" \
+    && grep -q '^do weather rain$' "$out/passed-on/my-mission.scenario" ||
+    { echo "a player could not make a mission and share it" >&2; exit 1; }
+passing listener 259 '40:u 43:4 50:u 53:4 56:1 59:1 74:e 80:1 86:+d 97:-d 102:+w 145:-w 148:+a 159:-a 166:e 172:+s 215:-s 220:e 226:1'
+grep -q 'challenges: My mission is with yours' "$out/challenge-listener.log" \
+    && grep -q 'the weather turns at .*: rain' "$out/challenge-listener.log" \
+    && grep -q 'a player finished the mission "My mission": e1' "$out/challenge-listener.log" ||
+    { echo "a player could not take a mission in and finish it" >&2; exit 1; }
 
 step "living world: a player builds a place and passes it on as a file"
 # The player puts a house and somebody who dances down on the beach at the camera they build
@@ -1530,12 +1579,12 @@ said play-police 'play: a police car set out [0-9]* m from a player' \
 step "events: the police close the road ahead of a player who drives on"
 # Every car in traffic is a police car that sees far, and little is too fast, so the player is
 # seen on Wilshire Boulevard and drives on, until they pull up before a road block.
-play play-road-block "driving" --play street --weather clear --frame-seconds 0.1 --frames 312 \
+play play-road-block "driving" --play street --weather clear --frame-seconds 0.1 --frames 324 \
     --rule time.fixed_hour=15 --rule traffic.density=0.2 --rule law.patrol_share=1 \
     --rule law.patrol_sees_m=300 --rule law.too_fast_times=0.4 --rule law.too_fast_s=0.3 \
     --rule law.speeding_heat=9 --rule law.block_from=1 --rule law.block_after_s=1 \
     --rule law.block_ahead_m=60 \
-    --script '110:+w 110:+d 125:-d 132:-w 160:e 165:+w 272:-w 272:+space'
+    --script '110:+w 110:+d 125:-d 132:-w 160:e 165:+w 290:-w 290:+space'
 said play-road-block 'play: a police car on patrol saw a player driving too fast' \
     'play: the police closed the road [0-9]* m ahead of a player with [2-4] cars'
 
@@ -1607,8 +1656,9 @@ said play-march 'play: people march at '
 
 step "events: a road that falls in"
 play play-sinkhole "on foot" --play 34.032545,-118.497380,312 --weather clear \
-    --frame-seconds 0.1 --frames 100 --rule sinkhole.every_s=1 --rule sinkhole.sags_s=1 \
-    --rule time.fixed_hour=12 --rule traffic.parked_share=0
+    --frame-seconds 0.1 --frames 175 --rule sinkhole.every_s=1 --rule sinkhole.sags_s=1 \
+    --rule time.fixed_hour=12 --rule traffic.parked_share=0 \
+    --script '80:p 82:+e 97:-e 97:+w 155:-w'
 said play-sinkhole 'play: a road sags at ' 'play: a road falls in at '
 
 step "events: trouble in the streets"
@@ -1627,9 +1677,9 @@ play_unseen play-getaway --play 34.015850,-118.491300,138 --weather clear \
 said play-getaway 'play: a driver runs from the police at '
 
 step "events: bees that hang in a tree"
-play play-bees "on foot" --play 34.032540,-118.497230,318 --weather clear \
-    --frame-seconds 0.1 --frames 60 --rule bees.square_share=1 --rule bees.all_year=1 \
-    --rule time.fixed_hour=12
+play play-bees "on foot" --play 34.031206,-118.497727,153 --weather clear \
+    --frame-seconds 0.1 --frames 220 --rule bees.square_share=1 --rule bees.all_year=1 \
+    --rule time.fixed_hour=12 --script '55:p 57:+e 70:-e 70:+w 212:-w'
 said play-bees 'play: bees hang in a tree at '
 
 step "events: a walker who is missing, and an aeroplane in trouble"
@@ -1707,10 +1757,10 @@ said play-sweeper 'play: a street sweeper is on its round at '
 
 step "events: window cleaners"
 # On a working day two people hang before the wall of a tall building.
-play play-cleaners "on foot" --play 34.016010,-118.496980,226 --weather clear \
-    --frame-seconds 0.1 --frames 190 --rule time.fixed_hour=10 \
+play play-cleaners "on foot" --play 34.015620,-118.497050,146 --weather clear \
+    --frame-seconds 0.1 --frames 132 --rule time.fixed_hour=10 \
     --rule street.cleaners_days_a_week=7 --rule street.cleaners_share=1 \
-    --script '60:p 62:+e 102:+w 130:-e 172:-w'
+    --script '60:p 62:+e 102:-e 102:+w 128:-w'
 said play-cleaners 'play: window cleaners are at work at '
 
 step "events: a gym people walk into"

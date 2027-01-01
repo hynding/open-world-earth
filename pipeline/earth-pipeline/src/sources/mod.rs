@@ -1,11 +1,15 @@
 //! The data sources the pipeline can read.
 
+pub mod copernicus;
 pub mod land_cover;
 pub mod natural_earth;
 pub mod overture;
 pub mod sentinel2;
 pub mod terrarium;
 pub mod usgs;
+
+use crate::fetch::Download;
+use std::path::Path;
 
 /// A source as it is recorded in the build's manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,4 +28,13 @@ pub struct SourceRecord {
     pub attribution: String,
     /// Where the data came from.
     pub urls: Vec<String>,
+}
+
+/// The download for a tile of ground heights, of whichever source its name is from.
+pub fn heights_download(tile: &str, cache: &Path) -> Download {
+    if copernicus::is_tile(tile) {
+        copernicus::download(tile, cache)
+    } else {
+        usgs::download(tile, cache)
+    }
 }

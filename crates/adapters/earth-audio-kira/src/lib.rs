@@ -2,8 +2,8 @@
 //!
 //! [`KiraAudio`] decodes sounds and plays them through the device Kira
 //! opens. Where a sound has a position, the adapter makes it quieter with
-//! distance and moves it left or right of the listener itself, so any
-//! number of placed sounds can play. What a sound loses to walls, how much
+//! distance and moves it left or right of the listener itself, or gives each
+//! ear its own share for headphones, so any number of placed sounds can play. What a sound loses to walls, how much
 //! of it echoes, and how its pitch changes as it goes by are done here too.
 //! When the machine has no audio device the adapter still decodes and keeps
 //! count, and says in its capabilities that nothing is audible. [`recorded`]
@@ -13,34 +13,34 @@
 mod decode;
 mod ears;
 mod limit;
-mod loud;
+mod loaded;
 mod muffle;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod stream;
 mod tape;
+mod way;
 
 pub use tape::Recorder;
 
 use ears::Ears;
 use kira::backend::Backend;
 use kira::effect::reverb::{ReverbBuilder, ReverbHandle};
-use kira::sound::static_sound::StaticSoundData;
-use kira::sound::{PlaybackState, SoundData};
+use kira::sound::SoundData;
 use kira::track::{MainTrackBuilder, SendTrackBuilder, SendTrackHandle, TrackBuilder, TrackHandle};
-use kira::{AudioManager, AudioManagerSettings, Capacities, Decibels, Mix, Tween};
+use kira::{AudioManager, AudioManagerSettings, Decibels, Mix, Tween};
 use limit::Limit;
-use loud::{Loud, LoudHandle};
-use muffle::ClearBelow;
+use loaded::{Loaded, LoadedHandle, Recorded};
 use ow_math::{DVec3, Transform, Vec3};
 use ow_port_audio::{
-    AudioBus, AudioCapabilities, AudioError, AudioPort, AudioTape, PlayDesc, Played, SoundHandle,
-    Space, VoiceHandle,
+    AudioBus, AudioCapabilities, AudioError, AudioPort, AudioTape, Outlet, PlayDesc, Played,
+    SoundHandle, Space, VoiceHandle,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
 use stream::{LiveSound, Tap};
 use tape::Tape;
+use way::{Basin, OnItsWay, WayHandle};
 
 /// What carries the sound of the game to the machine it runs on.
 #[cfg(not(target_arch = "wasm32"))]
@@ -76,9 +76,9 @@ const ROUND_S: f64 = 0.031;
 /// The most of a sound that is left after going round once. More would hardly
 /// ever end.
 const LEFT_AT_MOST: f64 = 0.97;
-/// The most tracks there can be. A voice that is ending keeps its own for a
-/// moment after its place has been taken.
-const MOST_TRACKS: usize = MAX_VOICES * 4;
+/// The most sounds the track of the voices has room for. A voice that is
+/// ending goes on for a moment after its place has been taken.
+const MOST_ENDING: usize = MAX_VOICES * 4;
 
 fn bus_index(bus: AudioBus) -> usize {
     match bus {
@@ -128,7 +128,7 @@ enum Playing {
     /// Nothing: there is no device.
     Nowhere,
     /// Kira, from a sound that was loaded.
-    Loaded(LoudHandle),
+    Loaded(LoadedHandle),
     /// Kira, from what is fed to it.
     Live(Tap),
 }
@@ -139,15 +139,15 @@ struct Voice {
     /// Whether it is a stream, which plays until it is stopped.
     live: bool,
     desc: PlayDesc,
-    /// Its own track, when there is a device: what muffles it and how much
-    /// of it goes to the echo. It lasts until the sound on it ends.
-    track: Option<(TrackHandle, ClearBelow)>,
+    /// What muffles it and how much of it goes to the echo, when there is a
+    /// device.
+    way: Option<WayHandle>,
 }
 
 impl Voice {
     fn is_playing(&self) -> bool {
         match &self.playing {
-            Playing::Loaded(handle) => handle.rest.state() != PlaybackState::Stopped,
+            Playing::Loaded(handle) => !handle.is_over(),
             Playing::Live(_) => true,
             // With nothing to play it, only what has no end lasts.
             Playing::Nowhere => self.desc.looped || self.live,
@@ -158,18 +158,30 @@ impl Voice {
 /// The mixer, over whichever backend carries the sound.
 struct Mixer<B: Backend> {
     manager: Option<AudioManager<B>>,
-    sounds: BTreeMap<u64, StaticSoundData>,
+    sounds: BTreeMap<u64, Recorded>,
     voices: BTreeMap<u64, Voice>,
     next_id: u64,
     listener: Transform,
     /// How fast the listener moves, in metres per second.
     listener_velocity: Vec3,
+    outlet: Outlet,
     bus_gains: [f32; 5],
     ears: Ears,
     /// Whether the device plays what it is given now.
     is_awake: fn() -> bool,
     /// What walls give back of every voice, when there is a device.
-    echo: Option<(SendTrackHandle, ReverbHandle)>,
+    echo: Option<Echo>,
+    /// The track all voices play on, when there is a device.
+    track: Option<TrackHandle>,
+}
+
+/// What walls give back.
+struct Echo {
+    reverb: ReverbHandle,
+    /// Where voices put what echoes of them.
+    basin: Basin,
+    /// The track it plays on, which ends when this is let go.
+    _track: SendTrackHandle,
 }
 
 impl<B: Backend> Mixer<B> {
@@ -183,16 +195,14 @@ impl<B: Backend> Mixer<B> {
             main_track_builder: MainTrackBuilder::new()
                 .with_effect(Limit::new())
                 .with_effect(ears.clone()),
-            capacities: Capacities {
-                sub_track_capacity: MOST_TRACKS,
-                ..Capacities::default()
-            },
             backend_settings,
             ..AudioManagerSettings::<B>::default()
         };
         let mut manager = AudioManager::<B>::new(settings).ok();
         let echo = manager.as_mut().and_then(|manager| {
             let mut track = SendTrackBuilder::new();
+            let basin = Basin::default();
+            track.add_effect(basin.clone());
             let space = Space::default();
             let reverb = track.add_effect(
                 ReverbBuilder::new()
@@ -200,11 +210,22 @@ impl<B: Backend> Mixer<B> {
                     .damping(f64::from(space.dulls))
                     .mix(Mix::WET),
             );
-            Some((manager.add_send_track(track).ok()?, reverb))
+            Some(Echo {
+                reverb,
+                basin,
+                _track: manager.add_send_track(track).ok()?,
+            })
+        });
+        let track = manager.as_mut().and_then(|manager| {
+            let track = TrackBuilder::new()
+                .sub_track_capacity(0)
+                .sound_capacity(MOST_ENDING);
+            manager.add_sub_track(track).ok()
         });
         Self {
             ears,
             echo,
+            track,
             ..Self::new(manager)
         }
     }
@@ -218,10 +239,23 @@ impl<B: Backend> Mixer<B> {
             next_id: 1,
             listener: Transform::default(),
             listener_velocity: Vec3::ZERO,
+            outlet: Outlet::default(),
             is_awake: || true,
             echo: None,
+            track: None,
             bus_gains: [1.0; 5],
         }
+    }
+
+    /// Where a sound is beside the head of a listener with headphones: so many
+    /// metres to the right of it, above it and behind it. `None` for what has
+    /// no place, and with loudspeakers.
+    fn beside_head(&self, desc: &PlayDesc) -> Option<Vec3> {
+        let place = desc
+            .position
+            .filter(|_| self.outlet == Outlet::Headphones)?;
+        let offset = (place - self.listener.translation).as_vec3();
+        Some(self.listener.rotation.inverse().rotate(offset))
     }
 
     /// The gain and the side (-1 left to 1 right) a sound is heard at.
@@ -248,7 +282,7 @@ impl<B: Backend> Mixer<B> {
         // range so a sound does not cut out at its edge.
         let inverse = reference / distance.max(reference);
         let edge = ((farthest - distance) / (farthest * 0.2)).clamp(0.0, 1.0);
-        let side = if distance > 0.05 {
+        let side = if self.outlet == Outlet::Speakers && distance > 0.05 {
             let right = self.listener.rotation.rotate(Vec3::X).as_dvec3();
             (offset.dot(right) as f32 / distance).clamp(-1.0, 1.0) * WIDEST_PAN
         } else {
@@ -274,29 +308,54 @@ impl<B: Backend> Mixer<B> {
         }
     }
 
-    /// Plays something on a track of its own.
-    fn play_on_track<D: SoundData>(
+    /// Plays something, if there is a device.
+    fn send_off<D: SoundData>(
         &mut self,
         sound: D,
         desc: &PlayDesc,
-    ) -> Result<Option<(D::Handle, TrackHandle, ClearBelow)>, AudioError> {
-        let Some(manager) = &mut self.manager else {
+    ) -> Result<Option<(D::Handle, WayHandle)>, AudioError> {
+        let beside_head = self.beside_head(desc);
+        let (Some(track), Some(echo)) = (&mut self.track, &self.echo) else {
             return Ok(None);
         };
-        let clear_below = ClearBelow::new(desc.clear_below_hz);
-        let mut builder = TrackBuilder::new()
-            .sub_track_capacity(0)
-            .sound_capacity(1)
-            .persist_until_sounds_finish(true)
-            .with_effect(clear_below.clone());
-        if let Some((send, _)) = &self.echo {
-            builder = builder.with_send(send, decibels(share(desc.echo)));
+        let sent = track.play(OnItsWay {
+            sound,
+            clear_below_hz: desc.clear_below_hz,
+            echo: decibels(share(desc.echo)),
+            basin: echo.basin.clone(),
+            beside_head,
+        });
+        sent.map(Some).map_err(|_| AudioError::NoDevice)
+    }
+
+    /// Has every sound with a position heard from where it is to the listener
+    /// now.
+    fn place_anew(&mut self) {
+        let placed: Vec<u64> = self
+            .voices
+            .iter()
+            .filter(|(_, voice)| voice.desc.position.is_some())
+            .map(|(id, _)| *id)
+            .collect();
+        for id in placed {
+            self.apply(id);
         }
-        let mut track = manager
-            .add_sub_track(builder)
-            .map_err(|_| AudioError::NoDevice)?;
-        let handle = track.play(sound).map_err(|_| AudioError::NoDevice)?;
-        Ok(Some((handle, track, clear_below)))
+    }
+
+    fn open_live(&mut self, sound: LiveSound, desc: PlayDesc) -> Result<VoiceHandle, AudioError> {
+        if !self.make_room() {
+            return Err(AudioError::NoDevice);
+        }
+        let (playing, way) = match self.send_off(sound, &desc)? {
+            Some((tap, way)) => (Playing::Live(tap), Some(way)),
+            None => (Playing::Nowhere, None),
+        };
+        Ok(self.keep(Voice {
+            playing,
+            live: true,
+            desc,
+            way,
+        }))
     }
 
     fn apply(&mut self, id: u64) {
@@ -305,22 +364,16 @@ impl<B: Backend> Mixer<B> {
         };
         let (gain, side) = self.heard(&desc);
         let rate = self.rate(&desc);
+        let beside_head = self.beside_head(&desc);
         let Some(voice) = self.voices.get_mut(&id) else {
             return;
         };
-        if let Some((track, clear_below)) = &mut voice.track {
-            clear_below.set(desc.clear_below_hz);
-            if let Some((send, _)) = &self.echo {
-                // Its only error is a send it does not have.
-                let _ = track.set_send(send, decibels(share(desc.echo)), smooth());
-            }
+        if let Some(way) = &mut voice.way {
+            let echo = decibels(share(desc.echo));
+            way.set(desc.clear_below_hz, echo, beside_head, smooth());
         }
         match &mut voice.playing {
-            Playing::Loaded(handle) => {
-                handle.set_loudness(decibels(gain), smooth());
-                handle.rest.set_panning(side, smooth());
-                handle.rest.set_playback_rate(rate, smooth());
-            }
+            Playing::Loaded(handle) => handle.set(decibels(gain), side, rate, smooth()),
             Playing::Live(tap) => tap.set_level(gain, side),
             Playing::Nowhere => {}
         }
@@ -365,7 +418,7 @@ impl<B: Backend> Mixer<B> {
         match oldest.and_then(|id| self.voices.remove(&id)) {
             Some(mut voice) => {
                 if let Playing::Loaded(handle) = &mut voice.playing {
-                    handle.rest.stop(smooth());
+                    handle.stop(smooth());
                 }
                 true
             }
@@ -410,15 +463,18 @@ where
     }
 
     fn play(&mut self, sound: SoundHandle, desc: PlayDesc) -> Result<VoiceHandle, AudioError> {
-        let data = self
+        let recorded = self
             .sounds
             .get(&sound.0)
             .ok_or(AudioError::UnknownSound(sound))?;
         let (gain, side) = self.heard(&desc);
-        let mut data = data.panning(side).playback_rate(self.rate(&desc));
-        if desc.looped {
-            data = data.loop_region(..);
-        }
+        let loaded = Loaded {
+            sound: recorded.clone(),
+            looped: desc.looped,
+            loudness: decibels(gain),
+            side,
+            rate: self.rate(&desc),
+        };
         if !self.make_room() {
             return Err(AudioError::NoDevice);
         }
@@ -428,21 +484,17 @@ where
         let begun = if is_missed {
             None
         } else {
-            let loud = Loud {
-                sound: data,
-                loudness: decibels(gain),
-            };
-            self.play_on_track(loud, &desc)?
+            self.send_off(loaded, &desc)?
         };
-        let (playing, track) = match begun {
-            Some((handle, track, clear)) => (Playing::Loaded(handle), Some((track, clear))),
+        let (playing, way) = match begun {
+            Some((handle, way)) => (Playing::Loaded(handle), Some(way)),
             None => (Playing::Nowhere, None),
         };
         Ok(self.keep(Voice {
             playing,
             live: false,
             desc,
-            track,
+            way,
         }))
     }
 
@@ -451,21 +503,21 @@ where
         sample_rate_hz: u32,
         desc: PlayDesc,
     ) -> Result<VoiceHandle, AudioError> {
-        if !self.make_room() {
-            return Err(AudioError::NoDevice);
-        }
         let (gain, side) = self.heard(&desc);
-        let sound = LiveSound::new(sample_rate_hz, gain, side);
-        let (playing, track) = match self.play_on_track(sound, &desc)? {
-            Some((tap, track, clear)) => (Playing::Live(tap), Some((track, clear))),
-            None => (Playing::Nowhere, None),
+        self.open_live(LiveSound::new(sample_rate_hz, gain, side), desc)
+    }
+
+    fn open_wide_stream(
+        &mut self,
+        sample_rate_hz: u32,
+        desc: PlayDesc,
+    ) -> Result<VoiceHandle, AudioError> {
+        let desc = PlayDesc {
+            position: None,
+            ..desc
         };
-        Ok(self.keep(Voice {
-            playing,
-            live: true,
-            desc,
-            track,
-        }))
+        let (gain, _) = self.heard(&desc);
+        self.open_live(LiveSound::wide(sample_rate_hz, gain), desc)
     }
 
     fn feed_stream(&mut self, stream: VoiceHandle, samples: &[f32]) -> Result<(), AudioError> {
@@ -504,7 +556,7 @@ where
             SMOOTHING_SECONDS
         };
         match &mut held.playing {
-            Playing::Loaded(handle) => handle.rest.stop(Tween {
+            Playing::Loaded(handle) => handle.stop(Tween {
                 duration: Duration::from_secs_f64(seconds),
                 ..Tween::default()
             }),
@@ -515,7 +567,7 @@ where
     }
 
     fn set_space(&mut self, space: Space) {
-        if let Some((_, reverb)) = &mut self.echo {
+        if let Some(Echo { reverb, .. }) = &mut self.echo {
             reverb.set_feedback(left_each_round(space.dies_s), smooth());
             reverb.set_damping(f64::from(share(space.dulls)), smooth());
         }
@@ -525,14 +577,13 @@ where
         self.listener = transform;
         self.listener_velocity = velocity;
         self.forget_finished();
-        let placed: Vec<u64> = self
-            .voices
-            .iter()
-            .filter(|(_, voice)| voice.desc.position.is_some())
-            .map(|(id, _)| *id)
-            .collect();
-        for id in placed {
-            self.apply(id);
+        self.place_anew();
+    }
+
+    fn set_outlet(&mut self, outlet: Outlet) {
+        if self.outlet != outlet {
+            self.outlet = outlet;
+            self.place_anew();
         }
     }
 
@@ -619,6 +670,16 @@ macro_rules! through_its_mixer {
                 desc: PlayDesc,
             ) -> Result<VoiceHandle, AudioError> {
                 self.$mixer.open_stream(sample_rate_hz, desc)
+            }
+            fn open_wide_stream(
+                &mut self,
+                sample_rate_hz: u32,
+                desc: PlayDesc,
+            ) -> Result<VoiceHandle, AudioError> {
+                self.$mixer.open_wide_stream(sample_rate_hz, desc)
+            }
+            fn set_outlet(&mut self, outlet: Outlet) {
+                self.$mixer.set_outlet(outlet);
             }
             fn feed_stream(
                 &mut self,
@@ -1016,6 +1077,63 @@ mod tests {
     }
 
     #[test]
+    fn headphones_tell_sides_and_ahead_from_behind() {
+        // The power of both ears for a sound at a place, with a click for a tone.
+        let heard = |outlet: Outlet, place: DVec3| {
+            let tape = Tape::new(48_000);
+            let recorder = Recorder::new(tape.clone());
+            let mut mixer = Mixer::<Tape>::open(tape);
+            let hiss: Vec<u8> = (0..800_u32)
+                .flat_map(|n| ((n.wrapping_mul(2_654_435_761) >> 18) as i16 - 8_192).to_le_bytes())
+                .collect();
+            let mut wav = tone();
+            wav.truncate(44);
+            wav[24..28].copy_from_slice(&48_000_u32.to_le_bytes());
+            wav.extend_from_slice(&hiss);
+            let sound = mixer.load_sound(&wav).unwrap();
+            mixer.set_outlet(outlet);
+            let at = PlayDesc {
+                position: Some(place),
+                reference_distance_m: 100.0,
+                max_distance_m: 1_000.0,
+                ..looping()
+            };
+            mixer.play(sound, at).unwrap();
+            recorder.wind(0.5);
+            let both = recorder.take();
+            let ear = |side: usize| {
+                let one: Vec<f32> = both.iter().skip(side).step_by(2).copied().collect();
+                power(&one)
+            };
+            (ear(0), ear(1))
+        };
+        let [ahead, behind] = [-5.0, 5.0].map(|z| DVec3::new(0.0, 0.0, z));
+        assert_eq!(
+            heard(Outlet::Speakers, ahead),
+            heard(Outlet::Speakers, behind)
+        );
+        let (left, right) = heard(Outlet::Headphones, ahead);
+        assert!((left / right - 1.0).abs() < 0.01, "{left} {right}");
+        let (duller, _) = heard(Outlet::Headphones, behind);
+        assert!(duller < left * 0.6, "{duller} behind and {left} ahead");
+        let (left, right) = heard(Outlet::Headphones, DVec3::new(-5.0, 0.0, 0.0));
+        assert!(left > right * 3.0, "{left} {right}");
+    }
+
+    #[test]
+    fn a_wide_stream_keeps_its_channels_apart() {
+        let (mut mixer, recorder, _) = taped();
+        let stream = mixer.open_wide_stream(8_000, PlayDesc::default()).unwrap();
+        let fed: Vec<f32> = (0..1_600).map(|at| [0.5, -0.25][at % 2]).collect();
+        mixer.feed_stream(stream, &fed).unwrap();
+        assert!((mixer.stream_waiting_seconds(stream).unwrap() - 0.1).abs() < 1e-9);
+        recorder.wind(0.05);
+        let played = recorder.take();
+        assert!((played[200] - 0.5).abs() < 1e-3 && (played[201] + 0.25).abs() < 1e-3);
+        assert!((mixer.stream_waiting_seconds(stream).unwrap() - 0.05).abs() < 0.01);
+    }
+
+    #[test]
     fn what_comes_nearer_is_higher_and_what_leaves_is_lower() {
         let heard = |speed: f32, follows: f32| {
             let (mut mixer, recorder, sound) = taped();
@@ -1059,7 +1177,7 @@ mod tests {
     #[test]
     fn voices_that_come_and_go_do_not_use_the_tracks_up() {
         let (mut mixer, recorder, sound) = taped();
-        for _ in 0..MOST_TRACKS * 3 {
+        for _ in 0..MOST_ENDING * 3 {
             let voice = mixer.play(sound, looping()).unwrap();
             mixer.stop(voice, 0.0).unwrap();
             recorder.wind(0.02);

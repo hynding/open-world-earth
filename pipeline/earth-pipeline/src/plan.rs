@@ -80,6 +80,23 @@ pub fn plan(bounds: &GeoRect, finest_level: u8, attribution: &str) -> TilesetInd
     index
 }
 
+/// Where the detailed heights of a region are needed: wherever a detailed tile
+/// reaches, and a little beyond.
+pub fn detailed_area(tiles: &[TileId], bounds: &GeoRect) -> GeoRect {
+    tiles
+        .iter()
+        .filter(|tile| tile.level >= FIRST_DETAILED_LEVEL)
+        .map(TileId::bounds)
+        .reduce(|a, b| GeoRect {
+            west_rad: a.west_rad.min(b.west_rad),
+            south_rad: a.south_rad.min(b.south_rad),
+            east_rad: a.east_rad.max(b.east_rad),
+            north_rad: a.north_rad.max(b.north_rad),
+        })
+        .unwrap_or(*bounds)
+        .expanded(TileId::size_rad(FIRST_DETAILED_LEVEL) * 0.05)
+}
+
 /// Every tile an index lists, coarsest first.
 pub fn tiles_of(index: &TilesetIndex) -> Vec<TileId> {
     let mut tiles = Vec::new();

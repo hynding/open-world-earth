@@ -19,7 +19,9 @@ standard library.
 | `apps/client-native/` | The desktop client, `earth-client`. |
 | `apps/client-web/` | The browser client, drawn with WebGPU. |
 | `apps/server/` | The dedicated server, `earth-server`. |
-| `pipeline/earth-pipeline/` | Builds the tileset for a region from open data. |
+| `apps/mod-tool/` | `earth-mod`, which begins, checks and bundles mods and writes reference pages. |
+| `apps/crowd/` | Players without screens, `earth-crowd`, to try a server with many. |
+| `pipeline/earth-pipeline/` | Builds the tileset for a region from open data, and begins new regions. |
 | `mods/` | Mods that ship, and examples for the guide in `docs/modding.md`: rules, items, models, places and scripts that people add without changing the program. |
 | `regions/` | One file per region: its bounds, snapshot date and sources. |
 | `ci/` | The checks. There are no hosted workflows. |
@@ -48,7 +50,8 @@ This writes two layers to `data/tiles`:
   2024, the last before the fire. Buildings and roads are as mapped; the
   trees are placed from the ground picture and are not surveyed.
 
-`--only built` or `--only terrain` rebuilds one layer.
+`--only built` or `--only terrain` rebuilds one layer. To play somewhere else, begin a
+region of your own with `earth-pipeline new-region`: see `docs/new-region.md`.
 
 ## Running
 
@@ -77,7 +80,8 @@ town, a country or a sea anywhere on the globe and flies there. Enter steps
 into the world as a character where you look (inside the blue line, where it is
 built in full), and Z steps out again. B changes between satellite, street and
 terrain maps; comma and full stop change the hour, square brackets the month
-and C the weather; N turns north up and R looks straight down. H lists every
+and C the weather, and Y has all of that as a list; K puts a pin in and P draws
+the heights from pin to pin; N turns north up and R looks straight down. H lists every
 key.
 
 W, A, S and D fly as well; E and Q rise and sink; the arrow keys look around;
@@ -123,6 +127,10 @@ kept between sessions, in the browser or in the folder `settings`
 (`--settings FOLDER`). P stops the world and takes pictures of it with a camera
 of its own; they go to the folder `pictures` (`--pictures FOLDER`) or are
 downloaded.
+
+Under "Sound" in the settings, "Headphones" has the sounds of the world come from all round
+the head, and "Music that follows what happens" turns the score on and off. "Shoes", on the
+page of clothes of "Your look", are heard with each step.
 
 The phone (N) has a camera of its own, for what is before you or for yourself, and
 an album under its line 9, which the menu calls "Pictures and films". The album
@@ -183,10 +191,10 @@ what it is about. What you answer and what you do decide how it ends.
 The phone (N) has them under `8 Jobs`, shows the way to each, and lets you give
 one up. `--scenario NAME` starts beside one. `earth-server --attempt NAME
 --ending ENDING` has the automatic player go to one of its endings. A mission is
-a text file: those in `missions/` show all there is to it, and
-`--scenario-file FILE` plays one of your own.
+a text file: [docs/missions.md](docs/missions.md) tells how to make one in the
+game or by hand, and `--scenario-file FILE` plays one of your own.
 
-To make a challenge of your own, open Challenges with U (or from the menu) and
+To make a challenge of your own, open "Challenges and missions" with U (or from the menu) and
 choose "Make a challenge from here". Go to where it is to begin and put the
 start line there, then do the same at each place to reach. Vehicle, size of the
 places, medals and name are in the same list. "Try it" takes you to its start;
@@ -194,6 +202,11 @@ once you have finished it yourself it can be shared, with everybody on a server
 or as a file. The desktop client puts such files into the folder `challenges`
 (`--challenges FOLDER`) and takes in those it finds there; a browser downloads them and asks for them.
 A server keeps what players share with `--challenges FILE`.
+
+"Make a mission from here", in the same list, tells a story instead: people with something to
+say, answers that lead to different scenes, weather and events by the clock, and several
+endings. "Make a mission of what you do from now on" notes where you go, what you drive, whom
+you talk to and what the weather does while you play, and makes the scenes of it.
 
 ### With friends
 
@@ -221,6 +234,32 @@ near a friend who takes a mission on is on it as well, and is paid like them; th
 phone's page of jobs joins one from farther away. The same goes for orders from a
 shop, where what is paid is shared. E beside a friend hands them money or things.
 Whoever drives a friend away from the police is looked for too.
+
+### With strangers
+
+Y also leads to reporting a player, with a few reasons to choose from, and to
+watching a friend instead of playing. In the chat these are `/report NAME
+REASON`, `/watch NAME` and `/play`. `earth-client --connect ADDRESS --watch`, or
+`&watch` in a browser's address, comes only to watch.
+
+Whoever keeps order reads what was told with `/reports`, puts it away with
+`/settle NUMBER`, and makes a place where nobody can be harmed with `/safe
+METRES NAME`. At the server the same are `reports`, `settle NUMBER` and `safe
+LAT LON METRES NAME`; `--reports FILE` and `--safe-places FILE` keep both.
+Three rules go with them: `session.watching` (0 nobody is watched, 1 those of
+one's group, 2 anyone), `session.watchers` (how many may watch) and
+`session.safe_everywhere=1`.
+
+To see how many players a machine holds, have some without screens join:
+
+```sh
+cargo run --release -p earth-crowd -- --spread /tmp/w32 --players 32
+cargo run --release -p earth-server -- --listen 127.0.0.1:7777 --world /tmp/w32
+cargo run --release -p earth-crowd -- ws://127.0.0.1:7777 --players 32
+```
+
+Four cores hold 64 in one street. Of players who are far apart from each other they
+hold 32 with `earth-server --steps 30`.
 
 For the browser, build the client and serve it with the tiles beside it:
 

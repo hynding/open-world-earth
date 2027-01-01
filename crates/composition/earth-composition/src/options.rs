@@ -1,11 +1,12 @@
 //! The choices a person can make when starting a client, shared by the
 //! command line and the page address.
 
-use crate::mods::{SHIPPED as SHIPPED_MODS, mod_named, shipped_mod};
+use crate::mods::{SHIPPED as SHIPPED_MODS, mod_named, needed_by};
 use crate::places::{DEFAULT_PLACE, PLACES, STARTS, place, start};
 use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::Geodetic;
 use ow_mods::{MOST_MODS, Mod};
+use ow_port_audio::Outlet;
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
@@ -25,6 +26,8 @@ use std::path::Path;
 /// How a client starts: where it looks from, when, and how finely.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EarthOptions {
+    /// How many times a second a dedicated server advances the world.
+    pub tick_rate_hz: f64,
     /// Where the camera starts.
     pub view: CameraPose,
     /// The moment the sun and sky start at.
@@ -70,6 +73,8 @@ pub struct EarthOptions {
     pub rules: RuleSet,
     /// The mods laid over the world, in the order they were given.
     pub mods: Vec<Mod>,
+    /// Which of those nobody named: another needs them. By their names.
+    pub mods_brought: Vec<String>,
     /// Which engine simulates bodies where this app simulates any.
     pub physics: PhysicsChoice,
     /// When the player is heard by those nearby, in a session with others.
@@ -209,6 +214,7 @@ impl Default for EarthOptions {
     /// the region's imagery was taken, with time passing at its real rate.
     fn default() -> Self {
         Self {
+            tick_rate_hz: crate::TICK_RATE_HZ,
             view: place(DEFAULT_PLACE).or(PLACES.first()).map_or(
                 CameraPose::from_degrees(34.0, -118.5, 5_000.0, 0.0, -30.0),
                 |p| p.pose(),
@@ -236,6 +242,7 @@ impl Default for EarthOptions {
             carries: Vec::new(),
             rules: RuleSet::new(),
             mods: Vec::new(),
+            mods_brought: Vec::new(),
             physics: PhysicsChoice::default(),
             voice: VoiceMode::default(),
             hearing: Hearing::default(),
@@ -287,8 +294,8 @@ impl EarthOptions {
   no-names                                   leave out place names
   play NAME|LAT,LON[,HEADING]                play on the ground instead of
                                              flying: a start (street, beach,
-                                             village, bluff, stables, trail, golf, airport, shop)
-                                             or degrees
+                                             village, bluff, stables, trail, golf,
+                                             airport, jets, shop) or degrees
   scenario NAME                              what to play: free-play,
                                              tutorial-on-foot,
                                              tutorial-swimming,
@@ -314,6 +321,11 @@ impl EarthOptions {
                                              as [car horn, to the left]
   mono                                       play everything in the middle, for
                                              one ear or one speaker
+  headphones                                 the sounds of the world come from
+                                             all round the head, above and below
+                                             too; for headphones only
+  no-score                                   without the music that follows what
+                                             happens
   volume NAME=SHARE                          how loud effects, ambience, music,
                                              voice or interface is, from 0 to 2
                                              (1 unless said); may be given for
@@ -338,11 +350,12 @@ impl EarthOptions {
                                              such as traffic.density=2; may
                                              be given many times
   mod NAME[,NAME...]                         lay a mod that ships over the
-                                             world: skate-plaza, quiet-streets
-                                             or surveyor. The later has its way
-                                             where two set the same thing. On
-                                             the server and the desktop also a
-                                             file, and given many times";
+                                             world, such as skate-plaza; those
+                                             it needs come with it. The later
+                                             has its way where two set the same
+                                             thing. On the server and the
+                                             desktop also a file, a folder or a
+                                             bundle, and given many times";
 
     /// Sets one option by name. A value that cannot be understood is
     /// reported and changes nothing.
@@ -388,6 +401,8 @@ impl EarthOptions {
             }
             "captions" => self.hearing.captions = true,
             "mono" => self.hearing.mono = true,
+            "headphones" => self.hearing.outlet = Outlet::Headphones,
+            "no-score" => self.hearing.score = false,
             "volume" => {
                 let problem = || {
                     format!(
@@ -529,12 +544,14 @@ impl EarthOptions {
             }
             "mod" => {
                 for name in value.split(',') {
-                    let it = shipped_mod(name.trim()).ok_or_else(|| {
+                    let name = name.trim();
+                    if !SHIPPED_MODS.iter().any(|(shipped, _)| *shipped == name) {
                         let shipped: Vec<&str> =
                             SHIPPED_MODS.iter().map(|(name, _)| *name).collect();
-                        format!("mod is {}, not {name:?}", shipped.join(", "))
-                    })?;
-                    self.add_mod(it)?;
+                        return Err(format!("mod is {}, not {name:?}", shipped.join(", ")));
+                    }
+                    let no_files = |_: &Path| Err(std::io::ErrorKind::NotFound.into());
+                    self.add_mod_named(name, no_files)?;
                 }
             }
             other => return Err(format!("unknown option {other:?}")),
@@ -584,11 +601,18 @@ impl EarthOptions {
                 | "arcade"
                 | "captions"
                 | "mono"
+                | "headphones"
+                | "no-score"
         )
     }
 
-    /// Lays a mod over those there are already.
+    /// Lays a mod over those there are already, in place of one with its name
+    /// that came only because another needs it.
     pub fn add_mod(&mut self, it: Mod) -> Result<(), String> {
+        if let Some(index) = self.mods_brought.iter().position(|id| *id == it.id) {
+            self.mods_brought.remove(index);
+            self.mods.retain(|other| other.id != it.id);
+        }
         if self.mods.len() >= MOST_MODS {
             return Err(format!("a world has at most {MOST_MODS} mods"));
         }
@@ -599,14 +623,23 @@ impl EarthOptions {
         Ok(())
     }
 
-    /// Lays the mod that ships under a name, or the one in the file `read`
-    /// reads with what lies beside it, over those there are already.
+    /// Lays the mod that ships under a name, or the one in the file, bundle or
+    /// folder that `read` reads with what lies beside it, over those there are
+    /// already, and with it the mods it needs, where they are found.
     pub fn add_mod_named(
         &mut self,
         named: &str,
-        read: impl FnMut(&Path) -> std::io::Result<Vec<u8>>,
+        mut read: impl FnMut(&Path) -> std::io::Result<Vec<u8>>,
     ) -> Result<(), String> {
-        self.add_mod(mod_named(named, read)?)
+        let it = mod_named(named, &mut read)?;
+        let needed = needed_by(&it, named, &self.mods, read);
+        self.add_mod(it)?;
+        for other in needed {
+            let id = other.id.clone();
+            self.add_mod(other)?;
+            self.mods_brought.push(id);
+        }
+        Ok(())
     }
 
     /// Plays the scenario written in `text`, in the scenario file format;
@@ -928,6 +961,7 @@ pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
     config.cab_stops = places::cab_stops();
     config.hospitals = places::hospitals();
     config.police_stations = places::police_stations();
+    config.halls = places::halls();
     config.stations = places::rescue_stations();
     config.bus_lines = transit::bus_lines();
     config.tram_stations = transit::tram_stations();
@@ -1115,7 +1149,7 @@ mod tests {
     fn how_the_world_is_heard_can_be_set() {
         let mut options = EarthOptions::default();
         assert_eq!(options.viewer_config().hearing, Hearing::default());
-        for name in ["captions", "mono"] {
+        for name in ["captions", "mono", "headphones", "no-score"] {
             assert!(EarthOptions::is_switch(name));
             options.set(name, "").unwrap();
         }
@@ -1123,6 +1157,8 @@ mod tests {
         options.set("volume", "music=0.5").unwrap();
         let config = options.viewer_config();
         assert!(config.hearing.captions && config.hearing.mono);
+        assert_eq!(config.hearing.outlet, Outlet::Headphones);
+        assert!(!config.hearing.score);
         assert_eq!(config.hearing.ear, EarRules::night());
         assert_eq!(config.hearing.volumes.music, 0.5);
         assert_eq!(config.hearing.volumes.effects, 1.0);

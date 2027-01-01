@@ -68,7 +68,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 18] = [
+pub const STARTS: [Start; 19] = [
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -218,6 +218,15 @@ pub const STARTS: [Start; 18] = [
         latitude_deg: 34.01901,
         longitude_deg: -118.44697,
         heading_deg: 225.0,
+        deck_m: None,
+    },
+    Start {
+        name: "jets",
+        description: "the south apron of Santa Monica Airport, before the jets and the heavy \
+                      helicopters",
+        latitude_deg: 34.015_44,
+        longitude_deg: -118.450_42,
+        heading_deg: 222.0,
         deck_m: None,
     },
 ];
@@ -760,6 +769,15 @@ const POLICE_STATIONS: [(&str, f64, f64, f64); 1] = [(
     225.0,
 )];
 
+/// The halls guests are driven to on evenings of the awards season: the door of each, by the
+/// outline of its building in Overture Maps, and the way out of it, in degrees.
+const HALLS: [(&str, f64, f64, f64); 1] = [(
+    "the civic auditorium on Main Street",
+    34.009_08,
+    -118.489_71,
+    235.0,
+)];
+
 /// The fire stations, which fire engines and ambulances set out from, as listed in Overture
 /// Maps' places of December 2024.
 const FIRE_STATIONS: [(&str, f64, f64, f64); 12] = [
@@ -802,6 +820,11 @@ pub fn hospitals() -> Vec<Refuge> {
 /// The police stations players are taken to.
 pub fn police_stations() -> Vec<Refuge> {
     refuges(&POLICE_STATIONS)
+}
+
+/// The halls where films are given their prizes.
+pub fn halls() -> Vec<Refuge> {
+    refuges(&HALLS)
 }
 
 /// Where fire engines, ambulances, rescue helicopters and rescue boats have their stations.
@@ -859,7 +882,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 15] = [
+const OUTINGS_DEG: [(&str, f64, f64); 18] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -869,6 +892,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 15] = [
         "An aeroplane to fly at the airport",
         34.019_010,
         -118.446_970,
+    ),
+    (
+        "A jet and a heavy helicopter to fly",
+        34.015_14,
+        -118.450_71,
     ),
     ("Trams to ride or drive", 34.013_950, -118.491_480),
     ("Tide pools and a sea cave", 34.039_450, -118.578_600),
@@ -906,6 +934,16 @@ const OUTINGS_DEG: [(&str, f64, f64); 15] = [
         "Games for prizes and an arcade on the pier",
         34.009_237,
         -118.497_199,
+    ),
+    (
+        "A cover in the road to climb down under",
+        34.015_648,
+        -118.494_299,
+    ),
+    (
+        "Bars and a dome to climb by the beach",
+        34.008_275,
+        -118.494_185,
     ),
     ("Chess tables by the beach", 34.009_515, -118.495_110),
     ("The rings of Muscle Beach", 34.008_954, -118.494_740),
@@ -960,7 +998,7 @@ pub fn newcomers() -> Newcomers {
 /// many there are. The dirt bikes stand where fire roads and trails begin, the golf carts by
 /// two clubhouses, and the kayaks lie off two beaches: their places are at the edge of the
 /// water.
-const YARDS: [(&str, YardKind, f64, f64, f64, u32); 7] = [
+const YARDS: [(&str, YardKind, f64, f64, f64, u32); 9] = [
     (
         "Sullivan Ridge",
         YardKind::DirtBikes,
@@ -1017,9 +1055,27 @@ const YARDS: [(&str, YardKind, f64, f64, f64, u32); 7] = [
         200.0,
         3,
     ),
+    // On the apron south of the runway, between two taxiways, where no light aeroplanes stand.
+    (
+        "Santa Monica Airport",
+        YardKind::Jets,
+        34.015_14,
+        -118.450_71,
+        315.0,
+        3,
+    ),
+    (
+        "Santa Monica Airport",
+        YardKind::HeavyHelicopters,
+        34.014_69,
+        -118.451_25,
+        315.0,
+        2,
+    ),
 ];
 
-/// The yards of the world, where dirt bikes, golf carts and kayaks wait.
+/// The yards of the world, where dirt bikes, golf carts, kayaks, jets and heavy
+/// helicopters wait.
 pub fn yards() -> Vec<Yard> {
     YARDS
         .iter()

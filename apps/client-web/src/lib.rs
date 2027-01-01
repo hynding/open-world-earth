@@ -33,7 +33,7 @@ pub const SCRIPT_URL: &str = "earth_client_web.js";
 /// another number, and with 0 the page does everything itself.
 pub const MOST_HELPERS: u32 = 2;
 /// The options the page address may carry.
-pub const OPTION_NAMES: [&str; 22] = [
+pub const OPTION_NAMES: [&str; 24] = [
     "view",
     "time",
     "time-rate",
@@ -52,6 +52,8 @@ pub const OPTION_NAMES: [&str; 22] = [
     "aloft",
     "carry",
     "voice",
+    "headphones",
+    "no-score",
     "weather",
     "weather-seed",
     "rule",
@@ -266,6 +268,9 @@ mod start {
                 let mut simulation = remote_earth(adapters, net, &options, &name, device_token());
                 if let Some(address) = &address {
                     come_by(&mut simulation, address, &way_in(address));
+                    if let Some(client) = simulation.client_mut() {
+                        client.set_only_watches(query_parameter("watch").is_some());
+                    }
                     // The invitation may be the page's and not the address's.
                     if let (Some(invitation), Some(client)) =
                         (query_parameter("invitation"), simulation.client_mut())

@@ -33,53 +33,76 @@ const LEVEL_WITHIN_M: f32 = 0.15;
 
 /// What else there is in a park, in the order in which it is put there: the largest parks have
 /// all of it, and smaller ones begin at a place in the list that is their own.
-const IN_PARKS: [OutdoorKind; 52] = [
+const IN_PARKS: [OutdoorKind; 75] = [
     OutdoorKind::FlowerBed,
     OutdoorKind::HeroStatue,
+    OutdoorKind::GardenGazebo,
     OutdoorKind::StoneChessTable,
     OutdoorKind::TrailSigns,
+    OutdoorKind::TrailMapBoard,
     OutdoorKind::BearStatue,
     OutdoorKind::ShelterSeat,
+    OutdoorKind::Foxgloves,
     OutdoorKind::FieldStone,
     OutdoorKind::StonePingPong,
+    OutdoorKind::CampGrill,
     OutdoorKind::FlowerBed,
     OutdoorKind::WaveSculpture,
+    OutdoorKind::FallenLogSeat,
     OutdoorKind::ParkMapStone,
     OutdoorKind::DolphinFountain,
+    OutdoorKind::SpinningRoundabout,
     OutdoorKind::CurvedBench,
     OutdoorKind::SphereSculpture,
+    OutdoorKind::HedgeArch,
     OutdoorKind::ReadingStatue,
     OutdoorKind::FallenLog,
+    OutdoorKind::Dahlias,
     OutdoorKind::BalancedStones,
     OutdoorKind::RockGroup,
+    OutdoorKind::RopePyramid,
     OutdoorKind::StoneFountain,
     OutdoorKind::PottedOlive,
+    OutdoorKind::BearProofBin,
     OutdoorKind::ArchSculpture,
     OutdoorKind::IceCreamCart,
+    OutdoorKind::SpiralTopiary,
     OutdoorKind::HorseStatue,
     OutdoorKind::FlowerBed,
+    OutdoorKind::MonkeyBars,
     OutdoorKind::BallFountain,
     OutdoorKind::DeerStatue,
+    OutdoorKind::AfricanLilies,
     OutdoorKind::SwingBench,
     OutdoorKind::MoonGate,
+    OutdoorKind::ArcheryTarget,
     OutdoorKind::MusicianStatue,
     OutdoorKind::CubeSculpture,
+    OutdoorKind::KoiPond,
     OutdoorKind::StoneSeats,
     OutdoorKind::ElephantStatue,
+    OutdoorKind::Marigolds,
     OutdoorKind::SpiralSculpture,
     OutdoorKind::AngelStatue,
+    OutdoorKind::ClimbingDome,
     OutdoorKind::OwlPost,
     OutdoorKind::WindSpinner,
+    OutdoorKind::RabbitTopiary,
     OutdoorKind::KnotSculpture,
     OutdoorKind::ExplorerStatue,
+    OutdoorKind::HangingTire,
     OutdoorKind::GroundJets,
     OutdoorKind::RunnerStatue,
+    OutdoorKind::SpunSugarCart,
     OutdoorKind::SailSculpture,
     OutdoorKind::MemorialWall,
+    OutdoorKind::IrisBed,
     OutdoorKind::StoneLantern,
     OutdoorKind::MosaicBench,
+    OutdoorKind::CrawlTunnel,
     OutdoorKind::DancerStatue,
     OutdoorKind::TortoiseStatue,
+    OutdoorKind::ViewpointSign,
     OutdoorKind::SteelFlower,
     OutdoorKind::EagleStatue,
     OutdoorKind::WallFountain,
@@ -108,6 +131,18 @@ impl InTheWay {
         let paths = self.ways.iter().filter(|(.., is_path)| *is_path);
         let away = paths.map(|(a, b, ..)| to_stretch(at, *a, *b).0);
         away.fold(f64::INFINITY, f64::min)
+    }
+
+    /// How far the middle of the nearest road that is no path is, in metres.
+    pub(super) fn nearest_road_m(&self, at: Plan) -> f64 {
+        let roads = self.ways.iter().filter(|(.., is_path)| !is_path);
+        let away = roads.map(|(a, b, ..)| to_stretch(at, *a, *b).0);
+        away.fold(f64::INFINITY, f64::min)
+    }
+
+    /// Whether there is no building there.
+    pub(super) fn is_wild(&self) -> bool {
+        self.walls.is_empty()
     }
 
     /// Whether what reaches so far about a place keeps so far off the edge of every path, that

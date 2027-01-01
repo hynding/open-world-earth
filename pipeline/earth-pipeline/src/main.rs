@@ -1,6 +1,8 @@
 //! The pipeline's command line.
 //!
 //! ```text
+//! earth-pipeline new-region [--title WORDS] [--name NAME] [--at LAT,LON] [--size KM[,KM]]
+//!                           [--out FILE]
 //! earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
 //!                      [--only terrain|built|atlas]
 //! earth-pipeline validate [--out DIR]
@@ -20,20 +22,21 @@ use earth_pipeline::built::{self, City, Summary};
 use earth_pipeline::fetch::{Download, fetch_all};
 use earth_pipeline::import;
 use earth_pipeline::manifest;
-use earth_pipeline::plan::{FINEST_LEVEL, FIRST_DETAILED_LEVEL, plan, tiles_of};
+use earth_pipeline::new_region::{self, Online, Talk, Wanted};
+use earth_pipeline::plan::{FINEST_LEVEL, detailed_area, plan, tiles_of};
 use earth_pipeline::region::Region;
 use earth_pipeline::seafloor::SeaFloor;
-use earth_pipeline::sources::SourceRecord;
+use earth_pipeline::sources::copernicus;
 use earth_pipeline::sources::land_cover::{self, LandCover};
 use earth_pipeline::sources::natural_earth::NaturalEarth;
 use earth_pipeline::sources::overture::{Box2, Overture, collections};
 use earth_pipeline::sources::sentinel2::{self, Mosaic, Scene};
 use earth_pipeline::sources::terrarium::{self, Terrarium};
 use earth_pipeline::sources::usgs::{self, Elevation, Heights};
+use earth_pipeline::sources::{SourceRecord, heights_download};
 use earth_pipeline::validate::validate;
 use earth_pipeline::world;
 use ow_built::BuiltTile;
-use ow_geo::TileId;
 use ow_viewer::Atlas;
 use ow_world::TilesetIndex;
 use std::collections::HashMap;
@@ -44,6 +47,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const USAGE: &str = "usage:
+  earth-pipeline new-region [--title WORDS] [--name NAME] [--at LAT,LON] [--size KM[,KM]]
+                            [--out FILE]
+  new-region begins a region anywhere: it asks for what is not given here, looks
+  up which sources cover the place, and writes the region file to build from.
   earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
                        [--only terrain|built|atlas]
   earth-pipeline validate [--out DIR]
@@ -104,7 +111,7 @@ struct Chosen {
 }
 
 fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
-    if region.elevation.kind != "usgs-3dep-13" {
+    if !["usgs-3dep-13", copernicus::KIND].contains(&region.elevation.kind.as_str()) {
         return Err(format!(
             "elevation source {} is not supported",
             region.elevation.kind
@@ -134,7 +141,17 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
     if elevation_tiles.is_empty() {
         return Err("the elevation line names no tiles".to_owned());
     }
-    let mut records = vec![usgs::record(&elevation_tiles, cache)];
+    let is_fine = region.elevation.kind != copernicus::KIND;
+    if let Some(other) = (elevation_tiles.iter()).find(|tile| copernicus::is_tile(tile) == is_fine)
+    {
+        return Err(format!("{other} is no tile of {}", region.elevation.kind));
+    }
+    let record = if is_fine {
+        usgs::record
+    } else {
+        copernicus::record
+    };
+    let mut records = vec![record(&elevation_tiles, cache)];
     records.extend(
         scenes
             .iter()
@@ -251,7 +268,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     let mut downloads: Vec<Download> = chosen
         .elevation_tiles
         .iter()
-        .map(|tile| usgs::download(tile, &cache))
+        .map(|tile| heights_download(tile, &cache))
         .collect();
     downloads.extend(
         chosen
@@ -272,18 +289,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
     ));
 
     // The detailed heights are needed wherever a detailed tile reaches.
-    let detailed_area = tiles
-        .iter()
-        .filter(|tile| tile.level >= FIRST_DETAILED_LEVEL)
-        .map(TileId::bounds)
-        .reduce(|a, b| ow_geo::GeoRect {
-            west_rad: a.west_rad.min(b.west_rad),
-            south_rad: a.south_rad.min(b.south_rad),
-            east_rad: a.east_rad.max(b.east_rad),
-            north_rad: a.north_rad.max(b.north_rad),
-        })
-        .unwrap_or(region.bounds)
-        .expanded(TileId::size_rad(FIRST_DETAILED_LEVEL) * 0.05);
+    let detailed_area = detailed_area(&tiles, &region.bounds);
     let (grading, waters, creeks, tunnels, rocks, yards) = match &chosen.overture {
         Some(overture) => {
             say("grading the ground for the roads");
@@ -700,6 +706,9 @@ fn build_city(
     say("putting things on the beaches and the quays");
     city.add_beach_things(&land);
     city.add_quay_things(harbours);
+    say("putting things round the sports grounds and signs by the roads");
+    city.add_ground_things();
+    city.add_road_signs(&land_use);
     say("planting trees");
     city.plant_trees();
     city.finish();
@@ -737,7 +746,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, {} roundabouts, \
-         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches and quays, {} pieces of wall, fence and hedge ({} between gardens), \
+         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches, quays and by sports grounds and {} signs by the roads, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
         summary.buildings_in_source,
@@ -754,7 +763,8 @@ fn build_city(
         summary.crossing_gates,
         summary.platforms,
         summary.standing,
-        summary.shore_things,
+        summary.set_out,
+        summary.road_signs,
         summary.barriers,
         summary.garden_fences,
         summary.poles,
@@ -890,6 +900,46 @@ fn check(out: &Path) -> Result<(), String> {
     check_atlas(out)
 }
 
+/// Begins a region: asks for what the options do not say, looks up its sources, and writes its
+/// file.
+fn begin_region(options: &HashMap<String, String>) -> Result<(), String> {
+    let known = ["title", "name", "at", "size", "out"];
+    if let Some(other) = options.keys().find(|name| !known.contains(&name.as_str())) {
+        return Err(format!("new-region has no option --{other}"));
+    }
+    let wanted = Wanted::ask(
+        options,
+        &mut Talk {
+            answers: &mut std::io::stdin().lock(),
+            questions: &mut std::io::stdout(),
+        },
+    )?;
+    let file = wanted.file.display();
+    if wanted.file.exists() {
+        return Err(format!("{file} is there already"));
+    }
+    say("looking up ground heights and a year of pictures");
+    let made = new_region::look_up(&wanted, &Online)?;
+    write_file(&wanted.file, made.text.as_bytes())?;
+    let (latitude, longitude) = wanted.at;
+    let name = &wanted.name;
+    say(&format!(
+        "{file} is written: {} tiles of ground, from {:.0} MB of heights and pictures, which are \
+         kept for the next time, and the map, which is read as it is needed.",
+        made.tiles,
+        made.bytes as f64 / 1e6
+    ));
+    if made.heights == copernicus::KIND {
+        say("The heights there are 30 m apart and of the surface, so the ground is rougher.");
+    }
+    say(&format!(
+        "Read it over, and then build and play:\n  \
+         earth-pipeline build --region {file} --out data/{name}\n  \
+         earth-client --tiles data/{name} --play {latitude},{longitude}"
+    ));
+    Ok(())
+}
+
 fn run(arguments: &[String]) -> Result<(), String> {
     let (command, rest) = arguments.split_first().ok_or(USAGE)?;
     if command == "import" {
@@ -898,6 +948,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
     }
     let options = options(rest)?;
     match command.as_str() {
+        "new-region" => begin_region(&options),
         "build" => build(&options),
         "validate" => check(Path::new(
             options.get("out").map_or(DEFAULT_OUT, String::as_str),

@@ -5,15 +5,13 @@
 //! fetched with a range request the first time any byte of it is wanted and
 //! kept in the cache folder, so a build can be repeated without the network.
 
+use crate::fetch::answer;
 use earth_table_parquet::ByteRanges;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The size of one cached block, in bytes.
 const BLOCK_BYTES: u64 = 4 << 20;
-/// How many times a failed request is tried again.
-const RETRIES: &str = "4";
 
 /// A file on a web server that answers range requests, read block by block
 /// through a cache folder.
@@ -25,27 +23,9 @@ pub struct HttpRanges {
 }
 
 fn curl(arguments: &[&str]) -> Result<Vec<u8>, String> {
-    let output = Command::new("curl")
-        .args([
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--retry",
-            RETRIES,
-            "--retry-all-errors",
-        ])
-        .args(arguments)
-        .output()
-        .map_err(|error| format!("could not run curl: {error}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "curl {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    Ok(output.stdout)
+    answer(arguments)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("{}: there is no such file", arguments.last().unwrap_or(&"")))
 }
 
 impl HttpRanges {
