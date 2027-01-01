@@ -5,14 +5,19 @@ models, places, people and a script, in one text file, with the models, pictures
 sounds it brings beside it. Whoever runs the world chooses the mods. Those who
 join need to do nothing, for what there is to see and hear is sent to them.
 
+The quickest way in is to begin with one that works and change it:
+
 ```sh
-cargo run -p earth-client -- --check-mod my.mod          # what it holds, and what is wrong with it
-cargo run -p earth-client -- --play beach --mod my.mod   # play with it
-cargo run -p earth-server -- --listen 0.0.0.0:7777 --play beach --mod my.mod
+cargo run -p earth-mod -- new lemonade --kind stand      # begins lemonade/lemonade.mod
+cargo run -p earth-mod -- check lemonade                 # what it holds, and what is wrong with it
+cargo run -p earth-client -- --play beach --mod lemonade # play with it
+cargo run -p earth-server -- --listen 0.0.0.0:7777 --play beach --mod lemonade
+cargo run -p earth-mod -- bundle lemonade                # lemonade.zip, to pass on
 ```
 
-`--mod` may be given up to 12 times, and takes the name of a mod that ships
-too. In a browser add `mod=skate-plaza` to the address. These ship, and are
+[The tool](#the-tool) does more than that. `--mod` may be given up to 12 times. It
+takes a mod file, a folder that holds one of its own name, a bundle, or the name
+of a mod that ships. In a browser add `mod=skate-plaza` to the address. These ship, and are
 good to begin from:
 
 | Mod | What it shows |
@@ -20,6 +25,7 @@ good to begin from:
 | [`skate-plaza`](../mods/skate-plaza.mod) | Models, places, something to use, and a script that remembers |
 | [`street-organ`](../mods/street-organ/street-organ.mod) | A model, a picture and sounds from files |
 | [`tin-robot`](../mods/tin-robot/tin-robot.mod) | Somebody to play as |
+| [`plaza-contest`](../mods/plaza-contest.mod) | A mod that changes another, with an event, a panel and a line on the screen |
 | [`quiet-streets`](../mods/quiet-streets.mod) | Rules alone |
 | [`surveyor`](../mods/surveyor.mod) | An item with a script. It tells you where you stand, for your `place` lines |
 
@@ -27,6 +33,33 @@ A mod of places and people alone can be built in the game: open the menu, then
 "Building, your look, pictures and saving" and "Build a place". "Make a file to
 send to friends" gives the text of the mod, which goes on from there by hand if
 you like, and anybody takes it in from the same list or starts a world with it.
+
+## The tool
+
+`cargo run -p earth-mod -- COMMAND`, or `earth-mod COMMAND` once it is built. It reads
+and judges mods with the game's own code, so what it passes the game takes.
+
+| Command | What it does |
+| --- | --- |
+| `new NAME` | Begins a mod that works as it is. `--kind` is `stand`, `place`, `item`, `rules`, `event` or `change`. `--title`, `--by` and `--at LATITUDE,LONGITUDE,DEGREES` do what they say, and `--out FOLDER` puts it elsewhere |
+| `check MOD...` | Says what mods hold and what is wrong with them, each and all together: what cannot be used, in which order they are laid down, and what more than one of them sets |
+| `show MOD` | The names of all it has, for a mod that changes it |
+| `bundle MOD` | One file of a mod and all it brings, if nothing is wrong with it. `--out FILE` |
+| `unpack FILE` | The other way round. `--out FOLDER` |
+| `version MOD minor` | Raises its version: `major`, `minor`, `patch`, or a number |
+| `list` | The mods that ship |
+| `reference` | Writes pages on every line, function, rule, item and model there is, into `target/reference`. `--out FOLDER` |
+
+The reference pages come from the game's own tables, so they are always those of
+the game you have: what every rule is, its value and what a mod may make of it,
+and what every model is.
+
+A bundle is a ZIP archive whose files are not compressed, since models, pictures
+and sounds are so already. One that another program made is read too, if that
+compressed nothing ("store").
+
+What a mod needs is brought by itself: from the mods that ship, and else from
+beside it, as `NAME.mod`, `NAME/NAME.mod` or `NAME.zip`.
 
 ## The file
 
@@ -52,6 +85,8 @@ may players
 | `version 1.2.3` | One to three numbers |
 | `for 1` | The version of this format |
 | `needs NAME VERSION` | Another mod that has to be there, that version or a later one. It is laid down first |
+| `after NAME` | A mod that is laid down first if it is there. This one then has its way where both set the same |
+| `not-with NAME` | A mod it cannot be together with. The later of the two is left out |
 | `may players weather disasters` | What the script may change; see below. Leave out what it does not need |
 
 ### Rules
@@ -66,7 +101,7 @@ Any rule of the simulation may be set to 0, or to between a tenth and ten
 times what it is; one that is 0 may go to between -1 and 1. Rules that begin
 with `lobby.`, `voice.` or `view.` are for whoever runs the server. A rule a
 person gives with `--rule`, and those of a scenario, go over a mod's.
-`cargo run -p earth-server -- --list-rules` writes every rule with its value.
+`earth-mod reference` writes every rule with what it is, its value and its limits.
 
 ### Items
 
@@ -338,10 +373,8 @@ picture does, and have their front away from the wall:
   `warning-flags`, `water-barrier`, `water-hose-post`, `water-refill-post`,
   `wave-sculpture`, `way-pillar`, `wetsuit-rail`, `wind-spinner`
 
-The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
-
-The items of the game are written the same way, in
-`crates/core/ow-inventory/src/catalogue.rs` of open-world.
+The sizes are in `models.md` of the reference pages that `earth-mod reference`
+writes, and the items of the game, which are written the same way, in `items.md`.
 
 ### Models and places
 
@@ -653,7 +686,7 @@ sound kiosk hum.ogg 12
 
 **What is seen is not what is solid.** The server opens no file, so a `mesh`
 alone is a ghost that players walk through. Put a few `solid` lines under it:
-`--check-mod` offers one for a model that has none. They also say how it breaks.
+`earth-mod check` offers one for a model that has none. They also say how it breaks.
 When a solid is broken, the part of the model nearest to it goes too, so a
 model with a solid for each leg, wall and roof comes apart the way it should.
 Until a file has come to a player, or if theirs cannot show it, they see the
@@ -706,7 +739,7 @@ A figure may have 80,000 corners, 32 materials, 16 pictures and 24 MiB of
 pictures, and its file 4 MiB. Most are larger than that as they come, and
 `earth-pipeline import` makes them lighter (see below). A mod has at most 8.
 Faces do not move, hair and clothes do not swing, and the shading is that of the
-world. **Look at its maker's terms**, which `--check-mod` tells: the file goes to
+world. **Look at its maker's terms**, which `earth-mod check` tells: the file goes to
 everybody who plays with you.
 
 [`mods/tin-robot/make.py`](../mods/tin-robot/make.py) writes one from nothing, which
@@ -744,6 +777,104 @@ What is solid is worked out and written as `solid` lines, which you can change.
 The mod is an ordinary one: whoever plays with it needs nothing of this. See that
 you may pass on what you bring in; who made it is in the `by` and `about` lines.
 
+### Changing another mod
+
+A mod that `needs` another can change it, and take models from it. The other
+stays as it is for everybody else.
+
+```text
+mod night-plaza
+title Night plaza
+version 1.0
+for 1
+needs skate-plaza 1.0
+
+borrow skate-plaza rail
+place my-rail rail 34.01146 -118.49827 315 raised 0.35
+
+change skate-plaza
+use stand 3 borrow a board, if you dare
+without place rail
+model stand
+piece box 0 0.5 0 2.4 1 0.7 0.1 0.1 0.15
+end model
+end change
+```
+
+Between `change MOD` and `end change` stand lines as the other mod has them. What
+has the name of something there takes its place, and the rest is added:
+
+| Line | What it does |
+| --- | --- |
+| `model NAME` ... `end model` | Another model of that name, or one more |
+| `place ...`, `person ...`, `character ...` | The same for a place, somebody, or a figure to play as |
+| `use PLACE METRES WORDS` | What can be done at a place of it. Its own script is still what answers |
+| `sound PLACE FILE METRES` | What is heard there, in place of all it had |
+| `says NAME WORDS` | What somebody says, in place of all they said |
+| `without KIND NAME` | Takes away a `model`, `place`, `person`, `character`, `item` or `rule` |
+
+`borrow MOD MODEL` gives you a model of it to `place`, with its files. Files that
+changed lines name are yours: give each its `file` line outside the block. An item
+or a rule of another mod is changed as one of the game is, by setting it again.
+
+With `after MOD` instead of `needs MOD` the change is made only where the other is
+there. A mod that changes something and no longer fits, because the other has a new
+version, is left out with a line that says why. `earth-mod show` tells the names.
+
+### Events
+
+An event happens now and then while somebody is near, or when the script says so.
+
+```text
+event market
+title Night market
+about Everything is half the price by the stand.
+every 20 minutes
+chance 50
+between 18 23
+weather clear
+lasts 5 minutes
+near stand 200
+end event
+```
+
+| Line | What it says |
+| --- | --- |
+| `title WORDS`, `about WORDS` | What players read as it begins |
+| `every NUMBER UNIT` | How often it may begin, in time of play: `seconds`, `minutes` or `hours`. Without it only the script begins it |
+| `chance PERCENT` | How likely it is each time. Without it, it always begins |
+| `between HOUR HOUR` | The hours of the day, past midnight if the second is smaller |
+| `weather WORDS` | The kind of weather it needs |
+| `lasts NUMBER UNIT` | How long it goes on. Without it, it is over at once |
+| `near PLACE METRES` | Who is part of it. Without it, everybody is |
+
+What comes of it is for the script: `event_began` is called for each player who
+becomes part of it, also for one who comes near later, and `event_ended` when it
+is over. At most 16 events in a mod.
+
+### Panels
+
+A panel is a page with lines to choose from, like those of the game.
+
+```text
+panel prices
+title What would you like?
+text Today everything is fresh.
+button small A small lemonade, $2.00
+button large A large lemonade, $3.50
+end panel
+```
+
+It has a `title`, up to two lines of `text` and up to eight of `button NAME WORDS`.
+The script shows it with `show_panel("prices")`, and `pressed("prices", "small")` is
+called when a player chooses. It is closed by then: show it again to go on. Before
+it is shown, `set_words("prices", "text", "Sold out of large ones.")` puts other words
+on a part for this player: `title`, `text`, `text-2` or the name of a button. A part
+with `""` is not shown. Every panel has the title of the mod over it.
+
+`show_board("3 of 5 found")` keeps a line in sight until `show_board("")`, where the
+tasks of missions stand.
+
 ### The script
 
 Between `script` and `end script` stands a script in
@@ -754,9 +885,14 @@ These of its functions are called, where it has them:
 | --- | --- |
 | `fn start()` | Once, when somebody is in the world |
 | `fn joined()` | For each player who comes in |
-| `fn tick(seconds)` | Once a second for each player |
+| `fn tick(seconds)` | Once a second for each player, with the seconds of play so far |
 | `fn used(place)` | When a player uses one of the mod's places |
 | `fn used_item(item)` | When a player uses an item the mod brought |
+| `fn pressed(panel, button)` | When a player chooses on one of the mod's panels |
+| `fn event_began(event)` | When a player becomes part of one of the mod's events |
+| `fn event_ended(event)` | When it is over, for each player who was part of it |
+| `fn heard(mod, name, value)` | When a mod, this one too, has raised something for the player |
+| `fn happened(what)` | When the world or the player does something |
 
 ```
 script
@@ -766,6 +902,15 @@ fn used(place) {
 }
 end script
 ```
+
+`happened` is called with `fire` when something has caught fire and `fire-out` when
+nothing burns any more, `quake`, `flood` and `flood-over`, `power-off` and `power-on`,
+`rain` and `rain-over`, `hurt` and `down` for the player's health, and `activity` when
+`activity()` gives something else than before.
+
+With `raise(name, value)` a script tells the others that something has happened, and
+`heard` is called in every mod that has it. So two mods can work together, or one can
+be made for others to build on.
 
 "The player" is the one it is called for. A script remembers nothing between
 calls but what it keeps. Players see the mod's title before all it says.
@@ -809,6 +954,14 @@ It may always call these:
 | `random()` | a number from 0 up to 1, another each time |
 | `keep_for_all(name, value)` | keeps a truth, a number or text for the mod as long as the world runs |
 | `kept_for_all(name)` | what was kept for the mod under a name, or nothing |
+| `begin_event(event)` | has one of the mod's events begin; false if it goes on already |
+| `end_event(event)` | ends one of the mod's events; false if it does not go on |
+| `going_on(event)` | whether one of the mod's events goes on |
+| `raise(name, value)` | has `heard` called for the player in every mod; false after 16 in a second |
+| `show_panel(panel)` | shows the player one of the mod's panels; false while they have something else open or no hand free |
+| `close_panel()` | closes the mod's panel if the player has one open |
+| `set_words(panel, part, words)` | puts other words on a part of a panel for the player |
+| `show_board(words)` | keeps a line before the player while they have no task; `""` takes it away |
 
 With `may players`:
 
@@ -851,8 +1004,9 @@ stopped, and the world goes on without it: the server's log says why.
 - Mods run on the server, or on your own machine when you play by yourself.
   A player's machine is sent models and places, in words, and the files. It
   reads them with the same limits, and runs nothing that is in them.
-- When two mods set the same rule or item, the later has its way and the log
-  says so.
+- When two mods set the same rule or item, or change the same thing of a third, the
+  later has its way and the log says so, unless it says itself that it `needs` or comes
+  `after` the other. `earth-mod check one.mod other.mod` tells it beforehand.
 - A saved game keeps things from a mod that is not there, out of sight, until
   it is there again. What a script kept is not saved.
 - A recording holds its mods and their files, and plays back without them.

@@ -29,6 +29,10 @@ if [ "$mode" != "quick" ]; then
     step "documentation (warnings are errors)"
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --quiet
 
+    step "reference pages"
+    # For those who make mods. They are not committed (decision record 1280).
+    cargo run --quiet -p earth-mod -- reference
+
     step "browser build"
     ci/build-web.sh check
 fi

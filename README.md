@@ -19,7 +19,8 @@ standard library.
 | `apps/client-native/` | The desktop client, `earth-client`. |
 | `apps/client-web/` | The browser client, drawn with WebGPU. |
 | `apps/server/` | The dedicated server, `earth-server`. |
-| `pipeline/earth-pipeline/` | Builds the tileset for a region from open data. |
+| `apps/mod-tool/` | `earth-mod`, which begins, checks and bundles mods and writes reference pages. |
+| `pipeline/earth-pipeline/` | Builds the tileset for a region from open data, and begins new regions. |
 | `mods/` | Mods that ship, and examples for the guide in `docs/modding.md`: rules, items, models, places and scripts that people add without changing the program. |
 | `regions/` | One file per region: its bounds, snapshot date and sources. |
 | `ci/` | The checks. There are no hosted workflows. |
@@ -48,7 +49,8 @@ This writes two layers to `data/tiles`:
   2024, the last before the fire. Buildings and roads are as mapped; the
   trees are placed from the ground picture and are not surveyed.
 
-`--only built` or `--only terrain` rebuilds one layer.
+`--only built` or `--only terrain` rebuilds one layer. To play somewhere else, begin a
+region of your own with `earth-pipeline new-region`: see `docs/new-region.md`.
 
 ## Running
 

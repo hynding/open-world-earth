@@ -42,6 +42,34 @@ pub fn download(scene_path: &str, cache: &Path) -> Download {
     }
 }
 
+/// Where the scenes below a part of a path, such as `11/S/LT/2024/9/`, are
+/// listed.
+pub fn list_url(prefix: &str) -> String {
+    let (host, folder) = BASE_URL.rsplit_once('/').unwrap_or((BASE_URL, ""));
+    format!("{host}/?list-type=2&prefix={folder}/{prefix}&delimiter=/")
+}
+
+/// The paths of the scenes in such a list.
+pub fn listed(list: &str) -> Vec<String> {
+    let (_, folder) = BASE_URL.rsplit_once('/').unwrap_or((BASE_URL, ""));
+    let names = list.split("<Prefix>").skip(1).filter_map(|rest| {
+        let (path, _) = rest.split_once("</Prefix>")?;
+        path.strip_prefix(folder)?
+            .strip_prefix('/')?
+            .strip_suffix('/')
+    });
+    // The first is the part that was asked for.
+    names
+        .filter(|path| path.split('/').count() == 6)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Where a scene is described: when it was taken, and how clear it is.
+pub fn about_url(scene_path: &str) -> String {
+    format!("{BASE_URL}/{scene_path}/{}.json", scene_name(scene_path))
+}
+
 /// How the source is recorded in the manifest.
 pub fn record(scene_path: &str, date: &str, cache: &Path) -> SourceRecord {
     let year = date.get(..4).unwrap_or(date);

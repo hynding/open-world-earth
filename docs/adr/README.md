@@ -131,3 +131,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1152](1152-bevy-bends-meshes.md) | Bevy bends meshes, with joints that hang on nothing but their instance |
 | [1153](1153-adapters-for-files-of-other-programs.md) | Three crates read the files of other programs, for the tools only |
 | [1160](1160-beaches-and-quays-are-furnished-when-tiles-are-made.md) | Beaches and quays are furnished when tiles are made |
+| [1280](1280-a-tool-for-those-who-make-mods.md) | A program of its own begins, checks and bundles mods, and writes reference pages |
+| [1281](1281-a-region-anywhere.md) | A region can be begun anywhere, from 30 m heights where there are no finer ones |
