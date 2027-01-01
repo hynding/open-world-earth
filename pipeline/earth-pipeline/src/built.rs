@@ -21,6 +21,7 @@ pub mod harbours;
 mod helipads;
 mod malls;
 mod medians;
+mod named;
 mod onto_piers;
 mod open_roofs;
 mod picnics;
@@ -1036,6 +1037,7 @@ pub struct City<'a> {
     /// What the region says of its railways.
     rails: Vec<crate::region::RailRule>,
     fire_stations: Vec<crate::region::FireStation>,
+    public_names: Vec<String>,
     /// Where the region says that steps go down from piers.
     pier_steps: Vec<crate::region::PierSteps>,
     trees: Vec<Tree>,
@@ -1105,6 +1107,7 @@ impl<'a> City<'a> {
             trains: trams::Trams::default(),
             rails: Vec::new(),
             fire_stations: Vec::new(),
+            public_names: Vec::new(),
             pier_steps: Vec::new(),
             trees: Vec::new(),
             street_trees: Vec::new(),
@@ -1449,6 +1452,7 @@ impl<'a> City<'a> {
                 }
             });
         if let Some(name) = primary_name(row)
+            && self.is_told(row, &name)
             && (area >= 1_500.0 || total >= 25.0)
         {
             // Only the tallest carry their name far; the rest are read from
