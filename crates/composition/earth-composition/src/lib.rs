@@ -103,9 +103,15 @@ pub struct ClientAdapters {
 }
 
 /// Runs an errand that a page sent to one of its helpers. `None` when there is
-/// none of that name or its bytes make no sense.
-pub fn run_errand(name: &str, input: &[u8]) -> Option<Vec<u8>> {
-    ow_runtime::run_errand(name, input, &ImageCodec)
+/// none of that name or its bytes make no sense. `meshes` is how meshes are made ready for the
+/// renderer of the page and sent.
+pub fn run_errand(name: &str, input: &[u8], meshes: ow_runtime::Meshes) -> Option<Vec<u8>> {
+    let tools = ow_runtime::Tools {
+        codec: &ImageCodec,
+        shapes: Some(earth_physics_rapier::shapes_to_send()),
+        meshes: Some(meshes),
+    };
+    ow_runtime::run_errand(name, input, &tools)
 }
 
 /// Has a client read aloud from the start, at the speed the player chose

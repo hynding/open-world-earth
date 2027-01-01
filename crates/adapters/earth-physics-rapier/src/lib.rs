@@ -9,9 +9,10 @@ use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_physics::{
     BodyDesc, BodyId, BodyKind, BodyState, ColliderDesc, ColliderId, ContactEvent, JointDesc,
     JointId, JointKind, MassProperties, PhysicsCapabilities, PhysicsError, PhysicsPort, RayHit,
-    ReadyShape, Shape, ShapeHit, ShapeMaker, Surfaces,
+    ReadyShape, Shape, ShapeHit, ShapeMaker, ShapePacker, Surfaces,
 };
 use rapier3d::parry::query::ShapeCastOptions;
+use rapier3d::parry::shape::TriMesh;
 use rapier3d::prelude::{
     ActiveEvents, ColliderBuilder, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
     EventHandler, GenericJoint, GenericJointBuilder, ImpulseJointHandle, JointAxesMask, JointAxis,
@@ -278,6 +279,37 @@ impl RapierPhysics {
     }
 }
 
+/// How a mesh that was worked out is sent to another copy of this program. Nothing else takes
+/// long enough to be worth it.
+fn packer() -> ShapePacker {
+    ShapePacker {
+        pack: |shape| {
+            let Shape::Ready(ready) = shape else {
+                return None;
+            };
+            let mesh = ready.get::<SharedShape>()?.as_trimesh()?;
+            postcard::to_allocvec(mesh).ok()
+        },
+        unpack: |bytes| {
+            let mesh: TriMesh = postcard::from_bytes(bytes).ok()?;
+            Some(Shape::Ready(ReadyShape::new(SharedShape::new(mesh))))
+        },
+    }
+}
+
+/// Works meshes out without a world, and sends them: for a copy of this program that helps
+/// another one.
+pub fn shapes_to_send() -> (ShapeMaker, ShapePacker) {
+    (maker(), packer())
+}
+
+fn maker() -> ShapeMaker {
+    Arc::new(|shape| match RapierPhysics::shape(&shape) {
+        Ok(ready) => Shape::Ready(ReadyShape::new(ready)),
+        Err(_) => shape,
+    })
+}
+
 impl PhysicsPort for RapierPhysics {
     fn capabilities(&self) -> PhysicsCapabilities {
         PhysicsCapabilities {
@@ -368,10 +400,11 @@ impl PhysicsPort for RapierPhysics {
     }
 
     fn shape_maker(&self) -> ShapeMaker {
-        Arc::new(|shape| match Self::shape(&shape) {
-            Ok(ready) => Shape::Ready(ReadyShape::new(ready)),
-            Err(_) => shape,
-        })
+        maker()
+    }
+
+    fn shape_packer(&self) -> Option<ShapePacker> {
+        Some(packer())
     }
 
     fn add_collider(

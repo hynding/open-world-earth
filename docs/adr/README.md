@@ -122,3 +122,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [1060](1060-ways-lead-onto-the-piers.md) | Ways lead onto the piers |
 | [1080](1080-the-water-of-a-rip-is-sandy.md) | The water of a rip current is sandy and breaks less |
 | [1090](1090-yards-and-parks-are-furnished-when-tiles-are-made.md) | Yards and parks are furnished when tiles are made |
+| [1120](1120-a-page-takes-one-turn-of-jobs-a-frame.md) | A page takes one turn of its jobs a frame, and goes on between frames while it starts |
+| [1121](1121-shaders-are-let-in-a-few-at-a-time.md) | Shaders are let in a few at a time |
+| [1122](1122-the-world-begins-slowly-in-a-page.md) | The world begins slowly in a page |
+| [1123](1123-shapes-and-meshes-are-sent-as-bytes.md) | Shapes and meshes are sent between copies of the program as bytes |

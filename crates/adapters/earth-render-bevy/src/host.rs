@@ -1,6 +1,6 @@
 //! The host port: Bevy's application and frame loop.
 
-use crate::apply::{Mirror, apply_commands};
+use crate::apply::{Mirror, apply_commands, show_next_kind};
 use crate::boxes::BoxesPlugin;
 use crate::capture::{CaptureState, capture_frame};
 use crate::config::BevyHostConfig;
@@ -19,6 +19,7 @@ use crate::sharpness::{Sharpness, sharpen};
 use crate::shimmer::ShimmerPlugin;
 use crate::sky::SkyPlugin;
 use crate::smoothing::SmoothingPlugin;
+use crate::turns::ShadersInTurnPlugin;
 use crate::ui_port::{BevyUi, UiPool, apply_ui};
 use crate::unnamed::UnnamedPlugin;
 use crate::water::WaterPlugin;
@@ -47,6 +48,38 @@ struct Handler(Mutex<Box<dyn FrameHandler>>);
 /// A fixed frame length to report instead of real time, when one is set.
 #[derive(Resource)]
 struct FixedFrame(Option<f64>);
+
+/// How many frames a page has made so far, until it has made [`BEGINNING_FRAMES`].
+#[derive(Resource)]
+struct Beginning(Option<u32>);
+
+/// For how many frames a page is at its beginning.
+const BEGINNING_FRAMES: u32 = 60;
+/// The most time that passes in the world in each of them, in seconds. They take long, and if the
+/// world caught up with the clock each time, they would take longer still.
+const BEGINNING_STEP_S: f64 = 0.05;
+/// In how many of them all that is in the world does something for the first time, and the time
+/// that passes in each of those, in seconds: no more than the world moves on at once.
+const FIRST_FRAMES: u32 = 4;
+const FIRST_STEP_S: f64 = 1.0 / 60.0;
+
+impl Beginning {
+    /// How much time passes in the world in the next frame, if `elapsed` seconds went by, or
+    /// `None` while the world has to wait.
+    fn step(&mut self, elapsed: f64) -> Option<f64> {
+        let Some(frames) = self.0 else {
+            return Some(elapsed);
+        };
+        self.0 = Some(frames + 1).filter(|frames| *frames < BEGINNING_FRAMES);
+        // In the first Bevy sets itself up, which is enough for one.
+        let most_s = if frames > FIRST_FRAMES {
+            BEGINNING_STEP_S
+        } else {
+            FIRST_STEP_S
+        };
+        (frames > 0).then(|| elapsed.min(most_s))
+    }
+}
 
 /// The host port backed by Bevy: it opens the window and runs the frame loop.
 pub struct BevyHost {
@@ -176,12 +209,16 @@ fn run_frame(
     fixed: Res<FixedFrame>,
     capture: Res<CaptureState>,
     time: Res<Time<Real>>,
+    mut beginning: ResMut<Beginning>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if capture.is_taken() {
         return;
     }
     let elapsed = fixed.0.unwrap_or_else(|| time.delta_secs_f64());
+    let Some(elapsed) = beginning.step(elapsed) else {
+        return;
+    };
     // The shared state must not be locked here: the handler calls back into
     // the ports, which lock it themselves.
     let control = handler
@@ -218,9 +255,12 @@ impl HostPort for BevyHost {
             // It would take the place of what the page does when the program panics.
             plugins = plugins.disable::<PanicHandlerPlugin>();
         }
+        let in_page = config.canvas_selector.is_some();
         let mut app = App::new();
-        if config.canvas_selector.is_some() {
-            app.add_plugins(UnnamedPlugin);
+        if in_page {
+            // The second takes away what the first is to look at.
+            app.add_plugins((UnnamedPlugin, ShadersInTurnPlugin))
+                .add_systems(PostUpdate, show_next_kind);
         }
         app.add_plugins(plugins)
             .add_plugins(LetteringPlugin)
@@ -240,7 +280,8 @@ impl HostPort for BevyHost {
             .insert_resource(RenderErrorHandler(stop_drawing))
             .insert_resource(FixedFrame(config.fixed_frame_seconds))
             .insert_resource(CaptureState::new(config.capture))
-            .init_resource::<Mirror>()
+            .insert_resource(Mirror::new(in_page))
+            .insert_resource(Beginning(in_page.then_some(0)))
             .init_resource::<UiPool>()
             .init_resource::<Sharpness>()
             .add_systems(Startup, probe_renderer)
@@ -268,5 +309,27 @@ impl HostPort for BevyHost {
                 "the Bevy application exited with code {code}"
             ))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_world_waits_for_the_first_frame_of_a_page_and_does_not_catch_up() {
+        let mut elsewhere = Beginning(None);
+        assert_eq!(elsewhere.step(0.7), Some(0.7));
+        let mut page = Beginning(Some(0));
+        assert_eq!(page.step(0.0), None);
+        for _ in 0..FIRST_FRAMES {
+            assert_eq!(page.step(0.7), Some(FIRST_STEP_S));
+        }
+        assert_eq!(page.step(0.7), Some(BEGINNING_STEP_S));
+        assert_eq!(page.step(0.01), Some(0.01));
+        for _ in FIRST_FRAMES + 3..BEGINNING_FRAMES {
+            assert!(page.step(0.7).is_some_and(|step| step < 0.1));
+        }
+        assert_eq!(page.step(0.7), Some(0.7));
     }
 }
