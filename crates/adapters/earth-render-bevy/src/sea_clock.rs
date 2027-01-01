@@ -18,6 +18,8 @@ const TIDE_M: f32 = 0.005;
 const STEEPER: f32 = 0.01;
 const WHITER: f32 = 0.001;
 const WIND_M_S: f32 = 0.1;
+/// How much stronger or weaker rip currents may have become, as a share.
+const RIPS: f32 = 0.02;
 
 /// How the sea was when the clock was last set by it.
 #[derive(Debug, Clone, Copy, Default)]
@@ -59,6 +61,7 @@ impl SeaClock {
             && near(sea.swell_m, self.sea.swell_m, SWELL_M)
             && near(sea.tide_m, self.sea.tide_m, TIDE_M)
             && near(sea.ripple_scale, self.sea.ripple_scale, STEEPER)
+            && near(sea.rips, self.sea.rips, RIPS)
             && near(sea.white, self.sea.white, WHITER)
             && (sea.wind - self.sea.wind).length() <= WIND_M_S
     }
