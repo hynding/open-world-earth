@@ -446,6 +446,16 @@ play play-bucket "flying a helicopter" --play 34.0105,-118.4985,315 \
     --weather clear --rule time.fixed_hour=11 --frame-seconds 0.1 --frames 245 \
     --script '3:+right 15:-right 16:+w 86:e 90:-w 92:+space 215:-space 216:f 217:+w 232:-w'
 said play-bucket 'play: a helicopter lets its water bucket down'
+# A jet from the south side of the airport: across to the runway, flaps out a notch, up over
+# its end, and the wheels and the flaps in.
+play play-jet "flying" --play jets --weather clear --rule time.fixed_hour=10 \
+    --rule traffic.density=0 --frame-seconds 0.1 --frames 430 \
+    --script '60:+w 125:-w 130:e 140:f 150:+w 190:-w 222:+a 257:-a 260:+w 322:+space 380:-space 400:g 410:f 415:f'
+# The heavy helicopter there: up, over the car by the start, and away with it on a line.
+play play-load "flying a helicopter" --play 34.014893,-118.451205,180 --weather clear \
+    --rule time.fixed_hour=10 --rule traffic.density=0 --frame-seconds 0.1 --frames 590 \
+    --script '91:+w 124:-w 131:e 141:+space 201:-space 222:+space 297:-space 313:+w 325:-w 351:+w 357:-w 371:+c 403:-c 422:+c 446:-c 452:+s 458:-s 495:g 510:+space 530:-space 570:g'
+said play-load 'play: a helicopter hooks up something of' 'play: a helicopter lets its load go'
 # The big wheel on the pier: the player starts on the deck, not in the
 # water under it, walks to the foot of the wheel and is carried round.
 play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \

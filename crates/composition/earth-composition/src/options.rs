@@ -290,8 +290,8 @@ impl EarthOptions {
   no-names                                   leave out place names
   play NAME|LAT,LON[,HEADING]                play on the ground instead of
                                              flying: a start (street, beach,
-                                             village, bluff, stables, trail, golf, airport, shop)
-                                             or degrees
+                                             village, bluff, stables, trail, golf,
+                                             airport, jets, shop) or degrees
   scenario NAME                              what to play: free-play,
                                              tutorial-on-foot,
                                              tutorial-swimming,

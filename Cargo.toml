@@ -44,7 +44,6 @@ ow-mods = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a0
 ow-port-script = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-traffic = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-weather = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
-ow-agents = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-rules = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-viewer = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
 ow-session = { git = "https://github.com/hynding/open-world", rev = "4b8c428e56d0a09d2eb29c7c8e68e5ecc88caf91" }
