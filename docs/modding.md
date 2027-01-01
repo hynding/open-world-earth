@@ -1116,6 +1116,8 @@ With `may disasters`:
 | `quake(magnitude)` | starts an earthquake under the player; false if one is going on or they are switched off |
 | `landslide()` | brings a steep bank by a road near the players down; false if the rules have none |
 | `surge(metres)` | starts a storm surge that rises that far; false if one is under way or they are switched off |
+| `waterspout(metres)` | starts a waterspout over the sea that far from a player; false if there are as many as there may be or they are switched off |
+| `waterspouts()` | how many waterspouts there are |
 | `tsunami(metres)` | warns of a tsunami that comes up that far; false if the sea is off its level already or the rules have none |
 | `cut_power(seconds)` | cuts the power for that long; false if it is off already or cuts are switched off |
 | `burst_main()` | bursts a water main under the road near the player; false if the rules have none |

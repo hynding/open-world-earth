@@ -1791,6 +1791,14 @@ alone="--weather clear --rule economy.starter_gear=0 --rule time.fixed_hour=14 -
 play play-line "on foot" --play street $alone --carry line-launcher --frames 175 \
     --script '80:+right 83:-right 84:+up 85:-up 87:r 90:+right 92:-right 98:+up 101:-up 110:r 120:q 124:+a 142:-a'
 said play-line 'play: a player shot a line of [0-9]* m between two things'
+# Three balloons on the same car, as strong as they go: they carry it off over the street.
+play play-balloons "on foot" --play street $alone --carry line-launcher --frames 126 \
+    --script '60:+c 63:q 65:-c 67:7 69:3 71:3 73:0 80:+right 83:-right 84:+up 85:-up 87:r 91:r 95:r 99:q 116:+left 119:-left 119:+up 121:-up'
+said play-balloons 'play: a player hung a balloon on something of [0-9]* kg'
+# And three thrusters, which are pointed along the street and send it away.
+play play-thrusters "on foot" --play street $alone --carry line-launcher --frames 112 \
+    --script '60:+c 63:q 65:-c 67:7 69:7 71:4 73:4 75:0 80:+right 83:-right 84:+up 85:-up 87:r 91:r 95:r 97:+c 99:q 100:-c 102:6 104:2 106:0'
+said play-thrusters 'play: a player hung a thruster on something of [0-9]* kg'
 # A dozen blows bring a street tree down.
 play play-axe "on foot" --play 34.031433,-118.497671,236 $alone --carry axe --frames 215 \
     --script '30:+w 40:-w 70:r 79:r 88:r 97:r 106:r 115:r 124:r 133:r 142:r 151:r 160:r 169:r 178:r 187:r 196:r'
@@ -2020,6 +2028,18 @@ play play-surge "swimming" --play beach --frame-seconds 0.1 --frames 400 \
     --script '100:+w 100:+shift 240:-w 240:-shift'
 said play-surge 'play: a storm surge began: the sea rises 3.0 m over 20 s'
 echo "  $(grep -o 'a storm surge began.*' "$out/native-play-surge.log")"
+
+step "events: what if there were a waterspout"
+# It comes down 900 m off over the bay, in a storm, and is seen from the beach.
+play play-waterspout "on foot" --play beach --frame-seconds 0.1 --frames 335 \
+    --scenario-file scenarios/what-if-waterspout.scenario --script '310:+up 313:-up 315:+left 316:-left'
+said play-waterspout 'play: a waterspout comes down at' 'sky: a waterspout is in sight'
+# One nearer by throws whoever rides a jet ski into it off.
+sed 's/seconds >= 4 && seconds < 5/seconds >= 17 \&\& seconds < 18/; s/waterspout(900.0)/waterspout(140.0)/' \
+    scenarios/what-if-waterspout.scenario > "$out/near-waterspout.scenario"
+play play-waterspout-ski "on a jet ski" --play 34.00962,-118.50085,325 --frame-seconds 0.1 \
+    --frames 420 --scenario-file "$out/near-waterspout.scenario" --script '3:+w 155:e 185:+a'
+said play-waterspout-ski 'play: a waterspout threw a rider off a craft'
 
 step "events: what if there were a tsunami"
 # The sea draws back and comes up to 3 m over its level, sooner here than it

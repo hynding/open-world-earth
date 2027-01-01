@@ -115,7 +115,7 @@ fail late | Somebody else took it.
 | `quake` | Magnitude 4 to 8 |
 | `surge`, `tsunami` | 0.5 to 5 and 1 to 10 metres |
 | `power-cut` | 10 to 600 seconds |
-| `landslide`, `water-main`, `gas-leak`, `sinkhole`, `wrong-way`, `bees`, `lost-hiker`, `landing`, `ditching` | |
+| `landslide`, `water-main`, `gas-leak`, `sinkhole`, `wrong-way`, `bees`, `lost-hiker`, `landing`, `ditching`, `waterspout` | |
 
 ## On a server
 

@@ -2144,6 +2144,24 @@ mod tests {
     }
 
     #[test]
+    fn balloons_lift_a_car_and_a_thruster_pushes_it_on_rapier() {
+        let report = ow_runtime::play::check::check_lifters(Box::new(RapierPhysics::new()))
+            .unwrap()
+            .unwrap();
+        assert!(
+            report.lifted_m > 5.0 && report.pushed_m > 5.0,
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_waterspout_throws_and_dies_on_land_on_rapier() {
+        let report =
+            ow_runtime::play::check::check_waterspouts(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.threw_up_m > 1.5, "{report:?}");
+    }
+
+    #[test]
     fn a_dust_devil_throws_things_on_rapier() {
         let report = ow_runtime::play::check::check_whirls(Box::new(RapierPhysics::new())).unwrap();
         assert!(report.threw_up_m > 0.1, "{report:?}");
