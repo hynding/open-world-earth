@@ -958,6 +958,7 @@ pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
     config.cab_stops = places::cab_stops();
     config.hospitals = places::hospitals();
     config.police_stations = places::police_stations();
+    config.halls = places::halls();
     config.stations = places::rescue_stations();
     config.bus_lines = transit::bus_lines();
     config.tram_stations = transit::tram_stations();
