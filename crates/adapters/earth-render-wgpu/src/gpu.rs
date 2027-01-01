@@ -306,6 +306,7 @@ impl Gpu {
             ray_tracing: false,
             mesh_shaders: false,
             compute_shaders: false,
+            bones: false,
             light_masks: false,
             block_pictures: None,
             max_texture_size: limits.max_texture_dimension_2d,
@@ -605,7 +606,8 @@ impl Gpu {
                 environment.ambient_color[0] * ambient,
                 environment.ambient_color[1] * ambient,
                 environment.ambient_color[2] * ambient,
-                0.0,
+                // How far off whom the camera follows is, or 0.
+                camera.follows_m.filter(|m| *m > 0.0).unwrap_or(0.0),
             ],
         );
         let density = match environment.fog_half_distance_m {

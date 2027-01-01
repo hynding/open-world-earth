@@ -1,0 +1,26 @@
+[package]
+name = "earth-import-maps"
+description = "Import adapters for city models (CityGML, CityJSON), 3D Tiles, PMTiles and models that are glTF already, for the tools. CityGML is read with quick-xml, and packed tiles are unpacked with flate2."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-geo.workspace = true
+ow-math.workspace = true
+ow-null.workspace = true
+ow-port-codec.workspace = true
+ow-port-import.workspace = true
+ow-port-models.workspace = true
+ow-port-render.workspace = true
+flate2.workspace = true
+quick-xml.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+earth-models-gltf.workspace = true
+
+[lints]
+workspace = true

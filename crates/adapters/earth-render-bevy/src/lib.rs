@@ -11,6 +11,7 @@
 //! store at the end of the same frame.
 
 mod apply;
+mod bones;
 mod boxes;
 mod capture;
 mod config;
@@ -28,12 +29,14 @@ mod relief;
 mod render_port;
 mod rumble;
 mod sea_clock;
+mod sending;
 mod shared;
 mod sharpness;
 mod shimmer;
 mod sky;
 mod skymirror;
 mod smoothing;
+mod turns;
 mod ui_port;
 mod unnamed;
 mod water;
@@ -42,5 +45,5 @@ mod wind;
 pub use config::{BevyHostConfig, Capture};
 pub use host::{BevyHost, bevy_adapters};
 pub use platform_port::BevyPlatform;
-pub use render_port::BevyRender;
+pub use render_port::{BevyRender, meshes_to_send};
 pub use ui_port::BevyUi;

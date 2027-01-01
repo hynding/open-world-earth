@@ -548,6 +548,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
+name = "basisu"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa6599689dacf7411a7b8529925ab952ead3fa57a1566dc06fc17f85bbe7c65d"
+dependencies = [
+ "portable-atomic",
+ "ruzstd",
+]
+
+[[package]]
 name = "bevy"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2310,7 +2320,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
+ "js-sys",
  "num-traits",
+ "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -2382,6 +2394,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "cobs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2918,6 +2939,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
+name = "draco-core"
+version = "2.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57f956d00cde478ed3d9c47375a265cbdd00205eb431f29ec9fa9ec0cdf51a4d"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
 name = "dunce"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2984,6 +3014,7 @@ dependencies = [
 name = "earth-codec-image"
 version = "0.1.0"
 dependencies = [
+ "basisu",
  "image",
  "ow-conformance",
  "ow-null",
@@ -3059,6 +3090,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "earth-import-maps"
+version = "0.1.0"
+dependencies = [
+ "earth-models-gltf",
+ "flate2",
+ "ow-conformance",
+ "ow-geo",
+ "ow-math",
+ "ow-null",
+ "ow-port-codec",
+ "ow-port-import",
+ "ow-port-models",
+ "ow-port-render",
+ "quick-xml 0.43.0",
+]
+
+[[package]]
+name = "earth-import-points"
+version = "0.1.0"
+dependencies = [
+ "las",
+ "ow-conformance",
+ "ow-geo",
+ "ow-math",
+ "ow-null",
+ "ow-port-import",
+ "ow-port-models",
+ "ow-port-render",
+]
+
+[[package]]
+name = "earth-import-usd"
+version = "0.1.0"
+dependencies = [
+ "openusd",
+ "ow-conformance",
+ "ow-math",
+ "ow-null",
+ "ow-port-codec",
+ "ow-port-import",
+ "ow-port-models",
+ "ow-port-render",
+]
+
+[[package]]
 name = "earth-landmarks"
 version = "0.1.0"
 dependencies = [
@@ -3082,7 +3158,9 @@ dependencies = [
 name = "earth-models-gltf"
 version = "0.1.0"
 dependencies = [
+ "draco-core",
  "gltf",
+ "meshopt-pure",
  "ow-conformance",
  "ow-math",
  "ow-null",
@@ -3141,6 +3219,8 @@ dependencies = [
  "ow-math",
  "ow-port-physics",
  "ow-runtime",
+ "parry3d",
+ "postcard",
  "rapier3d",
 ]
 
@@ -3150,14 +3230,23 @@ version = "0.1.0"
 dependencies = [
  "earth-codec-image",
  "earth-geodata-pack",
+ "earth-import-maps",
+ "earth-import-points",
+ "earth-import-usd",
+ "earth-models-gltf",
  "earth-raster-tiff",
  "earth-table-parquet",
  "ow-built",
  "ow-economy",
  "ow-geo",
  "ow-math",
+ "ow-mod-maker",
+ "ow-mods",
  "ow-null",
  "ow-port-codec",
+ "ow-port-import",
+ "ow-port-models",
+ "ow-port-render",
  "ow-terrain",
  "ow-viewer",
  "ow-world",
@@ -3300,6 +3389,18 @@ name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+
+[[package]]
+name = "embedded-io"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced"
+
+[[package]]
+name = "embedded-io"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "ena"
@@ -3733,6 +3834,7 @@ dependencies = [
  "glam 0.33.12",
  "nalgebra",
  "num-traits",
+ "serde",
  "simba",
 ]
 
@@ -3864,6 +3966,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
  "foldhash 0.2.0",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -3886,6 +3990,12 @@ dependencies = [
  "portable-atomic",
  "stable_deref_trait",
 ]
+
+[[package]]
+name = "heck"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hermit-abi"
@@ -4351,6 +4461,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "las"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "799974195021201c8f42115f128c15aa59ea1c18d094528a304e0069adfbdc94"
+dependencies = [
+ "byteorder",
+ "chrono",
+ "laz",
+ "log",
+ "num-traits",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "laz"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0dccd63a9175618371557b3e92b61ab4e7cffb459d8d2d32ec4e39feaddc61b2"
+dependencies = [
+ "byteorder",
+ "num-traits",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4556,6 +4691,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
+name = "lz4_flex"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
+dependencies = [
+ "twox-hash",
+]
+
+[[package]]
 name = "mach2"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4603,6 +4747,12 @@ checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "meshopt-pure"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "442047e34b8a2b5bde280628982846bb867daafd034257a8bf12f83d3f64bacb"
 
 [[package]]
 name = "minimal-lexical"
@@ -5372,6 +5522,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "openusd"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "caf1d3030ab9442f205c20a6c551754f4bc4b8e6727e49f915c4f482345c7dc5"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "derive_more",
+ "half",
+ "logos",
+ "lz4_flex",
+ "num-traits",
+ "regex-lite",
+ "rustc-hash 2.1.5",
+ "strum",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+ "zip",
+ "zmij",
+]
+
+[[package]]
 name = "orbclient"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5470,6 +5642,7 @@ dependencies = [
  "ow-port-codec",
  "ow-port-dialogue",
  "ow-port-geodata",
+ "ow-port-import",
  "ow-port-models",
  "ow-port-nav",
  "ow-port-net",
@@ -5563,6 +5736,19 @@ version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=f60610731ae64c9ab702f1a7d4e58930559604dd#f60610731ae64c9ab702f1a7d4e58930559604dd"
 
 [[package]]
+name = "ow-mod-maker"
+version = "0.1.0"
+source = "git+https://github.com/hynding/open-world?rev=f60610731ae64c9ab702f1a7d4e58930559604dd#f60610731ae64c9ab702f1a7d4e58930559604dd"
+dependencies = [
+ "ow-geo",
+ "ow-math",
+ "ow-mods",
+ "ow-port-import",
+ "ow-port-models",
+ "ow-port-render",
+]
+
+[[package]]
 name = "ow-mods"
 version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=f60610731ae64c9ab702f1a7d4e58930559604dd#f60610731ae64c9ab702f1a7d4e58930559604dd"
@@ -5596,6 +5782,7 @@ dependencies = [
  "ow-port-codec",
  "ow-port-dialogue",
  "ow-port-geodata",
+ "ow-port-import",
  "ow-port-models",
  "ow-port-nav",
  "ow-port-net",
@@ -5652,6 +5839,15 @@ source = "git+https://github.com/hynding/open-world?rev=f60610731ae64c9ab702f1a7
 name = "ow-port-geodata"
 version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=f60610731ae64c9ab702f1a7d4e58930559604dd#f60610731ae64c9ab702f1a7d4e58930559604dd"
+
+[[package]]
+name = "ow-port-import"
+version = "0.1.0"
+source = "git+https://github.com/hynding/open-world?rev=f60610731ae64c9ab702f1a7d4e58930559604dd#f60610731ae64c9ab702f1a7d4e58930559604dd"
+dependencies = [
+ "ow-port-models",
+ "ow-port-render",
+]
 
 [[package]]
 name = "ow-port-models"
@@ -6051,6 +6247,8 @@ dependencies = [
  "num-traits",
  "ordered-float",
  "rstar",
+ "serde",
+ "serde_arrays",
  "simba",
  "slab",
  "smallvec",
@@ -6220,6 +6418,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "postcard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5431b3dcfdf6d1985c87d11f267a171c0dec0a8cd544c6727b747d36365f1fca"
+dependencies = [
+ "cobs",
+ "embedded-io 0.4.0",
+ "embedded-io 0.6.1",
+ "serde",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6318,6 +6528,15 @@ name = "quick-xml"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
 dependencies = [
  "memchr",
 ]
@@ -6969,6 +7188,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_arrays"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94a16b99c5ea4fe3daccd14853ad260ec00ea043b2708d1fd1da3106dcd8d9df"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "serde_core"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7270,6 +7498,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "num-traits",
  "robust",
+ "serde",
  "smallvec",
 ]
 
@@ -7338,6 +7567,27 @@ checksum = "23de088478b31c349c9ba67816fa55d9355232d63c3afea8bf513e31f0f1d2c0"
 dependencies = [
  "hashbrown 0.15.5",
  "serde",
+]
+
+[[package]]
+name = "strum"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9628de9b8791db39ceda2b119bbe13134770b56c138ec1d3af810d045c04f9bd"
+dependencies = [
+ "strum_macros",
+]
+
+[[package]]
+name = "strum_macros"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab85eea0270ee17587ed4156089e10b9e6880ee688791d45a905f5b1ca36f664"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -7924,6 +8174,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
+name = "typed-path"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
+
+[[package]]
 name = "typeid"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8327,7 +8583,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
 dependencies = [
  "proc-macro2",
- "quick-xml",
+ "quick-xml 0.41.0",
  "quote",
 ]
 
@@ -9223,6 +9479,20 @@ name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+dependencies = [
+ "zeroize_derive",
+]
+
+[[package]]
+name = "zeroize_derive"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "zerotrie"
@@ -9260,6 +9530,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "zip"
+version = "9.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
+dependencies = [
+ "constant_time_eq",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.4",
+ "indexmap",
+ "libc",
+ "memchr",
+ "nix 0.32.0",
+ "typed-path",
+ "windows-sys 0.101.0",
+ "zeroize",
+ "zopfli",
+]
+
+[[package]]
 name = "zlib-rs"
 version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9270,6 +9560,18 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zopfli"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
+dependencies = [
+ "bumpalo",
+ "crc32fast",
+ "log",
+ "simd-adler32",
+]
 
 [[package]]
 name = "zstd"

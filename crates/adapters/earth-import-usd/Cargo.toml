@@ -1,0 +1,23 @@
+[package]
+name = "earth-import-usd"
+description = "Import adapter for OpenUSD scenes (usda, usdc and usdz), for the tools, behind the openusd library."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-port-codec.workspace = true
+ow-port-import.workspace = true
+ow-port-models.workspace = true
+ow-port-render.workspace = true
+openusd.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-null.workspace = true
+
+[lints]
+workspace = true

@@ -285,6 +285,34 @@ pub fn require_webgpu() -> Result<(), PlatformError> {
     }
 }
 
+/// The time the browser gives the frame that is being made, which stays as it is until the next
+/// one. Outside a browser there is none.
+pub(crate) fn frame_number() -> Option<f64> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::frame_time_ms()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
+/// Has the page do something as soon as it is through with what it does now, and says whether
+/// it will. Only a browser does.
+pub(crate) fn soon(act: Box<dyn FnOnce()>) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser::do_soon(wasm_bindgen::closure::Closure::once_into_js(act));
+        true
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = act;
+        false
+    }
+}
+
 /// Milliseconds since the page began, by a clock that only goes forward.
 /// Outside a browser it counts from the first time it is asked.
 pub(crate) fn clock_ms() -> f64 {

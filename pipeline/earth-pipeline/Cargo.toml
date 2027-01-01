@@ -21,6 +21,15 @@ ow-built.workspace = true
 ow-economy.workspace = true
 earth-codec-image.workspace = true
 earth-geodata-pack.workspace = true
+earth-import-maps.workspace = true
+earth-import-points.workspace = true
+earth-import-usd.workspace = true
+earth-models-gltf.workspace = true
+ow-mod-maker.workspace = true
+ow-mods.workspace = true
+ow-port-import.workspace = true
+ow-port-models.workspace = true
+ow-port-render.workspace = true
 
 [lints]
 workspace = true

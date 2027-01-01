@@ -171,7 +171,7 @@ mod start {
     /// Called in a helper of the page for each errand it is sent.
     #[wasm_bindgen]
     pub fn run_errand(name: &str, input: &[u8]) -> Option<Vec<u8>> {
-        earth_composition::run_errand(name, input)
+        earth_composition::run_errand(name, input, earth_render_bevy::meshes_to_send())
     }
 
     /// Called by the browser when the module has loaded, in the page and in

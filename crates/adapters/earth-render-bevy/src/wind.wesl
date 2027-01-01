@@ -29,6 +29,8 @@ struct Sway {
     // Where the gusts and the flutter were then, in turns, how near the camera
     // nothing is drawn, in metres, and by what share of its distance the surface counts as nearer.
     swings: vec4<f32>,
+    // In x how far off whom the camera follows is, in metres, or 0.
+    sight: vec4<f32>,
 };
 
 @group(3) @binding(100) var<uniform> sway: Sway;
@@ -75,11 +77,38 @@ fn spread(pixel: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
 }
 
+// What stands before whom the camera follows is thinned out to this share, in an ellipse so many
+// metres wide and high to each side of its middle, which is so far under their head, and only
+// what is so much nearer than they are, in metres.
+const LEFT_IN_SIGHT: f32 = 0.1;
+const SIGHT_WIDE_M: f32 = 0.8;
+const SIGHT_HIGH_M: f32 = 1.35;
+const SIGHT_UNDER_M: f32 = 0.75;
+const SIGHT_BEFORE_M: f32 = 0.45;
+
+// What share of a surface is drawn at a place in the camera's own frame, when the camera looks at
+// the head of somebody `follows` metres ahead, or at nobody if that is 0.
+fn left_in_sight(at: vec3<f32>, follows: f32) -> f32 {
+    let ahead = -at.z;
+    if follows <= 0.0 || ahead <= 0.0 || ahead > follows - SIGHT_BEFORE_M {
+        return 1.0;
+    }
+    // Where it would be beside them.
+    let beside = at.xy * follows / ahead + vec2<f32>(0.0, SIGHT_UNDER_M);
+    let out = length(beside / vec2<f32>(SIGHT_WIDE_M, SIGHT_HIGH_M));
+    return mix(LEFT_IN_SIGHT, 1.0, smoothstep(0.6, 1.1, out));
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> FragmentOutput {
     let clear = sway.swings.z;
     let away = distance(in.world_position.xyz, view.world_position);
-    if clear > 0.0 && spread(in.position.xy) >= smoothstep(clear, 2.0 * clear, away) {
+    let seen_at = (view.view_from_world * vec4<f32>(in.world_position.xyz, 1.0)).xyz;
+    let left = min(
+        smoothstep(clear, 2.0 * clear, away),
+        left_in_sight(seen_at, sway.sight.x),
+    );
+    if clear > 0.0 && spread(in.position.xy) >= left {
         discard;
     }
     // Leaves let light through: both sides of one are as bright as the side that faces it.

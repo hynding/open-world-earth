@@ -1,6 +1,6 @@
 [package]
 name = "earth-models-gltf"
-description = "The model port: binary glTF 2.0 files read within limits, behind the gltf library."
+description = "The model port: binary glTF 2.0 files read within limits, with meshes packed by meshoptimizer or Draco and people in VRM, behind the gltf, meshopt-pure and draco-core libraries."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,9 @@ ow-math.workspace = true
 ow-port-codec.workspace = true
 ow-port-models.workspace = true
 ow-port-render.workspace = true
+draco-core.workspace = true
 gltf.workspace = true
+meshopt-pure.workspace = true
 
 [dev-dependencies]
 ow-conformance.workspace = true

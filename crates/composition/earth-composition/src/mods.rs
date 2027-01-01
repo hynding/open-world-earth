@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 /// The name of each mod that ships, with its text: the files of the `mods`
 /// folder.
-pub const SHIPPED: [(&str, &str); 4] = [
+pub const SHIPPED: [(&str, &str); 5] = [
     (
         "skate-plaza",
         include_str!("../../../../mods/skate-plaza.mod"),
@@ -29,11 +29,15 @@ pub const SHIPPED: [(&str, &str); 4] = [
         "street-organ",
         include_str!("../../../../mods/street-organ/street-organ.mod"),
     ),
+    (
+        "tin-robot",
+        include_str!("../../../../mods/tin-robot/tin-robot.mod"),
+    ),
 ];
 
 /// The files that those bring: the name of the mod, that of the file, and what
 /// is in it.
-const SHIPPED_FILES: [(&str, &str, &[u8]); 4] = [
+const SHIPPED_FILES: [(&str, &str, &[u8]); 5] = [
     (
         "street-organ",
         "organ.glb",
@@ -53,6 +57,11 @@ const SHIPPED_FILES: [(&str, &str, &[u8]); 4] = [
         "street-organ",
         "bell.wav",
         include_bytes!("../../../../mods/street-organ/bell.wav"),
+    ),
+    (
+        "tin-robot",
+        "robot.vrm",
+        include_bytes!("../../../../mods/tin-robot/robot.vrm"),
     ),
 ];
 

@@ -1,5 +1,6 @@
 //! Applying queued render calls to Bevy's entities and assets.
 
+use crate::bones::{Joints, tie};
 use crate::boxes::Boxes;
 use crate::capture::{Wanted, keep_frame};
 use crate::film::undeveloped;
@@ -14,8 +15,9 @@ use crate::sharpness::Sharpness;
 use crate::shimmer;
 use crate::sky::{AsGiven, SkyMaterial, is_as_given};
 use crate::skymirror::SkyMirror;
+use crate::turns::{HeldShaders, KindsInTurn, kind_of_material, kind_of_mesh};
 use crate::water::{WaterMaterial, Waves, has_waves};
-use crate::wind::{LeafMaterial, Sway, has_sway};
+use crate::wind::{LeafMaterial, Sway, has_sway, sight_m};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
 use bevy::core_pipeline::tonemapping::Tonemapping;
@@ -23,6 +25,7 @@ use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerD
 use bevy::light::{
     CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightTexture, NotShadowCaster,
 };
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::mesh::{
     AttributeQuantization, Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues,
     VertexFormat,
@@ -108,24 +111,71 @@ pub(crate) struct Mirror {
     textures: HashMap<u64, Handle<Image>>,
     materials: HashMap<u64, Surface>,
     instances: HashMap<u64, (Entity, ow_math::Transform)>,
+    /// What the meshes and instances that bend have beside that.
+    joints: Joints,
     lights: HashMap<u64, (Entity, LightDesc)>,
     camera: Option<(Entity, CameraDesc)>,
     environment: Option<EnvironmentDesc>,
     clock: SeaClock,
+    /// How far off whom the camera follows was when leaves were last told, in metres, or 0.
+    sight_m: f32,
     /// How the sea was when the ground under it was last told.
     under: SeaDesc,
     sky: SkyMirror,
+    turns: Option<Turns>,
+}
+
+/// What it takes to show new kinds of things one after the other, as a page does.
+#[derive(Default)]
+struct Turns {
+    kinds: KindsInTurn,
+    /// The part of its kind that goes by each mesh and by each material.
+    meshes: HashMap<u64, u64>,
+    materials: HashMap<u64, u64>,
 }
 
 impl Mirror {
+    /// An empty one. In a page new kinds of things are shown one after the other.
+    pub(crate) fn new(in_page: bool) -> Self {
+        Self {
+            turns: in_page.then(Turns::default),
+            ..Self::default()
+        }
+    }
+
     /// Holds a mesh, and the box it is measured in.
     fn hold(&mut self, handle: u64, mesh: Mesh, meshes: &mut Assets<Mesh>) {
+        if let Some(turns) = &mut self.turns {
+            turns.meshes.insert(handle, kind_of_mesh(&mesh));
+        }
         let kept = mesh.final_aabb;
         let mesh = meshes.add(mesh);
         if let Some(kept) = kept {
             self.boxes.insert(mesh.id(), kept);
         }
         self.meshes.insert(handle, mesh);
+    }
+
+    fn forget_material(&mut self, handle: u64) -> Option<Surface> {
+        if let Some(turns) = &mut self.turns {
+            turns.materials.remove(&handle);
+        }
+        self.materials.remove(&handle)
+    }
+}
+
+impl Surface {
+    /// A number for which material it is.
+    fn number(&self) -> u8 {
+        match self {
+            Self::Plain(_) => 0,
+            Self::Water(_) => 1,
+            Self::Ground(_) => 2,
+            Self::Leaf(_) => 3,
+            Self::Wall(_) => 4,
+            Self::Laid(_) => 5,
+            Self::Sky(_) => 6,
+        }
     }
 }
 
@@ -135,7 +185,7 @@ fn lights_alike(was: &SeaDesc, is: &SeaDesc) -> bool {
 }
 
 /// Narrows a world transform to Bevy's 32-bit transform, relative to the origin.
-fn place(transform: &ow_math::Transform, origin: DVec3) -> Transform {
+pub(crate) fn place(transform: &ow_math::Transform, origin: DVec3) -> Transform {
     let local = transform.relative_to(origin);
     let t = local.translation.as_vec3();
     let r = local.rotation;
@@ -183,7 +233,7 @@ pub(crate) fn build_mesh(data: MeshData, packing: MeshPacking) -> Mesh {
 }
 
 /// The place of the colours of a vertex, with ten bits a channel.
-const TEN_BIT_COLOR: MeshVertexAttribute = MeshVertexAttribute {
+pub(crate) const TEN_BIT_COLOR: MeshVertexAttribute = MeshVertexAttribute {
     format: VertexFormat::Unorm10_10_10_2,
     ..Mesh::ATTRIBUTE_COLOR
 };
@@ -516,6 +566,18 @@ fn replace_all(commands: &mut Commands, mirror: &Mirror) {
     }
 }
 
+/// Has the next new kind of thing be seen, once the shaders are there: those that were shown
+/// before would all need theirs in the same frame.
+pub(crate) fn show_next_kind(
+    shaders: Res<HeldShaders>,
+    mut mirror: ResMut<Mirror>,
+    mut commands: Commands,
+) {
+    if let Some(turns) = mirror.turns.as_mut().filter(|_| shaders.are_in()) {
+        turns.kinds.show_next(&mut commands);
+    }
+}
+
 /// Applies every render call the core made this frame.
 #[expect(
     clippy::too_many_arguments,
@@ -533,7 +595,11 @@ pub(crate) fn apply_commands(
     mut leaves: ResMut<Assets<LeafMaterial>>,
     mut walls: ResMut<Assets<WallMaterial>>,
     mut laids: ResMut<Assets<LaidMaterial>>,
-    mut skies: ResMut<Assets<SkyMaterial>>,
+    // Bevy takes no more than sixteen of these, so two come as one.
+    (mut skies, mut at_rest): (
+        ResMut<Assets<SkyMaterial>>,
+        ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    ),
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut sharpness: ResMut<Sharpness>,
@@ -548,7 +614,17 @@ pub(crate) fn apply_commands(
                 mirror.hold(handle, build_mesh(data, packing), &mut meshes);
             }
             RenderCommand::AddMesh(handle, mesh) => mirror.hold(handle, *mesh, &mut meshes),
+            RenderCommand::CreateBonedMesh(handle, data, bones) => {
+                mirror.joints.meshes.insert(handle, bones.count);
+                // Its places stay as they are, for it is bent from there.
+                let packing = MeshPacking::of(&data, 0.0);
+                mirror.hold(handle, tie(build_mesh(data, packing), bones), &mut meshes);
+            }
             RenderCommand::DestroyMesh(handle) => {
+                if let Some(turns) = &mut mirror.turns {
+                    turns.meshes.remove(&handle);
+                }
+                mirror.joints.meshes.remove(&handle);
                 if let Some(mesh) = mirror.meshes.remove(&handle) {
                     mirror.boxes.remove(&mesh.id());
                     meshes.remove(&mesh);
@@ -566,6 +642,7 @@ pub(crate) fn apply_commands(
             }
             RenderCommand::CreateMaterial(handle, desc) => {
                 let material = build_material(&desc, &mirror.textures);
+                let plain = mirror.turns.is_some().then(|| material.clone());
                 let surface = if has_waves(&desc) {
                     Surface::Water(waters.add(WaterMaterial {
                         base: material,
@@ -579,7 +656,7 @@ pub(crate) fn apply_commands(
                 } else if has_sway(&desc) {
                     Surface::Leaf(leaves.add(LeafMaterial {
                         base: material,
-                        extension: Sway::new(&desc, &mirror.clock),
+                        extension: Sway::new(&desc, &mirror.clock, mirror.sight_m),
                     }))
                 } else if let Some(relief) = &desc.relief {
                     Surface::Wall(walls.add(WallMaterial {
@@ -601,6 +678,10 @@ pub(crate) fn apply_commands(
                 } else {
                     Surface::Plain(materials.add(material))
                 };
+                if let (Some(turns), Some(plain)) = (&mut mirror.turns, plain) {
+                    let kind = kind_of_material(surface.number(), &plain);
+                    turns.materials.insert(handle, kind);
+                }
                 mirror.materials.insert(handle, surface);
             }
             RenderCommand::SetMaterialLook(handle, [r, g, b, a], roughness) => {
@@ -647,7 +728,7 @@ pub(crate) fn apply_commands(
                     None => {}
                 }
             }
-            RenderCommand::DestroyMaterial(handle) => match mirror.materials.remove(&handle) {
+            RenderCommand::DestroyMaterial(handle) => match mirror.forget_material(handle) {
                 Some(Surface::Plain(material)) => {
                     materials.remove(&material);
                 }
@@ -673,15 +754,15 @@ pub(crate) fn apply_commands(
             },
             RenderCommand::SpawnInstance(handle, desc) => {
                 let InstanceDesc {
-                    mesh,
-                    material,
+                    mesh: mesh_handle,
+                    material: material_handle,
                     transform,
                     casts_shadows,
                     visible,
                 } = desc;
                 let (Some(mesh), Some(material)) = (
-                    mirror.meshes.get(&mesh.0),
-                    mirror.materials.get(&material.0),
+                    mirror.meshes.get(&mesh_handle.0),
+                    mirror.materials.get(&material_handle.0),
                 ) else {
                     continue;
                 };
@@ -708,7 +789,21 @@ pub(crate) fn apply_commands(
                     entity.insert(NotShadowCaster);
                 }
                 let entity = entity.id();
+                if let Some(turns) = &mut mirror.turns {
+                    let mesh = turns.meshes.get(&mesh_handle.0).copied();
+                    let material = turns.materials.get(&material_handle.0).copied();
+                    let kind = (material.unwrap_or_default(), mesh.unwrap_or_default());
+                    let kinds = &mut turns.kinds;
+                    kinds.take_in(kind, casts_shadows, entity, &mut commands);
+                }
                 mirror.instances.insert(handle, (entity, transform));
+                if let Some(count) = mirror.joints.meshes.get(&mesh_handle.0).copied() {
+                    let joints = &mut mirror.joints;
+                    joints.spawn(&mut commands, &mut at_rest, handle, entity, count);
+                }
+            }
+            RenderCommand::SetInstanceBones(handle, bones) => {
+                mirror.joints.bend(&mut commands, handle, &bones);
             }
             RenderCommand::SetInstanceTransform(handle, transform) => {
                 let origin = mirror.origin;
@@ -728,6 +823,8 @@ pub(crate) fn apply_commands(
                 }
             }
             RenderCommand::DespawnInstance(handle) => {
+                // Its joints go with it, for they are on it.
+                mirror.joints.instances.remove(&handle);
                 if let Some((entity, _)) = mirror.instances.remove(&handle) {
                     commands.entity(entity).despawn();
                 }
@@ -776,6 +873,17 @@ pub(crate) fn apply_commands(
                     }
                     None => {
                         commands.entity(entity).remove::<DepthOfField>();
+                    }
+                }
+                let sight_m = sight_m(desc.follows_m, mirror.sight_m);
+                if sight_m != mirror.sight_m {
+                    mirror.sight_m = sight_m;
+                    for surface in mirror.materials.values() {
+                        if let Surface::Leaf(leaf) = surface
+                            && let Some(mut leaf) = leaves.get_mut(leaf)
+                        {
+                            leaf.extension.follow(sight_m);
+                        }
                     }
                 }
                 mirror.camera = Some((entity, desc));
