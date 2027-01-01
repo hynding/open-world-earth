@@ -473,7 +473,7 @@ play play-tower-crane "working a machine" --play 34.040776,-118.442416,301 --wea
     --script '110:e 118:+c 326:-c 330:g 336:+space 400:-space 370:+d 410:-d'
 said play-tower-crane 'play: a machine takes up something of 900 kg'
 # The car carrier at the City Yards winches up the car behind it and drives off with it.
-play play-car-carrier "driving" --play 34.025794,-118.472144,135 --weather clear \
+play play-car-carrier "driving" --play 34.025866,-118.472101,135 --weather clear \
     --rule time.fixed_hour=13 --rule traffic.density=0 --frame-seconds 0.1 --frames 330 \
     --script '110:+w 150:-w 154:e 162:1 290:+w'
 said play-car-carrier 'play: a player: The car goes up onto the bed.'
