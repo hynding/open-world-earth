@@ -30,12 +30,12 @@ work going on, so a run may take less time where yours is quiet.
 
 | Name | What is changed | What came out | Minutes |
 | --- | --- | --- | --- |
-| `closed-street` | Santa Monica Boulevard shut between 4th and 5th Street, or not | The boulevard beside the closed block carries about half (203 to 98 and 207 to 115 vehicles an hour). The streets beside it do not fill up measurably | 14 |
-| `rush-hour` | From half to three times the usual traffic | The boulevard fills up to about 330 vehicles an hour one way and then no further, while the mean speed falls from 6.0 to 3.7 m/s | 17 |
-| `dark-signals` | The signals out, or not | A fifth to a quarter fewer vehicles get along, and past 4th Street takes 23 s longer (14 to 33) | 10 |
-| `rain-on-the-promenade` | Clear, drizzle, rain, storm | 82 people about in fair weather, 79 in drizzle, 33 in rain, 13 in a storm. Vehicles are as fast as before within what chance makes of it | 9 |
-| `pier-crowd` | From the usual number of people to 200 times as many | @PIER@ | @PIERMIN@ |
-| `earthquake-damage` | No earthquake, and magnitude 5.5 to 7.5 | @QUAKE@ | @QUAKEMIN@ |
+| `closed-street` | Santa Monica Boulevard shut between 4th and 5th Street, or not | The boulevard beside the closed block carries about half (199 to 99 and 210 to 115 vehicles an hour). The streets beside it do not fill up measurably | 14 |
+| `rush-hour` | From half to three times the usual traffic | The boulevard fills up to about 330 vehicles an hour one way and then no further, while the mean speed falls from 6.0 to 3.7 m/s | 14 |
+| `dark-signals` | The signals out, or not | Between 8 and 22 in a hundred fewer vehicles get along, by where they are counted, and past 4th Street takes 22 s longer (10 to 34) | 9 |
+| `rain-on-the-promenade` | Clear, drizzle, rain, storm | 82 people about in fair weather, 77 in drizzle, 33 in rain, 13 in a storm. Only a storm slows vehicles down measurably, by 0.6 m/s (0.1 to 1.1) | 8 |
+| `pier-crowd` | From the usual number of people to 200 times as many | Up to 120 times as many, people walk at 1.3 m/s and the number that gets past the middle grows with the number there, to 7,300 an hour. At 200 times it is 11,300 an hour, the speed falls to 0.9 m/s and more than a quarter of them stand | 14 |
+| `earthquake-damage` | No earthquake, and magnitude 5.5 to 7.5 | Nothing below 6. Then 2, 60, 281 and 424 windows at 6, 6.5, 7 and 7.5, and 20 buildings that fall at 7 and 214 at 7.5 | 11 |
 
 ## How far the numbers can be trusted
 
@@ -48,11 +48,11 @@ made in the real town. How far each example goes:
 
 | Name | Compare its settings | Take its numbers for real ones | Why |
 | --- | --- | --- | --- |
-| `pier-crowd` | Yes | The speed, roughly | How people slow down in a crowd follows a published curve (Weidmann, 1993: 1.34 m/s alone, at most 1.2 people a second and metre of width). How many are out is a rule, not a count |
+| `pier-crowd` | Yes | The speed, roughly | How people slow down in a crowd follows a published curve (Weidmann, 1993: 1.34 m/s alone, at most 1.2 people a second and metre of width). How many are out is a rule, not a count. The paths are 2 m wide as on the map, and not the whole deck, so the crowd jams sooner than it really would, and it piles up in places |
 | `dark-signals` | Yes | No | Drivers take turns as at a stop in all directions, which is what the law asks. The times hang on how few a junction lets through, see below |
 | `closed-street` | On the boulevard, yes | No | Drivers have no journey to make. They find the street shut at the junction before it and turn off at random, so nobody takes another way in good time and the streets beside it get less than they really would |
-| `rush-hour` | Up to twice the usual traffic | No | A junction lets through about 165 vehicles an hour and lane. With real drivers it is about 1,900 for each hour of green, so 700 to 900 by these signals: this town's junctions jam about five times too early |
-| `rain-on-the-promenade` | Only as a check | No | How many stay in is a rule of the game, so the table shows that rule and not a finding. That traffic keeps its speed in rain is a result, but real drivers slow down by a few percent, and five runs cannot tell so little |
+| `rush-hour` | Up to twice the usual traffic | No | A junction lets through about 165 vehicles an hour and lane. With real drivers it is about 1,900 for each hour of green (Highway Capacity Manual), so 700 to 900 by these signals: this town's junctions jam about five times too early |
+| `rain-on-the-promenade` | Only as a check | No | How many stay in is a rule of the game, so the table shows that rule and not a finding. How vehicles slow down is a result, but six runs cannot tell less than about 0.3 m/s |
 | `earthquake-damage` | Yes, by order | No | Strength falls off with distance by a formula of the usual form, and what a wall bears is one curve for each kind of wall. Real damage hangs on soil and on how each building was made, which the map does not know |
 
 **What holds for all of them**
@@ -63,7 +63,7 @@ made in the real town. How far each example goes:
   other.
 - **Steps a second hardly matter.** Four runs of downtown traffic with 20 and with 60 steps a second
   had 5.4 and 5.1 m/s of mean speed and 1,421 and 1,428 crossings of junctions, well within the
-  intervals.@SIXTY@
+  intervals.
 - **The town is there only near who looks.** Vehicles are put out within about 230 m of the watched
   places and taken away at 300 m, and people within 150 m. A jam cannot grow longer than that, and as
   soon as one vehicle leaves, another comes.
