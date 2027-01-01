@@ -6141,11 +6141,8 @@ dependencies = [
  "ow-ecology",
  "ow-entity",
  "ow-geo",
-<<<<<<< /tmp/mf/Cargo.lock.ours
  "ow-inventory",
-=======
  "ow-inspect",
->>>>>>> /tmp/mf/Cargo.lock.theirs
  "ow-math",
  "ow-mods",
  "ow-props",
