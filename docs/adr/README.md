@@ -121,3 +121,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1051](1051-meshes-are-packed-here-as-bevy-packs-them.md) | Meshes are packed here, to the same numbers as Bevy packs them |
 | [1060](1060-ways-lead-onto-the-piers.md) | Ways lead onto the piers |
 | [1080](1080-the-water-of-a-rip-is-sandy.md) | The water of a rip current is sandy and breaks less |
+| [1090](1090-yards-and-parks-are-furnished-when-tiles-are-made.md) | Yards and parks are furnished when tiles are made |
