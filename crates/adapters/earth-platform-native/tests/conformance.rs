@@ -1,8 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The native adapters against their ports' conformance checks.
 
-use earth_platform_native::{FileStorage, StderrTelemetry, TimedTelemetry, WorkerTasks};
-use ow_conformance::{check_storage, check_task, check_telemetry};
+use earth_platform_native::{
+    DeviceWatch, FileStorage, StderrTelemetry, TimedTelemetry, WorkerTasks,
+};
+use ow_conformance::{check_device, check_storage, check_task, check_telemetry};
 use ow_port_storage::{StorageError, StoragePort};
 use ow_port_telemetry::Severity;
 use std::path::PathBuf;
@@ -74,6 +76,17 @@ fn worker_threads_pass_the_task_checks() {
 fn timed_telemetry_passes_the_telemetry_checks() {
     let log = Box::new(StderrTelemetry::new(Severity::Warning));
     check_telemetry(&mut TimedTelemetry::new(log))
+        .into_result()
+        .unwrap();
+    let log = Box::new(StderrTelemetry::new(Severity::Warning));
+    check_telemetry(&mut TimedTelemetry::when_watched(log))
+        .into_result()
+        .unwrap();
+}
+
+#[test]
+fn a_watched_computer_passes_the_device_checks() {
+    check_device(&mut DeviceWatch::new(None))
         .into_result()
         .unwrap();
 }

@@ -26,7 +26,8 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 | Pictures (`CodecPort`) | `earth-codec-image` (JPEG, PNG, KTX2) | `ClientAdapters::ports` |
 | Scripts (`ScriptPort`) | `earth-script-rhai` (Rhai), `earth-script-wasm` (WebAssembly, by wasmi) | by what the script is written in (`Scripts`) |
 | Background jobs (`TaskPort`) | `earth-platform-native` (threads), `earth-platform-web` (spare time of the page, and web workers) | by the app |
-| Logs (`TelemetryPort`) | `earth-platform-native`, `earth-platform-web` (the console) | `--timings` adds times |
+| Logs and times (`TelemetryPort`) | `earth-platform-native`, `earth-platform-web` (the console) | both time the parts of a frame while the speed page is shown; `--timings` always |
+| How the device does (`DevicePort`) | `earth-platform-native` (`memory-stats`, `starship-battery`, and a report of a stop), `earth-platform-web` (the browser) | by the app |
 | Made-up talk (`DialoguePort`) | none but the null one: townspeople speak written lines | |
 
 Storage (`StoragePort`, `FilePort`) has adapters in `earth-platform-native` and
