@@ -228,6 +228,7 @@ fn has_bays(building: Building, front: &Shopfront) -> bool {
     let mut tile = BuiltTile::empty(id);
     tile.buildings.push(building);
     tile.places.push(Place {
+        letting: ow_built::Letting::default(),
         building: 0,
         edge: front.edge,
         along: front.along,
