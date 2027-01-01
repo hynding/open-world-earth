@@ -14,7 +14,7 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 | Rendering (`RenderPort`, `HostPort`) | `earth-render-bevy` (Bevy), `earth-render-wgpu` (a thin one on wgpu, for pictures without a window) | Bevy; `--renderer wgpu --capture FILE` on the desktop |
 | Window and input (`PlatformPort`) | `earth-render-bevy`; `earth-platform-web` adds rumble | the renderer's |
 | Interface (`UiPort`) | `earth-render-bevy` | |
-| Physics (`PhysicsPort`) | `earth-physics-rapier` (Rapier), `earth-physics-avian` (Avian) | Rapier; `--physics avian` |
+| Physics (`PhysicsPort`) | `earth-physics-rapier` (Rapier), `earth-physics-avian` (Avian), `earth-physics-jolt` (Jolt, a C++ library; not in the browser build) | Rapier; `--physics avian` or `--physics jolt` |
 | Sound (`AudioPort`) | `earth-audio-kira` (Kira) | |
 | Microphone (`MicrophonePort`) | `earth-microphone-cpal` (the desktop), `earth-platform-web` (the browser), a tone for trials in `earth-platform-native` | by the app |
 | Voices (`VoiceCodecPort`, `EchoPort`) | `earth-voice-opus` (Opus), `earth-echo-sonora` (WebRTC's echo canceller) | `ClientAdapters::ports` |
