@@ -3300,6 +3300,7 @@ impl<'a> City<'a> {
                 let from = wild.get(id).copied().unwrap_or_default();
                 avenues::keep_clear_of_posts(tile, from);
                 self.lay_yards(tile);
+                ow_built::add_sun_roofs(tile);
             }
         }
 

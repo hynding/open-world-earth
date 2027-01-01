@@ -760,6 +760,15 @@ const POLICE_STATIONS: [(&str, f64, f64, f64); 1] = [(
     225.0,
 )];
 
+/// The halls guests are driven to on evenings of the awards season: the door of each, by the
+/// outline of its building in Overture Maps, and the way out of it, in degrees.
+const HALLS: [(&str, f64, f64, f64); 1] = [(
+    "the civic auditorium on Main Street",
+    34.009_08,
+    -118.489_71,
+    235.0,
+)];
+
 /// The fire stations, which fire engines and ambulances set out from, as listed in Overture
 /// Maps' places of December 2024.
 const FIRE_STATIONS: [(&str, f64, f64, f64); 12] = [
@@ -802,6 +811,11 @@ pub fn hospitals() -> Vec<Refuge> {
 /// The police stations players are taken to.
 pub fn police_stations() -> Vec<Refuge> {
     refuges(&POLICE_STATIONS)
+}
+
+/// The halls where films are given their prizes.
+pub fn halls() -> Vec<Refuge> {
+    refuges(&HALLS)
 }
 
 /// Where fire engines, ambulances, rescue helicopters and rescue boats have their stations.
