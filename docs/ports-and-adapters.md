@@ -14,7 +14,7 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 | Rendering (`RenderPort`, `HostPort`) | `earth-render-bevy` (Bevy), `earth-render-wgpu` (a thin one on wgpu, for pictures without a window) | Bevy; `--renderer wgpu --capture FILE` on the desktop |
 | Window and input (`PlatformPort`) | `earth-render-bevy`; `earth-platform-web` adds rumble | the renderer's |
 | Interface (`UiPort`) | `earth-render-bevy` | |
-| Physics (`PhysicsPort`) | `earth-physics-rapier` (Rapier), `earth-physics-avian` (Avian) | Rapier; `--physics avian` |
+| Physics (`PhysicsPort`) | `earth-physics-rapier` (Rapier), `earth-physics-avian` (Avian), `earth-physics-jolt` (Jolt, a C++ library; not in the browser build) | Rapier; `--physics avian` or `--physics jolt` |
 | Sound (`AudioPort`) | `earth-audio-kira` (Kira) | |
 | Microphone (`MicrophonePort`) | `earth-microphone-cpal` (the desktop), `earth-platform-web` (the browser), a tone for trials in `earth-platform-native` | by the app |
 | Voices (`VoiceCodecPort`, `EchoPort`) | `earth-voice-opus` (Opus), `earth-echo-sonora` (WebRTC's echo canceller) | `ClientAdapters::ports` |
@@ -25,7 +25,7 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 | Files of other programs (`ImportPort`) | `earth-import-usd` (OpenUSD), `earth-import-maps` (CityGML, CityJSON, 3D Tiles, PMTiles), `earth-import-points` (LAS, LAZ) | the mod maker, by the kind of file; the pipeline reads surveys with `earth-import-points` |
 | Pictures (`CodecPort`) | `earth-codec-image` (JPEG, PNG, KTX2) | `ClientAdapters::ports` |
 | Scripts (`ScriptPort`) | `earth-script-rhai` (Rhai), `earth-script-wasm` (WebAssembly, by wasmi) | by what the script is written in (`Scripts`) |
-| Background jobs (`TaskPort`) | `earth-platform-native` (threads), `earth-platform-web` (spare time of the page, and web workers) | by the app |
+| Background jobs (`TaskPort`) | `earth-platform-native` (threads), `earth-platform-web` (spare time of the page, and web workers); `earth-render-bevy` is given it in a page, and sends the helpers for its shaders | by the app |
 | Logs and times (`TelemetryPort`) | `earth-platform-native`, `earth-platform-web` (the console) | both time the parts of a frame while the speed page is shown; `--timings` always |
 | How the device does (`DevicePort`) | `earth-platform-native` (`memory-stats`, `starship-battery`, and a report of a stop), `earth-platform-web` (the browser) | by the app |
 | Made-up talk (`DialoguePort`) | none but the null one: townspeople speak written lines | |

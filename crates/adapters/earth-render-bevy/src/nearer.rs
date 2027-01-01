@@ -54,7 +54,8 @@ pub(crate) fn by_shader_alone(descriptor: &mut RenderPipelineDescriptor) {
     }
 }
 
-/// The part of a [`MaterialExtension`] that sees to it that only the shader moves the depth.
+/// The part of a [`MaterialExtension`] that sees to it that only the shader moves the depth,
+/// and that the shader is made beside the page where it can be.
 macro_rules! moved_by_shader_alone {
     () => {
         fn specialize(
@@ -64,6 +65,7 @@ macro_rules! moved_by_shader_alone {
             _: bevy::pbr::MaterialExtensionKey<Self>,
         ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
             crate::nearer::by_shader_alone(descriptor);
+            crate::composing::make_beside(descriptor);
             Ok(())
         }
     };

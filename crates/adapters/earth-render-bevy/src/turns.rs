@@ -5,6 +5,7 @@
 //! page the frame does, and Bevy does all that is asked for at once: 0.2 s and more, when
 //! Bevy's own passes begin and when a street is first seen.
 
+use crate::composing::is_made_beside;
 use bevy::camera::visibility::RenderLayers;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::Mesh;
@@ -66,7 +67,7 @@ fn let_shaders_in(
         let AssetEvent::Added { id } = event else {
             continue;
         };
-        if all.let_in.contains(id) {
+        if all.let_in.contains(id) || shaders.get(*id).is_some_and(is_made_beside) {
             continue;
         }
         // Nobody is told that it goes, for it comes back.

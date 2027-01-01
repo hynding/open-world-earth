@@ -3,6 +3,7 @@
 use crate::bones::{Joints, tie};
 use crate::boxes::Boxes;
 use crate::capture::{Wanted, keep_frame};
+use crate::composing::{PageMaterial, Unchanged};
 use crate::corners;
 use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
@@ -87,6 +88,8 @@ const TIDE_STEP_M: f32 = 0.04;
 enum Surface {
     /// Bevy's own lit material.
     Plain(Handle<StandardMaterial>),
+    /// The same in a page.
+    InPage(Handle<PageMaterial>),
     /// The same with waves.
     Water(Handle<WaterMaterial>),
     /// The same with the fine pattern of ground.
@@ -182,6 +185,7 @@ impl Surface {
             Self::Wall(_) => 4,
             Self::Laid(_) => 5,
             Self::Sky(_) => 6,
+            Self::InPage(_) => 7,
         }
     }
 }
@@ -595,6 +599,9 @@ pub(crate) fn show_next_kind(
     }
 }
 
+/// The materials whose shaders a page's helpers put together, which are there only in a page.
+type PageMaterials<'w> = Option<ResMut<'w, Assets<PageMaterial>>>;
+
 /// Applies every render call the core made this frame.
 #[expect(
     clippy::too_many_arguments,
@@ -612,9 +619,10 @@ pub(crate) fn apply_commands(
     mut leaves: ResMut<Assets<LeafMaterial>>,
     mut walls: ResMut<Assets<WallMaterial>>,
     mut laids: ResMut<Assets<LaidMaterial>>,
-    // Bevy takes no more than sixteen of these, so two come as one.
-    (mut skies, mut at_rest): (
+    // Bevy takes no more than sixteen of these, so some come as one.
+    (mut skies, mut in_page, mut at_rest): (
         ResMut<Assets<SkyMaterial>>,
+        PageMaterials<'_>,
         ResMut<Assets<SkinnedMeshInverseBindposes>>,
     ),
     mut clear_color: ResMut<ClearColor>,
@@ -696,6 +704,11 @@ pub(crate) fn apply_commands(
                         base: material,
                         extension: Laid::new(&desc),
                     }))
+                } else if let Some(in_page) = &mut in_page {
+                    Surface::InPage(in_page.add(PageMaterial {
+                        base: material,
+                        extension: Unchanged::default(),
+                    }))
                 } else {
                     Surface::Plain(materials.add(material))
                 };
@@ -714,6 +727,12 @@ pub(crate) fn apply_commands(
                     Some(Surface::Plain(id)) => {
                         if let Some(mut one) = materials.get_mut(id) {
                             look(&mut one);
+                        }
+                    }
+                    Some(Surface::InPage(id)) => {
+                        let one = in_page.as_mut().and_then(|all| all.get_mut(id));
+                        if let Some(mut one) = one {
+                            look(&mut one.base);
                         }
                     }
                     Some(Surface::Water(id)) => {
@@ -752,6 +771,11 @@ pub(crate) fn apply_commands(
             RenderCommand::DestroyMaterial(handle) => match mirror.forget_material(handle) {
                 Some(Surface::Plain(material)) => {
                     materials.remove(&material);
+                }
+                Some(Surface::InPage(material)) => {
+                    if let Some(in_page) = &mut in_page {
+                        in_page.remove(&material);
+                    }
                 }
                 Some(Surface::Water(material)) => {
                     waters.remove(&material);
@@ -799,6 +823,7 @@ pub(crate) fn apply_commands(
                 ));
                 match material {
                     Surface::Plain(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::InPage(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Water(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Ground(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Leaf(material) => entity.insert(MeshMaterial3d(material.clone())),
@@ -942,6 +967,7 @@ pub(crate) fn apply_commands(
                     for surface in mirror.materials.values() {
                         match surface {
                             Surface::Plain(_)
+                            | Surface::InPage(_)
                             | Surface::Ground(_)
                             | Surface::Wall(_)
                             | Surface::Laid(_)

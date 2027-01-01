@@ -266,6 +266,7 @@ pub fn tell_of_mods(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PhysicsChoice;
     use ow_runtime::play::check::check_mods;
     use ow_runtime::play::{HAPPENINGS, HOST_FUNCTIONS, MOD_CALLED, MOD_FUNCTIONS, OF_SCENARIOS};
 
@@ -379,7 +380,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mod_works_and_a_rogue_one_is_stopped_on_both_engines() {
+    fn a_mod_works_and_a_rogue_one_is_stopped_on_every_engine() {
         let scripts = || -> Box<dyn ow_port_script::ScriptPort> { Box::new(Scripts::new()) };
         let report = check_mods(
             || Box::new(earth_physics_rapier::RapierPhysics::new()),
@@ -387,11 +388,9 @@ mod tests {
         )
         .unwrap();
         assert!(report.held_off_m.is_some() && report.compared > 0);
-        check_mods(
-            || Box::new(earth_physics_avian::AvianPhysics::new()),
-            scripts,
-        )
-        .unwrap();
+        for engine in [PhysicsChoice::Avian, PhysicsChoice::Jolt] {
+            check_mods(|| engine.world().unwrap(), scripts).unwrap();
+        }
     }
 
     #[test]

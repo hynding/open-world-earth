@@ -2228,10 +2228,12 @@ play scale-pack "driving" --play street --frame-seconds 0.1 --frames 250 \
 tiles="$first"
 rm -f "$out/region.owpk"
 
-step "scale: the same drive on the second physics engine"
-play scale-avian "driving" --play street --physics avian --frame-seconds 0.1 --frames 250 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
-said scale-avian 'bodies are simulated by avian'
+step "scale: the same drive on the other physics engines"
+for engine in avian jolt; do
+    play "scale-$engine" "driving" --play street --physics "$engine" --frame-seconds 0.1 \
+        --frames 250 --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w'
+    said "scale-$engine" "bodies are simulated by $engine"
+done
 said scale-pack 'bodies are simulated by rapier'
 
 step "scale: the scripted scenario on the second scripting engine, recorded and played back"
@@ -2307,7 +2309,7 @@ for view in globe pier palisades; do
 done
 
 step "scale: a hundred players, with the server's ticks timed in an optimised build"
-cargo test --release --quiet -p earth-physics-rapier -p earth-physics-avian a_hundred_players \
+cargo test --release --quiet -p earth-physics-rapier -p earth-physics-avian -p earth-physics-jolt a_hundred_players \
     | grep 'test result'
 fi
 
