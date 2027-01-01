@@ -3,6 +3,7 @@
 use crate::apply::{Mirror, apply_commands, show_next_kind};
 use crate::boxes::BoxesPlugin;
 use crate::capture::{CaptureState, capture_frame};
+use crate::composing::{Beside, ComposingPlugin};
 use crate::config::BevyHostConfig;
 use crate::corners::CornersPlugin;
 use crate::grain::GrainPlugin;
@@ -34,6 +35,7 @@ use bevy::time::TimeUpdateStrategy;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowResolution};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort, PlatformError, Viewport};
 use ow_port_render::{BlockFormat, RenderCapabilities};
+use ow_port_task::TaskPort;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -86,6 +88,7 @@ pub struct BevyHost {
     config: BevyHostConfig,
     shared: SharedHandle,
     stopped: Option<WhenDrawingStops>,
+    beside: Option<Box<dyn TaskPort>>,
 }
 
 /// What is done when the graphics device is lost or refuses what it is given.
@@ -101,6 +104,13 @@ impl BevyHost {
     /// leaves the last picture standing with nothing to say why.
     pub fn when_drawing_stops(&mut self, act: WhenDrawingStops) {
         self.stopped = Some(act);
+    }
+
+    /// Has shaders put together by `tasks`, where that runs errands apart from a page. It is
+    /// then sent errands called [`crate::SHADER_ERRAND`], which [`crate::compose_shader`]
+    /// does. A frame is held up for each that the page has to make itself.
+    pub fn make_shaders_beside(&mut self, tasks: Box<dyn TaskPort>) {
+        self.beside = Some(tasks);
     }
 }
 
@@ -144,6 +154,7 @@ pub fn bevy_adapters(config: BevyHostConfig) -> (BevyHost, BevyRender, BevyPlatf
         config,
         shared,
         stopped: None,
+        beside: None,
     };
     (host, render, platform, ui)
 }
@@ -238,6 +249,7 @@ impl HostPort for BevyHost {
             config,
             shared,
             stopped,
+            beside,
         } = *self;
         let stopped = stopped.unwrap_or_else(|| Box::new(|_| {}));
         let window = Window {
@@ -263,6 +275,9 @@ impl HostPort for BevyHost {
             app.add_plugins((UnnamedPlugin, ShadersInTurnPlugin))
                 .add_systems(PostUpdate, show_next_kind);
         }
+        if let Some(beside) = beside.filter(|_| in_page).and_then(Beside::start) {
+            app.insert_resource(beside);
+        }
         app.add_plugins(plugins)
             .add_plugins(LetteringPlugin)
             .add_plugins(BoxesPlugin)
@@ -275,8 +290,11 @@ impl HostPort for BevyHost {
             .add_plugins(ReliefPlugin)
             .add_plugins(SkyPlugin)
             .add_plugins(ShimmerPlugin)
-            .add_plugins(CornersPlugin)
-            .insert_resource(SharedResource(shared))
+            .add_plugins(CornersPlugin);
+        if in_page {
+            app.add_plugins(ComposingPlugin);
+        }
+        app.insert_resource(SharedResource(shared))
             .insert_resource(Handler(Mutex::new(handler)))
             .insert_resource(DrawingStops(Some(stopped)))
             .insert_resource(RenderErrorHandler(stop_drawing))
