@@ -83,24 +83,38 @@ impl Chosen {
         let folder = cache.join("lidar").join(&self.name);
         let degrees = |it: f64| format!("{:.4}", it.to_degrees());
         let corners = [area.west_rad, area.south_rad, area.east_rad, area.north_rad];
-        let kept = folder.join(format!(
-            "{}_{}.survey",
-            self.levels,
-            corners.map(degrees).join("_")
-        ));
+        let name = format!("{}_{}", self.levels, corners.map(degrees).join("_"));
+        let points = folder.join("points");
+        if Survey::is_large(area) {
+            std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+            let tree = Tree::open(&self.name, &folder)?;
+            let kept = folder.join(format!("{name}.pages"));
+            return Survey::in_parts(&kept, area, &self.date, &mut |part, builder| {
+                let files = tree.files_over(part, self.levels, &folder)?;
+                self.measure(part, builder, &files, &points)
+            });
+        }
+        let kept = folder.join(format!("{name}.survey"));
         if let Some(survey) = Survey::read(&kept, area) {
             return Ok(survey);
         }
         let tree = Tree::open(&self.name, &folder)?;
         let files = tree.files_over(area, self.levels, &folder)?;
-        let survey = self.measure(area, &files, &folder.join("points"))?;
+        let (survey, _) = self.measure(area, SurveyBuilder::new(area), &files, &points)?;
         survey.write(&kept)?;
         Ok(survey)
     }
 
-    /// Fetches these files of the tree and makes them a survey.
-    fn measure(&self, area: &GeoRect, files: &[String], folder: &Path) -> Result<Survey, String> {
-        let builder = Mutex::new(SurveyBuilder::new(area));
+    /// Fetches these files of the tree and makes them a survey, and says on which day the last of
+    /// it was measured.
+    fn measure(
+        &self,
+        area: &GeoRect,
+        builder: SurveyBuilder,
+        files: &[String],
+        folder: &Path,
+    ) -> Result<(Survey, String), String> {
+        let builder = Mutex::new(builder);
         let last_s = Mutex::new(0.0_f64);
         let problem: Mutex<Option<String>> = Mutex::new(None);
         let note = |message: String| {
@@ -168,7 +182,7 @@ impl Chosen {
             ));
         }
         let builder = builder.into_inner().map_err(|error| error.to_string())?;
-        Ok(builder.finish())
+        Ok((builder.finish(), last))
     }
 }
 

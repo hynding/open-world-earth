@@ -6,7 +6,7 @@ use crate::roofs::{at_share, roof_seen};
 use crate::seafloor::SEA_AT_OR_BELOW_M;
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Heights;
-use crate::survey::{SQUARE_M, Survey};
+use crate::survey::{SQUARE_M, Survey, Window};
 use crate::wkb::Position;
 use earth_codec_image::RgbImage;
 use ow_built::{Building, BuiltTile, RoadKind, Roof};
@@ -25,11 +25,14 @@ const COVER_SQUARES: i64 = 33;
 const HIGH_AT: f64 = 0.95;
 
 /// Ground is looked at in every third square each way.
-const GROUND_STEP: usize = 3;
+const GROUND_STEP: i64 = 3;
 /// The shore is what was measured lower than this, and what is higher than this is dry, in
 /// metres above the sea: waves run up between.
 const SHORE_M: f32 = 4.0;
 const DRY_M: f32 = 1.5;
+/// The ground is told apart to so many steps in a metre, up to so many metres.
+const OFF_STEPS: f32 = 1_000.0;
+const OFF_MOST_M: f32 = 200.0;
 /// A roof from so many square metres on fills a dot of the picture.
 const LARGE_ROOF_M2: f64 = 400.0;
 /// By how much of 255 its red, green or blue may be off.
@@ -102,12 +105,15 @@ fn ring_of(building: &Building) -> Vec<Position> {
         .collect()
 }
 
-/// What of the town covers the squares of a survey.
+/// What of the town covers the squares that are in memory of a survey.
 fn cover_of(tiles: &[BuiltTile], survey: &Survey) -> Cover {
     let mut cover = Cover::new(survey);
     for tile in tiles {
         for building in &tile.buildings {
-            cover.add_roof(survey, &ring_of(building));
+            let ring = ring_of(building);
+            if cover.reaches(survey, &ring) {
+                cover.add_roof(survey, &ring);
+            }
         }
         for tree in &tile.trees {
             let at = survey.square_of((tree.point.longitude_deg, tree.point.latitude_deg));
@@ -118,7 +124,9 @@ fn cover_of(tiles: &[BuiltTile], survey: &Survey) -> Cover {
             let line: Vec<Position> = points
                 .map(|at| (at.point.longitude_deg, at.point.latitude_deg))
                 .collect();
-            cover.add_road(survey, &line, f64::from(road.width_m) / 2.0);
+            if cover.reaches(survey, &line) {
+                cover.add_road(survey, &line, f64::from(road.width_m) / 2.0);
+            }
         }
     }
     cover
@@ -131,7 +139,7 @@ pub fn compare(
     survey: &Survey,
     (ground, bed): (&(dyn Heights + Sync), &(dyn Heights + Sync)),
     scene: &Mosaic,
-) -> (Comparison, Findings) {
+) -> Result<(Comparison, Findings), String> {
     let (mut comparison, mut findings) = (Comparison::default(), Findings::default());
     let (mut offs, mut pitched, mut flat) = (Vec::new(), [0_usize; 2], [0_usize; 2]);
     let buildings = tiles.iter().flat_map(|tile| &tile.buildings);
@@ -172,8 +180,15 @@ pub fn compare(
     comparison.flat_drawn_pitched = share(flat);
     comparison.roofs_wrong = share([pitched[0] + flat[0], pitched[1] + flat[1]]);
 
-    let cover = cover_of(tiles, survey);
-    findings.patches = forgotten(survey, &cover, ground, scene);
+    let (mut trees, mut heights) = (TreeCounts::default(), GroundCounts::new());
+    survey.each_part(&mut |part, own| {
+        let cover = cover_of(tiles, part);
+        let patches = forgotten(part, &cover, ground, scene).into_iter();
+        let is_own = |it: &Vec<(i64, i64)>| it.first().is_some_and(|it| own.contains(*it));
+        findings.patches.extend(patches.filter(is_own));
+        trees.add((part, own), ground, &cover);
+        heights.add((part, own), bed, &cover);
+    })?;
     for patch in &findings.patches {
         let area_m2 = patch_m2(patch);
         let middle = patch.get(patch.len() / 2).copied().unwrap_or_default();
@@ -182,67 +197,104 @@ pub fn compare(
     comparison.forgotten = findings.forgotten.len();
     comparison.forgotten_m2 = findings.forgotten.iter().map(|(_, area)| area).sum();
 
-    compare_trees(tiles, survey, ground, &cover, &mut comparison);
-    compare_ground(survey, bed, &cover, &mut comparison);
+    trees.tell(&mut comparison);
+    comparison.trees_built_m = built_trees_m(tiles, survey);
+    heights.tell(&mut comparison);
     compare_colours(tiles, scene, &mut comparison);
-    (comparison, findings)
+    Ok((comparison, findings))
 }
 
-fn compare_trees(
-    tiles: &[BuiltTile],
-    survey: &Survey,
-    ground: &(dyn Heights + Sync),
-    cover: &Cover,
-    comparison: &mut Comparison,
-) {
-    let (columns, rows) = survey.size();
-    let (mut looked, mut measured, mut built, mut off, mut blocks) = (0, 0, 0, 0.0, 0);
-    let mut heights = Vec::new();
-    for row in 0..rows / COVER_SQUARES {
-        for column in 0..columns / COVER_SQUARES {
-            let (mut here, mut real, mut ours, mut roofs) = (0, 0, 0, 0);
-            let mut leaves = Vec::new();
-            for dy in 0..COVER_SQUARES {
-                for dx in 0..COVER_SQUARES {
-                    let square = (column * COVER_SQUARES + dx, row * COVER_SQUARES + dy);
-                    let marks = cover.get(square);
-                    roofs += i64::from(marks & ROOF != 0);
-                    let Some(seen) = survey.at(square) else {
-                        continue;
-                    };
-                    if marks & NEAR_ROOF != 0 {
-                        continue;
-                    }
-                    here += 1;
-                    ours += i64::from(marks & CROWN != 0);
-                    if seen.soft >= 0.5 {
-                        let at = survey.middle_of(square);
-                        let over = ground.sample(at.1, at.0).map_or(0.0, |it| seen.top_m - it);
-                        if TREES_M.contains(&over) {
-                            real += 1;
-                            leaves.push(over);
-                        }
-                    }
-                }
+/// What was counted of the trees, in squares of the survey.
+#[derive(Debug, Default)]
+struct TreeCounts {
+    looked: i64,
+    measured: i64,
+    built: i64,
+    /// How far off the blocks are, together.
+    off: f64,
+    blocks: u32,
+    /// How high the trees of each block are, in metres.
+    heights: Vec<f32>,
+}
+
+impl TreeCounts {
+    /// Counts the blocks that begin in a part's own squares.
+    fn add(
+        &mut self,
+        (part, own): (&Survey, &Window),
+        ground: &(dyn Heights + Sync),
+        cover: &Cover,
+    ) {
+        let (columns, rows) = part.size();
+        // The first block that begins at a square or after it, and the first after an end.
+        let blocks = |from: i64, size: i64, all: i64| {
+            let after = |square: i64| (square + COVER_SQUARES - 1) / COVER_SQUARES;
+            after(from)..after(from + size).min(all / COVER_SQUARES)
+        };
+        for row in blocks(own.from.1, own.size.1, rows) {
+            for column in blocks(own.from.0, own.size.0, columns) {
+                self.add_block(part, ground, cover, (column, row));
             }
-            // Only the town: where a fiftieth of the block is under roofs.
-            if here == 0 || roofs * 50 < COVER_SQUARES * COVER_SQUARES {
-                continue;
-            }
-            looked += here;
-            measured += real;
-            built += ours;
-            off += (real - ours).abs() as f64 / here as f64;
-            blocks += 1;
-            // The highest leaf of a block is as often a wire or a bird.
-            heights.extend(at_share(&mut leaves, HIGH_AT));
         }
     }
-    let share = |of: i64| of as f64 / looked.max(1) as f64;
-    comparison.cover_measured = share(measured);
-    comparison.cover_built = share(built);
-    comparison.cover_off = off / f64::from(blocks.max(1));
-    comparison.trees_measured_m = at_share(&mut heights, 0.5).unwrap_or(0.0);
+
+    fn add_block(
+        &mut self,
+        survey: &Survey,
+        ground: &(dyn Heights + Sync),
+        cover: &Cover,
+        (column, row): (i64, i64),
+    ) {
+        let (mut here, mut real, mut ours, mut roofs) = (0, 0, 0, 0);
+        let mut leaves = Vec::new();
+        let block = Window {
+            from: (column * COVER_SQUARES, row * COVER_SQUARES),
+            size: (COVER_SQUARES, COVER_SQUARES),
+        };
+        for square in block.squares() {
+            let marks = cover.get(square);
+            roofs += i64::from(marks & ROOF != 0);
+            let Some(seen) = survey.at(square) else {
+                continue;
+            };
+            if marks & NEAR_ROOF != 0 {
+                continue;
+            }
+            here += 1;
+            ours += i64::from(marks & CROWN != 0);
+            if seen.soft >= 0.5 {
+                let at = survey.middle_of(square);
+                let over = ground.sample(at.1, at.0).map_or(0.0, |it| seen.top_m - it);
+                if TREES_M.contains(&over) {
+                    real += 1;
+                    leaves.push(over);
+                }
+            }
+        }
+        // Only the town: where a fiftieth of the block is under roofs.
+        if here == 0 || roofs * 50 < COVER_SQUARES * COVER_SQUARES {
+            return;
+        }
+        self.looked += here;
+        self.measured += real;
+        self.built += ours;
+        self.off += i64::abs(real - ours) as f64 / here as f64;
+        self.blocks += 1;
+        // The highest leaf of a block is as often a wire or a bird.
+        self.heights.extend(at_share(&mut leaves, HIGH_AT));
+    }
+
+    fn tell(mut self, comparison: &mut Comparison) {
+        let share = |of: i64| of as f64 / self.looked.max(1) as f64;
+        comparison.cover_measured = share(self.measured);
+        comparison.cover_built = share(self.built);
+        comparison.cover_off = self.off / f64::from(self.blocks.max(1));
+        comparison.trees_measured_m = at_share(&mut self.heights, 0.5).unwrap_or(0.0);
+    }
+}
+
+/// How high the highest tree of a middling block is in the tiles, in metres.
+fn built_trees_m(tiles: &[BuiltTile], survey: &Survey) -> f32 {
     let mut ours: HashMap<(i64, i64), f32> = HashMap::new();
     for tree in tiles.iter().flat_map(|tile| &tile.trees) {
         let at = survey.square_of((tree.point.longitude_deg, tree.point.latitude_deg));
@@ -251,52 +303,89 @@ fn compare_trees(
         *highest = highest.max(tree.height_m);
     }
     let mut ours: Vec<f32> = ours.into_values().collect();
-    comparison.trees_built_m = at_share(&mut ours, 0.5).unwrap_or(0.0);
+    at_share(&mut ours, 0.5).unwrap_or(0.0)
 }
 
-fn compare_ground(
-    survey: &Survey,
-    ground: &(dyn Heights + Sync),
-    cover: &Cover,
-    comparison: &mut Comparison,
-) {
-    let (columns, rows) = survey.size();
-    let square_m2 = SQUARE_M * SQUARE_M;
-    let (mut offs, mut shore, mut out) = (Vec::new(), 0_usize, 0_usize);
-    // One square in nine is enough to tell.
-    for square in (0..rows)
-        .step_by(GROUND_STEP)
-        .flat_map(|y| (0..columns).step_by(GROUND_STEP).map(move |x| (x, y)))
-    {
-        let at = survey.middle_of(square);
-        let (Some(seen), Some(here)) = (survey.at(square), ground.sample(at.1, at.0)) else {
-            continue;
-        };
-        let worth_m2 = square_m2 * (GROUND_STEP * GROUND_STEP) as f64;
-        if seen.is_water && seen.top_m < SHORE_M {
-            shore += 1;
-            comparison.sea_drawn_land_m2 += f64::from(u8::from(here > DRY_M)) * worth_m2;
-            continue;
-        }
-        let Some(measured) = seen.ground_m.filter(|_| !seen.is_water && !seen.is_bridge) else {
-            continue;
-        };
-        if measured < SHORE_M {
-            shore += 1;
-            let is_sea = measured > DRY_M && here <= SEA_AT_OR_BELOW_M;
-            comparison.land_drawn_sea_m2 += f64::from(u8::from(is_sea)) * worth_m2;
-        }
-        if cover.get(square) & NEAR_ROOF == 0 && here > SEA_AT_OR_BELOW_M {
-            let off_m = (here - measured).abs();
-            out += usize::from(off_m > TOP_OUT_M);
-            offs.push(off_m);
+/// What was counted of the ground, one square in nine: that is enough to tell.
+#[derive(Debug)]
+struct GroundCounts {
+    /// How much of it is off by each step of height: that of a whole city is too much to list.
+    offs: Vec<u64>,
+    out: u64,
+    shore: u64,
+    sea_drawn_land: u64,
+    land_drawn_sea: u64,
+}
+
+impl GroundCounts {
+    fn new() -> Self {
+        Self {
+            offs: vec![0; (OFF_MOST_M * OFF_STEPS) as usize + 1],
+            out: 0,
+            shore: 0,
+            sea_drawn_land: 0,
+            land_drawn_sea: 0,
         }
     }
-    let worth_m2 = square_m2 * (GROUND_STEP * GROUND_STEP) as f64;
-    comparison.ground_out = out as f64 / offs.len().max(1) as f64;
-    comparison.ground_off_m = at_share(&mut offs, 0.5).unwrap_or(0.0);
-    comparison.shore_out = (comparison.sea_drawn_land_m2 + comparison.land_drawn_sea_m2)
-        / (shore.max(1) as f64 * worth_m2);
+
+    /// Counts a part's own squares.
+    fn add(
+        &mut self,
+        (part, own): (&Survey, &Window),
+        ground: &(dyn Heights + Sync),
+        cover: &Cover,
+    ) {
+        let step = GROUND_STEP;
+        for (x, y) in own
+            .squares()
+            .filter(|(x, y)| x % step == 0 && y % step == 0)
+        {
+            let at = part.middle_of((x, y));
+            let Some(seen) = part.at((x, y)) else {
+                continue;
+            };
+            let Some(here) = ground.sample(at.1, at.0) else {
+                continue;
+            };
+            if seen.is_water && seen.top_m < SHORE_M {
+                self.shore += 1;
+                self.sea_drawn_land += u64::from(here > DRY_M);
+                continue;
+            }
+            let Some(measured) = seen.ground_m.filter(|_| !seen.is_water && !seen.is_bridge) else {
+                continue;
+            };
+            if measured < SHORE_M {
+                self.shore += 1;
+                let is_sea = measured > DRY_M && here <= SEA_AT_OR_BELOW_M;
+                self.land_drawn_sea += u64::from(is_sea);
+            }
+            if cover.get((x, y)) & NEAR_ROOF == 0 && here > SEA_AT_OR_BELOW_M {
+                let off_m = (here - measured).abs();
+                self.out += u64::from(off_m > TOP_OUT_M);
+                let step = (off_m.min(OFF_MOST_M) * OFF_STEPS) as usize;
+                if let Some(count) = self.offs.get_mut(step) {
+                    *count += 1;
+                }
+            }
+        }
+    }
+
+    fn tell(&self, comparison: &mut Comparison) {
+        let worth_m2 = SQUARE_M * SQUARE_M * (GROUND_STEP * GROUND_STEP) as f64;
+        comparison.sea_drawn_land_m2 = self.sea_drawn_land as f64 * worth_m2;
+        comparison.land_drawn_sea_m2 = self.land_drawn_sea as f64 * worth_m2;
+        let wrong = self.sea_drawn_land + self.land_drawn_sea;
+        comparison.shore_out = wrong as f64 / self.shore.max(1) as f64;
+        let all: u64 = self.offs.iter().sum();
+        comparison.ground_out = self.out as f64 / all.max(1) as f64;
+        let mut before = 0;
+        let middle = self.offs.iter().position(|count| {
+            before += count;
+            before * 2 > all
+        });
+        comparison.ground_off_m = middle.map_or(0.0, |step| step as f32 / OFF_STEPS);
+    }
 }
 
 fn compare_colours(tiles: &[BuiltTile], scene: &Mosaic, comparison: &mut Comparison) {
@@ -500,7 +589,9 @@ mod tests {
         });
         (tile.buildings, tile.trees) = (buildings, trees);
         let scene = Mosaic::new(Vec::new());
-        compare(&[tile], &survey(&stands), (&Flat, &Flat), &scene).0
+        compare(&[tile], &survey(&stands), (&Flat, &Flat), &scene)
+            .unwrap()
+            .0
     }
 
     #[test]

@@ -408,7 +408,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             let mut city = City::new(region.bounds, &ground, &scene);
             if let Some(survey) = &survey {
                 say("looking for trees in the survey");
-                let trees = treetops(survey, &ground, &|_| true);
+                let trees = treetops(survey, &ground, &|_| true)?;
                 say(&format!("{} trees measured", trees.len()));
                 let date = chosen.survey.as_ref().map_or("", |it| it.date.as_str());
                 city.measured_by((survey, date), trees, region.most_trees);
@@ -437,7 +437,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
                     sea: &sea_floor,
                 };
                 let (compared, _) =
-                    compare(&finest_tiles(&out)?, survey, (&elevation, &bed), &scene);
+                    compare(&finest_tiles(&out)?, survey, (&elevation, &bed), &scene)?;
                 compared.lines().iter().for_each(|line| say(line));
                 found.extend(limits::out(&compared));
             }
@@ -787,7 +787,7 @@ fn build_city(
     // Roads are read whole: a road's name goes on its longest stretch, which
     // can only be chosen with every stretch in hand.
     let segments = overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?;
-    city.add_forgotten(&segments);
+    city.add_forgotten(&segments)?;
     city.add_helipads();
     city.add_car_parks(&rows);
     say("reading sports grounds");
@@ -1107,7 +1107,7 @@ fn compare_tiles(options: &HashMap<String, String>) -> Result<(), String> {
         Scene::load_part(path, &region.bounds)
     })?;
     let tiles = finest_tiles(&out)?;
-    let (comparison, findings) = compare(&tiles, &survey, (&elevation, &bed), &scene);
+    let (comparison, findings) = compare(&tiles, &survey, (&elevation, &bed), &scene)?;
     comparison.lines().iter().for_each(|line| say(line));
     if let Some(area) = options.get("around") {
         let [west, south, east, north] = numbers(area, "around", 4)?[..] else {

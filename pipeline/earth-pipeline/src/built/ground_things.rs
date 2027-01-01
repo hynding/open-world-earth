@@ -281,7 +281,7 @@ impl City<'_> {
             let (sin, cos) = (f64::from(part) * std::f64::consts::FRAC_PI_4).sin_cos();
             let edge = (at.0 + sin * reach_m, at.1 + cos * reach_m);
             let place = self.metric.position(edge);
-            !self.car_parks.iter().any(|lot| inside(&lot.outline, place))
+            !self.is_on_a_ground(place)
         })
     }
 

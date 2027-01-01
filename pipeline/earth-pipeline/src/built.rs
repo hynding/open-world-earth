@@ -28,6 +28,7 @@ mod named;
 mod onto_piers;
 mod open_roofs;
 mod picnics;
+mod places;
 mod platforms;
 mod purposes;
 mod road_signs;
@@ -48,7 +49,7 @@ use crate::region::Planted;
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Heights;
-use crate::survey::Survey;
+use crate::survey::{Survey, Window};
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use measured::Found;
@@ -1068,6 +1069,9 @@ pub struct City<'a> {
     /// What a tree far higher than it is wide is, if the region says so.
     slender_trees: Option<ow_built::TreeSpecies>,
     buildings: Vec<Sited>,
+    /// The roads and the buildings by where they are.
+    last_near: barriers::LastNear,
+    whereabouts: places::Whereabouts,
     ways: Vec<Way>,
     piers: Vec<Vec<Position>>,
     /// Where each stretch of railway that is on a bridge begins and ends.
@@ -1151,6 +1155,8 @@ impl<'a> City<'a> {
             street_sizes: HashMap::new(),
             most_trees: 0,
             buildings: Vec::new(),
+            last_near: barriers::LastNear::default(),
+            whereabouts: places::Whereabouts::default(),
             ways: Vec::new(),
             piers: Vec::new(),
             rail_bridges: Vec::new(),
@@ -1386,32 +1392,18 @@ impl<'a> City<'a> {
 
     /// Puts up the plain buildings that were measured where the map has none, clear of the
     /// roads in the rows of the segments.
-    pub fn add_forgotten(&mut self, segments: &[Row]) {
-        let Some(survey) = self.survey else { return };
-        let mut cover = Cover::new(survey);
-        for sited in &self.buildings {
-            let corners = sited.building.footprint.iter();
-            let ring: Vec<Position> = corners
-                .map(|at| (at.longitude_deg, at.latitude_deg))
-                .collect();
-            cover.add_roof(survey, &ring);
-        }
-        for row in segments {
-            let class = text(row, "class").unwrap_or("");
-            if let Some(Shape::Lines(lines)) = shape(row)
-                && !matches!(class, "footway" | "path" | "steps" | "pedestrian")
-            {
-                for line in &lines {
-                    cover.add_road(survey, line, ROAD_HALF_M);
-                }
-            }
-        }
-        for patch in forgotten(survey, &cover, self.elevation, self.scene) {
-            let Some(ring) = outline(survey, &cover, self.elevation, &patch) else {
-                continue;
-            };
-            // Several smooth parts may be of one roof.
-            cover.add_roof(survey, &ring);
+    pub fn add_forgotten(&mut self, segments: &[Row]) -> Result<(), String> {
+        let Some(survey) = self.survey else {
+            return Ok(());
+        };
+        let mut found: Vec<Vec<Position>> = Vec::new();
+        survey.each_part(&mut |part, own| self.find_forgotten(part, own, segments, &mut found))?;
+        // In the same order however the survey is cut into parts.
+        found.sort_by(|a, b| {
+            let (a, b) = (centre(a), centre(b));
+            a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0))
+        });
+        for ring in found {
             let area = area_m2(&self.metric, &ring);
             if self.within(centre(&ring)) {
                 self.summary.buildings_added += 1;
@@ -1419,6 +1411,54 @@ impl<'a> City<'a> {
             }
         }
         self.summary.buildings = self.buildings.len() - self.summary.piers;
+        Ok(())
+    }
+
+    /// Finds them in the part of the survey that is in memory, on its `own` squares.
+    fn find_forgotten(
+        &self,
+        survey: &Survey,
+        own: &Window,
+        segments: &[Row],
+        found: &mut Vec<Vec<Position>>,
+    ) {
+        let mut cover = Cover::new(survey);
+        for sited in &self.buildings {
+            let corners = sited.building.footprint.iter();
+            let ring: Vec<Position> = corners
+                .map(|at| (at.longitude_deg, at.latitude_deg))
+                .collect();
+            if cover.reaches(survey, &ring) {
+                cover.add_roof(survey, &ring);
+            }
+        }
+        for ring in found.iter() {
+            if cover.reaches(survey, ring) {
+                cover.add_roof(survey, ring);
+            }
+        }
+        for row in segments {
+            let class = text(row, "class").unwrap_or("");
+            if let Some(Shape::Lines(lines)) = shape(row)
+                && !matches!(class, "footway" | "path" | "steps" | "pedestrian")
+            {
+                for line in &lines {
+                    if cover.reaches(survey, line) {
+                        cover.add_road(survey, line, ROAD_HALF_M);
+                    }
+                }
+            }
+        }
+        let patches = forgotten(survey, &cover, self.elevation, self.scene);
+        let is_own = |patch: &&Vec<(i64, i64)>| patch.first().is_some_and(|it| own.contains(*it));
+        for patch in patches.iter().filter(is_own) {
+            let Some(ring) = outline(survey, &cover, self.elevation, patch) else {
+                continue;
+            };
+            // Several smooth parts may be of one roof.
+            cover.add_roof(survey, &ring);
+            found.push(ring);
+        }
     }
 
     /// The building with an outline. `None` if the survey shows that nothing stands there.

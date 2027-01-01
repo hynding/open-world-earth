@@ -5,7 +5,7 @@
 //! was found belongs to it, and one beside none is the top of the next.
 
 use crate::sources::usgs::Heights;
-use crate::survey::{SQUARE_M, Survey};
+use crate::survey::{SQUARE_M, Survey, Window};
 use crate::wkb::Position;
 use std::collections::HashSet;
 
@@ -85,14 +85,31 @@ pub fn treetops(
     survey: &Survey,
     ground: &(dyn Heights + Sync),
     wanted: &dyn Fn((i64, i64)) -> bool,
+) -> Result<Vec<Treetop>, String> {
+    let mut trees = Vec::new();
+    survey.each_part(&mut |part, own| {
+        let found = treetops_of_part(part, ground, wanted).into_iter();
+        trees.extend(found.filter(|tree| own.contains(survey.square_of(tree.at))));
+    })?;
+    // In the same order however the survey is cut into parts.
+    trees.sort_by(|a, b| {
+        let (south, west) = (a.at.1.total_cmp(&b.at.1), a.at.0.total_cmp(&b.at.0));
+        south.then(west)
+    });
+    Ok(trees)
+}
+
+/// The trees in what is in memory of a survey.
+fn treetops_of_part(
+    survey: &Survey,
+    ground: &(dyn Heights + Sync),
+    wanted: &dyn Fn((i64, i64)) -> bool,
 ) -> Vec<Treetop> {
-    let (columns, rows) = survey.size();
-    let place = |(x, y): (i64, i64)| {
-        ((0..columns).contains(&x) && (0..rows).contains(&y)).then(|| (y * columns + x) as usize)
-    };
+    let held = survey.held();
+    let place = |square: (i64, i64)| held.place(square);
     // How high the leaves are in each square, in steps; 0 where there are none.
-    let mut leaves = vec![0_u16; (columns * rows) as usize];
-    for square in (0..rows).flat_map(|y| (0..columns).map(move |x| (x, y))) {
+    let mut leaves = vec![0_u16; held.count()];
+    for square in held.squares() {
         let Some(seen) = survey.at(square).filter(|seen| seen.soft >= SOFT_LEAST) else {
             continue;
         };
@@ -114,7 +131,7 @@ pub fn treetops(
     // Twigs make a crown rough, and every twig would be a tree: it is smoothed first.
     let mut smooth = vec![0_u16; leaves.len()];
     let mut order: Vec<(u16, i64, i64)> = Vec::new();
-    for (x, y) in (0..rows).flat_map(|y| (0..columns).map(move |x| (x, y))) {
+    for (x, y) in held.squares() {
         let own = leaf((x, y));
         if own == 0 {
             continue;
@@ -189,7 +206,7 @@ pub fn treetops(
         let tree = place(square).and_then(|it| belongs.get(it));
         tree.is_some_and(|tree| *tree != NONE)
     };
-    let palms = alone(&leaves, (columns, rows), &in_tree);
+    let palms = alone(&leaves, &held, &in_tree);
     trees.extend(palms.iter().map(|squares| {
         let highest = squares.iter().map(|it| leaf(*it)).max().unwrap_or(0);
         Growing {
@@ -231,17 +248,16 @@ fn give_up_small(trees: &[Growing], belongs: &mut [u32]) {
 /// `in_tree` says which squares are of wider trees.
 fn alone(
     leaves: &[u16],
-    (columns, rows): (i64, i64),
+    held: &Window,
     in_tree: &dyn Fn((i64, i64)) -> bool,
 ) -> Vec<Vec<(i64, i64)>> {
-    let leaf = |(x, y): (i64, i64)| {
-        let is_in = (0..columns).contains(&x) && (0..rows).contains(&y);
-        let leaf = is_in.then(|| leaves.get((y * columns + x) as usize));
-        leaf.flatten().copied().unwrap_or(0)
+    let leaf = |square: (i64, i64)| {
+        let leaf = held.place(square).and_then(|place| leaves.get(place));
+        leaf.copied().unwrap_or(0)
     };
     let mut seen: HashSet<(i64, i64)> = HashSet::new();
     let mut palms = Vec::new();
-    for first in (0..rows).flat_map(|y| (0..columns).map(move |x| (x, y))) {
+    for first in held.squares() {
         if f32::from(leaf(first)) * STEP_M < PALM_FROM_M || in_tree(first) || !seen.insert(first) {
             continue;
         }
@@ -293,7 +309,7 @@ mod tests {
             let one = crown((x, y), (30.0, 40.0), 12.0, 5.0);
             one.or(crown((x, y), (41.0, 40.0), 8.0, 4.5))
         });
-        let mut found = treetops(&survey, &Flat, &|_| true);
+        let mut found = treetops(&survey, &Flat, &|_| true).unwrap();
         found.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
         assert_eq!(found.len(), 2, "{found:?}");
         for (tree, (east, high, wide)) in found.iter().zip([(30.0, 12.0, 5.0), (41.0, 8.0, 4.5)]) {
@@ -312,7 +328,7 @@ mod tests {
             let palm = crown((x, y), (30.0, 40.0), 22.0, 1.9);
             palm.or(is_light.then_some((11.0, true)))
         };
-        let found = treetops(&survey(&stands), &Flat, &|_| true);
+        let found = treetops(&survey(&stands), &Flat, &|_| true).unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert!((found[0].height_m - 22.0).abs() < 1.5 && found[0].crown_m < 2.8);
     }
@@ -330,6 +346,6 @@ mod tests {
                 _ => None,
             }
         };
-        assert_eq!(treetops(&survey(&stands), &Flat, &|_| true), []);
+        assert_eq!(treetops(&survey(&stands), &Flat, &|_| true).unwrap(), []);
     }
 }

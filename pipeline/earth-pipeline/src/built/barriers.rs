@@ -12,6 +12,7 @@ use super::{
 use ow_built::{Barrier, BarrierKind, BuiltTile, Pole, PoleKind, RoadKind, RoadPoint};
 use ow_geo::TileId;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Barriers follow the ground in steps no longer than this, in metres.
 const STEP_M: f64 = 6.0;
@@ -192,6 +193,7 @@ fn clear_of_m(way: &Way) -> f64 {
 
 /// What may be in the way at a place, by the cell of the map it is in: a
 /// region has too many roads and buildings to go through them all each time.
+#[derive(Debug)]
 pub(super) struct Near {
     /// Stretches of road, as the number of the road and of the stretch.
     pub(super) roads: HashMap<Cell, Vec<(usize, usize)>>,
@@ -215,7 +217,41 @@ impl Near {
     }
 }
 
+impl Near {
+    /// The stretches of road and the buildings that may be in a box, each once and in order.
+    pub(super) fn within(&self, corners: [Position; 2]) -> (Vec<(usize, usize)>, Vec<usize>) {
+        let (mut roads, mut buildings) = (Vec::new(), Vec::new());
+        for cell in cells(&corners) {
+            roads.extend(self.roads.get(&cell).into_iter().flatten().copied());
+            buildings.extend(self.buildings.get(&cell).into_iter().flatten().copied());
+        }
+        roads.sort_unstable();
+        roads.dedup();
+        buildings.sort_unstable();
+        buildings.dedup();
+        (roads, buildings)
+    }
+}
+
+/// What is near, as it was when there were so many roads and so many buildings.
+pub(super) type LastNear = Mutex<Option<([usize; 2], Arc<Near>)>>;
+
 impl City<'_> {
+    /// What is near, looked up once for as long as no road and no building is added.
+    pub(super) fn near(&self) -> Arc<Near> {
+        let many = [self.ways.len(), self.buildings.len()];
+        let mut last = self
+            .last_near
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, near)) = last.as_ref().filter(|(then, _)| *then == many) {
+            return near.clone();
+        }
+        let near = Arc::new(self.what_is_near());
+        *last = Some((many, near.clone()));
+        near
+    }
+
     fn what_is_near(&self) -> Near {
         let mut near = Near {
             roads: HashMap::new(),
@@ -275,7 +311,7 @@ impl City<'_> {
                 _ => None,
             })
             .collect();
-        let near = self.what_is_near();
+        let near = self.near();
         for row in rows {
             let Some(kind) = barrier_kind(row) else {
                 continue;
