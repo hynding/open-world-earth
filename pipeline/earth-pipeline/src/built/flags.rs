@@ -70,6 +70,7 @@ impl City<'_> {
                 kind: FittingKind::FlagPole,
                 point: point(at),
                 base_m: self.standing_m(at),
+                heading_rad: None,
             });
             self.summary.standing += 1;
             self.summary.flagpoles += 1;

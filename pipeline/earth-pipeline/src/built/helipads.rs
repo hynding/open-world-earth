@@ -71,6 +71,7 @@ impl City<'_> {
                 kind: FittingKind::Helipad,
                 point: point(at),
                 base_m,
+                heading_rad: None,
             });
             self.summary.standing += 1;
         }

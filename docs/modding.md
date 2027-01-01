@@ -234,6 +234,62 @@ picture does, and have their front away from the wall:
   `urn-on-pillar`, `utensils`, `vacuum-cleaner`, `violin`, `wall-lamp`,
   `wall-plates`, `wallet`, `watch`, `water-pack`, `water-pistol`,
   `wicker-sofa`, `wine-glasses`, `wok`, `wood-stove`, `workbench`, `yogurts`
+- From the fourth library, by letter: `accordion`, `advert-totem`, `agave`,
+  `air-compressor`, `ant-hill`, `arched-bridge`, `arrow-board`,
+  `baby-mobile`, `bagel`, `balloon-stand`, `bandstand`, `banjo`,
+  `barrel-cactus`, `barrier-arm`, `basketball-hoop`, `beach-hut`,
+  `beach-shower`, `beach-tent`, `bee-hives`, `bench-vise`, `bike-locker`,
+  `bike-share`, `bird-feeder`, `bird-nest`, `birthday-cake`, `boat-oars`,
+  `bottle-message`, `branch-heap`, `brick-oven`, `bubble-tea`, `burrito`,
+  `butterfly-case`, `cabbages`, `cairn`, `calla-lilies`, `camera-mast`,
+  `campfire-ring`, `canoe`, `car-charger`, `cello`, `cement-bags`,
+  `chainsaw`, `changing-table`, `cheese-board`, `chest-freezer`,
+  `child-bike`, `clawfoot-tub`, `climbing-wall`, `clock-tower`,
+  `clothes-line`, `coconut-drink`, `column-drill`, `conch`,
+  `concrete-rings`, `corner-sofa`, `crab-pot`, `curry`, `daisies`,
+  `delineators`, `dentist-chair`, `dim-sum`, `dinosaur-skull`,
+  `diving-helmet`, `dj-decks`, `dock-box`, `dock-cleat`, `dog-house`,
+  `door-mat`, `dove-house`, `driftwood`, `duck-house`, `empanadas`,
+  `engine-hoist`, `falafel`, `fallen-log`, `field-stone`, `finger-post`,
+  `firewood`, `fish-crates`, `flamingos`, `flip-chart`, `flower-bed`,
+  `flower-cart`, `forklift`, `gaming-chair`, `garden-arch`,
+  `garden-pergola`, `garden-shed`, `garden-sofa`, `garden-urn`, `gas-lamp`,
+  `giant-chess`, `gingerbread-house`, `glass-floats`, `glazed-ham`, `gong`,
+  `grand-piano`, `greenhouse`, `guard-booth`, `hammock`, `harbor-buoy`,
+  `harp`, `hay-bale`, `hen-house`, `hero-statue`, `horse-statue`,
+  `hot-dog-cart`, `hot-tub`, `house-for-sale-sign`, `hydrangea`,
+  `inflatable-dinghy`, `jackhammer`, `kebab`, `kelp-heap`, `kettle-grill`,
+  `kitchen-island`, `lasagna`, `lavender`, `lawn-chair`, `lawn-sprinkler`,
+  `leaf-blower`, `life-ring`, `lifeguard-chair`, `lifeguard-hut`, `lobster`,
+  `loft-bed`, `log-bench`, `log-store`, `loudspeaker-tower`, `meteorite`,
+  `mini-digger`, `model-rocket`, `mossy-rock`, `music-stand`,
+  `nested-tables`, `net-heap`, `newspaper-kiosk`, `no-parking-sign`,
+  `obelisk`, `office-cubicle`, `old-cannon`, `outboard-motor`, `oysters`,
+  `paddleboard`, `paddling-pool`, `paella`, `pampas-grass`,
+  `park-map-stone`, `pastry-basket`, `patio-heater`, `patio-set`,
+  `peg-basket`, `phone-pod`, `pipe-stack`, `plaster-boards`,
+  `plate-compactor`, `play-tipi`, `play-tower`, `playpen`, `plaza-fountain`,
+  `poke-bowl`, `popcorn-cart`, `poppies`, `porch-swing`, `pressure-washer`,
+  `prickly-pear`, `pull-wagon`, `rabbit-hutch`, `rain-barrel`, `raised-bed`,
+  `ramen`, `range-hood`, `rattan-egg-chair`, `reading-nook`, `rebar-bundle`,
+  `reeds`, `rescue-can`, `ribs`, `road-roller`, `rock-group`, `roof-tiles`,
+  `room-divider`, `rose-bush`, `rowing-boat`, `sand-heap`, `sand-toys`,
+  `sand-turtle`, `sandpit`, `sarcophagus`, `scaffold`, `scarecrow`,
+  `scissor-lift`, `sea-shells`, `sea-star`, `shelter-seat`, `ship-anchor`,
+  `ship-bollard`, `ship-wheel`, `shipping-container`, `shoeshine-stand`,
+  `shore-power-post`, `shower-cabin`, `shrimp-cocktail`, `site-cabin`,
+  `site-dumper`, `site-fence`, `site-sign`, `skate-ramp`, `sleeping-tent`,
+  `small-catamaran`, `smoothie`, `space-suit`, `sphere-sculpture`,
+  `spin-bike`, `spring-rider`, `spring-rolls`, `stair-climber`,
+  `standing-desk`, `steel-beams`, `stone-chess-table`, `stone-fountain`,
+  `stone-lion`, `stone-seat`, `suit-of-armor`, `sundae`, `sundial`,
+  `sunflowers`, `table-saw`, `tall-cactus`, `tilted-parasol`,
+  `timber-stack`, `toadstools`, `toilet`, `topiary`, `toy-kitchen`,
+  `trail-signs`, `trampoline`, `tree-stump`, `trellis`, `tricycle`,
+  `trolley-jack`, `tulips`, `tumbleweed`, `turkey`, `tyre-stack`,
+  `vanity-unit`, `waffles`, `waste-skip`, `water-heater`, `water-lilies`,
+  `water-scooter`, `whale-bones`, `whale-sculpture`, `wheeled-bins`,
+  `windbreak`, `wine-fridge`, `wishing-well`
 
 The sizes are in `crates/core/ow-props/src/prop.rs` of open-world.
 
@@ -286,7 +342,9 @@ every 100 triangles it has, so a heavy one counts as up to 30.
 
 These models are there without a `model` of yours, as in
 `place hall hall 34.01072 -118.49796 135`. One of your own with the same name
-goes first. They are in the lists of "Build a place" in this order. The lantern
+goes first. They are in the lists of "Build a place" in
+this order, the first seven themes on its first page and the rest behind "More kinds of things".
+"Look for a thing by its name" there finds any of them. The lantern
 one carries is `hand-lantern` here.
 
 | Theme | Group | Models |
@@ -361,6 +419,36 @@ one carries is `hand-lantern` here.
 | | For the bathroom | `toothbrushes`, `toilet-rolls`, `shampoo`, `perfume`, `rubber-duck`, `blow-dryer`, `hairbrush`, `bath-scales`, `bath-set` |
 | | Screens and machines | `tablet`, `game-console`, `printer`, `desktop-computer`, `projector`, `drone`, `desk-lamp`, `mobile-phone`, `robot-cleaner` |
 | | Small treasures | `lava-lamp`, `snow-globe`, `music-box`, `mantel-clock`, `typewriter`, `model-ship`, `piggy-bank`, `hourglass`, `trophy` |
+| Beach, sea and harbor | On the beach | `lifeguard-chair`, `rescue-can`, `life-ring`, `beach-hut`, `beach-shower`, `beach-tent`, `windbreak`, `sand-toys`, `paddleboard` |
+| | Washed up by the sea | `driftwood`, `kelp-heap`, `sea-shells`, `conch`, `sea-star`, `bottle-message`, `whale-bones`, `glass-floats`, `sand-turtle` |
+| | Boats and paddles | `rowing-boat`, `inflatable-dinghy`, `canoe`, `small-catamaran`, `boat-oars`, `outboard-motor`, `water-scooter`, `ship-wheel`, `diving-helmet` |
+| | In a harbor | `ship-bollard`, `dock-cleat`, `harbor-buoy`, `crab-pot`, `ship-anchor`, `dock-box`, `shore-power-post`, `fish-crates`, `net-heap` |
+| Rocks, plants and animals' homes | Rocks and logs | `field-stone`, `rock-group`, `mossy-rock`, `cairn`, `fallen-log`, `tree-stump`, `branch-heap`, `firewood`, `hay-bale` |
+| | Wild plants | `agave`, `prickly-pear`, `barrel-cactus`, `tall-cactus`, `pampas-grass`, `reeds`, `water-lilies`, `toadstools`, `tumbleweed` |
+| | Flowers in a bed | `sunflowers`, `tulips`, `lavender`, `hydrangea`, `rose-bush`, `poppies`, `daisies`, `calla-lilies`, `cabbages` |
+| | Homes of animals | `bee-hives`, `bird-nest`, `dove-house`, `bird-feeder`, `dog-house`, `hen-house`, `rabbit-hutch`, `duck-house`, `ant-hill` |
+| Gardens and yards | To sit outside | `lawn-chair`, `patio-set`, `hammock`, `patio-heater`, `tilted-parasol`, `rattan-egg-chair`, `garden-sofa`, `log-bench`, `stone-seat` |
+| | Built in a garden | `garden-shed`, `greenhouse`, `garden-arch`, `garden-pergola`, `stone-fountain`, `wishing-well`, `sundial`, `trellis`, `log-store` |
+| | Before a house | `wheeled-bins`, `flamingos`, `porch-swing`, `house-for-sale-sign`, `garden-urn`, `stone-lion`, `topiary`, `scarecrow`, `door-mat` |
+| | For children outside | `basketball-hoop`, `trampoline`, `play-tower`, `paddling-pool`, `sandpit`, `tricycle`, `child-bike`, `pull-wagon`, `skate-ramp` |
+| | Water, washing and fire | `hot-tub`, `clothes-line`, `rain-barrel`, `kettle-grill`, `brick-oven`, `raised-bed`, `lawn-sprinkler`, `peg-basket`, `sleeping-tent` |
+| Building sites and workshops | Stacked on a building site | `pipe-stack`, `timber-stack`, `steel-beams`, `rebar-bundle`, `concrete-rings`, `cement-bags`, `plaster-boards`, `roof-tiles`, `sand-heap` |
+| | Standing on a building site | `scaffold`, `shipping-container`, `site-cabin`, `waste-skip`, `arrow-board`, `delineators`, `site-sign`, `site-fence` |
+| | Machines for building | `mini-digger`, `site-dumper`, `forklift`, `scissor-lift`, `road-roller`, `plate-compactor`, `jackhammer`, `air-compressor`, `column-drill` |
+| | In a workshop | `tyre-stack`, `engine-hoist`, `trolley-jack`, `pressure-washer`, `leaf-blower`, `chainsaw`, `bench-vise`, `table-saw`, `water-heater` |
+| Rooms, music and museums | For a bath and a kitchen | `clawfoot-tub`, `toilet`, `shower-cabin`, `vanity-unit`, `kitchen-island`, `range-hood`, `wine-fridge`, `chest-freezer` |
+| | For a child's room | `changing-table`, `playpen`, `toy-kitchen`, `play-tipi`, `loft-bed`, `baby-mobile`, `reading-nook` |
+| | To rest and to work | `gaming-chair`, `corner-sofa`, `nested-tables`, `room-divider`, `standing-desk`, `office-cubicle`, `flip-chart`, `phone-pod` |
+| | Instruments and sound | `grand-piano`, `cello`, `harp`, `accordion`, `banjo`, `dj-decks`, `loudspeaker-tower`, `music-stand`, `gong` |
+| | In a museum | `dinosaur-skull`, `suit-of-armor`, `sarcophagus`, `model-rocket`, `space-suit`, `meteorite`, `butterfly-case` |
+| | At the dentist and in a gym | `dentist-chair`, `climbing-wall`, `spin-bike`, `stair-climber` |
+| More to eat and drink | Feasts from the sea and the oven | `lobster`, `oysters`, `paella`, `shrimp-cocktail`, `turkey`, `glazed-ham`, `ribs`, `cheese-board`, `lasagna` |
+| | From kitchens of the world | `burrito`, `kebab`, `dim-sum`, `poke-bowl`, `falafel`, `curry`, `spring-rolls`, `ramen`, `empanadas` |
+| | Breakfast, sweets and drinks | `waffles`, `bagel`, `birthday-cake`, `gingerbread-house`, `sundae`, `smoothie`, `bubble-tea`, `coconut-drink`, `pastry-basket` |
+| Parks, squares and street life | In a park | `spring-rider`, `stone-chess-table`, `flower-bed`, `arched-bridge`, `trail-signs`, `campfire-ring`, `bandstand`, `shelter-seat`, `park-map-stone` |
+| | Carts and stalls | `hot-dog-cart`, `flower-cart`, `newspaper-kiosk`, `shoeshine-stand`, `balloon-stand`, `popcorn-cart`, `bike-share`, `car-charger` |
+| | Signs, gates and towers | `advert-totem`, `gas-lamp`, `barrier-arm`, `guard-booth`, `camera-mast`, `no-parking-sign`, `finger-post`, `bike-locker`, `lifeguard-hut` |
+| | On a square | `obelisk`, `horse-statue`, `hero-statue`, `plaza-fountain`, `old-cannon`, `clock-tower`, `whale-sculpture`, `sphere-sculpture`, `giant-chess` |
 
 ### What the map has
 
@@ -379,7 +467,20 @@ bench in hand, and that is the easy way to get them.
 streets: `bench`, `litter-bin`, `hydrant`, `letter-box`, `parking-meter`, `bus-shelter`,
 `stop-sign`, `give-way-sign`, `bus-stop`, `drinking-fountain`, `bicycle-stand`, `gas-pump`, `flagpole`,
 `bollard`, `vending-machine`, `information-board`, `picnic-table`, `cafe-table`, `flower-box`,
-`newspaper-boxes`, `utility-box`, `recycling-bins`, `street-clock` and `little-library`.
+`newspaper-boxes`, `utility-box`, `recycling-bins`, `street-clock`, `little-library`, `solar-bin`, `ticket-machine`, `phone-booth`, `bicycle-repair-post` and `dog-station`.
+
+Those in yards, in parks and on building sites are `garden-table`, `trampoline`, `play-tower`,
+`hot-tub`, `garden-shed`, `greenhouse`, `vegetable-bed`, `clothes-line`, `hammock`,
+`garden-parasol`, `garden-sofa`, `garden-oven`, `garden-grill`, `lawn-chair`, `dog-house`,
+`hen-house`, `rabbit-hutch`, `log-store`, `rain-barrel`, `sandpit`, `paddling-pool`, `pergola`,
+`garden-fountain`, `garden-swing`, `scarecrow`, `wheeled-bins`, `bird-table`,
+`plastic-flamingos`, `stone-urn`, `stone-lion`, `clipped-bush`, `for-sale-sign`, `sundial`,
+`child's-bicycle`, `basketball-hoop`, `agave-plant`, `prickly-pear`, `rose-bush`, `scaffold`,
+`builders'-cabin`, `rubble-container`, `small-digger`, `stack-of-pipes`, `stack-of-timber`,
+`heap-of-sand`, `bags-of-cement`, `cement-mixer`, `stack-of-bricks`, `portable-toilet`,
+`light-tower`, `building-site-sign`, `flower-bed`, `chess-table`, `signpost`, `park-map`,
+`round-seat`, `statue`, `horse-statue`, `sculpture`, `large-rock`, `group-of-rocks`,
+`fallen-log`, `advertising-screen` and `borrowed-bicycles`.
 
 | Line | What it puts down |
 | --- | --- |

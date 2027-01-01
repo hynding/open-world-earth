@@ -32,6 +32,7 @@ mod trains;
 mod trams;
 pub mod tunnels;
 pub mod waters;
+mod yard_things;
 pub mod yards;
 
 use crate::region::Planted;
@@ -1187,6 +1188,7 @@ impl<'a> City<'a> {
                     kind,
                     point: point(position),
                     base_m: self.standing_m(position),
+                    heading_rad: None,
                 });
                 self.summary.standing += 1;
             }
@@ -3282,6 +3284,7 @@ impl<'a> City<'a> {
             for (id, tile) in &mut tiles {
                 let from = wild.get(id).copied().unwrap_or_default();
                 avenues::keep_clear_of_posts(tile, from);
+                self.lay_yards(tile);
             }
         }
 

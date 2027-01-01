@@ -116,3 +116,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [0960](0960-the-page-listens-to-how-it-is-tilted.md) | The page listens to how it is tilted |
 | [0980](0980-roundabouts-and-slopes-are-worked-out.md) | Roundabouts and the slopes of roads are worked out from the shape of the streets |
 | [0990](0990-the-region-names-its-fire-stations.md) | The region file names the fire stations |
+| [1090](1090-yards-and-parks-are-furnished-when-tiles-are-made.md) | Yards and parks are furnished when tiles are made |

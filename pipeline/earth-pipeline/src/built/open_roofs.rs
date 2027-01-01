@@ -228,6 +228,7 @@ impl City<'_> {
                 kind: FittingKind::Pump,
                 point: point(at),
                 base_m: self.standing_m(at),
+                heading_rad: None,
             })
             .collect()
     }

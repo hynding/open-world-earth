@@ -1,10 +1,10 @@
-//! Picnic tables, which the source does not have: they are put in its parks, a few together,
-//! on level grass by the paths.
+//! Picnic tables and the other things of parks, which the source does not have: they are put in
+//! its parks, the tables a few together, on level grass by the paths.
 
 use super::{
     City, Position, Row, Shape, area_m2, chance, inside, point, seed_of, shape, text, to_stretch,
 };
-use ow_built::{FittingKind, RoadKind, Standing};
+use ow_built::{FittingKind, OutdoorKind, RoadKind, Standing};
 
 /// The classes of land that have some.
 const HAVE_TABLES: [&str; 2] = ["park", "recreation_ground"];
@@ -31,6 +31,29 @@ const FROM_WALLS_M: f64 = 4.0;
 const LEVEL_OVER_M: f64 = 2.0;
 const LEVEL_WITHIN_M: f32 = 0.15;
 
+/// What else there is in a park, in the order in which it is put there: the largest parks have
+/// all of it, and smaller ones begin at a place in the list that is their own.
+const IN_PARKS: [OutdoorKind; 14] = [
+    OutdoorKind::FlowerBed,
+    OutdoorKind::HeroStatue,
+    OutdoorKind::StoneChessTable,
+    OutdoorKind::TrailSigns,
+    OutdoorKind::ShelterSeat,
+    OutdoorKind::FieldStone,
+    OutdoorKind::FlowerBed,
+    OutdoorKind::ParkMapStone,
+    OutdoorKind::SphereSculpture,
+    OutdoorKind::FallenLog,
+    OutdoorKind::RockGroup,
+    OutdoorKind::StoneFountain,
+    OutdoorKind::HorseStatue,
+    OutdoorKind::FlowerBed,
+];
+/// How much of a park there is to each of these, in square metres, and how far each is from
+/// anything else that stands there at least, in metres.
+const TO_A_THING_M2: f64 = 1_800.0;
+const THINGS_APART_M: f64 = 6.0;
+
 /// A place in metres.
 type Plan = (f64, f64);
 
@@ -39,6 +62,13 @@ struct InTheWay {
     /// The ends of each stretch of road or path, half how wide it is, and whether it is a path.
     ways: Vec<(Plan, Plan, f64, bool)>,
     walls: Vec<Vec<Plan>>,
+}
+
+/// The least and the most of something of these places.
+fn bound(corners: &[Plan], of: fn(&Plan) -> f64) -> (f64, f64) {
+    let low = corners.iter().map(of).fold(f64::INFINITY, f64::min);
+    let high = corners.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
+    (low, high)
 }
 
 impl City<'_> {
@@ -53,17 +83,70 @@ impl City<'_> {
                 continue;
             };
             for park in areas.iter().filter_map(|rings| rings.first()) {
+                let first = self.standing.len();
                 for at in self.tables_in(park) {
                     self.standing.push(Standing {
                         kind: FittingKind::PicnicTable,
                         point: point(at),
                         base_m: self.standing_m(at),
+                        heading_rad: None,
                     });
                     self.summary.standing += 1;
                     self.summary.picnic_tables += 1;
                 }
+                self.add_park_things(park, first);
             }
         }
+    }
+
+    /// Puts the other things of a park there. Its tables are those that stand from `first` on.
+    fn add_park_things(&mut self, park: &[Position], first: usize) {
+        let Some(corner) = park.first().copied() else {
+            return;
+        };
+        let corners: Vec<Plan> = park.iter().map(|at| self.metric.metres(*at)).collect();
+        let (east, north) = (bound(&corners, |at| at.0), bound(&corners, |at| at.1));
+        let there = self.in_the_way((east, north));
+        let wanted = (area_m2(&self.metric, park).abs() / TO_A_THING_M2).ceil() as usize;
+        let seed = seed_of(corner).rotate_left(17);
+        let from = (chance(seed, 0) * IN_PARKS.len() as f64) as usize;
+        let kinds = IN_PARKS.iter().cycle().skip(from);
+        for (number, kind) in kinds.take(wanted.min(IN_PARKS.len())).enumerate() {
+            let place = (0..TRIES).find_map(|attempt| {
+                let draw = |salt: u64| chance(seed, (number as u64 * TRIES + attempt) * 4 + salt);
+                let at = (
+                    east.0 + (east.1 - east.0) * draw(1),
+                    north.0 + (north.1 - north.0) * draw(2),
+                );
+                let place = self.metric.position(at);
+                let is_apart = self.standing.iter().skip(first).all(|other| {
+                    let other = (other.point.longitude_deg, other.point.latitude_deg);
+                    self.metric.distance_m(other, place) > THINGS_APART_M
+                });
+                let has_room = is_apart && self.has_room_for_a_table(park, &there, at);
+                has_room.then(|| (place, self.looks_at_a_path(&there, at)))
+            });
+            if let Some((at, heading_rad)) = place {
+                self.standing.push(Standing {
+                    kind: FittingKind::Outdoor(*kind),
+                    point: point(at),
+                    base_m: self.standing_m(at),
+                    heading_rad: Some(heading_rad),
+                });
+                self.summary.standing += 1;
+            }
+        }
+    }
+
+    /// The compass direction from a place toward the nearest path or road, in radians.
+    fn looks_at_a_path(&self, there: &InTheWay, at: Plan) -> f64 {
+        let nearest = (there.ways.iter())
+            .map(|(a, b, ..)| (to_stretch(at, *a, *b), a, b))
+            .min_by(|a, b| a.0.0.total_cmp(&b.0.0));
+        nearest.map_or(0.0, |((_, share), a, b)| {
+            let foot = (a.0 + (b.0 - a.0) * share, a.1 + (b.1 - a.1) * share);
+            (foot.0 - at.0).atan2(foot.1 - at.1)
+        })
     }
 
     /// Where the tables of one park stand.
@@ -72,12 +155,7 @@ impl City<'_> {
             return Vec::new();
         };
         let corners: Vec<Plan> = park.iter().map(|at| self.metric.metres(*at)).collect();
-        let bound = |of: fn(&Plan) -> f64| {
-            let low = corners.iter().map(of).fold(f64::INFINITY, f64::min);
-            let high = corners.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
-            (low, high)
-        };
-        let (east, north) = (bound(|at| at.0), bound(|at| at.1));
+        let (east, north) = (bound(&corners, |at| at.0), bound(&corners, |at| at.1));
         let there = self.in_the_way((east, north));
         let groups = (area_m2(&self.metric, park).abs() / TO_A_GROUP_M2).ceil() as usize;
         let groups = groups.min(MOST_GROUPS);
@@ -220,10 +298,23 @@ mod tests {
             square("park", (0.0, 0.0), 120.0),
             square("golf_course", (150.0, 0.0), 60.0),
         ]);
-        let tables = &city.standing;
+        let is_table = |thing: &&Standing| thing.kind == FittingKind::PicnicTable;
+        let tables: Vec<&Standing> = city.standing.iter().filter(is_table).collect();
+        // The other things keep apart from those and from one another, and look at the path.
+        let others: Vec<&Standing> = city.standing.iter().filter(|t| !is_table(t)).collect();
+        assert!((5..=IN_PARKS.len()).contains(&others.len()), "{others:?}");
+        for thing in &others {
+            let here = (thing.point.longitude_deg, thing.point.latitude_deg);
+            for other in city.standing.iter().filter(|other| other != thing) {
+                let there = (other.point.longitude_deg, other.point.latitude_deg);
+                assert!(city.metric.distance_m(here, there) > THINGS_APART_M);
+            }
+            let north_m = city.metric.metres(here).1 - city.metric.metres(at(0.0, 0.0)).1;
+            let toward = thing.heading_rad.map(f64::cos).unwrap();
+            assert!(toward * north_m.signum() < -0.99, "{thing:?}");
+        }
         assert!((8..=24).contains(&tables.len()), "{tables:?}");
         for table in tables {
-            assert_eq!(table.kind, FittingKind::PicnicTable);
             let place = (table.point.longitude_deg, table.point.latitude_deg);
             let (middle, here) = (city.metric.metres(at(0.0, 0.0)), city.metric.metres(place));
             let (east_m, north_m) = (here.0 - middle.0, here.1 - middle.1);
