@@ -14,6 +14,8 @@ pub struct FolderFiles {
     folder: PathBuf,
     /// Where pictures and films go instead, if they do.
     pictures: Option<PathBuf>,
+    /// And where texts to read go, if they do.
+    texts: Option<PathBuf>,
     coming: Vec<TakenFile>,
 }
 
@@ -23,6 +25,7 @@ impl FolderFiles {
         Self {
             folder: folder.into(),
             pictures: None,
+            texts: None,
             coming: Vec::new(),
         }
     }
@@ -34,13 +37,21 @@ impl FolderFiles {
         self
     }
 
+    /// Has texts to read, such as how fast the game was, put into a folder of their own.
+    #[must_use]
+    pub fn with_texts(mut self, folder: impl Into<PathBuf>) -> Self {
+        self.texts = Some(folder.into());
+        self
+    }
+
     /// The folder a file of this name is put into.
     fn folder_for(&self, name: &str) -> &Path {
         let is_seen = [".avi", ".jpg", ".png"]
             .iter()
             .any(|ending| name.ends_with(ending));
-        match &self.pictures {
-            Some(pictures) if is_seen => pictures,
+        match (&self.pictures, &self.texts) {
+            (Some(pictures), _) if is_seen => pictures,
+            (_, Some(texts)) if name.ends_with(".txt") => texts,
             _ => &self.folder,
         }
     }
@@ -163,7 +174,10 @@ mod tests {
     fn films_go_to_the_pictures_and_challenges_do_not() {
         let folder = std::env::temp_dir().join(format!("earth-films-{}", std::process::id()));
         let (shared, seen) = (folder.join("shared"), folder.join("seen"));
-        let mut files = FolderFiles::new(&shared).with_pictures(&seen);
+        let mut files = FolderFiles::new(&shared)
+            .with_pictures(&seen)
+            .with_texts(folder.join("read"));
+        assert!(files.give("a.txt", b"fast").unwrap().ends_with("read"));
         assert!(files.give("film.avi", b"film").unwrap().ends_with("seen"));
         assert!(
             files

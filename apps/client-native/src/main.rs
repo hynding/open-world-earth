@@ -8,6 +8,8 @@
 //! drawn and no sound, as fast as it will go, to try a scripted run quickly.
 //! `--sound-file FILE.wav` saves what is heard, headless too.
 
+mod flight;
+mod measuring;
 mod options;
 mod script;
 mod servers;
@@ -24,11 +26,13 @@ use earth_composition::{
 use earth_geodata_pack::open_tiles;
 use earth_microphone_cpal::DeviceMicrophone;
 use earth_platform_native::{
-    FileStorage, FolderFiles, PacedHost, StderrTelemetry, SystemNarrator, TimedTelemetry, Timings,
-    ToneMicrophone, WorkerTasks, device_token, print_timings, probe, secret_number,
+    DeviceWatch, FileStorage, FolderFiles, PacedHost, StderrTelemetry, StopWatch, SystemNarrator,
+    TimedTelemetry, Timings, ToneMicrophone, WorkerTasks, device_token, print_timings, probe,
+    secret_number,
 };
 use earth_render_bevy::{BevyHostConfig, Capture, bevy_adapters};
 use earth_render_wgpu::{WgpuHostConfig, wgpu_adapters};
+use measuring::Measuring;
 use options::Options;
 use ow_null::{HeadlessHost, InlineTasks, NullAudio, NullPlatform, NullRender, NullUi};
 use ow_port_audio::AudioPort;
@@ -65,10 +69,10 @@ fn telemetry(
 ) -> Box<dyn TelemetryPort> {
     let log = Box::new(StderrTelemetry::new(Severity::Info));
     if !timed {
-        return log;
+        return Box::new(TimedTelemetry::when_watched(log));
     }
     let telemetry = TimedTelemetry::new(log);
-    measured.push((name, telemetry.timings()));
+    measured.extend(telemetry.timings().map(|timings| (name, timings)));
     Box::new(telemetry)
 }
 
@@ -252,10 +256,45 @@ fn main() -> ExitCode {
     let in_step = !keeps_time
         && (options.headless || options.thin_renderer || options.capture_path.is_some());
     let settings = options.settings_folder();
+    let timed = options.timings || options.is_measured();
+    // Whoever plays is told of it at the next start if the game stops by itself.
+    let stops = settings
+        .as_ref()
+        .filter(|_| options.is_played())
+        .and_then(|folder| watch_for_stops(folder));
     let device = PlatformCapabilities {
         browser: options.as_a_tab,
         ..probe()
     };
+    // One that is measured ends by the time that passed.
+    let frames = match options.ends_s() {
+        Some(_) => u64::MAX,
+        None => u64::from(options.frames),
+    };
+    let plan = measuring::Plan {
+        name: match &options.flight {
+            Some(flight) => flight.name.clone(),
+            None => "played".to_owned(),
+        },
+        machine: format!(
+            "{}, {} threads, {}",
+            device.adapter_name,
+            device.worker_threads,
+            if options.headless {
+                "nothing drawn"
+            } else {
+                "drawn"
+            }
+        ),
+        from_s: options
+            .flight
+            .as_ref()
+            .map_or(0.0, |flight| flight.measured_from_s),
+        ends_s: options.ends_s(),
+        speed_path: options.speed_path.clone(),
+        soak_path: options.soak_path.clone(),
+    };
+    let is_measured = options.is_measured() || options.soak_hours.is_some();
     let Front {
         host,
         render,
@@ -266,15 +305,9 @@ fn main() -> ExitCode {
         // By itself a headless client runs as fast as it will go. With
         // a server it keeps the server's time.
         let host: Box<dyn HostPort> = if keeps_time {
-            Box::new(
-                PacedHost::new(earth_composition::TICK_RATE_HZ)
-                    .with_max_frames(u64::from(options.frames)),
-            )
+            Box::new(PacedHost::new(earth_composition::TICK_RATE_HZ).with_max_frames(frames))
         } else {
-            Box::new(HeadlessHost::new(
-                u64::from(options.frames),
-                options.frame_seconds,
-            ))
+            Box::new(HeadlessHost::new(frames, options.frame_seconds))
         };
         Front {
             host,
@@ -350,7 +383,9 @@ fn main() -> ExitCode {
         platform
     } else {
         let scripted = ScriptedPlatform::new(platform, options.script);
-        Box::new(if options.headless && keeps_time {
+        // A flight takes as long on a slow machine as on a fast one.
+        let by_clock = (options.headless && keeps_time) || (options.flight.is_some() && !in_step);
+        Box::new(if by_clock {
             scripted.keeping_time(earth_composition::TICK_RATE_HZ)
         } else {
             scripted
@@ -393,7 +428,7 @@ fn main() -> ExitCode {
             server_tiles: tiles_at(&options.tiles, in_step),
             task: tasks(making, WorkerTasks::for_this_machine),
             server_task: Box::new(InlineTasks::new()),
-            telemetry: telemetry(options.timings, "the client's half", &mut measured),
+            telemetry: telemetry(timed, "the client's half", &mut measured),
             // The server is somewhere else.
             server_telemetry: telemetry(false, "", &mut measured),
             script: Box::new(ow_null::NullScript::new()),
@@ -424,8 +459,8 @@ fn main() -> ExitCode {
             server_tiles: tiles_at(&options.tiles, in_step),
             task: tasks(making, WorkerTasks::for_this_machine),
             server_task: tasks(making, ground_tasks),
-            telemetry: telemetry(options.timings, "the client's half", &mut measured),
-            server_telemetry: telemetry(options.timings, "the server's half", &mut measured),
+            telemetry: telemetry(timed, "the client's half", &mut measured),
+            server_telemetry: telemetry(timed, "the server's half", &mut measured),
             script: Box::new(earth_composition::Scripts::new()),
         };
         if let Some(address) = &options.host {
@@ -455,8 +490,15 @@ fn main() -> ExitCode {
         client.keep_pictures(Box::new(FileStorage::new(folder)));
     }
     if let Some(client) = simulation.client_mut() {
-        let files = FolderFiles::new(options.challenges).with_pictures(options.pictures);
+        let files = FolderFiles::new(options.challenges)
+            .with_pictures(options.pictures)
+            .with_texts(REPORTS_FOLDER);
         client.share_files(Box::new(files));
+        let device = DeviceWatch::new(stops.as_ref().map(|stops| stops.notes()));
+        client.watch_device(Box::new(device), earth_composition::BUILD);
+        if let (Some(folder), true) = (&settings, stops.is_some()) {
+            client.offer_report(Box::new(FileStorage::new(folder)));
+        }
     }
     if let (Some(tag), Some(client)) = (&options.language, simulation.client_mut()) {
         speak(client, tag);
@@ -518,15 +560,51 @@ fn main() -> ExitCode {
         Some((recorder, path)) => Box::new(Taped::new(session, recorder, path)),
         None => session,
     };
+    let session = if is_measured {
+        let halves = measured.iter().map(|(_, timings)| timings.clone());
+        Box::new(Measuring::new(session, halves.collect(), plan))
+    } else {
+        session
+    };
     let outcome = host.run(session);
-    for (name, timings) in &measured {
-        print_timings(timings, name);
+    if options.timings {
+        for (name, timings) in &measured {
+            print_timings(timings, name);
+        }
+    }
+    if let Some(stops) = &stops {
+        match &outcome {
+            Ok(()) => stops.finish(),
+            Err(problem) => stops.fail(&format!("the game could not go on: {problem}")),
+        }
     }
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             let _ = writeln!(std::io::stderr(), "{problem}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// Where how fast the game was, and why it stopped, go as files.
+const REPORTS_FOLDER: &str = "reports";
+
+/// Watches over the game from here on. It is played without that if it cannot be.
+fn watch_for_stops(folder: &str) -> Option<Arc<StopWatch>> {
+    match StopWatch::begin(folder, earth_composition::BUILD) {
+        Ok(stops) => {
+            let stops = Arc::new(stops);
+            // Without it, ending the game at a terminal is taken for a stop.
+            let _ = stops.allow_being_ended();
+            Some(stops)
+        }
+        Err(error) => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "a stop of the game would not be told of: {folder}: {error}"
+            );
+            None
         }
     }
 }

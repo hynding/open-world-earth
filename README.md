@@ -288,6 +288,15 @@ finished loading, shows no buildings where the city should be, or holds
 more tiles than the quality tier allows. `ci/gate.sh memory` checks in two
 minutes that busy streets still fit into a browser tab.
 
+```sh
+ci/speed.sh COMMIT # is this version slower than that one? 20 quiet minutes
+ci/soak.sh 4       # does anything grow in four hours of play?
+```
+
+Both go the fixed flights in `flights/` and draw nothing, so they need the
+tileset and no graphics card. In the game, F3 shows what each part of a frame
+takes and what memory is used.
+
 ## Working on both repositories
 
 The framework is pinned to one commit of open-world in `Cargo.toml`. To change

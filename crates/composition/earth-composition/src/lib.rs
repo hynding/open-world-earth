@@ -23,7 +23,7 @@ pub use friends::{
     DrawSecret, address_of, come_by, invite_friends, keep_secrets, set_invitation, way_in,
     with_invitation,
 };
-pub use options::{EarthOptions, PhysicsChoice, PlayStart};
+pub use options::{EarthOptions, PhysicsChoice, PlayStart, parse_view};
 pub use ow_null::InlineTasks;
 pub use ow_port_net::NetPort;
 pub use ow_port_storage::StoragePort;
