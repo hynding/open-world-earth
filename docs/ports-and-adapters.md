@@ -23,6 +23,7 @@ Every one has a null adapter in `ow-null` and checks in `ow-conformance`.
 | Map tiles (`GeodataPort`) | `ow-tile-store` over any storage, `earth-geodata-pack` (one file, read by ranges) | `--tiles` |
 | Models (`ModelPort`) | `earth-models-gltf` (glTF 2.0) | `ClientAdapters::ports` |
 | Pictures (`CodecPort`) | `earth-codec-image` (JPEG, PNG) | `ClientAdapters::ports` |
+| Files of other programs (`ImportPort`) | `earth-import-usd` (OpenUSD), `earth-import-maps` (CityGML, CityJSON, 3D Tiles), `earth-import-points` (LAS and LAZ) | the tools only, by the kind of file |
 | Scripts (`ScriptPort`) | `earth-script-rhai` (Rhai), `earth-script-wasm` (WebAssembly, by wasmi) | by what the script is written in (`Scripts`) |
 | Background jobs (`TaskPort`) | `earth-platform-native` (threads), `earth-platform-web` (spare time of the page, and web workers) | by the app |
 | Logs (`TelemetryPort`) | `earth-platform-native`, `earth-platform-web` (the console) | `--timings` adds times |
