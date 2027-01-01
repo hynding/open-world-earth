@@ -8,9 +8,9 @@ use bevy::mesh::Mesh;
 use ow_math::{DVec3, Transform};
 use ow_port_render::{
     CameraDesc, CopiedPicture, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc,
-    LightHandle, MaterialDesc, MaterialHandle, MeshData, MeshHandle, MeshPacker, MeshPacking,
-    PictureRequest, ReadyMesh, RenderCapabilities, RenderError, RenderPort, RenderStats, SeaDesc,
-    TextureData, TextureHandle, sharpness_of, validate_look,
+    LightHandle, MaterialDesc, MaterialHandle, MeshBones, MeshData, MeshHandle, MeshPacker,
+    MeshPacking, PictureRequest, ReadyMesh, RenderCapabilities, RenderError, RenderPort,
+    RenderStats, SeaDesc, TextureData, TextureHandle, check_bones, sharpness_of, validate_look,
 };
 
 /// A mesh as Bevy holds it, made ahead of the frame that adds it.
@@ -86,9 +86,28 @@ impl RenderPort for BevyRender {
         Ok(MeshHandle(handle))
     }
 
+    fn create_boned_mesh(
+        &mut self,
+        mesh: MeshData,
+        bones: MeshBones,
+    ) -> Result<MeshHandle, RenderError> {
+        mesh.validate()?;
+        bones.validate(&mesh)?;
+        let mut shared = self.shared.lock();
+        let handle = shared.ledger.allocate();
+        let triangles = mesh.triangle_count() as u64;
+        shared.ledger.meshes.insert(handle, triangles);
+        shared.ledger.boned.insert(handle, bones.count);
+        shared
+            .commands
+            .push(RenderCommand::CreateBonedMesh(handle, mesh, bones));
+        Ok(MeshHandle(handle))
+    }
+
     fn destroy_mesh(&mut self, mesh: MeshHandle) -> Result<(), RenderError> {
         let mut shared = self.shared.lock();
         require(shared.ledger.meshes.remove(&mesh.0).is_some(), mesh.0)?;
+        shared.ledger.boned.remove(&mesh.0);
         shared.commands.push(RenderCommand::DestroyMesh(mesh.0));
         Ok(())
     }
@@ -174,7 +193,8 @@ impl RenderPort for BevyRender {
             instance.material.0,
         )?;
         let handle = shared.ledger.allocate();
-        shared.ledger.instances.insert(handle);
+        let bones = shared.ledger.boned.get(&instance.mesh.0).copied();
+        shared.ledger.instances.insert(handle, bones);
         shared
             .commands
             .push(RenderCommand::SpawnInstance(handle, instance));
@@ -187,10 +207,27 @@ impl RenderPort for BevyRender {
         transform: Transform,
     ) -> Result<(), RenderError> {
         let mut shared = self.shared.lock();
-        require(shared.ledger.instances.contains(&instance.0), instance.0)?;
+        require(
+            shared.ledger.instances.contains_key(&instance.0),
+            instance.0,
+        )?;
         shared
             .commands
             .push(RenderCommand::SetInstanceTransform(instance.0, transform));
+        Ok(())
+    }
+
+    fn set_instance_bones(
+        &mut self,
+        instance: InstanceHandle,
+        bones: &[Transform],
+    ) -> Result<(), RenderError> {
+        let mut shared = self.shared.lock();
+        let count = shared.ledger.instances.get(&instance.0).copied();
+        check_bones(count.ok_or(RenderError::UnknownHandle(instance.0))?, bones)?;
+        shared
+            .commands
+            .push(RenderCommand::SetInstanceBones(instance.0, bones.to_vec()));
         Ok(())
     }
 
@@ -200,7 +237,10 @@ impl RenderPort for BevyRender {
         visible: bool,
     ) -> Result<(), RenderError> {
         let mut shared = self.shared.lock();
-        require(shared.ledger.instances.contains(&instance.0), instance.0)?;
+        require(
+            shared.ledger.instances.contains_key(&instance.0),
+            instance.0,
+        )?;
         shared
             .commands
             .push(RenderCommand::SetInstanceVisible(instance.0, visible));
@@ -209,7 +249,10 @@ impl RenderPort for BevyRender {
 
     fn despawn_instance(&mut self, instance: InstanceHandle) -> Result<(), RenderError> {
         let mut shared = self.shared.lock();
-        require(shared.ledger.instances.remove(&instance.0), instance.0)?;
+        require(
+            shared.ledger.instances.remove(&instance.0).is_some(),
+            instance.0,
+        )?;
         shared
             .commands
             .push(RenderCommand::DespawnInstance(instance.0));

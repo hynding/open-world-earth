@@ -4,6 +4,9 @@
 //! earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
 //!                      [--only terrain|built|atlas]
 //! earth-pipeline validate [--out DIR]
+//! earth-pipeline import FILE --out DIR [--around LAT,LON,METRES] [--at LAT,LON[,DEGREES]]
+//!                       [--name NAME] [--title WORDS] [--made-of MATERIAL] [--scale N]
+//!                       [--detail METRES] [--pictures PIXELS]
 //! ```
 
 use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
@@ -15,6 +18,7 @@ use earth_pipeline::built::waters::{self, Water};
 use earth_pipeline::built::yards::Yards;
 use earth_pipeline::built::{self, City, Summary};
 use earth_pipeline::fetch::{Download, fetch_all};
+use earth_pipeline::import;
 use earth_pipeline::manifest;
 use earth_pipeline::plan::{FINEST_LEVEL, FIRST_DETAILED_LEVEL, plan, tiles_of};
 use earth_pipeline::region::Region;
@@ -43,7 +47,13 @@ const USAGE: &str = "usage:
   earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
                        [--only terrain|built|atlas]
   earth-pipeline validate [--out DIR]
-  earth-pipeline pack [--out DIR] --pack FILE.owpk";
+  earth-pipeline pack [--out DIR] --pack FILE.owpk
+  earth-pipeline import FILE --out DIR [--around LAT,LON,METRES] [--at LAT,LON[,DEGREES]]
+                        [--name NAME] [--title WORDS] [--made-of MATERIAL] [--scale N]
+                        [--detail METRES] [--pictures PIXELS]
+  import makes a mod of a model or map of another program: glTF, VRM, OpenUSD,
+  CityGML, CityJSON, 3D Tiles, PMTiles and LAS. --around takes only a part of
+  a map. --at says where to put it, and how far its front is turned from north.";
 /// Where downloads are kept unless `--cache` says otherwise.
 const DEFAULT_CACHE: &str = "data/cache";
 /// Where tiles are written unless `--out` says otherwise.
@@ -875,6 +885,10 @@ fn check(out: &Path) -> Result<(), String> {
 
 fn run(arguments: &[String]) -> Result<(), String> {
     let (command, rest) = arguments.split_first().ok_or(USAGE)?;
+    if command == "import" {
+        let (file, rest) = rest.split_first().ok_or(USAGE)?;
+        return import_file(file, &options(rest)?);
+    }
     let options = options(rest)?;
     match command.as_str() {
         "build" => build(&options),
@@ -887,6 +901,79 @@ fn run(arguments: &[String]) -> Result<(), String> {
         ),
         _ => Err(USAGE.to_owned()),
     }
+}
+
+/// The numbers of an option, with commas between them.
+fn numbers(words: &str, name: &str, most: usize) -> Result<Vec<f64>, String> {
+    let numbers = words.split(',').map(|it| it.trim().parse::<f64>());
+    let numbers: Option<Vec<f64>> = numbers
+        .map(|it| it.ok().filter(|it| it.is_finite()))
+        .collect();
+    let numbers = numbers.filter(|it| it.len() <= most);
+    numbers.ok_or_else(|| format!("--{name} takes up to {most} numbers with commas between them"))
+}
+
+/// Makes a mod of a file of another program.
+fn import_file(file: &str, options: &HashMap<String, String>) -> Result<(), String> {
+    let known = [
+        "out", "around", "at", "name", "title", "made-of", "scale", "detail", "pictures",
+    ];
+    if let Some(other) = options.keys().find(|it| !known.contains(&it.as_str())) {
+        return Err(format!("there is no --{other} here\n{USAGE}"));
+    }
+    let one = |name: &str| -> Result<Option<f64>, String> {
+        let Some(words) = options.get(name) else {
+            return Ok(None);
+        };
+        Ok(numbers(words, name, 1)?.first().copied())
+    };
+    let words = |name: &str| options.get(name).cloned().unwrap_or_default();
+    let mut wish = import::Wish {
+        name: words("name"),
+        title: words("title"),
+        made_of: words("made-of"),
+        ..import::Wish::default()
+    };
+    if let Some(around) = options.get("around") {
+        let [latitude_deg, longitude_deg, within_m] = numbers(around, "around", 3)?[..] else {
+            return Err("--around takes a latitude, a longitude and metres".to_owned());
+        };
+        wish.around = Some([latitude_deg, longitude_deg, within_m]);
+    }
+    if let Some(at) = options.get("at") {
+        (wish.at, wish.facing_deg) = match numbers(at, "at", 3)?[..] {
+            [latitude_deg, longitude_deg] => (Some([latitude_deg, longitude_deg]), 0.0),
+            [latitude_deg, longitude_deg, facing] => (Some([latitude_deg, longitude_deg]), facing),
+            _ => return Err("--at takes a latitude and a longitude".to_owned()),
+        };
+    }
+    wish.scale = one("scale")?.unwrap_or(wish.scale);
+    wish.detail_m = one("detail")?.unwrap_or(wish.detail_m);
+    wish.picture_size = one("pictures")?.map_or(wish.picture_size, |it| it as u32);
+    let out = options
+        .get("out")
+        .ok_or("import needs --out, a folder for the mod")?;
+    let made = import::import(Path::new(file), &wish)?;
+    let folder = Path::new(out);
+    let text = folder.join(format!("{}.mod", made.name));
+    // What somebody has written is not written over.
+    let names = made.files.iter().map(|(name, _)| folder.join(name));
+    if let Some(there) = names.chain([text.clone()]).find(|it| it.exists()) {
+        return Err(format!("{} is there already", there.display()));
+    }
+    for (name, bytes) in &made.files {
+        write_file(&folder.join(name), bytes)?;
+    }
+    write_file(&text, made.text.as_bytes())?;
+    for note in &made.notes {
+        say(note);
+    }
+    say(&format!(
+        "made {}: play it with earth-client --mod {}",
+        text.display(),
+        text.display()
+    ));
+    Ok(())
 }
 
 /// Every file under `folder`, as its path from `folder` with forward

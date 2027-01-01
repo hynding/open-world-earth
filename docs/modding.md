@@ -19,6 +19,7 @@ good to begin from:
 | --- | --- |
 | [`skate-plaza`](../mods/skate-plaza.mod) | Models, places, something to use, and a script that remembers |
 | [`street-organ`](../mods/street-organ/street-organ.mod) | A model, a picture and sounds from files |
+| [`tin-robot`](../mods/tin-robot/tin-robot.mod) | Somebody to play as |
 | [`quiet-streets`](../mods/quiet-streets.mod) | Rules alone |
 | [`surveyor`](../mods/surveyor.mod) | An item with a script. It tells you where you stand, for your `place` lines |
 
@@ -439,7 +440,7 @@ sound kiosk hum.ogg 12
 
 | Line | What it says |
 | --- | --- |
-| `file NAME WORDS` | A file. The name is lower-case letters, digits, `-` and `_`, and ends in `.glb`, `.png`, `.jpg`, `.wav` or `.ogg`. Words are for a sound: what is to be heard, for players who cannot hear it |
+| `file NAME WORDS` | A file. The name is lower-case letters, digits, `-` and `_`, and ends in `.glb`, `.vrm`, `.png`, `.jpg`, `.ktx2`, `.wav` or `.ogg`. Words are for a sound: what is to be heard, for players who cannot hear it |
 | `mesh FILE X Y Z SCALE` | In a model: a model from a file, its origin there and so many times its size. `turn`, `tilt` and `lean` may follow, as after a piece |
 | `picture FILE X Y Z WIDTH HEIGHT` | In a model: a picture, its middle there, seen from the front. After it `turn`, `tilt` and `lean`, and `lit` for one that shines at night |
 | `solid SHAPE X Y Z WIDTH HEIGHT LENGTH` | In a model: a solid like a `piece`, and not seen, so without a colour |
@@ -458,8 +459,12 @@ write, with everything inside the one file. Its metres are the world's metres. A
 model made to glTF's rule looks along +Z and the front here is -Z, so most want
 `turn 180`. Base colour, metal and roughness, light given off, vertex colours,
 holes and glass are shown. Lights in a model shine at night while there is
-power. Normal maps, animation and skeletons are not shown, and meshes packed
-with Draco or meshopt are refused.
+power. Meshes may be packed with Draco or meshopt. Normal maps and animation
+are not shown, and a model with a skeleton stands in the pose it was made in.
+
+**Pictures** are PNG, JPEG or KTX2 with Basis Universal, alone or in a model.
+KTX2 takes a quarter of the memory or less where it is drawn, if it has all its
+smaller copies, no holes, and sides that are multiples of four.
 
 **Sounds** are WAV or Ogg Vorbis. Record them loud: how loud they are in the
 world follows from the metres.
@@ -477,6 +482,62 @@ What there is room for:
 
 Small is kind: a player gets the files as they join, at up to 480 KiB a second,
 and keeps them until the game is closed.
+
+### Somebody to play as
+
+```text
+file fox.vrm
+character red-fox fox.vrm
+```
+
+`character NAME FILE` brings a figure that players can choose under "Your look",
+on its third page. The file is a [VRM](https://vrm.dev/en/), version 0.x or 1.0,
+which programs such as VRoid Studio write and Blender can with an add-on. It
+walks, swims, climbs and drives like anybody, and it is drawn as tall as the
+player is, so it changes nothing but how they look. Who cannot show it sees them
+as they would be without.
+
+A figure may have 80,000 corners, 32 materials, 16 pictures and 24 MiB of
+pictures, and its file 4 MiB. Most are larger than that as they come, and
+`earth-pipeline import` makes them lighter (see below). A mod has at most 8.
+Faces do not move, hair and clothes do not swing, and the shading is that of the
+world. **Look at its maker's terms**, which `--check-mod` tells: the file goes to
+everybody who plays with you.
+
+[`mods/tin-robot/make.py`](../mods/tin-robot/make.py) writes one from nothing, which
+shows the least that such a file needs.
+
+### Files of other programs
+
+The pipeline makes a mod of a model or a map that was made for something else:
+
+```sh
+earth-pipeline import house.usdz --out my-mod --at 34.01080,-118.49810,135
+earth-pipeline import city.gml --out my-mod --around 52.5163,13.3777,150
+earth-pipeline import fox.vrm --out my-mod
+```
+
+| Format | Files | What comes of it |
+| --- | --- | --- |
+| glTF | `.glb` | The model |
+| VRM | `.vrm` | Somebody to play as, with lighter pictures. With `--at`, a statue |
+| OpenUSD | `.usd`, `.usda`, `.usdc`, `.usdz` | Its meshes and simple solids, with preview surfaces |
+| CityGML, CityJSON | `.gml`, `.xml`, `.json`, `.jsonl` | Buildings, bridges and street furniture in their finest outside form |
+| 3D Tiles | `tileset.json` in a folder | The finest tiles, or coarser ones with `--detail` |
+| PMTiles | `.pmtiles` | The buildings of a web map, with flat roofs |
+| Point clouds | `.las`, `.laz` | The buildings, if the points are sorted; else one surface |
+
+- `--around LATITUDE,LONGITUDE,METRES` takes a part. A mod has room for about 30
+  parts of 120 m, which is a few blocks of a town.
+- `--at LATITUDE,LONGITUDE,DEGREES` puts it elsewhere, its front turned that far
+  from north. It is needed where the file does not say where it is, or in a
+  coordinate system that is not known here. `--scale 0.3048` is for feet.
+- `--made-of MATERIAL` lets it break. `--name`, `--title` and `--pictures PIXELS`
+  do what they say, and `--detail METRES` says how fine points and tiles are to be.
+
+What is solid is worked out and written as `solid` lines, which you can change.
+The mod is an ordinary one: whoever plays with it needs nothing of this. See that
+you may pass on what you bring in; who made it is in the `by` and `about` lines.
 
 ### The script
 

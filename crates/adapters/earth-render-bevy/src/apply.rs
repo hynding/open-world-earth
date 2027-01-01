@@ -1,5 +1,6 @@
 //! Applying queued render calls to Bevy's entities and assets.
 
+use crate::bones::{Joints, tie};
 use crate::boxes::Boxes;
 use crate::capture::{Wanted, keep_frame};
 use crate::film::undeveloped;
@@ -23,6 +24,7 @@ use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerD
 use bevy::light::{
     CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightTexture, NotShadowCaster,
 };
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::mesh::{
     AttributeQuantization, Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues,
     VertexFormat,
@@ -108,6 +110,8 @@ pub(crate) struct Mirror {
     textures: HashMap<u64, Handle<Image>>,
     materials: HashMap<u64, Surface>,
     instances: HashMap<u64, (Entity, ow_math::Transform)>,
+    /// What the meshes and instances that bend have beside that.
+    joints: Joints,
     lights: HashMap<u64, (Entity, LightDesc)>,
     camera: Option<(Entity, CameraDesc)>,
     environment: Option<EnvironmentDesc>,
@@ -135,7 +139,7 @@ fn lights_alike(was: &SeaDesc, is: &SeaDesc) -> bool {
 }
 
 /// Narrows a world transform to Bevy's 32-bit transform, relative to the origin.
-fn place(transform: &ow_math::Transform, origin: DVec3) -> Transform {
+pub(crate) fn place(transform: &ow_math::Transform, origin: DVec3) -> Transform {
     let local = transform.relative_to(origin);
     let t = local.translation.as_vec3();
     let r = local.rotation;
@@ -533,7 +537,11 @@ pub(crate) fn apply_commands(
     mut leaves: ResMut<Assets<LeafMaterial>>,
     mut walls: ResMut<Assets<WallMaterial>>,
     mut laids: ResMut<Assets<LaidMaterial>>,
-    mut skies: ResMut<Assets<SkyMaterial>>,
+    // Bevy takes no more than sixteen of these, so two come as one.
+    (mut skies, mut at_rest): (
+        ResMut<Assets<SkyMaterial>>,
+        ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    ),
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut sharpness: ResMut<Sharpness>,
@@ -548,7 +556,14 @@ pub(crate) fn apply_commands(
                 mirror.hold(handle, build_mesh(data, packing), &mut meshes);
             }
             RenderCommand::AddMesh(handle, mesh) => mirror.hold(handle, *mesh, &mut meshes),
+            RenderCommand::CreateBonedMesh(handle, data, bones) => {
+                mirror.joints.meshes.insert(handle, bones.count);
+                // Its places stay as they are, for it is bent from there.
+                let packing = MeshPacking::of(&data, 0.0);
+                mirror.hold(handle, tie(build_mesh(data, packing), bones), &mut meshes);
+            }
             RenderCommand::DestroyMesh(handle) => {
+                mirror.joints.meshes.remove(&handle);
                 if let Some(mesh) = mirror.meshes.remove(&handle) {
                     mirror.boxes.remove(&mesh.id());
                     meshes.remove(&mesh);
@@ -679,6 +694,7 @@ pub(crate) fn apply_commands(
                     casts_shadows,
                     visible,
                 } = desc;
+                let boned = mesh.0;
                 let (Some(mesh), Some(material)) = (
                     mirror.meshes.get(&mesh.0),
                     mirror.materials.get(&material.0),
@@ -709,6 +725,13 @@ pub(crate) fn apply_commands(
                 }
                 let entity = entity.id();
                 mirror.instances.insert(handle, (entity, transform));
+                if let Some(count) = mirror.joints.meshes.get(&boned).copied() {
+                    let joints = &mut mirror.joints;
+                    joints.spawn(&mut commands, &mut at_rest, handle, entity, count);
+                }
+            }
+            RenderCommand::SetInstanceBones(handle, bones) => {
+                mirror.joints.bend(&mut commands, handle, &bones);
             }
             RenderCommand::SetInstanceTransform(handle, transform) => {
                 let origin = mirror.origin;
@@ -728,6 +751,8 @@ pub(crate) fn apply_commands(
                 }
             }
             RenderCommand::DespawnInstance(handle) => {
+                // Its joints go with it, for they are on it.
+                mirror.joints.instances.remove(&handle);
                 if let Some((entity, _)) = mirror.instances.remove(&handle) {
                     commands.entity(entity).despawn();
                 }

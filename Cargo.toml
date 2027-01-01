@@ -12,42 +12,44 @@ repository = "https://github.com/hynding/open-world-earth"
 [workspace.dependencies]
 # The framework, pinned to one commit of open-world. ci/use-local-core.sh
 # points these at a sibling checkout while both repositories change together.
-ow-math = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-render = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-conformance = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-net = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-models = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-tile-store = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-geodata = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-wire = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-geo = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-terrain = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-built = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-economy = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-ui = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-world = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-sky = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-null = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-assembly = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-destruction = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-runtime = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-physics = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-audio = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-scenario = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-mods = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-script = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-traffic = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-weather = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-rules = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-viewer = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-session = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-sound = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-voice = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
-ow-port-task = { git = "https://github.com/hynding/open-world", rev = "1317fbf776142e43991a472a8e6c2f857367e3d6" }
+ow-math = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-render = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-platform = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-conformance = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-net = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-import = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-mod-maker = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-models = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-codec = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-storage = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-telemetry = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-tile-store = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-geodata = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-wire = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-geo = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-terrain = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-built = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-economy = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-ui = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-world = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-sky = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-null = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-assembly = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-destruction = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-runtime = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-physics = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-audio = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-scenario = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-mods = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-script = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-traffic = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-weather = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-rules = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-viewer = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-session = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-sound = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-voice = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
+ow-port-task = { git = "https://github.com/hynding/open-world", rev = "4fdd4a8355a766334e7002c5946b6b31374f7b43" }
 
 # Adapters in this workspace.
 earth-render-bevy = { path = "crates/adapters/earth-render-bevy" }
@@ -56,6 +58,9 @@ earth-platform-web = { path = "crates/adapters/earth-platform-web" }
 earth-raster-tiff = { path = "crates/adapters/earth-raster-tiff" }
 earth-codec-image = { path = "crates/adapters/earth-codec-image" }
 earth-models-gltf = { path = "crates/adapters/earth-models-gltf" }
+earth-import-maps = { path = "crates/adapters/earth-import-maps" }
+earth-import-points = { path = "crates/adapters/earth-import-points" }
+earth-import-usd = { path = "crates/adapters/earth-import-usd" }
 earth-table-parquet = { path = "crates/adapters/earth-table-parquet" }
 earth-physics-rapier = { path = "crates/adapters/earth-physics-rapier" }
 earth-physics-avian = { path = "crates/adapters/earth-physics-avian" }
@@ -77,8 +82,20 @@ earth-composition = { path = "crates/composition/earth-composition" }
 bevy = { version = "=0.20.1", default-features = false }
 tiff = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# KTX2 pictures in Basis Universal, in Rust alone. Its tables are large, which
+# decision record 1150 weighs.
+basisu = "0.1.1"
 # Only the text of a file and its checks: no files, no network, no pictures.
-gltf = { version = "1.4.1", default-features = false, features = ["names", "KHR_materials_emissive_strength", "KHR_materials_unlit"] }
+gltf = { version = "1.4.1", default-features = false, features = ["names", "extensions", "extras", "KHR_materials_emissive_strength", "KHR_materials_unlit", "KHR_texture_transform"] }
+# Meshes packed by meshoptimizer and by Draco, each in Rust alone and with the
+# reading half only. Without "simd" the first has no unsafe code.
+meshopt-pure = { version = "1.3", default-features = false }
+draco-core = { version = "2.8", default-features = false, features = ["decoder", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
+# What the import tool reads other programs' files with. None is in the game.
+quick-xml = "0.43"
+flate2 = "1.1"
+openusd = "0.9"
+las = { version = "0.11.3", features = ["laz"] }
 parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
 bytes = "1"
 rapier3d = "0.36"

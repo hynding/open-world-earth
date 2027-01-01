@@ -133,6 +133,7 @@ fn probe_renderer(
         ray_tracing: features.contains(WgpuFeatures::EXPERIMENTAL_RAY_QUERY),
         mesh_shaders: features.contains(WgpuFeatures::EXPERIMENTAL_MESH_SHADER),
         compute_shaders: limits.max_compute_workgroups_per_dimension > 0,
+        bones: true,
         light_masks: clustered_decals_are_usable(&device, &adapter),
         block_pictures: if features.contains(WgpuFeatures::TEXTURE_COMPRESSION_BC) {
             Some(BlockFormat::Bc1)

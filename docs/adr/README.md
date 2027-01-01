@@ -120,3 +120,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [1050](1050-we-set-how-loud-a-sound-is.md) | We set how loud a sound is, not Kira |
 | [1051](1051-meshes-are-packed-here-as-bevy-packs-them.md) | Meshes are packed here, to the same numbers as Bevy packs them |
 | [1060](1060-ways-lead-onto-the-piers.md) | Ways lead onto the piers |
+| [1150](1150-basisu-turns-ktx2-into-blocks.md) | The basisu library reads KTX2 |
+| [1151](1151-packed-gltf-and-vrm-are-read.md) | Packed glTF files are unpacked first, and VRM is glTF with somebody in it |
+| [1152](1152-bevy-bends-meshes.md) | Bevy bends meshes, with joints that hang on nothing but their instance |
+| [1153](1153-adapters-for-files-of-other-programs.md) | Three crates read the files of other programs, for the tools only |

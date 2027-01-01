@@ -12,7 +12,10 @@ pub(crate) struct Ledger {
     pub(crate) meshes: BTreeMap<u64, u64>,
     pub(crate) textures: BTreeMap<u64, u64>,
     pub(crate) materials: BTreeSet<u64>,
-    pub(crate) instances: BTreeSet<u64>,
+    /// The instances, with how many bones each bends with, if its mesh has any.
+    pub(crate) instances: BTreeMap<u64, Option<usize>>,
+    /// How many bones the meshes have that bend.
+    pub(crate) boned: BTreeMap<u64, usize>,
     pub(crate) lights: BTreeSet<u64>,
 }
 

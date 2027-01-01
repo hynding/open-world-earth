@@ -20,10 +20,19 @@ fn one(bytes: &[u8], kind: DataType, normalized: bool) -> f32 {
             value as f32
         }
     };
+    let signed = |value: i16, most: f32| {
+        if normalized {
+            (f32::from(value) / most).max(-1.0)
+        } else {
+            f32::from(value)
+        }
+    };
     let value = match (kind, bytes) {
         (DataType::F32, [a, b, c, d]) => f32::from_le_bytes([*a, *b, *c, *d]),
         (DataType::U8, [a]) => whole(u32::from(*a), 255.0),
         (DataType::U16, [a, b]) => whole(u32::from(u16::from_le_bytes([*a, *b])), 65_535.0),
+        (DataType::I8, [a]) => signed(i16::from(i8::from_le_bytes([*a])), 127.0),
+        (DataType::I16, [a, b]) => signed(i16::from_le_bytes([*a, *b]), 32_767.0),
         _ => 0.0,
     };
     if value.is_finite() { value } else { 0.0 }
@@ -44,12 +53,14 @@ impl<'a> Numbers<'a> {
             .ok_or_else(|| malformed("it speaks of bytes that are not there"))
     }
 
-    /// The bytes of each of the values of an accessor, `size` of them each.
-    fn values(
+    /// The bytes of each of the values of an accessor, `size` of them each, or
+    /// of those alone whose places `which` lists in order, lowest first.
+    fn values<'b>(
         &self,
         accessor: &Accessor<'_>,
         size: usize,
-    ) -> Result<impl Iterator<Item = &'a [u8]> + use<'a>, ModelError> {
+        which: Option<&'b [u32]>,
+    ) -> Result<impl Iterator<Item = &'a [u8]> + use<'a, 'b>, ModelError> {
         let view = match accessor.view() {
             Some(view) if accessor.sparse().is_none() => view,
             _ => return Err(ModelError::Unsupported("sparse numbers".to_owned())),
@@ -67,14 +78,23 @@ impl<'a> Numbers<'a> {
             .ok_or_else(not_there)?;
         let bytes = self.view(&view)?;
         let bytes = bytes.get(accessor.offset()..end).ok_or_else(not_there)?;
-        // The last has only what is its own, and no gap after it.
-        Ok(bytes.chunks(stride).filter_map(move |one| one.get(..size)))
+        if (which.and_then(<[u32]>::last)).is_some_and(|last| *last as usize >= count) {
+            return Err(not_there());
+        }
+        let all = which.map_or(count, <[u32]>::len);
+        Ok((0..all).filter_map(move |number| {
+            let place = which.map_or(number, |it| it.get(number).map_or(0, |it| *it as usize));
+            // The last has only what is its own, and no gap after it.
+            bytes.get(place * stride..place * stride + size)
+        }))
     }
 
-    /// Values of `N` numbers each. What is no number is 0.
+    /// Values of `N` numbers each, of all or of those that `which` lists in
+    /// order. What is no number is 0.
     pub(crate) fn floats<const N: usize>(
         &self,
         accessor: &Accessor<'_>,
+        which: Option<&[u32]>,
     ) -> Result<Vec<[f32; N]>, ModelError> {
         let kind = accessor.data_type();
         let has = accessor.dimensions();
@@ -84,14 +104,14 @@ impl<'a> Numbers<'a> {
             Dimensions::Vec4 => 4,
             _ => 0,
         };
-        if long != N || !matches!(kind, DataType::F32 | DataType::U8 | DataType::U16) {
+        if long != N || kind == DataType::U32 {
             return Err(ModelError::Unsupported(format!(
                 "values of {has:?} written as {kind:?}"
             )));
         }
         let each = kind.size();
         let normalized = accessor.normalized();
-        let values = self.values(accessor, each * N)?;
+        let values = self.values(accessor, each * N, which)?;
         Ok(values
             .map(|bytes| {
                 let mut value = [0.0; N];
@@ -104,14 +124,43 @@ impl<'a> Numbers<'a> {
     }
 
     /// Colours, with an alpha of 1 where they have none.
-    pub(crate) fn colors(&self, accessor: &Accessor<'_>) -> Result<Vec<[f32; 4]>, ModelError> {
+    pub(crate) fn colors(
+        &self,
+        accessor: &Accessor<'_>,
+        which: Option<&[u32]>,
+    ) -> Result<Vec<[f32; 4]>, ModelError> {
         if accessor.dimensions() != Dimensions::Vec3 {
-            return self.floats::<4>(accessor);
+            return self.floats::<4>(accessor, which);
         }
-        let colors = self.floats::<3>(accessor)?.into_iter();
+        let colors = self.floats::<3>(accessor, which)?.into_iter();
         Ok(colors.map(|[r, g, b]| [r, g, b, 1.0]).collect())
     }
 
+    /// Matrices of four columns.
+    pub(crate) fn matrices(
+        &self,
+        accessor: &Accessor<'_>,
+        most: usize,
+    ) -> Result<Vec<[[f32; 4]; 4]>, ModelError> {
+        if accessor.dimensions() != Dimensions::Mat4 || accessor.data_type() != DataType::F32 {
+            return Err(malformed("the places of its bones are no matrices"));
+        }
+        if accessor.count() > most {
+            return Err(ModelError::TooLarge("too many bones".to_owned()));
+        }
+        let values = self.values(accessor, 64, None)?;
+        Ok(values
+            .map(|bytes| {
+                let mut matrix = [[0.0; 4]; 4];
+                for (slot, bytes) in matrix.iter_mut().flatten().zip(bytes.chunks(4)) {
+                    *slot = one(bytes, DataType::F32, false);
+                }
+                matrix
+            })
+            .collect())
+    }
+
+    /// The order of corners, as places in the lists of values.
     pub(crate) fn indices(&self, accessor: &Accessor<'_>) -> Result<Vec<u32>, ModelError> {
         let kind = accessor.data_type();
         if accessor.dimensions() != Dimensions::Scalar
@@ -119,7 +168,7 @@ impl<'a> Numbers<'a> {
         {
             return Err(malformed("the order of its corners is not whole numbers"));
         }
-        let values = self.values(accessor, kind.size())?;
+        let values = self.values(accessor, kind.size(), None)?;
         Ok(values
             .map(|bytes| match bytes {
                 [a] => u32::from(*a),
