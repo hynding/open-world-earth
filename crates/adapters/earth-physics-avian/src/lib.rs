@@ -2353,10 +2353,7 @@ mod tests {
         let report = ow_runtime::play::check::check_lifters(Box::new(AvianPhysics::new()))
             .unwrap()
             .unwrap();
-        assert!(
-            report.lifted_m > 5.0 && report.pushed_m > 5.0,
-            "{report:?}"
-        );
+        assert!(report.lifted_m > 5.0 && report.pushed_m > 5.0, "{report:?}");
     }
 
     #[test]
