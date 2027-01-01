@@ -7,7 +7,7 @@ use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::Geodetic;
 use ow_mods::{MOST_MODS, Mod};
 use ow_port_audio::Outlet;
-use ow_port_physics::PhysicsPort;
+use ow_port_physics::{PhysicsError, PhysicsPort};
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
 use ow_runtime::earth::{CameraPose, EarthViewerConfig, Newcomers, Tour};
@@ -172,12 +172,20 @@ pub enum PhysicsChoice {
     /// threads it starts are not to be had.
     #[cfg(not(target_arch = "wasm32"))]
     Avian,
+    /// Jolt, the third adapter. Not in the browser build, which would need
+    /// a C++ compiler for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    Jolt,
 }
 
 impl PhysicsChoice {
+    /// Every engine of this build, the default first.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) const ALL: [Self; 3] = [Self::Rapier, Self::Avian, Self::Jolt];
+
     /// The names the `physics` option takes.
     #[cfg(not(target_arch = "wasm32"))]
-    pub const NAMES: &'static str = "rapier, avian";
+    pub const NAMES: &'static str = "rapier, avian, jolt";
     /// The names the `physics` option takes.
     #[cfg(target_arch = "wasm32")]
     pub const NAMES: &'static str = "rapier";
@@ -188,6 +196,8 @@ impl PhysicsChoice {
             "rapier" => Some(Self::Rapier),
             #[cfg(not(target_arch = "wasm32"))]
             "avian" => Some(Self::Avian),
+            #[cfg(not(target_arch = "wasm32"))]
+            "jolt" => Some(Self::Jolt),
             _ => None,
         }
     }
@@ -198,16 +208,23 @@ impl PhysicsChoice {
             Self::Rapier => "rapier",
             #[cfg(not(target_arch = "wasm32"))]
             Self::Avian => "avian",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Jolt => "jolt",
         }
     }
 
     /// A new, empty world on this engine.
-    pub(crate) fn world(self) -> Box<dyn PhysicsPort> {
-        match self {
+    ///
+    /// # Errors
+    /// When the engine cannot be started.
+    pub(crate) fn world(self) -> Result<Box<dyn PhysicsPort>, PhysicsError> {
+        Ok(match self {
             Self::Rapier => Box::new(earth_physics_rapier::RapierPhysics::new()),
             #[cfg(not(target_arch = "wasm32"))]
             Self::Avian => Box::new(earth_physics_avian::AvianPhysics::new()),
-        }
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Jolt => Box::new(earth_physics_jolt::JoltPhysics::new()?),
+        })
     }
 }
 
@@ -265,7 +282,7 @@ impl Default for EarthOptions {
 impl EarthOptions {
     /// The names [`EarthOptions::set`] accepts, with what each takes.
     pub const HELP: &'static str = "\
-  physics rapier|avian                       which engine simulates bodies
+  physics rapier|avian|jolt                  which engine simulates bodies
                                              (rapier unless said)
   area SOUTH,WEST,NORTH,EAST                 the part of the map a server looks
                                              after, in degrees
