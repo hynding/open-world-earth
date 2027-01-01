@@ -731,12 +731,12 @@ mod tests {
         check_carpentry, check_caves, check_changes, check_charging, check_climb, check_collapse,
         check_collection, check_collide, check_company, check_concert, check_craft_lead,
         check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily, check_damage,
-        check_day, check_deck, check_detector, check_dig, check_dock, check_drive_lead,
-        check_drop_tower, check_equipment, check_escalator, check_far_rescue, check_fares,
-        check_felling, check_fence, check_fence_by_hand, check_fetch, check_film, check_fire,
-        check_fishing, check_fixtures, check_flats, check_flats_together, check_flowers,
-        check_followed_in, check_garage, check_garden_wall, check_gas, check_gear, check_golf,
-        check_groups, check_halls, check_handover, check_haul, check_haulout,
+        check_day, check_death, check_deck, check_detector, check_dig, check_dock,
+        check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_far_rescue,
+        check_fares, check_felling, check_fence, check_fence_by_hand, check_fetch, check_film,
+        check_fire, check_fishing, check_fixtures, check_flats, check_flats_together,
+        check_flowers, check_followed_in, check_garage, check_garden_wall, check_gas, check_gear,
+        check_golf, check_groups, check_halls, check_handover, check_haul, check_haulout,
         check_heavy_helicopter, check_helicopter, check_hitch, check_home, check_horse, check_hurt,
         check_hydrant, check_ice_cream, check_indoors, check_jet, check_jet_ski, check_jobs,
         check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
@@ -1040,6 +1040,15 @@ mod tests {
     fn the_badly_hurt_are_fetched_and_are_well_again() {
         let report = check_hurt(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.lay_s > 5.0 && report.bill_cents > 0, "{report:?}");
+    }
+
+    #[test]
+    fn whoever_dies_goes_on_as_somebody_else_or_begins_again() {
+        let report = check_death(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(
+            report.goes_on_m > 1.0 && report.pocket_cents > 0,
+            "{report:?}"
+        );
     }
 
     #[test]

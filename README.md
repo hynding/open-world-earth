@@ -80,7 +80,8 @@ town, a country or a sea anywhere on the globe and flies there. Enter steps
 into the world as a character where you look (inside the blue line, where it is
 built in full), and Z steps out again. B changes between satellite, street and
 terrain maps; comma and full stop change the hour, square brackets the month
-and C the weather; N turns north up and R looks straight down. H lists every
+and C the weather, and Y has all of that as a list; K puts a pin in and P draws
+the heights from pin to pin; N turns north up and R looks straight down. H lists every
 key.
 
 W, A, S and D fly as well; E and Q rise and sink; the arrow keys look around;

@@ -1,19 +1,26 @@
 //! Blobs kept by the browser itself, for saved games.
 
 use ow_port_storage::{
-    StorageCapabilities, StorageError, StoragePort, StorageRequestId, StorageResponse, is_safe_path,
+    StorageCapabilities, StorageError, StoragePort, StorageRequestId, StorageResponse,
+    StorageSpace, is_safe_path,
 };
 
 /// What goes in front of every name, so that nothing else the site keeps
 /// is touched.
 const NAME_PREFIX: &str = "open-world-earth.kept/";
 
+/// How many characters browsers keep for a site, and how many a byte takes.
+const MOST_CHARS: u64 = 5_000_000;
+const CHARS_A_BYTE: u64 = 2;
+
 /// Where the browser keeps text under names.
 trait TextStore: Send {
     /// The text under `name`, if there is any.
     fn get(&self, name: &str) -> Option<String>;
     /// Keeps `text` under `name`, or says why it was not kept.
-    fn set(&mut self, name: &str, text: &str) -> Result<(), String>;
+    fn set(&mut self, name: &str, text: &str) -> Result<(), StorageError>;
+    /// How many characters are kept for the site, by whatever part of it.
+    fn taken_chars(&self) -> u64;
 }
 
 /// The site's local storage.
@@ -26,8 +33,12 @@ impl TextStore for SiteStore {
         crate::browser::kept_text(name)
     }
 
-    fn set(&mut self, name: &str, text: &str) -> Result<(), String> {
+    fn set(&mut self, name: &str, text: &str) -> Result<(), StorageError> {
         crate::browser::keep_text(name, text)
+    }
+
+    fn taken_chars(&self) -> u64 {
+        crate::browser::kept_chars()
     }
 }
 
@@ -42,9 +53,19 @@ impl TextStore for SiteStore {
         self.0.get(name).cloned()
     }
 
-    fn set(&mut self, name: &str, text: &str) -> Result<(), String> {
+    fn set(&mut self, name: &str, text: &str) -> Result<(), StorageError> {
+        let was = self.0.get(name).map_or(0, String::len);
+        if self.taken_chars() + text.len() as u64 > MOST_CHARS + was as u64 {
+            return Err(StorageError::Full);
+        }
         self.0.insert(name.to_owned(), text.to_owned());
         Ok(())
+    }
+
+    fn taken_chars(&self) -> u64 {
+        let all = self.0.iter();
+        all.map(|(name, text)| (name.len() + text.len()) as u64)
+            .sum()
     }
 }
 
@@ -155,10 +176,7 @@ impl StoragePort for KeptStorage {
 
     fn write(&mut self, path: &str, bytes: Vec<u8>) -> StorageRequestId {
         self.answer(path, |texts, name| {
-            texts
-                .set(name, &to_hex(&bytes))
-                .map(|()| Vec::new())
-                .map_err(StorageError::Io)
+            texts.set(name, &to_hex(&bytes)).map(|()| Vec::new())
         })
     }
 
@@ -166,6 +184,14 @@ impl StoragePort for KeptStorage {
         if let Some(answer) = self.finished.iter_mut().find(|answer| answer.id == id) {
             answer.result = Err(StorageError::Cancelled);
         }
+    }
+
+    fn space(&mut self) -> Option<StorageSpace> {
+        let left = MOST_CHARS.saturating_sub(self.texts.taken_chars());
+        Some(StorageSpace {
+            left_bytes: left / CHARS_A_BYTE,
+            total_bytes: MOST_CHARS / CHARS_A_BYTE,
+        })
     }
 
     fn poll(&mut self) -> Vec<StorageResponse> {
@@ -182,6 +208,20 @@ mod tests {
         ow_conformance::check_storage(&mut KeptStorage::new())
             .into_result()
             .unwrap();
+    }
+
+    #[test]
+    fn a_site_that_is_full_says_so_and_tells_before() {
+        let mut kept = KeptStorage::new();
+        let all = kept.space().unwrap().left_bytes;
+        let large = usize::try_from(all).unwrap() * 3 / 4;
+        kept.write("a", vec![7; large]);
+        assert!(kept.space().unwrap().left_bytes < all / 3);
+        kept.write("b", vec![7; large]);
+        // What is there can still be written over.
+        kept.write("a", vec![8; large]);
+        let results: Vec<bool> = kept.poll().iter().map(|it| it.result.is_ok()).collect();
+        assert_eq!(results, [true, false, true]);
     }
 
     #[test]
