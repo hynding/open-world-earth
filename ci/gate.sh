@@ -1533,12 +1533,12 @@ said play-police 'play: a police car set out [0-9]* m from a player' \
 step "events: the police close the road ahead of a player who drives on"
 # Every car in traffic is a police car that sees far, and little is too fast, so the player is
 # seen on Wilshire Boulevard and drives on, until they pull up before a road block.
-play play-road-block "driving" --play street --weather clear --frame-seconds 0.1 --frames 312 \
+play play-road-block "driving" --play street --weather clear --frame-seconds 0.1 --frames 324 \
     --rule time.fixed_hour=15 --rule traffic.density=0.2 --rule law.patrol_share=1 \
     --rule law.patrol_sees_m=300 --rule law.too_fast_times=0.4 --rule law.too_fast_s=0.3 \
     --rule law.speeding_heat=9 --rule law.block_from=1 --rule law.block_after_s=1 \
     --rule law.block_ahead_m=60 \
-    --script '110:+w 110:+d 125:-d 132:-w 160:e 165:+w 272:-w 272:+space'
+    --script '110:+w 110:+d 125:-d 132:-w 160:e 165:+w 290:-w 290:+space'
 said play-road-block 'play: a police car on patrol saw a player driving too fast' \
     'play: the police closed the road [0-9]* m ahead of a player with [2-4] cars'
 
@@ -1610,8 +1610,9 @@ said play-march 'play: people march at '
 
 step "events: a road that falls in"
 play play-sinkhole "on foot" --play 34.032545,-118.497380,312 --weather clear \
-    --frame-seconds 0.1 --frames 100 --rule sinkhole.every_s=1 --rule sinkhole.sags_s=1 \
-    --rule time.fixed_hour=12 --rule traffic.parked_share=0
+    --frame-seconds 0.1 --frames 175 --rule sinkhole.every_s=1 --rule sinkhole.sags_s=1 \
+    --rule time.fixed_hour=12 --rule traffic.parked_share=0 \
+    --script '80:p 82:+e 97:-e 97:+w 155:-w'
 said play-sinkhole 'play: a road sags at ' 'play: a road falls in at '
 
 step "events: trouble in the streets"
@@ -1630,9 +1631,9 @@ play_unseen play-getaway --play 34.015850,-118.491300,138 --weather clear \
 said play-getaway 'play: a driver runs from the police at '
 
 step "events: bees that hang in a tree"
-play play-bees "on foot" --play 34.032540,-118.497230,318 --weather clear \
-    --frame-seconds 0.1 --frames 60 --rule bees.square_share=1 --rule bees.all_year=1 \
-    --rule time.fixed_hour=12
+play play-bees "on foot" --play 34.031206,-118.497727,153 --weather clear \
+    --frame-seconds 0.1 --frames 220 --rule bees.square_share=1 --rule bees.all_year=1 \
+    --rule time.fixed_hour=12 --script '55:p 57:+e 70:-e 70:+w 212:-w'
 said play-bees 'play: bees hang in a tree at '
 
 step "events: a walker who is missing, and an aeroplane in trouble"
@@ -1710,10 +1711,10 @@ said play-sweeper 'play: a street sweeper is on its round at '
 
 step "events: window cleaners"
 # On a working day two people hang before the wall of a tall building.
-play play-cleaners "on foot" --play 34.016010,-118.496980,226 --weather clear \
-    --frame-seconds 0.1 --frames 190 --rule time.fixed_hour=10 \
+play play-cleaners "on foot" --play 34.015620,-118.497050,146 --weather clear \
+    --frame-seconds 0.1 --frames 132 --rule time.fixed_hour=10 \
     --rule street.cleaners_days_a_week=7 --rule street.cleaners_share=1 \
-    --script '60:p 62:+e 102:+w 130:-e 172:-w'
+    --script '60:p 62:+e 102:-e 102:+w 128:-w'
 said play-cleaners 'play: window cleaners are at work at '
 
 step "events: a gym people walk into"
