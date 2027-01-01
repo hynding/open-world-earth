@@ -9,18 +9,15 @@ mod delayed;
 mod doors;
 mod fallback;
 mod friends;
-pub mod missions;
 pub mod mods;
 mod options;
-pub mod places;
-pub mod scenarios;
 mod scripts;
 mod together;
-pub mod transit;
 
 pub use delayed::DelayedNet;
 #[cfg(not(target_arch = "wasm32"))]
 pub use doors::{Doors, Encryption, between_servers, is_encrypted, open_doors};
+pub use earth_places::{missions, places, scenarios, transit};
 pub use fallback::{FallbackNet, OpenNet};
 pub use friends::{
     DrawSecret, address_of, come_by, invite_friends, keep_secrets, set_invitation, way_in,
@@ -100,6 +97,46 @@ pub struct ClientAdapters {
     /// What runs a scenario's script. An app that cannot run scripts
     /// hands over the null adapter, and scripted scenarios say so.
     pub script: Box<dyn ScriptPort>,
+}
+
+impl ClientAdapters {
+    /// The ports of both halves with these adapters in them. What every client app uses
+    /// alike, such as the decoders of pictures and models, is chosen here and nowhere else.
+    fn ports(self) -> (ClientPorts, ServerPorts) {
+        let client = ClientPorts {
+            render: self.render,
+            platform: self.platform,
+            ui: self.ui,
+            audio: self.audio,
+            microphone: self.microphone,
+            narrator: self.narrator,
+            echo: Box::new(SonoraEcho::new()),
+            voice_codec: Box::new(OpusVoice),
+            telemetry: self.telemetry,
+            geodata: self.tiles,
+            codec: Arc::new(ImageCodec),
+            models: Arc::new(GltfModels::new(Arc::new(ImageCodec))),
+            task: self.task,
+            ..ClientPorts::null()
+        };
+        let server = ServerPorts {
+            telemetry: self.server_telemetry,
+            script: self.script,
+            geodata: self.server_tiles,
+            task: self.server_task,
+            ..ServerPorts::null()
+        };
+        (client, server)
+    }
+}
+
+/// Adds the viewer of the Earth to a client, and the words of its places to the books the
+/// player reads by.
+fn show_earth(client: &mut Client, options: &EarthOptions) {
+    for (language, phrases) in earth_places::phrases::PHRASES {
+        client.add_phrases(language, phrases);
+    }
+    client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
 }
 
 /// Runs an errand that a page sent to one of its helpers. `None` when there is
@@ -249,25 +286,7 @@ fn earth_here(
     options: &EarthOptions,
     others: Option<Box<dyn NetPort>>,
 ) -> Simulation {
-    let mut client_ports = ClientPorts::null();
-    client_ports.render = adapters.render;
-    client_ports.platform = adapters.platform;
-    client_ports.ui = adapters.ui;
-    client_ports.audio = adapters.audio;
-    client_ports.microphone = adapters.microphone;
-    client_ports.narrator = adapters.narrator;
-    client_ports.echo = Box::new(SonoraEcho::new());
-    client_ports.voice_codec = Box::new(OpusVoice);
-    client_ports.telemetry = adapters.telemetry;
-    client_ports.geodata = adapters.tiles;
-    client_ports.codec = Arc::new(ImageCodec);
-    client_ports.models = Arc::new(GltfModels::new(Arc::new(ImageCodec)));
-    client_ports.task = adapters.task;
-    let mut server_ports = ServerPorts::null();
-    server_ports.telemetry = adapters.server_telemetry;
-    server_ports.script = adapters.script;
-    server_ports.geodata = adapters.server_tiles;
-    server_ports.task = adapters.server_task;
+    let (client_ports, mut server_ports) = adapters.ports();
     let mut simulation = if let Some(play) = options.play_config() {
         server_ports.physics = physics_of(options, server_ports.telemetry.as_mut());
         let is_shared = others.is_some();
@@ -292,7 +311,7 @@ fn earth_here(
         Simulation::from_outside(server_ports, client_ports, TICK_RATE_HZ, maker)
     };
     if let Some(client) = simulation.client_mut() {
-        client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
+        show_earth(client, options);
         if let Some(words) = options.opening_words() {
             client.tell(words);
         }
@@ -667,25 +686,12 @@ pub fn remote_earth(
     name: &str,
     token: u64,
 ) -> Simulation {
-    let mut client_ports = ClientPorts::null();
-    client_ports.render = adapters.render;
-    client_ports.platform = adapters.platform;
-    client_ports.ui = adapters.ui;
-    client_ports.audio = adapters.audio;
-    client_ports.microphone = adapters.microphone;
-    client_ports.narrator = adapters.narrator;
-    client_ports.echo = Box::new(SonoraEcho::new());
-    client_ports.voice_codec = Box::new(OpusVoice);
-    client_ports.telemetry = adapters.telemetry;
-    client_ports.geodata = adapters.tiles;
-    client_ports.codec = Arc::new(ImageCodec);
-    client_ports.models = Arc::new(GltfModels::new(Arc::new(ImageCodec)));
-    client_ports.task = adapters.task;
+    let (mut client_ports, _) = adapters.ports();
     client_ports.net = net;
     let mut simulation = Simulation::remote_client(client_ports);
     if let Some(client) = simulation.client_mut() {
         client.set_identity(name, token);
-        client.add_module(Box::new(EarthViewer::new(options.viewer_config())));
+        show_earth(client, options);
     }
     simulation
 }

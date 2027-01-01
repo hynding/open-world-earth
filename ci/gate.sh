@@ -609,12 +609,17 @@ play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00
 said play-skunk 'play: a skunk is about [0-9]* m from a player' \
     'play: a skunk sprayed a player'
 # Pelicans fly in a line over the bay and fall on fish beside the pier.
-play play-pelicans "swimming" --play 34.00750,-118.50000,230 --time 2024-07-15T20:00Z \
+play play-pelicans "swimming" --play 34.00875,-118.49925,105 --time 2024-07-15T20:00Z \
     --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
     --weather clear --frame-seconds 0.1 --frames 180
 said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
+# The picture is taken while one still lies there.
+play play-haulout-lies "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 215 \
+    --script '110:+w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
+    --rule rescue.enabled=0 --weather clear
+said play-haulout-lies 'play: sea lions on the sand [0-9]* m from a player'
 play play-haulout "on foot" --play 34.01132,-118.50023,225 --frame-seconds 0.1 --frames 400 \
     --script '110:+w 300:-w' --rule time.fixed_hour=8.3 --rule haulout.beach_share=1 --rule haulout.seal_share=0 \
     --rule rescue.enabled=0 --weather clear
@@ -688,6 +693,11 @@ play play-eclipse "on foot" --play 34.0106,-118.4966,150 --time 2024-04-08T18:12
     --script '100:p 104:+up 113:-up 131:h'
 said play-eclipse 'play: an eclipse over the players: The moon is passing before the sun'
 # A tree by the street burns, and a fire engine comes and puts it out.
+# The picture is taken as the engine arrives.
+play play-tree-alight "on foot" --play 34.01835,-118.49927,178 --frame-seconds 0.1 --frames 330 \
+    --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
+    --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
+said play-tree-alight 'play: a fire engine set out [0-9]* m from a fire'
 play play-tree-fire "on foot" --play 34.01835,-118.49927,295 --frame-seconds 0.1 --frames 640 \
     --scenario-file scenarios/what-if-tree-fire.scenario --rule fire.spread_scale=0.2 \
     --rule brigade.sets_out_after_s=1 --rule time.fixed_hour=14 --weather clear
@@ -1601,6 +1611,21 @@ play play-sinkhole "on foot" --play 34.032545,-118.497380,312 --weather clear \
     --rule time.fixed_hour=12 --rule traffic.parked_share=0
 said play-sinkhole 'play: a road sags at ' 'play: a road falls in at '
 
+step "events: trouble in the streets"
+# A storm brings a tree down, the lights of a junction fail, and somebody runs from the police.
+play play-fallen-tree "on foot" --play 34.032545,-118.497380,312 --weather storm \
+    --frame-seconds 0.1 --frames 120 --rule windfall.every_s=1 --rule windfall.gusts_from_m_s=0 \
+    --rule time.fixed_hour=12 --rule traffic.parked_share=0
+said play-fallen-tree 'play: the wind brings a tree down over a road at '
+play_unseen play-lights-fail --play 34.015850,-118.491300,138 --weather clear \
+    --frame-seconds 0.1 --frames 200 --rule signal_fault.every_s=1 \
+    --rule signal_fault.not_before_s=0 --rule time.fixed_hour=12
+said play-lights-fail 'play: the traffic lights of a junction fail at '
+play_unseen play-getaway --play 34.015850,-118.491300,138 --weather clear \
+    --frame-seconds 0.1 --frames 500 --rule getaway.every_s=1 --rule getaway.not_before_s=0 \
+    --rule getaway.runs_s=10 --rule time.fixed_hour=12
+said play-getaway 'play: a driver runs from the police at '
+
 step "events: bees that hang in a tree"
 play play-bees "on foot" --play 34.032540,-118.497230,318 --weather clear \
     --frame-seconds 0.1 --frames 60 --rule bees.square_share=1 --rule bees.all_year=1 \
@@ -1649,6 +1674,21 @@ play play-festival "on foot" --play 34.01620,-118.49668,315 --weather clear \
     --frame-seconds 0.1 --frames 130 --time 2025-02-23T03:30Z \
     --rule economy.starter_gear=0
 said play-festival 'play: the Lantern Festival is held under [1-9][0-9]* garlands at '
+
+step "events: a guess at the Harvest Festival"
+# The player steps up to the booth where pumpkins are weighed by eye and says a number.
+play_unseen play-guess --play 34.016417,-118.496921,44 --weather clear \
+    --frame-seconds 0.1 --frames 190 --time 2025-02-22T21:30Z \
+    --rule festival.every_day=4 --script '160:e 170:1'
+said play-guess 'play: at the Harvest Festival a guessing game is played at ' \
+    'play: a player guessed \(right\|wrong\) at a festival'
+
+step "events: houses that are being built"
+# Every house that can be is a timber frame, and people are at work in them.
+play_unseen play-building --play 34.038766,-118.489986,315 --weather clear \
+    --frame-seconds 0.1 --frames 150 --time 2027-01-05T19:00Z \
+    --rule rebuild.everywhere=4
+said play-building 'play: [1-9] are at work on a house (Framed) at '
 
 step "events: somebody leaves their house"
 # In the morning somebody comes out of the front door before the player, and down the path.
