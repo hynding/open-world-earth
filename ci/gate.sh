@@ -1601,6 +1601,21 @@ play play-sinkhole "on foot" --play 34.032545,-118.497380,312 --weather clear \
     --rule time.fixed_hour=12 --rule traffic.parked_share=0
 said play-sinkhole 'play: a road sags at ' 'play: a road falls in at '
 
+step "events: trouble in the streets"
+# A storm brings a tree down, the lights of a junction fail, and somebody runs from the police.
+play play-fallen-tree "on foot" --play 34.032545,-118.497380,312 --weather storm \
+    --frame-seconds 0.1 --frames 120 --rule windfall.every_s=1 --rule windfall.gusts_from_m_s=0 \
+    --rule time.fixed_hour=12 --rule traffic.parked_share=0
+said play-fallen-tree 'play: the wind brings a tree down over a road at '
+play_unseen play-lights-fail --play 34.015850,-118.491300,138 --weather clear \
+    --frame-seconds 0.1 --frames 200 --rule signal_fault.every_s=1 \
+    --rule signal_fault.not_before_s=0 --rule time.fixed_hour=12
+said play-lights-fail 'play: the traffic lights of a junction fail at '
+play_unseen play-getaway --play 34.015850,-118.491300,138 --weather clear \
+    --frame-seconds 0.1 --frames 500 --rule getaway.every_s=1 --rule getaway.not_before_s=0 \
+    --rule getaway.runs_s=10 --rule time.fixed_hour=12
+said play-getaway 'play: a driver runs from the police at '
+
 step "events: bees that hang in a tree"
 play play-bees "on foot" --play 34.032540,-118.497230,318 --weather clear \
     --frame-seconds 0.1 --frames 60 --rule bees.square_share=1 --rule bees.all_year=1 \

@@ -6002,6 +6002,7 @@ name = "ow-scenario"
 version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=3ce1af92dbdea20c7fbe5ebae17cd64bc322f0b9#3ce1af92dbdea20c7fbe5ebae17cd64bc322f0b9"
 dependencies = [
+ "ow-games",
  "ow-rules",
 ]
 
