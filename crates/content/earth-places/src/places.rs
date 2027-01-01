@@ -882,7 +882,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 18] = [
+const OUTINGS_DEG: [(&str, f64, f64); 23] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -909,6 +909,27 @@ const OUTINGS_DEG: [(&str, f64, f64); 18] = [
         "A fire station with its engine inside",
         34.019_190,
         -118.492_850,
+    ),
+    (
+        "Rhea, who needs eight after an earthquake",
+        34.047_080,
+        -118.525_570,
+    ),
+    (
+        "Juno, who has two teams clean the beach",
+        34.011_210,
+        -118.499_940,
+    ),
+    ("Bram, on a dark corner", 34.016_180, -118.498_880),
+    (
+        "Pilar, who seeks whoever waters the trees",
+        34.046_680,
+        -118.526_067,
+    ),
+    (
+        "Edith, who wants six pictures of home",
+        34.017_610,
+        -118.502_310,
     ),
     (
         "Nell, whose friend is hurt on the trail",

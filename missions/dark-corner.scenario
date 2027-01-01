@@ -1,0 +1,45 @@
+scenario dark-corner
+title A dark corner
+start 34.01610 -118.49898 45
+cast bram 34.01618 -118.49888 225 | Bram Okafor
+cast kip 34.01545 -118.49787 315 later | Kip
+cast lew 34.01562 -118.49922 45 later | Lew
+object generator standby-generator 34.01589 -118.49873 45 broken needs wrench | the generator
+hail You there! Do you have two hands and a loud voice?
+step talk bram | Talk to Bram.
+say The power is out. The clinic down the street runs on that
+say old generator, and it has just stopped.
+say And nobody minds the traffic. Take my wrench!
+answer I will see to both.
+do give wrench 1
+do event power-cut 300
+answer Not my corner.
+then leave
+stage corner
+step tasks | See to the corner.
+do come kip
+do come lew
+do raid kip generator
+do raid lew generator
+task repair generator | Mend the generator.
+task direct 34.016226 -118.498623 8 | Stand in the middle of the junction and direct the traffic.
+stage guard
+step defend generator 75 | Two men want its copper. Keep them from the generator.
+way dark ruined generator
+stage after
+step talk bram | Talk to Bram.
+say The lights are on in the clinic, and nobody was run over.
+say I know those two. What do I tell the police?
+answer The truth.
+do wrong kip
+do wrong lew
+do pay 4000
+then lit
+answer That they came to help.
+do thank kip
+do thank lew
+do pay 2000
+then helped
+end lit | The clinic sends you a card with forty names on it.
+end helped | In the morning Kip and Lew bring back a coil of copper. It was not even yours.
+end dark | The generator is gone for scrap. They carry the patients out by torchlight.

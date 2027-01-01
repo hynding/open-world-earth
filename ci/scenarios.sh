@@ -23,7 +23,7 @@ attempt() {
 # The automatic player drives badly in the thick of the traffic.
 ending() {
     "$server" --attempt "$1" --ending "$2" --tiles "$tiles" --rule traffic.density=0.3 \
-        --record "$out/$1-$2.owrp" > "$out/$1-$2.log" 2>&1 ||
+        "${@:3}" > "$out/$1-$2.log" 2>&1 ||
         { echo "$1 did not come to the ending $2"; tail -n 5 "$out/$1-$2.log"; return 1; }
     echo "  $1: $(tail -n 1 "$out/$1-$2.log")"
 }
@@ -39,7 +39,13 @@ running=()
 for file in missions/*.scenario; do
     # The endings of one mission one after another, the missions side by side.
     for name in $(sed -n 's/^end \([^ ]*\) .*/\1/p' "$file"); do
-        ending "$(basename "$file" .scenario)" "$name" || exit 1
+        mission="$(basename "$file" .scenario)"
+        keeps=(--record "$out/$mission-$name.owrp")
+        # One alone is too late for the emergency laid out for eight.
+        case "$mission-$name" in
+            after-the-shaking-stayed | after-the-shaking-done) keeps=(--players 8) ;;
+        esac
+        ending "$mission" "$name" "${keeps[@]}" || exit 1
     done &
     running+=("$!")
 done
