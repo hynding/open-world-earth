@@ -1,7 +1,8 @@
 //! Lists of what players are and did, the banned, the moderators, the challenges
-//! they share and the places they put up, kept in files from one run to the next.
+//! they share and the places they put up, what they told of
+//! each other and where nobody can be harmed, kept in files from one run to the next.
 
-use earth_composition::{BanList, ChallengeList, ModeratorList, PlaceList};
+use earth_composition::{BanList, ChallengeList, ModeratorList, PlaceList, ReportList, SafePlaces};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -62,6 +63,30 @@ impl KeptList for ChallengeList {
 
 impl KeptList for PlaceList {
     const WHAT: &'static str = "places";
+
+    fn read(text: &str) -> Result<Self, String> {
+        Self::parse(text).map_err(|error| error.to_string())
+    }
+
+    fn written(&self) -> String {
+        self.to_text()
+    }
+}
+
+impl KeptList for ReportList {
+    const WHAT: &'static str = "reports";
+
+    fn read(text: &str) -> Result<Self, String> {
+        Self::parse(text).map_err(|error| error.to_string())
+    }
+
+    fn written(&self) -> String {
+        self.to_text()
+    }
+}
+
+impl KeptList for SafePlaces {
+    const WHAT: &'static str = "safe places";
 
     fn read(text: &str) -> Result<Self, String> {
         Self::parse(text).map_err(|error| error.to_string())

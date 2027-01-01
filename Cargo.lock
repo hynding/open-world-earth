@@ -3069,6 +3069,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "earth-crowd"
+version = "0.1.0"
+dependencies = [
+ "earth-composition",
+ "earth-net-tungstenite",
+ "earth-net-udp",
+ "earth-platform-native",
+ "ow-geo",
+ "ow-math",
+ "ow-port-net",
+ "ow-port-platform",
+ "ow-port-storage",
+ "ow-runtime",
+ "ow-session",
+]
+
+[[package]]
 name = "earth-echo-sonora"
 version = "0.1.0"
 dependencies = [

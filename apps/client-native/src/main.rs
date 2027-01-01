@@ -408,6 +408,9 @@ fn main() -> ExitCode {
         if let Some(address) = &options.connect {
             come_by(&mut simulation, address, &way_in(address));
         }
+        if let Some(client) = simulation.client_mut() {
+            client.set_only_watches(options.watch);
+        }
         simulation
     } else {
         let adapters = ClientAdapters {

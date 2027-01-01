@@ -54,6 +54,8 @@ pub(crate) struct Options {
     pub(crate) autosave_s: f64,
     /// The address of a server to join, when playing with others.
     pub(crate) connect: Option<String>,
+    /// Whether the player only wants to watch others there.
+    pub(crate) watch: bool,
     /// The addresses of the servers to choose from, when the player is to
     /// choose one.
     pub(crate) servers: Option<Vec<String>>,
@@ -173,6 +175,10 @@ usage: earth-client [options]
   --load FILE                                carry on from a saved game: the
                                              place, the hour, what the player
                                              had and what was broken
+  --watch                                    with --connect or --servers, come
+                                             only to watch others play. Say
+                                             /watch for the next player and
+                                             /play to play yourself
   --connect ADDRESS                          play with others on a server, or
                                              with a friend by their link,
                                              such as ws://example.org:7777, or
@@ -254,6 +260,7 @@ and, each with -- in front:";
             carry_on: false,
             autosave_s: earth_composition::AUTOSAVE_EVERY_S,
             connect: None,
+            watch: false,
             servers: None,
             host: None,
             name: "Player".to_owned(),
@@ -346,6 +353,7 @@ and, each with -- in front:";
                         })?;
                 }
                 "--connect" => options.connect = Some(value()?.clone()),
+                "--watch" => options.watch = true,
                 "--host" => {
                     let text = value()?;
                     options.host = Some(match text.parse::<u16>() {
@@ -465,6 +473,9 @@ and, each with -- in front:";
         }
         if options.carry_on && options.earth.load.is_some() {
             return Err("--continue and --load each name a game to carry on from".to_owned());
+        }
+        if options.watch && !options.plays_elsewhere() {
+            return Err("--watch is for a server: give --connect or --servers too".to_owned());
         }
         if options.connect.is_some() && options.servers.is_some() {
             return Err("--connect and --servers each say what to join".to_owned());
@@ -603,6 +614,8 @@ mod tests {
         assert_eq!(options.token, Some(42));
         assert!(options.earth.play.is_some());
         assert!(parse(&["--connect", "a", "--save", "b"]).is_err());
+        assert!(parse(&["--connect", "a", "--watch"]).unwrap().watch);
+        assert!(parse(&["--watch"]).is_err());
         assert!(parse(&["--servers", "/no/such/file"]).is_err());
         let hosts = parse(&["--play", "beach", "--host", "7777"]).unwrap();
         assert_eq!(hosts.host.as_deref(), Some("0.0.0.0:7777"));

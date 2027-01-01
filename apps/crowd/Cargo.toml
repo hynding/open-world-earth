@@ -1,0 +1,24 @@
+[package]
+name = "earth-crowd"
+description = "Players without screens, to try a server with a large group."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+earth-composition.workspace = true
+earth-platform-native.workspace = true
+earth-net-tungstenite.workspace = true
+earth-net-udp.workspace = true
+ow-geo.workspace = true
+ow-math.workspace = true
+ow-port-net.workspace = true
+ow-port-platform.workspace = true
+ow-port-storage.workspace = true
+ow-runtime.workspace = true
+ow-session.workspace = true
+
+[lints]
+workspace = true

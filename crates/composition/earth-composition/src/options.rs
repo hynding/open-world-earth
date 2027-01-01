@@ -26,6 +26,8 @@ use std::path::Path;
 /// How a client starts: where it looks from, when, and how finely.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EarthOptions {
+    /// How many times a second a dedicated server advances the world.
+    pub tick_rate_hz: f64,
     /// Where the camera starts.
     pub view: CameraPose,
     /// The moment the sun and sky start at.
@@ -212,6 +214,7 @@ impl Default for EarthOptions {
     /// the region's imagery was taken, with time passing at its real rate.
     fn default() -> Self {
         Self {
+            tick_rate_hz: crate::TICK_RATE_HZ,
             view: place(DEFAULT_PLACE).or(PLACES.first()).map_or(
                 CameraPose::from_degrees(34.0, -118.5, 5_000.0, 0.0, -30.0),
                 |p| p.pose(),

@@ -20,6 +20,7 @@ standard library.
 | `apps/client-web/` | The browser client, drawn with WebGPU. |
 | `apps/server/` | The dedicated server, `earth-server`. |
 | `apps/mod-tool/` | `earth-mod`, which begins, checks and bundles mods and writes reference pages. |
+| `apps/crowd/` | Players without screens, `earth-crowd`, to try a server with many. |
 | `pipeline/earth-pipeline/` | Builds the tileset for a region from open data, and begins new regions. |
 | `mods/` | Mods that ship, and examples for the guide in `docs/modding.md`: rules, items, models, places and scripts that people add without changing the program. |
 | `regions/` | One file per region: its bounds, snapshot date and sources. |
@@ -232,6 +233,32 @@ near a friend who takes a mission on is on it as well, and is paid like them; th
 phone's page of jobs joins one from farther away. The same goes for orders from a
 shop, where what is paid is shared. E beside a friend hands them money or things.
 Whoever drives a friend away from the police is looked for too.
+
+### With strangers
+
+Y also leads to reporting a player, with a few reasons to choose from, and to
+watching a friend instead of playing. In the chat these are `/report NAME
+REASON`, `/watch NAME` and `/play`. `earth-client --connect ADDRESS --watch`, or
+`&watch` in a browser's address, comes only to watch.
+
+Whoever keeps order reads what was told with `/reports`, puts it away with
+`/settle NUMBER`, and makes a place where nobody can be harmed with `/safe
+METRES NAME`. At the server the same are `reports`, `settle NUMBER` and `safe
+LAT LON METRES NAME`; `--reports FILE` and `--safe-places FILE` keep both.
+Three rules go with them: `session.watching` (0 nobody is watched, 1 those of
+one's group, 2 anyone), `session.watchers` (how many may watch) and
+`session.safe_everywhere=1`.
+
+To see how many players a machine holds, have some without screens join:
+
+```sh
+cargo run --release -p earth-crowd -- --spread /tmp/w32 --players 32
+cargo run --release -p earth-server -- --listen 127.0.0.1:7777 --world /tmp/w32
+cargo run --release -p earth-crowd -- ws://127.0.0.1:7777 --players 32
+```
+
+Four cores hold 64 in one street. Of players who are far apart from each other they
+hold 32 with `earth-server --steps 30`.
 
 For the browser, build the client and serve it with the tiles beside it:
 
