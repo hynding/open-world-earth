@@ -1418,7 +1418,7 @@ echo "  $(grep -o 'a car at .* brought down.*hydrant.*' "$out/native-play-hydran
 
 step "damage: a car driven into a wall is the worse for it"
 play play-crash "driving" --play street --frame-seconds 0.1 --frames 500 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 200:+a 215:-a 400:-w'
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 200:+a 228:-a 400:-w'
 said play-crash 'play: a car at [0-9]* m/s struck the wall of a building, which held'
 said play-crash 'play: a car going [0-9]* m/s lost [0-9]* m/s in a crash and has [0-9]*% of its strength left'
 grep -o 'a car going .*' "$out/native-play-crash.log" | sed 's/^/  /'
