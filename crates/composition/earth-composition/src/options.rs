@@ -857,6 +857,7 @@ impl EarthOptions {
             } else {
                 Vec::new()
             },
+            climate: earth_places::climate::climate(),
             ..EarthViewerConfig::new(view, self.time)
         }
     }
@@ -909,12 +910,14 @@ impl EarthOptions {
     }
 }
 
-/// Puts the places of the Earth into the settings of a session: its bus
-/// lines, hospitals, stables and the like, and with `city` also what is left
+/// Puts what is known of the Earth into the settings of a session: its
+/// climate and lore, its bus lines, hospitals, stables and the like, and with `city` also what is left
 /// out with the buildings. Sessions and replays of them both get their places
 /// here, because a replay with other places drifts from what was recorded.
 pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
     use crate::{missions, places, transit};
+    config.climate = earth_places::climate::climate();
+    config.lore = earth_places::lore::lore();
     if city {
         config.wheels = places::big_wheels();
         config.landmarks = earth_landmarks::landmarks();

@@ -133,12 +133,7 @@ pub(crate) fn lock(shared: &Arc<Mutex<Shared>>) -> std::sync::MutexGuard<'_, Sha
 
 /// A message with its delivery byte in front, ready to send.
 fn frame(delivery: Delivery, bytes: &[u8]) -> Result<Vec<u8>, NetError> {
-    if bytes.len() > MAX_MESSAGE_BYTES {
-        return Err(NetError::MessageTooLarge {
-            bytes: bytes.len(),
-            limit: MAX_MESSAGE_BYTES,
-        });
-    }
+    NetError::check_size(bytes, MAX_MESSAGE_BYTES)?;
     let mut framed = Vec::with_capacity(bytes.len() + 1);
     framed.push(match delivery {
         Delivery::Unreliable => UNRELIABLE,
