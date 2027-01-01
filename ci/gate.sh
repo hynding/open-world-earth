@@ -2399,21 +2399,18 @@ east_port=$((west_port + 1))
 rm -f "$out"/servers-*.log "$out"/native-servers*.png "$west_console" "$east_console"
 # The first server's bodies are simulated by Avian and the second's by
 # Rapier: whoever crosses is handed from one library to the other.
-# Fewer cars are about than is usual, and none is chased, so that whoever rides and drives
-# over the edge gets there: what is tried here is the edge, not a way through traffic.
-thin_traffic="--rule traffic.density=0.3 --rule getaway.enabled=0 --rule windfall.enabled=0"
 # Each server reads its operator's lines from a pipe held open here.
 mkfifo "$west_console" "$east_console"
 target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$west_port" \
     --play street --name West --area "$west_area" --server-key 7 --physics avian \
-    --neighbour "East=ws://127.0.0.1:$east_port=$east_area" $thin_traffic \
+    --neighbour "East=ws://127.0.0.1:$east_port=$east_area" \
     < "$west_console" > "$out/servers-west.log" 2>&1 &
 started="$started $!"
 exec 7> "$west_console"
 target/debug/earth-server --tiles "$tiles" --listen "127.0.0.1:$east_port" \
     --play 34.0186015,-118.4989665,45 --name East --area "$east_area" --server-key 7 \
     --time "$east_time" \
-    --neighbour "West=ws://127.0.0.1:$west_port=$west_area" $thin_traffic \
+    --neighbour "West=ws://127.0.0.1:$west_port=$west_area" \
     < "$east_console" > "$out/servers-east.log" 2>&1 &
 started="$started $!"
 exec 8> "$east_console"
