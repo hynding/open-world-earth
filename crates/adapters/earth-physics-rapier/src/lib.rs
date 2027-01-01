@@ -746,9 +746,9 @@ mod tests {
         check_missions, check_nature, check_occasions, check_off_road, check_onlookers,
         check_orchard, check_paddleboard, check_parking, check_parts, check_pass, check_patrol,
         check_pet, check_pets, check_phone, check_pile, check_play, check_playground, check_pool,
-        check_poor_lines, check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll,
-        check_railway, check_rebuilding, check_refresh, check_refuel, check_rejoin, check_rescue,
-        check_rescuers, check_rewind, check_riders, check_rides_together, check_rip,
+        check_poor_lines, check_power_pole, check_pursuit, check_quake, check_quarters, check_race,
+        check_ragdoll, check_railway, check_rebuilding, check_refresh, check_refuel, check_rejoin,
+        check_rescue, check_rescuers, check_rewind, check_riders, check_rides_together, check_rip,
         check_roadside, check_rope_crew, check_rough_street, check_round, check_roundabout,
         check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
         check_shared, check_shove, check_shutters, check_skateboard, check_skunks, check_slide,
@@ -2052,6 +2052,12 @@ mod tests {
     #[test]
     fn a_car_brings_down_a_power_pole_on_rapier() {
         check_power_pole(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn one_quarter_is_without_power_and_the_next_is_not_on_rapier() {
+        let report = check_quarters(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.paid_cents > 0, "{report:?}");
     }
 
     #[test]
