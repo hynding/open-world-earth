@@ -149,3 +149,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1310](1310-fs4-says-how-much-room-a-disk-has.md) | `fs4` says how much room a disk has |
 | [1340](1340-the-town-is-as-a-laser-measured-it.md) | Buildings, roofs and trees are as a laser measured them in autumn 2023 |
 | [1341](1341-a-build-fails-when-too-much-is-guessed.md) | A build is compared with the real place, and fails when too much is guessed or out |
+| [1370](1370-car-parks-freeways-and-wild-land-are-furnished.md) | Car parks, gas stations, freeways and wild land are furnished, and scenes are set in parks |
