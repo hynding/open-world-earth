@@ -6,8 +6,8 @@ use bevy::mesh::Mesh;
 use ow_math::{DVec3, Transform};
 use ow_port_platform::{InputEvent, PlatformCapabilities, Rumble, Viewport};
 use ow_port_render::{
-    CameraDesc, CopiedPicture, EnvironmentDesc, InstanceDesc, LightDesc, MaterialDesc, MeshData,
-    RenderCapabilities, SeaDesc, TextureData,
+    CameraDesc, CopiedPicture, EnvironmentDesc, InstanceDesc, LightDesc, MaterialDesc, MeshBones,
+    MeshData, RenderCapabilities, SeaDesc, TextureData,
 };
 use ow_port_ui::{UiEvent, UiFrame};
 use std::path::PathBuf;
@@ -19,6 +19,8 @@ pub(crate) enum RenderCommand {
     CreateMesh(u64, MeshData, f32),
     /// One that was made ready ahead of time.
     AddMesh(u64, Box<Mesh>),
+    /// One that bends.
+    CreateBonedMesh(u64, MeshData, MeshBones),
     DestroyMesh(u64),
     CreateTexture(u64, TextureData),
     DestroyTexture(u64),
@@ -28,6 +30,7 @@ pub(crate) enum RenderCommand {
     DestroyMaterial(u64),
     SpawnInstance(u64, InstanceDesc),
     SetInstanceTransform(u64, Transform),
+    SetInstanceBones(u64, Vec<Transform>),
     SetInstanceVisible(u64, bool),
     DespawnInstance(u64),
     SpawnLight(u64, LightDesc),
@@ -78,7 +81,11 @@ impl SharedHandle {
         Self(Arc::new(Mutex::new(Shared {
             ledger: Ledger::default(),
             commands: Vec::new(),
-            render_capabilities: RenderCapabilities::headless("bevy (not started)"),
+            // Meshes bend on any graphics card, so that is known before one is found.
+            render_capabilities: RenderCapabilities {
+                bones: true,
+                ..RenderCapabilities::headless("bevy (not started)")
+            },
             platform_capabilities,
             input: Vec::new(),
             viewport,

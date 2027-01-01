@@ -164,3 +164,307 @@ fn no_spoiled_byte_brings_it_down() {
         }
     }
 }
+
+const PLAIN: &[u8] = include_bytes!("files/plain.glb");
+const PACKED: [(&str, &[u8]); 5] = [
+    ("quantized", include_bytes!("files/quantized.glb")),
+    ("meshopt", include_bytes!("files/meshopt-medium.glb")),
+    ("meshopt-high", include_bytes!("files/meshopt-high.glb")),
+    ("draco", include_bytes!("files/draco-edgebreaker.glb")),
+    (
+        "draco-sequential",
+        include_bytes!("files/draco-sequential.glb"),
+    ),
+];
+
+/// The corners of a model where they stand, with what is at each, put in an
+/// order that does not depend on how the file lists them.
+fn corners(model: &ModelData) -> Vec<[f32; 12]> {
+    let [node] = model.nodes.as_slice() else {
+        panic!("one node");
+    };
+    let at = node.local_transform;
+    let mesh = &node.primitives[0].mesh;
+    let mut all: Vec<[f32; 12]> = (mesh.indices.iter())
+        .map(|corner| {
+            let corner = *corner as usize;
+            let place = Vec3::from_array(mesh.positions[corner]) * at.scale.x;
+            let place = place + at.translation.as_vec3();
+            let ([a, b, c], [d, e, f], [g, h]) =
+                (place.to_array(), mesh.normals[corner], mesh.uvs[corner]);
+            let [i, j, k, l] = mesh.colors[corner];
+            [a, b, c, d, e, f, g, h, i, j, k, l]
+        })
+        .collect();
+    let round = |it: &[f32; 12]| [it[0], it[2]].map(|it| (it * 8.0).round() as i32);
+    all.sort_by_key(round);
+    all
+}
+
+#[test]
+fn packed_meshes_come_out_as_they_were() {
+    let plain = adapter().decode(PLAIN, ModelLimits::default()).unwrap();
+    let plain = corners(&plain);
+    for (name, file) in PACKED {
+        let model = adapter().decode(file, ModelLimits::default()).unwrap();
+        let corners = corners(&model);
+        assert_eq!(corners.len(), plain.len(), "{name}");
+        for (is, was) in corners.iter().zip(&plain) {
+            for (is, was) in is.iter().zip(was) {
+                assert!((is - was).abs() < 0.02, "{name}: {is} and {was}");
+            }
+        }
+        assert_eq!(model.materials[0].desc.roughness, 0.9);
+    }
+}
+
+#[test]
+fn a_file_cannot_unpack_to_more_than_is_allowed() {
+    for (name, file) in PACKED {
+        let tight = ModelLimits {
+            max_vertices: 20,
+            ..ModelLimits::default()
+        };
+        let refused = adapter().decode(file, tight);
+        assert!(refused.is_err(), "{name}");
+    }
+}
+
+/// Packed files with single bytes put wrong: a library that stopped the program
+/// over one would stop the whole game in a browser.
+#[test]
+fn spoiled_packed_files_do_not_bring_it_down() {
+    let limits = ModelLimits {
+        max_vertices: 2_000,
+        ..ModelLimits::default()
+    };
+    let most = std::env::var("SPOILED").ok().and_then(|it| it.parse().ok());
+    let most: u32 = most.unwrap_or(400);
+    let mut random = 0x2545_F491_u32;
+    let mut next = move || {
+        random ^= random << 13;
+        random ^= random >> 17;
+        random ^= random << 5;
+        random as usize
+    };
+    for (_, file) in PACKED {
+        for _ in 0..most {
+            let mut bad = file.to_vec();
+            for _ in 0..1 + next() % 3 {
+                let at = next() % bad.len();
+                bad[at] = next() as u8;
+            }
+            if let Ok(model) = adapter().decode(&bad, limits) {
+                for primitive in model.nodes.iter().flat_map(|node| &node.primitives) {
+                    primitive.mesh.validate().unwrap();
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_ktx2_picture_goes_to_the_codec() {
+    let file = include_bytes!("files/basisu.glb");
+    let model = adapter().decode(file, ModelLimits::default()).unwrap();
+    assert_eq!(model.materials[0].base_color_texture, Some(0));
+    // The first byte of every KTX2 file.
+    assert_eq!(model.textures[0].pixels[0], 0xab);
+}
+
+#[test]
+fn an_extension_it_cannot_do_without_is_named() {
+    let file = ow_conformance::glb(
+        r#"{"asset":{"version":"2.0"},"extensionsUsed":["EXT_new"],"extensionsRequired":["EXT_new"]}"#,
+        &[],
+    );
+    let refused = adapter().decode(&file, ModelLimits::default());
+    assert_eq!(
+        refused,
+        Err(ModelError::Unsupported("extension EXT_new".to_owned()))
+    );
+}
+
+/// Somebody of boxes, one for each bone, in one mesh that is tied to them.
+fn somebody(looks_along_minus_z: bool) -> ModelData {
+    use ow_port_models::{CharacterNotes, HumanBone, ModelCharacter};
+    let mut model = ModelData::default();
+    let mut piece = ModelPrimitive::default();
+    let mut tied = VertexBones::default();
+    let mut skin = ModelSkin::default();
+    let mut bones = Vec::new();
+    for (number, bone) in HumanBone::ALL.iter().enumerate() {
+        let at = [number as f32 * 0.1, 1.0, 0.0];
+        model.nodes.push(ModelNode {
+            name: format!("\"{}\"", bone.word()),
+            local_transform: Transform {
+                translation: DVec3::new(at[0].into(), at[1].into(), at[2].into()),
+                ..Transform::IDENTITY
+            },
+            ..ModelNode::default()
+        });
+        let mut from_mesh = STAYS;
+        from_mesh[3] = [-at[0], -at[1], -at[2], 1.0];
+        skin.bones.push(SkinBone {
+            node: number,
+            from_mesh,
+        });
+        let first = piece.mesh.positions.len() as u32;
+        for [x, y] in [[0.0, 0.0], [0.05, 0.0], [0.0, 0.05]] {
+            piece.mesh.positions.push([at[0] + x, at[1] + y, 0.0]);
+            piece.mesh.uvs.push([x, y]);
+            tied.bones.push([number as u16, 0, 0, 0]);
+            tied.shares.push([0.75, 0.25, 0.0, 0.0]);
+        }
+        piece.mesh.indices.extend([first, first + 1, first + 2]);
+        bones.push((*bone, number));
+    }
+    piece.bones = Some(tied);
+    piece.material = Some(0);
+    model.materials.push(ModelMaterial {
+        desc: MaterialDesc {
+            emissive: [4.0, 1.0, 0.0],
+            unlit: true,
+            alpha_cutoff: 0.25,
+            ..MaterialDesc::default()
+        },
+        base_color_texture: Some(0),
+        ..ModelMaterial::default()
+    });
+    model.textures.push(TextureData {
+        width: 2,
+        height: 2,
+        format: TextureFormat::Rgba8Srgb,
+        pixels: vec![7; 16],
+        repeat: true,
+    });
+    model.nodes.push(ModelNode {
+        name: "body".to_owned(),
+        primitives: vec![piece],
+        skin: Some(0),
+        ..ModelNode::default()
+    });
+    model.skins.push(skin);
+    model.character = Some(ModelCharacter {
+        bones,
+        looks_along_minus_z,
+        notes: CharacterNotes {
+            title: "Ana \"the\" Tester".to_owned(),
+            authors: vec!["Somebody".to_owned()],
+            licence: "CC0".to_owned(),
+            for_everybody: true,
+            may_be_passed_on: true,
+        },
+    });
+    model
+}
+
+fn write(model: &ModelData) -> Vec<u8> {
+    write_model(model, &|texture| {
+        Ok(Picture {
+            bytes: texture.pixels.clone(),
+            kind: "image/png",
+        })
+    })
+    .unwrap()
+}
+
+#[test]
+fn what_is_written_reads_back() {
+    for is_first_kind in [false, true] {
+        let model = somebody(is_first_kind);
+        let file = write(&model);
+        let back = adapter().decode(&file, ModelLimits::default()).unwrap();
+        // The order of corners and bones is kept, and the rest but for rounding.
+        assert_eq!(back.character, model.character);
+        assert_eq!(back.skins, model.skins);
+        assert_eq!(back.textures, model.textures);
+        assert_eq!(back.materials, model.materials);
+        assert_eq!(back.nodes.len(), model.nodes.len());
+        for (is, was) in back.nodes.iter().zip(&model.nodes) {
+            assert_eq!(is.name, was.name);
+            assert_eq!(is.local_transform, was.local_transform);
+        }
+        let (Some(is), Some(was)) = (back.nodes.last(), model.nodes.last()) else {
+            panic!("no nodes");
+        };
+        assert_eq!(is.skin, Some(0));
+        let (is, was) = (&is.primitives[0], &was.primitives[0]);
+        assert_eq!(is.mesh.positions, was.mesh.positions);
+        assert_eq!(is.mesh.indices, was.mesh.indices);
+        let (Some(is), Some(was)) = (&is.bones, &was.bones) else {
+            panic!("tied to nothing");
+        };
+        // A bone with no share is not named.
+        assert_eq!(is.bones, was.bones);
+        for (is, was) in is.shares.iter().flatten().zip(was.shares.iter().flatten()) {
+            assert!((is - was).abs() < 0.01);
+        }
+    }
+}
+
+#[test]
+fn somebody_without_a_head_is_refused() {
+    let file = write(&somebody(false));
+    let with = |from: &str, to: &str| {
+        let (text, numbers) = glb::split(&file).unwrap();
+        let text = String::from_utf8(text.to_vec()).unwrap();
+        assert!(text.contains(from), "{text}");
+        let file = glb::join(&text.replace(from, to), numbers).unwrap();
+        adapter().decode(&file, ModelLimits::default())
+    };
+    let spoiled = [
+        (r#""head":"#, r#""tail":"#, "no head"),
+        (r#""head":{"node":5}"#, r#""head":{"node":500}"#, "nowhere"),
+        (r#""joints":[0,"#, r#""joints":[99,"#, ""),
+    ];
+    for (from, to, says) in spoiled {
+        let refused = with(from, to).unwrap_err().to_string();
+        assert!(refused.contains(says), "{refused}");
+    }
+    let guarded = with(r#""everyone""#, r#""onlyAuthor""#).unwrap();
+    assert!(!guarded.character.unwrap().notes.for_everybody);
+}
+
+/// Pieces that share one list of corners each get their own.
+#[test]
+fn a_shared_list_of_corners_counts_once() {
+    let mut numbers = Vec::new();
+    for corner in 0..300_u16 {
+        for it in [f32::from(corner), 0.0, f32::from(corner % 7)] {
+            numbers.extend(it.to_le_bytes());
+        }
+    }
+    let order = numbers.len();
+    for corner in 0..300_u16 {
+        numbers.extend(corner.to_le_bytes());
+    }
+    let pieces: Vec<String> = (0..100)
+        .map(|it| format!(r#"{{"attributes":{{"POSITION":0}},"indices":{}}}"#, it + 1))
+        .collect();
+    let lists: Vec<String> = (0..100)
+        .map(|it| {
+            format!(
+                r#"{{"bufferView":1,"byteOffset":{},"componentType":5123,"count":3,"type":"SCALAR"}}"#,
+                it * 6
+            )
+        })
+        .collect();
+    let text = format!(
+        r#"{{"asset":{{"version":"2.0"}},"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],
+"meshes":[{{"primitives":[{}]}}],"accessors":[{{"bufferView":0,"componentType":5126,"count":300,
+"type":"VEC3","min":[0,0,0],"max":[299,0,6]}},{}],"bufferViews":[{{"buffer":0,"byteLength":{order}}},
+{{"buffer":0,"byteOffset":{order},"byteLength":600}}],"buffers":[{{"byteLength":{}}}]}}"#,
+        pieces.join(","),
+        lists.join(","),
+        numbers.len()
+    );
+    let tight = ModelLimits {
+        max_vertices: 300,
+        ..ModelLimits::default()
+    };
+    let model = adapter().decode(&glb(&text, &numbers), tight).unwrap();
+    let last = &model.nodes[0].primitives[99].mesh;
+    assert_eq!(last.positions[2], [299.0, 0.0, 5.0]);
+    assert_eq!(last.indices, [0, 1, 2]);
+}

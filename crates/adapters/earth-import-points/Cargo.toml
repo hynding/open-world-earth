@@ -1,0 +1,23 @@
+[package]
+name = "earth-import-points"
+description = "Import adapter for LAS and LAZ point clouds, for the tools, behind the las library."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-geo.workspace = true
+ow-math.workspace = true
+ow-port-import.workspace = true
+ow-port-models.workspace = true
+ow-port-render.workspace = true
+las.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-null.workspace = true
+
+[lints]
+workspace = true

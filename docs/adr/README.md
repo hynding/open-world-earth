@@ -126,3 +126,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [1121](1121-shaders-are-let-in-a-few-at-a-time.md) | Shaders are let in a few at a time |
 | [1122](1122-the-world-begins-slowly-in-a-page.md) | The world begins slowly in a page |
 | [1123](1123-shapes-and-meshes-are-sent-as-bytes.md) | Shapes and meshes are sent between copies of the program as bytes |
+| [1150](1150-basisu-turns-ktx2-into-blocks.md) | The basisu library reads KTX2 |
+| [1151](1151-packed-gltf-and-vrm-are-read.md) | Packed glTF files are unpacked first, and VRM is glTF with somebody in it |
+| [1152](1152-bevy-bends-meshes.md) | Bevy bends meshes, with joints that hang on nothing but their instance |
+| [1153](1153-adapters-for-files-of-other-programs.md) | Three crates read the files of other programs, for the tools only |
