@@ -38,10 +38,15 @@ mod tests {
             for (phrase, said) in phrases(book) {
                 assert!(seen.insert(phrase), "twice: {phrase}");
                 assert_eq!(books.line(language, phrase), said);
-                assert_eq!(
-                    language.line(phrase),
-                    phrase,
-                    "the game's own book has it too"
+                // The game's own book may know a part of it, such as what follows "What if: ",
+                // but never the whole.
+                let own = language.line(phrase);
+                let head_is_english = phrase
+                    .split_once(": ")
+                    .is_some_and(|(head, _)| own.starts_with(&format!("{head}: ")));
+                assert!(
+                    own == phrase || head_is_english,
+                    "the game's own book has it too: {phrase}"
                 );
             }
             assert!(before.is_none_or(|before| before == seen), "{language:?}");
