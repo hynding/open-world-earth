@@ -651,6 +651,7 @@ fn answered(
     let (shared, path) = (Arc::clone(shared), path.to_owned());
     Closure::once_into_js(move |bytes: Option<Vec<u8>>, problem: Option<String>| {
         let result = match problem {
+            Some(problem) if problem.to_lowercase().contains("quota") => Err(StorageError::Full),
             Some(problem) => Err(StorageError::Io(format!("{path}: {problem}"))),
             None => read(bytes),
         };
@@ -823,13 +824,27 @@ pub(crate) fn kept_text(name: &str) -> Option<String> {
 }
 
 /// Has this browser keep `text` for this site under `name`.
-pub(crate) fn keep_text(name: &str, text: &str) -> Result<(), String> {
+pub(crate) fn keep_text(name: &str, text: &str) -> Result<(), StorageError> {
     let storage = web_sys::window()
         .and_then(|window| window.local_storage().ok().flatten())
-        .ok_or("this browser keeps nothing for the page")?;
-    storage
-        .set_item(name, text)
-        .map_err(|_| "this browser has no more room for the page".to_owned())
+        .ok_or_else(|| StorageError::Io("this browser keeps nothing for the page".to_owned()))?;
+    // It refuses for nothing else.
+    storage.set_item(name, text).map_err(|_| StorageError::Full)
+}
+
+/// How many characters this browser keeps for this site, names and texts together.
+pub(crate) fn kept_chars() -> u64 {
+    let storage = web_sys::window().and_then(|window| window.local_storage().ok().flatten());
+    let Some(storage) = storage else {
+        return 0;
+    };
+    let names = (0..storage.length().unwrap_or(0)).filter_map(|at| storage.key(at).ok().flatten());
+    names
+        .map(|name| {
+            let text = storage.get_item(&name).ok().flatten();
+            (name.len() + text.map_or(0, |text| text.len())) as u64
+        })
+        .sum()
 }
 
 /// The number this browser keeps for this site so that a server knows the

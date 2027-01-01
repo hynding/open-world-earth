@@ -1,7 +1,8 @@
 //! Blobs as files under one folder, read and written off the frame thread.
 
 use ow_port_storage::{
-    StorageCapabilities, StorageError, StoragePort, StorageRequestId, StorageResponse, is_safe_path,
+    StorageCapabilities, StorageError, StoragePort, StorageRequestId, StorageResponse,
+    StorageSpace, is_safe_path,
 };
 use std::collections::HashSet;
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
@@ -31,6 +32,7 @@ struct Job {
 /// stalls a frame. The store never reaches outside its folder: paths are
 /// checked with [`is_safe_path`] before any file is touched.
 pub struct FileStorage {
+    root: PathBuf,
     jobs: Option<Sender<Job>>,
     answers: Receiver<StorageResponse>,
     immediate: Vec<StorageResponse>,
@@ -96,6 +98,7 @@ impl FileStorage {
                 });
         }
         Self {
+            root,
             jobs: Some(jobs),
             answers,
             immediate: Vec::new(),
@@ -163,6 +166,11 @@ impl Drop for FileStorage {
 fn io_error(path: &str, error: &std::io::Error) -> StorageError {
     if error.kind() == ErrorKind::NotFound {
         StorageError::NotFound(path.to_owned())
+    } else if matches!(
+        error.kind(),
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded
+    ) {
+        StorageError::Full
     } else {
         StorageError::Io(format!("{path}: {error}"))
     }
@@ -191,12 +199,17 @@ fn carry_out(root: &Path, path: &str, work: Work) -> Result<Vec<u8>, StorageErro
             // half a file and a crash never leaves one.
             let mut partial = file.clone().into_os_string();
             partial.push(".part");
-            let mut opened = std::fs::File::create(&partial).map_err(failed)?;
-            opened.write_all(&bytes).map_err(failed)?;
-            // On the disk before it takes the old file's name, or losing power
-            // could leave neither.
-            opened.sync_all().map_err(failed)?;
-            drop(opened);
+            let written = std::fs::File::create(&partial).and_then(|mut opened| {
+                opened.write_all(&bytes)?;
+                // On the disk before it takes the old file's name, or losing power
+                // could leave neither.
+                opened.sync_all()
+            });
+            if let Err(error) = written {
+                // What of it was written is not left to take room on a disk that is full.
+                let _ = std::fs::remove_file(&partial);
+                return Err(failed(error));
+            }
             std::fs::rename(&partial, &file).map_err(failed)?;
             Ok(Vec::new())
         }
@@ -230,6 +243,20 @@ impl StoragePort for FileStorage {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id);
+    }
+
+    fn space(&mut self) -> Option<StorageSpace> {
+        if !self.writable {
+            return None;
+        }
+        // The folder is made with the first file in it.
+        let there = self.root.ancestors().find(|folder| folder.is_dir());
+        let there = there.unwrap_or(Path::new("."));
+        let stats = fs4::statvfs(there).ok()?;
+        Some(StorageSpace {
+            left_bytes: stats.available_space().min(stats.total_space()),
+            total_bytes: stats.total_space(),
+        })
     }
 
     fn poll(&mut self) -> Vec<StorageResponse> {
