@@ -22,6 +22,7 @@ mod helpers;
 mod kept_files;
 mod kept_storage;
 mod tab_tasks;
+mod web_device;
 mod web_files;
 mod web_microphone;
 mod web_narrator;
@@ -36,6 +37,7 @@ pub use fetch_storage::FetchStorage;
 pub use kept_files::KeptFiles;
 pub use kept_storage::KeptStorage;
 pub use tab_tasks::TabTasks;
+pub use web_device::{WebDevice, keep_stop_report};
 pub use web_files::WebFiles;
 pub use web_microphone::WebMicrophone;
 pub use web_narrator::WebNarrator;
@@ -381,10 +383,10 @@ pub(crate) fn tilt_refused() -> bool {
     }
 }
 
-/// Has `act` done when the program stops at a fault of its own, once the fault is
-/// written to the browser console, in place of what [`report_panics_to_console`] set.
+/// Has `act` done with what the fault has to say when the program stops at one of its own,
+/// once that is written to the browser console, in place of what [`report_panics_to_console`] set.
 /// Does nothing outside a browser.
-pub fn when_it_panics(act: Box<dyn Fn() + Send + Sync>) {
+pub fn when_it_panics(act: Box<dyn Fn(&str) + Send + Sync>) {
     #[cfg(target_arch = "wasm32")]
     browser::when_it_panics(act);
     #[cfg(not(target_arch = "wasm32"))]

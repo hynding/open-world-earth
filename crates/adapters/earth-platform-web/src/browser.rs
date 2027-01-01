@@ -117,11 +117,27 @@ pub(crate) fn report_fault_to_console(what: &str) {
     web_sys::console::error_1(&JsValue::from_str(what));
 }
 
-pub(crate) fn when_it_panics(act: Box<dyn Fn() + Send + Sync>) {
+pub(crate) fn when_it_panics(act: Box<dyn Fn(&str) + Send + Sync>) {
     std::panic::set_hook(Box::new(move |info| {
-        web_sys::console::error_1(&JsValue::from_str(&info.to_string()));
-        act();
+        let what = info.to_string();
+        web_sys::console::error_1(&JsValue::from_str(&what));
+        act(&what);
     }));
+}
+
+#[wasm_bindgen(module = "/src/battery.js")]
+extern "C" {
+    /// How full the battery is that is run down, or -1 while none is.
+    #[wasm_bindgen(js_name = batteryNow)]
+    pub(crate) fn battery_now() -> Option<f64>;
+}
+
+/// The size of a page of the program's memory, in bytes.
+const MEMORY_PAGE_BYTES: u64 = 65_536;
+
+/// What the program has taken of memory, in bytes. It is never given back.
+pub(crate) fn memory_bytes() -> u64 {
+    core::arch::wasm32::memory_size::<0>() as u64 * MEMORY_PAGE_BYTES
 }
 
 pub(crate) fn show_way_on(element_id: &str, parameter: &str) {

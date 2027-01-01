@@ -927,7 +927,7 @@ world_as_ann() {
         --connect "$address" --name Ann --token 9031 --script "$2" > "$3" 2>&1 || true
 }
 serve_world "$out/world-first.log"
-world_as_ann 1100 "200:+w 200:+d 350:-w 350:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
+world_as_ann 1100 "200:+w 200:+d 325:-w 325:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
 kill -TERM "$serving"
 bans_say "$out/world-first.log" '^stopping'
 # A second request would end it at once, before it has saved.
@@ -1292,10 +1292,10 @@ passing_in_a_street() {
         --challenges "$out/passed-on" --play 34.0195,-118.5005,38 --frame-seconds 0.1 \
         --rule traffic.density=0 --frames "$2" --script "$3" > "$out/challenge-$1.log" 2>&1
 }
-passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@1017,460 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
+passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@1230,480 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
 grep -q 'places: my-place.mod is in ' "$out/challenge-mover.log" \
     && grep -q '^without tree ' "$out/passed-on/my-place.mod" \
-    && grep -q '^tree sweetgum ' "$out/passed-on/my-place.mod" \
+    && grep -q '^tree red-flowering-gum ' "$out/passed-on/my-place.mod" \
     && grep -q '^without building ' "$out/passed-on/my-place.mod" ||
     { echo "a player could not change what the map has and share it" >&2; exit 1; }
 passing_in_a_street visitor 100 '60:escape 64:9 68:7 72:2'
@@ -1853,7 +1853,7 @@ said play-tent 'play: a player pitched a tent'
 
 step "events: up a jacaranda"
 # The player jumps at the trunk, climbs to the first limb and sits down there.
-play play-treetop "up a tree" --play 34.028467,-118.500215,0 --weather clear \
+play play-treetop "up a tree" --play 34.0288165,-118.5002452,0 --weather clear \
     --frame-seconds 0.1 --frames 220 --rule time.fixed_hour=12 \
     --script '100:+w 101:space 180:-w 185:e'
 said play-treetop 'play: a player sat down in a tree'
@@ -2470,10 +2470,16 @@ if [ "$rode" != 'welcomed to "West" as Kay|play: now riding|welcomed to "East" a
 fi
 
 # Ivy walks to the first server's car, gets in and drives up the street
-# and over the edge. The car goes with her.
+# and over the edge. The car goes with her. She is at its door from frame
+# 290 to 365, and stops in the middle of that. A car may stand in her way:
+# so she then backs off, pulls out to the left and goes on past it, which
+# takes her only further up the street when nothing did.
+ivy_drives='420:+w 600:-w 600:+space 650:-space'
+ivy_passes='650:+s 800:-s 800:+space 850:-space 850:+w 880:+a 945:-a 965:+d 995:-d 1120:-w 1120:+space'
+ivy_goes_on='1300:-space 1300:+w 1480:-w 1480:+space 1700:-space'
 timeout "$patience" target/debug/earth-client --tiles "$tiles" --fixed-detail --headless \
-    --frames 1500 --connect "ws://127.0.0.1:$west_port" --name Ivy --token 9005 \
-    --script '200:+w 200:+d 350:-w 350:-d 370:e 420:+w 600:-w 600:+space 900:-space' \
+    --frames 2100 --connect "ws://127.0.0.1:$west_port" --name Ivy --token 9005 \
+    --script "200:+w 200:+d 325:-w 325:-d 370:e $ivy_drives $ivy_passes $ivy_goes_on" \
     > "$out/servers-Ivy.log" 2>&1 \
     || { echo "servers: the driving client failed; see $out/servers-Ivy.log" >&2; exit 1; }
 await_line "$out/servers-east.log" 'lobby: Ivy left' 60
