@@ -219,7 +219,7 @@ impl City<'_> {
     fn what_is_near(&self) -> Near {
         let mut near = Near {
             roads: HashMap::new(),
-            buildings: HashMap::new(),
+            buildings: self.buildings_by_cell(),
         };
         for (index, way) in self.ways.iter().enumerate() {
             let clear_m = clear_of_m(way);
@@ -236,6 +236,12 @@ impl City<'_> {
                 }
             }
         }
+        near
+    }
+
+    /// The numbers of the buildings that are in each cell of the map.
+    pub(super) fn buildings_by_cell(&self) -> HashMap<Cell, Vec<usize>> {
+        let mut near: HashMap<Cell, Vec<usize>> = HashMap::new();
         for (index, sited) in self.buildings.iter().enumerate() {
             let corners = &sited.building.footprint;
             let low = corners.iter().fold((f64::MAX, f64::MAX), |low, at| {
@@ -246,7 +252,7 @@ impl City<'_> {
             });
             if low.0 <= high.0 {
                 for cell in cells(&[low, high]) {
-                    near.buildings.entry(cell).or_default().push(index);
+                    near.entry(cell).or_default().push(index);
                 }
             }
         }
