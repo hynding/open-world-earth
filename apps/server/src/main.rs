@@ -77,14 +77,14 @@ usage: earth-server [--frames N]
                     [--mod FILE]... [--timings]
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
-       earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian]
+       earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian|jolt]
        earth-server --attempt SCENARIO [--ending NAME] [--record FILE]
-                    [--tiles FOLDER] [--play START] [--physics rapier|avian]
+                    [--tiles FOLDER] [--play START] [--physics rapier|avian|jolt]
        earth-server --check-mod FILE
        earth-server --list-rules
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
                     [--time T] [--weather NAME] [--weather-seed N]
-                    [--physics rapier|avian]
+                    [--physics rapier|avian|jolt]
                     [--rule NAME=VALUE]...
   --frames N       stop after N frames
   --listen ADDRESS serve a shared session to desktop and browser clients
