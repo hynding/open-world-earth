@@ -582,6 +582,9 @@ pub(crate) fn show_next_kind(
     }
 }
 
+/// The materials whose shaders a page's helpers put together, which are there only in a page.
+type PageMaterials<'w> = Option<ResMut<'w, Assets<PageMaterial>>>;
+
 /// Applies every render call the core made this frame.
 #[expect(
     clippy::too_many_arguments,
@@ -602,7 +605,7 @@ pub(crate) fn apply_commands(
     // Bevy takes no more than sixteen of these, so some come as one.
     (mut skies, mut in_page, mut at_rest): (
         ResMut<Assets<SkyMaterial>>,
-        Option<ResMut<Assets<PageMaterial>>>,
+        PageMaterials<'_>,
         ResMut<Assets<SkinnedMeshInverseBindposes>>,
     ),
     mut clear_color: ResMut<ClearColor>,
