@@ -32,6 +32,12 @@ Storage (`StoragePort`, `FilePort`) has adapters in `earth-platform-native` and
 `earth-platform-web`. They are handed to whoever keeps something (saves,
 settings, pictures, runs), not put in a set of ports.
 
+## Ports only the tools call
+
+| Port | Adapters | Which one runs |
+| --- | --- | --- |
+| Files of other programs (`ImportPort`) | `earth-import-usd` (OpenUSD), `earth-import-maps` (CityGML, CityJSON, 3D Tiles, PMTiles, glTF and VRM), `earth-import-points` (LAS and LAZ) | the one that knows the file |
+
 ## Ports nothing calls yet
 
 Navigation (`NavPort`) and skeletal animation (`AnimationPort`) have null
@@ -58,5 +64,5 @@ give plain grids and rows and have no port.
    above.
 
 Not built, though the plan names them: lightyear (the network adapters are our
-own protocol over each transport), egui, KTX2 textures, Tracy, and adapters for
+own protocol over each transport), egui, Tracy, and adapters for
 engines, physics or sound that cost money.
