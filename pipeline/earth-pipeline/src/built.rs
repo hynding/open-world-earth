@@ -3296,17 +3296,37 @@ impl<'a> City<'a> {
 
         // Buildings: every one near by, only the large or tall from afar,
         // and without roof shapes once they are too small to see.
-        let (smallest_m2, or_taller_m) = match steps_up {
-            0 | 1 => (0.0, 0.0),
-            2 => (150.0, 12.0),
-            3 => (600.0, 25.0),
-            _ => (2_500.0, 50.0),
+        let (smallest_m2, or_taller_m, most) = match steps_up {
+            0 | 1 => (0.0, 0.0, usize::MAX),
+            2 => (150.0, 12.0, 1_500),
+            3 => (600.0, 25.0, 900),
+            _ => (2_500.0, 50.0, 600),
         };
+        let is_seen =
+            |sited: &Sited| sited.area_m2 >= smallest_m2 || sited.building.height_m >= or_taller_m;
+        // Where a city is dense even those are too many for a browser: the rest of a tile's stay
+        // away until they are near.
+        let mut in_tile: HashMap<TileId, Vec<(f64, usize)>> = HashMap::new();
+        if most < usize::MAX {
+            for (number, sited) in self.buildings.iter().enumerate() {
+                let id = tile_of(sited.centre);
+                if is_seen(sited) && tiles.contains_key(&id) {
+                    let higher = 1.0 + f64::from(sited.building.height_m / or_taller_m);
+                    let list = in_tile.entry(id).or_default();
+                    list.push((sited.area_m2 * higher, number));
+                }
+            }
+        }
+        let mut left_out: HashSet<usize> = HashSet::new();
+        for mut list in in_tile.into_values().filter(|list| list.len() > most) {
+            list.sort_by(|a, b| b.0.total_cmp(&a.0));
+            left_out.extend(list.iter().skip(most).map(|(_, number)| number));
+        }
         // Where each building went, for the places in them.
         let mut placed: BTreeMap<usize, (TileId, u32)> = BTreeMap::new();
         for (number, sited) in self.buildings.iter().enumerate() {
             let building = &sited.building;
-            if sited.area_m2 < smallest_m2 && building.height_m < or_taller_m {
+            if !is_seen(sited) || left_out.contains(&number) {
                 continue;
             }
             let Some(tile) = tiles.get_mut(&tile_of(sited.centre)) else {

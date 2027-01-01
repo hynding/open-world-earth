@@ -19,6 +19,10 @@ const METRES_PER_DEGREE: f64 = 111_320.0;
 /// Heights are kept in steps of this many metres, from this low on.
 const STEP_M: f32 = 0.02;
 const LOWEST_M: f32 = -50.0;
+/// From this high on the steps are longer, so that mountains fit in two bytes too.
+const HIGH_FROM_M: f32 = 1_000.0;
+const HIGH_FROM: u16 = ((HIGH_FROM_M - LOWEST_M) / STEP_M) as u16;
+const HIGH_STEP_M: f32 = 0.2;
 /// What a height that nobody measured is kept as.
 const NOT_MEASURED: u16 = 0;
 /// What is kept of the points in a square besides their heights: how many there were and how
@@ -67,13 +71,22 @@ pub struct Survey {
     on_disk: Option<Arc<OnDisk>>,
 }
 
-fn kept(height_m: f32) -> u16 {
-    let steps = ((height_m - LOWEST_M) / STEP_M).round();
-    steps.clamp(1.0, f32::from(u16::MAX)) as u16
+/// How a height is kept. `None` if it is higher than there is room for, some 3,600 m.
+fn kept(height_m: f32) -> Option<u16> {
+    let steps = if height_m < HIGH_FROM_M {
+        ((height_m - LOWEST_M) / STEP_M).round().max(1.0)
+    } else {
+        f32::from(HIGH_FROM) + ((height_m - HIGH_FROM_M) / HIGH_STEP_M).round()
+    };
+    (steps <= f32::from(u16::MAX)).then_some(steps as u16)
 }
 
 fn height_m(kept: u16) -> Option<f32> {
-    (kept != NOT_MEASURED).then(|| f32::from(kept) * STEP_M + LOWEST_M)
+    let low_m = f32::from(kept) * STEP_M + LOWEST_M;
+    let high_m = kept
+        .checked_sub(HIGH_FROM)
+        .map(|steps| f32::from(steps) * HIGH_STEP_M + HIGH_FROM_M);
+    (kept != NOT_MEASURED).then(|| high_m.unwrap_or(low_m))
 }
 
 impl Survey {
@@ -278,10 +291,9 @@ impl SurveyBuilder {
     pub fn add(&mut self, point: &Point) {
         let survey = &mut self.0;
         let square = survey.square_of((point.longitude_deg, point.latitude_deg));
-        let Some(place) = survey.held.place(square) else {
+        let (Some(place), Some(height)) = (survey.held.place(square), kept(point.height_m)) else {
             return;
         };
-        let height = kept(point.height_m);
         if let Some(top) = survey.tops.get_mut(place) {
             *top = height.max(*top);
         }
@@ -390,6 +402,24 @@ mod tests {
 
     fn area() -> GeoRect {
         GeoRect::from_degrees(-118.5, 34.0, -118.499, 34.001)
+    }
+
+    #[test]
+    fn a_mountain_is_kept_as_high_as_it_is() {
+        for (height_m, within_m) in [
+            (-3.0, 0.011),
+            (999.99, 0.02),
+            (1_000.0, 0.0),
+            (3_067.3, 0.11),
+        ] {
+            let back = height_m_of(height_m).unwrap();
+            assert!((back - height_m).abs() <= within_m, "{height_m} is {back}");
+        }
+        assert_eq!(height_m_of(5_000.0), None);
+    }
+
+    fn height_m_of(height_m: f32) -> Option<f32> {
+        kept(height_m).and_then(super::height_m)
     }
 
     #[test]
