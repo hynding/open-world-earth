@@ -180,15 +180,21 @@ pub fn compare(
     comparison.flat_drawn_pitched = share(flat);
     comparison.roofs_wrong = share([pitched[0] + flat[0], pitched[1] + flat[1]]);
 
-    let (mut trees, mut heights) = (TreeCounts::default(), GroundCounts::new());
-    survey.each_part(&mut |part, own| {
+    let parts = survey.parts_at_once(&|part, own| {
         let cover = cover_of(tiles, part);
-        let patches = forgotten(part, &cover, ground, scene).into_iter();
-        let is_own = |it: &Vec<(i64, i64)>| it.first().is_some_and(|it| own.contains(*it));
-        findings.patches.extend(patches.filter(is_own));
+        let (mut trees, mut heights) = (TreeCounts::default(), GroundCounts::new());
         trees.add((part, own), ground, &cover);
         heights.add((part, own), bed, &cover);
+        let patches = forgotten(part, &cover, ground, scene).into_iter();
+        let is_own = |it: &Vec<(i64, i64)>| it.first().is_some_and(|it| own.contains(*it));
+        (trees, heights, patches.filter(is_own).collect::<Vec<_>>())
     })?;
+    let (mut trees, mut heights) = (TreeCounts::default(), GroundCounts::new());
+    for (of_trees, of_heights, patches) in parts {
+        trees.join(of_trees);
+        heights.join(&of_heights);
+        findings.patches.extend(patches);
+    }
     for patch in &findings.patches {
         let area_m2 = patch_m2(patch);
         let middle = patch.get(patch.len() / 2).copied().unwrap_or_default();
@@ -284,6 +290,16 @@ impl TreeCounts {
         self.heights.extend(at_share(&mut leaves, HIGH_AT));
     }
 
+    /// Adds what was counted elsewhere.
+    fn join(&mut self, other: Self) {
+        self.looked += other.looked;
+        self.measured += other.measured;
+        self.built += other.built;
+        self.off += other.off;
+        self.blocks += other.blocks;
+        self.heights.extend(other.heights);
+    }
+
     fn tell(mut self, comparison: &mut Comparison) {
         let share = |of: i64| of as f64 / self.looked.max(1) as f64;
         comparison.cover_measured = share(self.measured);
@@ -369,6 +385,17 @@ impl GroundCounts {
                 }
             }
         }
+    }
+
+    /// Adds what was counted elsewhere.
+    fn join(&mut self, other: &Self) {
+        for (count, more) in self.offs.iter_mut().zip(&other.offs) {
+            *count += more;
+        }
+        self.out += other.out;
+        self.shore += other.shore;
+        self.sea_drawn_land += other.sea_drawn_land;
+        self.land_drawn_sea += other.land_drawn_sea;
     }
 
     fn tell(&self, comparison: &mut Comparison) {

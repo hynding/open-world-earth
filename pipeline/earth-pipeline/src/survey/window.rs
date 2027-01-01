@@ -22,6 +22,12 @@ impl Window {
             .then(|| (y * self.size.0 + x) as usize)
     }
 
+    /// The square at a place of that list.
+    pub fn square(&self, place: usize) -> (i64, i64) {
+        let (place, columns) = (place as i64, self.size.0.max(1));
+        (self.from.0 + place % columns, self.from.1 + place / columns)
+    }
+
     /// How many squares it has.
     pub fn count(&self) -> usize {
         (self.size.0 * self.size.1).max(0) as usize

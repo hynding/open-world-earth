@@ -5,17 +5,21 @@ use ow_geo::GeoRect;
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// A survey of more squares than one part has is kept on disk, and a part of it at a time is in
 /// memory: so many squares to each side, and so many more around it that what stands on its edge
 /// is seen whole.
 pub const PART_SQUARES: i64 = 12 * PAGE_SQUARES;
+/// It is measured in parts so large, which share few files of the source, and looked through in
+/// smaller ones, as what is worked out for each square takes more room than the square.
+const LOOKED_AT_SQUARES: i64 = 6 * PAGE_SQUARES;
 const MORE_SQUARES: i64 = 128;
 /// What is looked up in it here and there is read in pages of so many squares to each side, of
 /// which so many are kept.
 const PAGE_SQUARES: i64 = 1_024;
-const PAGES_KEPT: usize = 160;
+const PAGES_KEPT: usize = 100;
 const PAGE_COUNT: usize = (PAGE_SQUARES * PAGE_SQUARES) as usize;
 /// A square on disk: its top and its ground, two bytes each, and its marks.
 const SQUARE_BYTES: usize = 5;
@@ -24,10 +28,13 @@ const SQUARE_BYTES: usize = 5;
 /// survey and the day of the last of them, as YYYY-MM-DD.
 pub type Measure<'a> = dyn FnMut(&GeoRect, SurveyBuilder) -> Result<(Survey, String), String> + 'a;
 
-/// A page of a survey, with the squares of a row side by side.
+/// What is kept of a square: its top, its ground and its marks.
+type Kept = (u16, u16, u8);
+
+/// A page of a survey as it is in its file, with the squares of a row side by side.
 #[derive(Debug)]
 struct Page {
-    squares: Vec<(u16, u16, u8)>,
+    bytes: Vec<u8>,
     /// When it was last looked at.
     used: u64,
 }
@@ -38,7 +45,7 @@ pub(super) struct OnDisk {
     path: PathBuf,
     /// How many pages there are from west to east.
     across: i64,
-    /// How many squares a part has to each side: some whole pages.
+    /// How many squares a part that is looked through has to each side.
     part_squares: i64,
     read: Mutex<ReadPages>,
 }
@@ -58,9 +65,18 @@ impl PartialEq for OnDisk {
     }
 }
 
+impl Page {
+    fn at(&self, place: usize) -> Option<Kept> {
+        let squares = self.bytes.as_chunks::<SQUARE_BYTES>().0;
+        let [a, b, c, d, marks] = *squares.get(place)?;
+        let (top, ground) = (u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d]));
+        Some((top, ground, marks))
+    }
+}
+
 impl ReadPages {
     /// Reads a page out of the file.
-    fn read(&mut self, number: i64) -> std::io::Result<Vec<(u16, u16, u8)>> {
+    fn read(&mut self, number: i64) -> std::io::Result<Page> {
         let mut bytes = vec![0; PAGE_COUNT * SQUARE_BYTES];
         let start = number as u64 * bytes.len() as u64;
         self.file.seek(SeekFrom::Start(start))?;
@@ -72,24 +88,15 @@ impl ReadPages {
                 more => read += more,
             }
         }
-        let squares = bytes.as_chunks::<SQUARE_BYTES>().0.iter();
-        Ok(squares
-            .map(|[a, b, c, d, marks]| {
-                (
-                    u16::from_le_bytes([*a, *b]),
-                    u16::from_le_bytes([*c, *d]),
-                    *marks,
-                )
-            })
-            .collect())
+        Ok(Page { bytes, used: 0 })
     }
 
     /// The page of a number, from memory if it is there.
     fn page(&mut self, number: i64) -> Option<&Page> {
         self.clock += 1;
         if !self.pages.contains_key(&number) {
-            let squares = match self.read(number) {
-                Ok(squares) => squares,
+            let page = match self.read(number) {
+                Ok(page) => page,
                 Err(error) => {
                     self.trouble.get_or_insert(error.to_string());
                     return None;
@@ -101,7 +108,7 @@ impl ReadPages {
                     self.pages.remove(&oldest);
                 }
             }
-            self.pages.insert(number, Page { squares, used: 0 });
+            self.pages.insert(number, page);
         }
         let clock = self.clock;
         let page = self.pages.get_mut(&number)?;
@@ -112,11 +119,11 @@ impl ReadPages {
 
 impl OnDisk {
     /// What is kept of a square.
-    pub(super) fn at(&self, (x, y): (i64, i64)) -> Option<(u16, u16, u8)> {
+    pub(super) fn at(&self, (x, y): (i64, i64)) -> Option<Kept> {
         let number = y.div_euclid(PAGE_SQUARES) * self.across + x.div_euclid(PAGE_SQUARES);
         let place = y.rem_euclid(PAGE_SQUARES) * PAGE_SQUARES + x.rem_euclid(PAGE_SQUARES);
         let mut read = self.read.lock().ok()?;
-        read.page(number)?.squares.get(place as usize).copied()
+        read.page(number)?.at(place as usize)
     }
 
     fn describe(&self, error: impl std::fmt::Display) -> String {
@@ -130,6 +137,49 @@ impl Survey {
         Self::over(area).whole().count() > (PART_SQUARES * PART_SQUARES) as usize
     }
 
+    /// Has `see` look at several parts at once, as [`Survey::each_part`] does at one after the
+    /// other, and gives back what it says of each, in their order.
+    pub fn parts_at_once<T: Send>(
+        &self,
+        see: &(dyn Fn(&Self, &Window) -> T + Sync),
+    ) -> Result<Vec<T>, String> {
+        let Some(on_disk) = &self.on_disk else {
+            return Ok(vec![see(self, &self.held)]);
+        };
+        let parts: Vec<Window> = self.whole().pieces(on_disk.part_squares).collect();
+        let next = AtomicUsize::new(0);
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        let see_some = || {
+            let mut said = Vec::new();
+            loop {
+                let number = next.fetch_add(1, Ordering::Relaxed);
+                let Some(own) = parts.get(number) else {
+                    return Ok(said);
+                };
+                said.push((number, see(&self.part(on_disk, own)?, own)));
+            }
+        };
+        let said: Result<Vec<Vec<(usize, T)>>, String> = std::thread::scope(|scope| {
+            let running: Vec<_> = (0..threads).map(|_| scope.spawn(see_some)).collect();
+            let ended = running.into_iter().map(|thread| {
+                let ended = thread.join();
+                ended.unwrap_or_else(|_| Err("a part of the survey could not be seen".to_owned()))
+            });
+            ended.collect()
+        });
+        let mut said: Vec<(usize, T)> = said?.into_iter().flatten().collect();
+        said.sort_by_key(|(number, _)| *number);
+        Ok(said.into_iter().map(|(_, it)| it).collect())
+    }
+
+    /// A part with what is round it, in memory.
+    fn part(&self, on_disk: &OnDisk, own: &Window) -> Result<Self, String> {
+        let mut part = self.holding(own.wider(MORE_SQUARES).within(&self.whole()));
+        part.fill(on_disk)
+            .map_err(|error| on_disk.describe(error))?;
+        Ok(part)
+    }
+
     /// Has `see` look at it part by part. It is given the part, with what is around it, and which
     /// of the squares are the part's own: what stands there is for it to tell, and what stands on
     /// the rest for another part. A survey in memory is one part.
@@ -139,9 +189,7 @@ impl Survey {
             return Ok(());
         };
         for own in self.whole().pieces(on_disk.part_squares) {
-            let mut part = self.holding(own.wider(MORE_SQUARES).within(&self.whole()));
-            part.fill(on_disk)
-                .map_err(|error| on_disk.describe(error))?;
+            let part = self.part(on_disk, &own)?;
             see(&part, &own);
         }
         self.checked()
@@ -166,7 +214,7 @@ impl Survey {
                 continue;
             }
             let number = y / PAGE_SQUARES * on_disk.across + x / PAGE_SQUARES;
-            let squares = read.read(number).map_err(|error| error.to_string())?;
+            let kept = read.read(number).map_err(|error| error.to_string())?;
             let page = Window {
                 from: (x, y),
                 size: (PAGE_SQUARES, PAGE_SQUARES),
@@ -175,17 +223,17 @@ impl Survey {
                 let (Some(from), Some(to)) = (page.place(square), self.held.place(square)) else {
                     continue;
                 };
-                let Some((top, ground, marks)) = squares.get(from) else {
+                let Some((top, ground, marks)) = kept.at(from) else {
                     continue;
                 };
                 if let Some(into) = self.tops.get_mut(to) {
-                    *into = *top;
+                    *into = top;
                 }
                 if let Some(into) = self.grounds.get_mut(to) {
-                    *into = *ground;
+                    *into = ground;
                 }
                 if let Some(into) = self.marks.get_mut(to) {
-                    *into = *marks;
+                    *into = marks;
                 }
             }
         }
@@ -273,7 +321,7 @@ impl Survey {
         survey.on_disk = Some(Arc::new(OnDisk {
             path: path.to_owned(),
             across,
-            part_squares,
+            part_squares: part_squares.min(LOOKED_AT_SQUARES),
             read: Mutex::new(ReadPages {
                 file,
                 pages: HashMap::new(),
@@ -406,6 +454,10 @@ mod tests {
             })
             .unwrap();
         assert_eq!(seen, whole.held().count());
+        let firsts = parted.parts_at_once(&|part, own| (own.from, part.at(own.from)));
+        let firsts: Vec<_> = firsts.unwrap();
+        let corners = [(0, 0), (1_024, 0), (0, 1_024), (1_024, 1_024)];
+        assert_eq!(firsts, corners.map(|square| (square, whole.at(square))));
         std::fs::remove_file(path.with_extension("parts")).unwrap();
         std::fs::remove_file(path).unwrap();
     }

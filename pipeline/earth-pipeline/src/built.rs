@@ -1396,8 +1396,20 @@ impl<'a> City<'a> {
         let Some(survey) = self.survey else {
             return Ok(());
         };
+        let is_wide = |row: &&Row| {
+            let class = text(row, "class").unwrap_or("");
+            !matches!(class, "footway" | "path" | "steps" | "pedestrian")
+        };
+        let shapes = segments.iter().filter(is_wide).filter_map(shape);
+        let roads: Vec<Vec<Position>> = shapes
+            .filter_map(|shape| match shape {
+                Shape::Lines(lines) => Some(lines),
+                _ => None,
+            })
+            .flatten()
+            .collect();
         let mut found: Vec<Vec<Position>> = Vec::new();
-        survey.each_part(&mut |part, own| self.find_forgotten(part, own, segments, &mut found))?;
+        survey.each_part(&mut |part, own| self.find_forgotten(part, own, &roads, &mut found))?;
         // In the same order however the survey is cut into parts.
         found.sort_by(|a, b| {
             let (a, b) = (centre(a), centre(b));
@@ -1419,7 +1431,7 @@ impl<'a> City<'a> {
         &self,
         survey: &Survey,
         own: &Window,
-        segments: &[Row],
+        roads: &[Vec<Position>],
         found: &mut Vec<Vec<Position>>,
     ) {
         let mut cover = Cover::new(survey);
@@ -1437,16 +1449,9 @@ impl<'a> City<'a> {
                 cover.add_roof(survey, ring);
             }
         }
-        for row in segments {
-            let class = text(row, "class").unwrap_or("");
-            if let Some(Shape::Lines(lines)) = shape(row)
-                && !matches!(class, "footway" | "path" | "steps" | "pedestrian")
-            {
-                for line in &lines {
-                    if cover.reaches(survey, line) {
-                        cover.add_road(survey, line, ROAD_HALF_M);
-                    }
-                }
+        for line in roads {
+            if cover.reaches(survey, line) {
+                cover.add_road(survey, line, ROAD_HALF_M);
             }
         }
         let patches = forgotten(survey, &cover, self.elevation, self.scene);

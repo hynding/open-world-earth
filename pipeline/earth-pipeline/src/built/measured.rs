@@ -180,7 +180,8 @@ fn changed_after(row: &Row, day: &str) -> bool {
 pub(super) struct Standing {
     /// Each in metres, and whether it was planted already.
     tops: Vec<(Treetop, (f64, f64), bool)>,
-    by_cell: HashMap<(i64, i64), Vec<usize>>,
+    /// The cell of each and its number, in order: a city has too many cells for a map of them.
+    by_cell: Vec<((i32, i32), u32)>,
 }
 
 /// The size of the cells they are looked up in, in metres.
@@ -195,10 +196,12 @@ fn cell_of(at: (f64, f64), size_m: f64) -> (i64, i64) {
 
 impl Standing {
     pub(super) fn new(tops: Vec<(Treetop, (f64, f64))>) -> Self {
-        let mut by_cell: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-        for (index, (_, at)) in tops.iter().enumerate() {
-            by_cell.entry(cell_of(*at, CELL_M)).or_default().push(index);
-        }
+        let cells = tops.iter().zip(0_u32..).map(|((_, at), index)| {
+            let (x, y) = cell_of(*at, CELL_M);
+            ((x as i32, y as i32), index)
+        });
+        let mut by_cell: Vec<((i32, i32), u32)> = cells.collect();
+        by_cell.sort_unstable();
         Self {
             tops: tops.into_iter().map(|(top, at)| (top, at, false)).collect(),
             by_cell,
@@ -211,12 +214,17 @@ impl Standing {
         let reach = (within_m / CELL_M).ceil() as i64;
         let (_, index) = (-reach..=reach)
             .flat_map(|dy| (-reach..=reach).map(move |dx| (x + dx, y + dy)))
-            .filter_map(|cell| self.by_cell.get(&cell))
-            .flatten()
-            .filter_map(|index| {
-                let (_, there, taken) = self.tops.get(*index)?;
+            .flat_map(|(x, y)| {
+                let cell = (x as i32, y as i32);
+                let first = self.by_cell.partition_point(|(other, _)| *other < cell);
+                let from = self.by_cell.get(first..).unwrap_or_default();
+                from.iter().take_while(move |(other, _)| *other == cell)
+            })
+            .filter_map(|(_, index)| {
+                let index = *index as usize;
+                let (_, there, taken) = self.tops.get(index)?;
                 let far_m = (there.0 - at.0).hypot(there.1 - at.1);
-                (!taken && far_m <= within_m).then_some((far_m, *index))
+                (!taken && far_m <= within_m).then_some((far_m, index))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))?;
         Some((self.tops.get(index)?.0, index))
@@ -335,6 +343,7 @@ impl<'a> City<'a> {
             .left()
             .filter(|(top, _)| top.crown_m >= CROWN_LEAST_M)
             .collect();
+        drop(standing);
         // By how much of the sky each fills, seen from the street.
         let fills = |top: &Treetop| top.crown_m * top.height_m;
         left.sort_by(|a, b| fills(&b.0).total_cmp(&fills(&a.0)));

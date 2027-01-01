@@ -84,13 +84,14 @@ fn round_about((x, y): (i64, i64)) -> impl Iterator<Item = (i64, i64)> {
 pub fn treetops(
     survey: &Survey,
     ground: &(dyn Heights + Sync),
-    wanted: &dyn Fn((i64, i64)) -> bool,
+    wanted: &(dyn Fn((i64, i64)) -> bool + Sync),
 ) -> Result<Vec<Treetop>, String> {
-    let mut trees = Vec::new();
-    survey.each_part(&mut |part, own| {
+    let found = survey.parts_at_once(&|part, own| {
         let found = treetops_of_part(part, ground, wanted).into_iter();
-        trees.extend(found.filter(|tree| own.contains(survey.square_of(tree.at))));
+        let own = found.filter(|tree| own.contains(survey.square_of(tree.at)));
+        own.collect::<Vec<Treetop>>()
     })?;
+    let mut trees: Vec<Treetop> = found.into_iter().flatten().collect();
     // In the same order however the survey is cut into parts.
     trees.sort_by(|a, b| {
         let (south, west) = (a.at.1.total_cmp(&b.at.1), a.at.0.total_cmp(&b.at.0));
@@ -103,7 +104,7 @@ pub fn treetops(
 fn treetops_of_part(
     survey: &Survey,
     ground: &(dyn Heights + Sync),
-    wanted: &dyn Fn((i64, i64)) -> bool,
+    wanted: &(dyn Fn((i64, i64)) -> bool + Sync),
 ) -> Vec<Treetop> {
     let held = survey.held();
     let place = |square: (i64, i64)| held.place(square);
@@ -130,7 +131,8 @@ fn treetops_of_part(
     };
     // Twigs make a crown rough, and every twig would be a tree: it is smoothed first.
     let mut smooth = vec![0_u16; leaves.len()];
-    let mut order: Vec<(u16, i64, i64)> = Vec::new();
+    // How high it is and then its place, in one number: there are tens of millions.
+    let mut order: Vec<u64> = Vec::new();
     for (x, y) in held.squares() {
         let own = leaf((x, y));
         if own == 0 {
@@ -140,10 +142,13 @@ fn treetops_of_part(
         let (count, sum) = beside.fold((0, 0), |(count, sum), it| (count + 1, sum + u32::from(it)));
         if count >= BESIDE_LEAST {
             let mean = ((sum + u32::from(own)) / (count as u32 + 1)) as u16;
-            if let Some(smooth) = place((x, y)).and_then(|it| smooth.get_mut(it)) {
+            let Some(number) = place((x, y)) else {
+                continue;
+            };
+            if let Some(smooth) = smooth.get_mut(number) {
                 *smooth = mean;
             }
-            order.push((mean, y, x));
+            order.push(u64::from(mean) << 32 | number as u64);
         }
     }
     let height = |square| {
@@ -154,8 +159,10 @@ fn treetops_of_part(
 
     let mut belongs = vec![NONE; leaves.len()];
     let mut trees: Vec<Growing> = Vec::new();
-    for (steps, y, x) in order {
-        let square = (x, y);
+    for next in order {
+        let steps = (next >> 32) as u16;
+        let square = held.square((next & u64::from(u32::MAX)) as usize);
+        let (x, y) = square;
         let beside = round_about(square)
             .chain(FURTHER.iter().map(|(dx, dy)| (x + dx, y + dy)))
             .filter_map(|it| belongs.get(place(it)?).copied())
