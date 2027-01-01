@@ -959,7 +959,7 @@ mod tests {
         check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
         check_shared, check_shove, check_shutters, check_skateboard, check_skunks, check_slide,
         check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
-        check_stands, check_station_bays, check_stations, check_street_things,
+        check_stands, check_station_bays, check_stations, check_street_life, check_street_things,
         check_street_trouble, check_strike, check_struck_neighbour, check_stuck, check_stuck_lift,
         check_stunts, check_sub, check_surf, check_surge, check_surprises, check_swim_lead,
         check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in,
@@ -1183,6 +1183,11 @@ mod tests {
     #[test]
     fn a_band_plays_on_a_solid_stage() {
         check_concert(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn bars_are_full_goods_are_brought_and_quarrels_are_calmed() {
+        check_street_life(|| Box::new(AvianPhysics::new())).unwrap();
     }
 
     #[test]
