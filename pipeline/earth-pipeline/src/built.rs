@@ -8,6 +8,7 @@
 mod avenues;
 mod barriers;
 mod camber;
+mod campus_things;
 mod car_parks;
 pub mod creeks;
 mod crossroads;
