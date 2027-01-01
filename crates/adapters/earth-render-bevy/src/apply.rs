@@ -760,7 +760,6 @@ pub(crate) fn apply_commands(
                     casts_shadows,
                     visible,
                 } = desc;
-                let boned = mesh.0;
                 let (Some(mesh), Some(material)) = (
                     mirror.meshes.get(&mesh_handle.0),
                     mirror.materials.get(&material_handle.0),
@@ -798,7 +797,7 @@ pub(crate) fn apply_commands(
                     kinds.take_in(kind, casts_shadows, entity, &mut commands);
                 }
                 mirror.instances.insert(handle, (entity, transform));
-                if let Some(count) = mirror.joints.meshes.get(&boned).copied() {
+                if let Some(count) = mirror.joints.meshes.get(&mesh_handle.0).copied() {
                     let joints = &mut mirror.joints;
                     joints.spawn(&mut commands, &mut at_rest, handle, entity, count);
                 }
