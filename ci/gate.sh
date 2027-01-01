@@ -497,9 +497,10 @@ said play-lift 'play: a player took a lift [0-9]* m up to a roof'
 # From the sand beside the pier up one of its ladders.
 play play-ladder "climbing" --play 34.008280,-118.497431,316 --frame-seconds 0.1 \
     --frames 160 --script '130:+w' --rule time.fixed_hour=14 --rule rescue.enabled=0
-# Down from the edge of a roof in the Palisades by the hands.
-play play-hang "climbing" --play 34.04575,-118.52560,225 --aloft 25 --frame-seconds 0.05 \
-    --frames 365 --script '150:+w 215:+c' --rule character.safe_landing_speed_m_s=60 \
+# Down from the edge of a roof in the Palisades by the hands. The player comes down between the
+# solar panels and the edge.
+play play-hang "climbing" --play 34.04567,-118.52576,225 --aloft 25 --frame-seconds 0.05 \
+    --frames 365 --script '150:+w 165:+c' --rule character.safe_landing_speed_m_s=60 \
     --rule conflict.fall_knock_m_s=60 --rule time.fixed_hour=11 --weather clear
 # Down from the edge of a roof in Santa Monica, hand over hand along it and round the
 # corner of the building with one key held, and off its other side.
