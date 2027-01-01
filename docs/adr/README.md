@@ -130,3 +130,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1151](1151-packed-gltf-and-vrm-are-read.md) | Packed glTF files are unpacked first, and VRM is glTF with somebody in it |
 | [1152](1152-bevy-bends-meshes.md) | Bevy bends meshes, with joints that hang on nothing but their instance |
 | [1153](1153-adapters-for-files-of-other-programs.md) | Three crates read the files of other programs, for the tools only |
+| [1160](1160-beaches-and-quays-are-furnished-when-tiles-are-made.md) | Beaches and quays are furnished when tiles are made |

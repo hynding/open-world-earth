@@ -86,9 +86,9 @@ impl Harbours {
 
 /// A dock or a berth, with the height of its deck or of the water at each corner.
 pub(super) struct Afloat {
-    kind: PavedKind,
+    pub(super) kind: PavedKind,
     middle: Position,
-    outline: Vec<(Position, f32)>,
+    pub(super) outline: Vec<(Position, f32)>,
 }
 
 /// How far a place is from a line between two others, in metres.

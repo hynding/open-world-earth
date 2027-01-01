@@ -689,13 +689,17 @@ fn build_city(
         &area,
         &["geometry", "subtype", "class", "names", "population"],
     )?);
-    city.add_land(&overture.rows(collections::LAND, &area, &["geometry", "class", "names"])?);
+    let land = overture.rows(collections::LAND, &area, &["geometry", "class", "names"])?;
+    city.add_land(&land);
     say("reading places");
     let places = overture.rows(collections::PLACES, &area, &["geometry", "categories"])?;
     city.add_places(&places);
     city.clear_aprons();
     city.pave_aprons();
     city.add_flagpoles(&places);
+    say("putting things on the beaches and the quays");
+    city.add_beach_things(&land);
+    city.add_quay_things(harbours);
     say("planting trees");
     city.plant_trees();
     city.finish();
@@ -733,7 +737,7 @@ fn build_city(
     let summary = city.summary();
     say(&format!(
         "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, {} roundabouts, \
-         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} pieces of wall, fence and hedge ({} between gardens), \
+         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches and quays, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
         summary.buildings_in_source,
@@ -750,6 +754,7 @@ fn build_city(
         summary.crossing_gates,
         summary.platforms,
         summary.standing,
+        summary.shore_things,
         summary.barriers,
         summary.garden_fences,
         summary.poles,

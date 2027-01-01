@@ -33,21 +33,59 @@ const LEVEL_WITHIN_M: f32 = 0.15;
 
 /// What else there is in a park, in the order in which it is put there: the largest parks have
 /// all of it, and smaller ones begin at a place in the list that is their own.
-const IN_PARKS: [OutdoorKind; 14] = [
+const IN_PARKS: [OutdoorKind; 52] = [
     OutdoorKind::FlowerBed,
     OutdoorKind::HeroStatue,
     OutdoorKind::StoneChessTable,
     OutdoorKind::TrailSigns,
+    OutdoorKind::BearStatue,
     OutdoorKind::ShelterSeat,
     OutdoorKind::FieldStone,
+    OutdoorKind::StonePingPong,
     OutdoorKind::FlowerBed,
+    OutdoorKind::WaveSculpture,
     OutdoorKind::ParkMapStone,
+    OutdoorKind::DolphinFountain,
+    OutdoorKind::CurvedBench,
     OutdoorKind::SphereSculpture,
+    OutdoorKind::ReadingStatue,
     OutdoorKind::FallenLog,
+    OutdoorKind::BalancedStones,
     OutdoorKind::RockGroup,
     OutdoorKind::StoneFountain,
+    OutdoorKind::PottedOlive,
+    OutdoorKind::ArchSculpture,
+    OutdoorKind::IceCreamCart,
     OutdoorKind::HorseStatue,
     OutdoorKind::FlowerBed,
+    OutdoorKind::BallFountain,
+    OutdoorKind::DeerStatue,
+    OutdoorKind::SwingBench,
+    OutdoorKind::MoonGate,
+    OutdoorKind::MusicianStatue,
+    OutdoorKind::CubeSculpture,
+    OutdoorKind::StoneSeats,
+    OutdoorKind::ElephantStatue,
+    OutdoorKind::SpiralSculpture,
+    OutdoorKind::AngelStatue,
+    OutdoorKind::OwlPost,
+    OutdoorKind::WindSpinner,
+    OutdoorKind::KnotSculpture,
+    OutdoorKind::ExplorerStatue,
+    OutdoorKind::GroundJets,
+    OutdoorKind::RunnerStatue,
+    OutdoorKind::SailSculpture,
+    OutdoorKind::MemorialWall,
+    OutdoorKind::StoneLantern,
+    OutdoorKind::MosaicBench,
+    OutdoorKind::DancerStatue,
+    OutdoorKind::TortoiseStatue,
+    OutdoorKind::SteelFlower,
+    OutdoorKind::EagleStatue,
+    OutdoorKind::WallFountain,
+    OutdoorKind::WaterRefillPost,
+    OutdoorKind::MistArch,
+    OutdoorKind::StreetPiano,
 ];
 /// How much of a park there is to each of these, in square metres, and how far each is from
 /// anything else that stands there at least, in metres.
@@ -55,17 +93,43 @@ const TO_A_THING_M2: f64 = 1_800.0;
 const THINGS_APART_M: f64 = 6.0;
 
 /// A place in metres.
-type Plan = (f64, f64);
+pub(super) type Plan = (f64, f64);
 
 /// What stands in the way in a park, in metres.
-struct InTheWay {
+pub(super) struct InTheWay {
     /// The ends of each stretch of road or path, half how wide it is, and whether it is a path.
     ways: Vec<(Plan, Plan, f64, bool)>,
     walls: Vec<Vec<Plan>>,
 }
 
+impl InTheWay {
+    /// How far the middle of the nearest path is, in metres.
+    pub(super) fn nearest_path_m(&self, at: Plan) -> f64 {
+        let paths = self.ways.iter().filter(|(.., is_path)| *is_path);
+        let away = paths.map(|(a, b, ..)| to_stretch(at, *a, *b).0);
+        away.fold(f64::INFINITY, f64::min)
+    }
+
+    /// Whether what reaches so far about a place keeps so far off the edge of every path, that
+    /// of every road, and every wall, all in metres.
+    pub(super) fn is_clear(
+        &self,
+        at: Plan,
+        reach_m: f64,
+        (paths_m, roads_m, walls_m): (f64, f64, f64),
+    ) -> bool {
+        self.ways.iter().all(|(a, b, half_m, is_path)| {
+            let off_m = if *is_path { paths_m } else { roads_m };
+            to_stretch(at, *a, *b).0 > half_m + reach_m + off_m
+        }) && self.walls.iter().all(|walls| {
+            let mut ends = walls.iter().zip(walls.iter().cycle().skip(1));
+            !inside(walls, at) && ends.all(|(a, b)| to_stretch(at, *a, *b).0 > reach_m + walls_m)
+        })
+    }
+}
+
 /// The least and the most of something of these places.
-fn bound(corners: &[Plan], of: fn(&Plan) -> f64) -> (f64, f64) {
+pub(super) fn bound(corners: &[Plan], of: fn(&Plan) -> f64) -> (f64, f64) {
     let low = corners.iter().map(of).fold(f64::INFINITY, f64::min);
     let high = corners.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
     (low, high)
@@ -139,7 +203,7 @@ impl City<'_> {
     }
 
     /// The compass direction from a place toward the nearest path or road, in radians.
-    fn looks_at_a_path(&self, there: &InTheWay, at: Plan) -> f64 {
+    pub(super) fn looks_at_a_path(&self, there: &InTheWay, at: Plan) -> f64 {
         let nearest = (there.ways.iter())
             .map(|(a, b, ..)| (to_stretch(at, *a, *b), a, b))
             .min_by(|a, b| a.0.0.total_cmp(&b.0.0));
@@ -195,7 +259,7 @@ impl City<'_> {
     }
 
     /// The roads and the walls in and by a park between these places.
-    fn in_the_way(&self, ((west, east), (south, north)): (Plan, Plan)) -> InTheWay {
+    pub(super) fn in_the_way(&self, ((west, east), (south, north)): (Plan, Plan)) -> InTheWay {
         let is_by = |at: Plan| {
             (west - PATH_WITHIN_M..=east + PATH_WITHIN_M).contains(&at.0)
                 && (south - PATH_WITHIN_M..=north + PATH_WITHIN_M).contains(&at.1)

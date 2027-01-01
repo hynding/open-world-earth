@@ -6,7 +6,7 @@
 
 use super::yards::from_side_m;
 use super::{City, Way, chance, point};
-use ow_built::{FittingKind, RoadKind, Standing, Tree, TreeSpecies};
+use ow_built::{FittingKind, OutdoorKind, RoadKind, Standing, Tree, TreeSpecies};
 
 /// How far apart a line is looked at, in metres.
 const STEP_M: f64 = 3.0;
@@ -49,6 +49,40 @@ const FROM_WALLS_M: f64 = 2.8;
 const BEYOND_STALLS_M: f64 = 5.6;
 /// The share of the trees there that are palms.
 const PALM_SHARE: f64 = 0.35;
+
+/// The share of the places between the trees that have a bench, and what is at the others.
+const BENCH_SHARE: f64 = 0.35;
+const BETWEEN_TREES: [OutdoorKind; 29] = [
+    OutdoorKind::FruitCart,
+    OutdoorKind::PottedOlive,
+    OutdoorKind::SouvenirCart,
+    OutdoorKind::CurvedBench,
+    OutdoorKind::PretzelCart,
+    OutdoorKind::HangingBaskets,
+    OutdoorKind::HatCart,
+    OutdoorKind::SortingBins,
+    OutdoorKind::CoffeeCart,
+    OutdoorKind::PottedPalm,
+    OutdoorKind::BookCart,
+    OutdoorKind::StreetPiano,
+    OutdoorKind::IceCreamCart,
+    OutdoorKind::WayPillar,
+    OutdoorKind::PaintersStand,
+    OutdoorKind::PottedOrangeTree,
+    OutdoorKind::JuiceCart,
+    OutdoorKind::ChargingBench,
+    OutdoorKind::PlantStall,
+    OutdoorKind::CubeSculpture,
+    OutdoorKind::CottonCandyCart,
+    OutdoorKind::BougainvilleaPot,
+    OutdoorKind::ShirtStand,
+    OutdoorKind::WaterRefillPost,
+    OutdoorKind::TacoStand,
+    OutdoorKind::IronBench,
+    OutdoorKind::LemonadeStand,
+    OutdoorKind::Pedicab,
+    OutdoorKind::SteelFlower,
+];
 
 /// A place in metres.
 type Metres = (f64, f64);
@@ -211,8 +245,9 @@ fn is_inside(walls: &[(Metres, Metres)], at: Metres) -> bool {
 }
 
 /// What stands along the middle of a wide stretch, on the seams between its strips: the
-/// places of trees and of benches, a tree first and then a bench, by turns.
-fn rows(line: &[Metres], wide_m: f64) -> Vec<(Metres, bool)> {
+/// places of trees and of benches, a tree first and then a bench, by turns, each with the
+/// compass direction of the middle of the street from there, in radians.
+fn rows(line: &[Metres], wide_m: f64) -> Vec<(Metres, bool, f64)> {
     // The first seam beyond where stalls stand on market days, if that is not at the wall, or
     // the one nearest to half way there.
     let seam = |out_m: f64| (out_m - WALK_M * 0.5) / STRIP_EVERY_M;
@@ -226,7 +261,8 @@ fn rows(line: &[Metres], wide_m: f64) -> Vec<(Metres, bool)> {
     for (count, (at, way)) in points.iter().skip(every).step_by(every).enumerate() {
         for (row, side) in [(0, 1.0), (1, -1.0)] {
             let place = (at.0 + way.1 * seam_m * side, at.1 - way.0 * seam_m * side);
-            found.push((place, (count + row) % 2 == 0));
+            let inward = (-way.1 * side, way.0 * side);
+            found.push((place, (count + row) % 2 == 0, inward.0.atan2(inward.1)));
         }
     }
     found
@@ -272,7 +308,7 @@ impl City<'_> {
         let mut again: Vec<usize> = Vec::new();
         let mut laid: Vec<Way> = Vec::new();
         let mut wide: Vec<Laid> = Vec::new();
-        let mut stands: Vec<(Metres, bool)> = Vec::new();
+        let mut stands: Vec<(Metres, bool, f64)> = Vec::new();
         for (_, index) in order {
             let Some(way) = self.ways.get(index) else {
                 continue;
@@ -310,7 +346,7 @@ impl City<'_> {
                     });
                 }
                 if wide_m > PLANTED_FROM_M {
-                    stands.extend(rows(&line, wide_m).into_iter().filter(|(at, _)| {
+                    stands.extend(rows(&line, wide_m).into_iter().filter(|(at, ..)| {
                         let from_wall = |(a, b): &(Metres, Metres)| from_side_m(*a, *b, *at);
                         !is_inside(&walls, *at)
                             && walls.iter().map(from_wall).all(|m| m > FROM_WALLS_M)
@@ -331,26 +367,33 @@ impl City<'_> {
             self.ways.remove(index);
         }
         self.ways.append(&mut laid);
-        for (at, is_tree) in stands {
-            self.furnish(at, is_tree);
+        for (at, is_tree, inward_rad) in stands {
+            self.furnish(at, is_tree, inward_rad);
         }
     }
 
-    /// Sets a tree or a bench down in a street for people on foot.
-    fn furnish(&mut self, at: Metres, is_tree: bool) {
+    /// Sets a tree, or a bench or something else between the trees, down in a street for people
+    /// on foot, whose middle is the way `inward_rad` from there.
+    fn furnish(&mut self, at: Metres, is_tree: bool, inward_rad: f64) {
         let place = self.metric.position(at);
         let base_m = self.ground_m(place);
+        let seed = (at.0 * 10.0) as i64 as u64 ^ ((at.1 * 10.0) as i64 as u64) << 24;
         if !is_tree {
+            let other = (chance(seed, 53) * BETWEEN_TREES.len() as f64) as usize;
+            let other = BETWEEN_TREES.get(other);
+            let (kind, heading_rad) = match other.filter(|_| chance(seed, 54) > BENCH_SHARE) {
+                Some(other) => (FittingKind::Outdoor(*other), Some(inward_rad)),
+                None => (FittingKind::Bench, None),
+            };
             self.standing.push(Standing {
-                kind: FittingKind::Bench,
+                kind,
                 point: point(place),
                 base_m,
-                heading_rad: None,
+                heading_rad,
             });
             self.summary.standing += 1;
             return;
         }
-        let seed = (at.0 * 10.0) as i64 as u64 ^ ((at.1 * 10.0) as i64 as u64) << 24;
         let (species, height_m, crown_m) = if chance(seed, 51) < PALM_SHARE {
             (TreeSpecies::FanPalm, 11.0 + 5.0 * chance(seed, 52), 1.9)
         } else {
@@ -456,9 +499,15 @@ mod tests {
     fn trees_and_benches_stand_by_turns_on_the_seams() {
         let found = rows(&[(0.0, 0.0), (90.0, 0.0)], 21.0);
         // There are seams at 4.33 m, where stalls would stand, and at 7.01 m.
-        assert!(found.iter().all(|(at, _)| (at.1.abs() - 7.01).abs() < 1e-9));
-        let trees = found.iter().filter(|(_, is_tree)| *is_tree).count();
+        assert!(
+            found
+                .iter()
+                .all(|(at, ..)| (at.1.abs() - 7.01).abs() < 1e-9)
+        );
+        let trees = found.iter().filter(|(_, is_tree, _)| *is_tree).count();
         assert_eq!((found.len(), trees), (20, 10), "{found:?}");
+        // What looks north is south of the middle.
+        assert!((found.iter()).all(|(at, _, inward_rad)| inward_rad.cos() * at.1 < -6.9));
     }
 
     #[test]
