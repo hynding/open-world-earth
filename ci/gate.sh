@@ -920,6 +920,8 @@ serve_world "$out/world-first.log"
 world_as_ann 1100 "200:+w 200:+d 350:-w 350:-d 370:e 420:+w 560:-w 560:+space 1000:-space 1010:e" "$out/world-Ann.log"
 kill -TERM "$serving"
 bans_say "$out/world-first.log" '^stopping'
+# A second request would end it at once, before it has saved.
+wait "$serving" || true
 stop_serving
 ls "$world"/*.owsv > /dev/null 2>&1 || { echo "world: nothing was saved" >&2; exit 1; }
 serve_world "$out/world-second.log"
