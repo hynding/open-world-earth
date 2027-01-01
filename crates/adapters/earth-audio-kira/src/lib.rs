@@ -13,6 +13,7 @@
 mod decode;
 mod ears;
 mod limit;
+mod loud;
 mod muffle;
 #[cfg(target_arch = "wasm32")]
 mod page;
@@ -24,11 +25,12 @@ pub use tape::Recorder;
 use ears::Ears;
 use kira::backend::Backend;
 use kira::effect::reverb::{ReverbBuilder, ReverbHandle};
-use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
+use kira::sound::static_sound::StaticSoundData;
 use kira::sound::{PlaybackState, SoundData};
 use kira::track::{MainTrackBuilder, SendTrackBuilder, SendTrackHandle, TrackBuilder, TrackHandle};
 use kira::{AudioManager, AudioManagerSettings, Capacities, Decibels, Mix, Tween};
 use limit::Limit;
+use loud::{Loud, LoudHandle};
 use muffle::ClearBelow;
 use ow_math::{DVec3, Transform, Vec3};
 use ow_port_audio::{
@@ -126,7 +128,7 @@ enum Playing {
     /// Nothing: there is no device.
     Nowhere,
     /// Kira, from a sound that was loaded.
-    Loaded(StaticSoundHandle),
+    Loaded(LoudHandle),
     /// Kira, from what is fed to it.
     Live(Tap),
 }
@@ -145,7 +147,7 @@ struct Voice {
 impl Voice {
     fn is_playing(&self) -> bool {
         match &self.playing {
-            Playing::Loaded(handle) => handle.state() != PlaybackState::Stopped,
+            Playing::Loaded(handle) => handle.rest.state() != PlaybackState::Stopped,
             Playing::Live(_) => true,
             // With nothing to play it, only what has no end lasts.
             Playing::Nowhere => self.desc.looped || self.live,
@@ -315,9 +317,9 @@ impl<B: Backend> Mixer<B> {
         }
         match &mut voice.playing {
             Playing::Loaded(handle) => {
-                handle.set_volume(decibels(gain), smooth());
-                handle.set_panning(side, smooth());
-                handle.set_playback_rate(rate, smooth());
+                handle.set_loudness(decibels(gain), smooth());
+                handle.rest.set_panning(side, smooth());
+                handle.rest.set_playback_rate(rate, smooth());
             }
             Playing::Live(tap) => tap.set_level(gain, side),
             Playing::Nowhere => {}
@@ -363,7 +365,7 @@ impl<B: Backend> Mixer<B> {
         match oldest.and_then(|id| self.voices.remove(&id)) {
             Some(mut voice) => {
                 if let Playing::Loaded(handle) = &mut voice.playing {
-                    handle.stop(smooth());
+                    handle.rest.stop(smooth());
                 }
                 true
             }
@@ -413,10 +415,7 @@ where
             .get(&sound.0)
             .ok_or(AudioError::UnknownSound(sound))?;
         let (gain, side) = self.heard(&desc);
-        let mut data = data
-            .volume(decibels(gain))
-            .panning(side)
-            .playback_rate(self.rate(&desc));
+        let mut data = data.panning(side).playback_rate(self.rate(&desc));
         if desc.looped {
             data = data.loop_region(..);
         }
@@ -429,7 +428,11 @@ where
         let begun = if is_missed {
             None
         } else {
-            self.play_on_track(data, &desc)?
+            let loud = Loud {
+                sound: data,
+                loudness: decibels(gain),
+            };
+            self.play_on_track(loud, &desc)?
         };
         let (playing, track) = match begun {
             Some((handle, track, clear)) => (Playing::Loaded(handle), Some((track, clear))),
@@ -501,7 +504,7 @@ where
             SMOOTHING_SECONDS
         };
         match &mut held.playing {
-            Playing::Loaded(handle) => handle.stop(Tween {
+            Playing::Loaded(handle) => handle.rest.stop(Tween {
                 duration: Duration::from_secs_f64(seconds),
                 ..Tween::default()
             }),

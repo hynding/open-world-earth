@@ -116,4 +116,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [0960](0960-the-page-listens-to-how-it-is-tilted.md) | The page listens to how it is tilted |
 | [0980](0980-roundabouts-and-slopes-are-worked-out.md) | Roundabouts and the slopes of roads are worked out from the shape of the streets |
 | [0990](0990-the-region-names-its-fire-stations.md) | The region file names the fire stations |
+| [1020](1020-fires-are-in-the-shimmer-pass.md) | The air over fires is drawn by the pass for hot air |
+| [1050](1050-we-set-how-loud-a-sound-is.md) | We set how loud a sound is, not Kira |
+| [1051](1051-meshes-are-packed-here-as-bevy-packs-them.md) | Meshes are packed here, to the same numbers as Bevy packs them |
 | [1080](1080-the-water-of-a-rip-is-sandy.md) | The water of a rip current is sandy and breaks less |

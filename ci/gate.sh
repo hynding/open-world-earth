@@ -1717,6 +1717,27 @@ play play-rings "on the rings" --play rings --weather clear --frame-seconds 0.1 
     --rule time.fixed_hour=14 --rule rings.used_share=0 --script '80:e 84:+w'
 said play-rings 'play: a player took hold of a ring'
 
+step "events: on a swing in Santa Monica"
+# The player sits down beside somebody of the town and kicks.
+play play-swing "on a swing" --play 34.028346,-118.500388,-135 --weather clear \
+    --frame-seconds 0.1 --frames 200 --rule time.fixed_hour=12 \
+    --rule playground.used_share=1 --script '100:e 110:+w'
+said play-swing 'play: a player sat down on a swing' 'play: somebody is at the swings at '
+
+step "events: up a jacaranda"
+# The player jumps at the trunk, climbs to the first limb and sits down there.
+play play-treetop "up a tree" --play 34.028199,-118.5004311,0 --weather clear \
+    --frame-seconds 0.1 --frames 220 --rule time.fixed_hour=12 \
+    --script '100:+w 101:space 180:-w 185:e'
+said play-treetop 'play: a player sat down in a tree'
+
+step "events: a rose from a front garden"
+# A plant gives three flowers a day; the third press takes the last.
+play play-flower "on foot" --play 34.0326622,-118.4918159,46 --weather clear \
+    --frame-seconds 0.1 --frames 180 --rule time.fixed_hour=12 \
+    --script '100:e 120:e 140:e'
+said play-flower 'play: a player picked a rose'
+
 step "events: somebody asks for help, and the player says yes"
 # On the beach Rosa has lost a ring. The player hears her out and takes it on.
 play play-mission "on foot" --scenario ring-in-the-sand --play 34.012628,-118.498505,225 \
