@@ -2213,6 +2213,25 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_of_goal_is_done_on_rapier() {
+        use ow_runtime::play::check::{MISSION_DEEDS, check_mission_deeds};
+        std::thread::scope(|threads| {
+            for ending in MISSION_DEEDS {
+                threads.spawn(move || {
+                    check_mission_deeds(|| Box::new(RapierPhysics::new()), ending).expect(ending);
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn eight_see_to_an_emergency_together_on_rapier() {
+        let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
+        let report = ow_runtime::play::check::check_mission_for_eight(physics).unwrap();
+        assert!(report.tasks >= 8, "{report:?}");
+    }
+
+    #[test]
     fn friends_share_things_orders_and_trouble_on_rapier() {
         let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
         let report = ow_runtime::play::check::check_friends_share(physics).unwrap();

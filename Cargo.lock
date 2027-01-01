@@ -5834,7 +5834,7 @@ dependencies = [
 [[package]]
 name = "ow-inspect"
 version = "0.1.0"
-source = "git+https://github.com/hynding/open-world?rev=244f8780c639eff7ea3229fab34f3be9329cc720#244f8780c639eff7ea3229fab34f3be9329cc720"
+source = "git+https://github.com/hynding/open-world?rev=847125ac3af26b196faad6b69d4e644c30fd207e#847125ac3af26b196faad6b69d4e644c30fd207e"
 dependencies = [
  "ow-rules",
  "ow-wire",

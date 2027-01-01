@@ -29,7 +29,9 @@ pub use ow_port_net::NetPort;
 pub use ow_port_storage::StoragePort;
 pub use ow_runtime::AUTOSAVE_EVERY_S;
 pub use ow_runtime::play::ReplayOutcome as SessionReplay;
-pub use ow_runtime::play::check::{Attempt, DaySeen as DayOnTheStreets, HourSeen, MissionAttempt};
+pub use ow_runtime::play::check::{
+    Attempt, DaySeen as DayOnTheStreets, HourSeen, MissionAttempt, MissionTogether,
+};
 pub use ow_runtime::{AdminRequest, INVITATION_GAP, Reach, Reached, SaveAtHand, ServerBoard};
 pub use ow_session::{
     BanList, ChallengeList, ModeratorList, PlaceList, ReportList, SafePlaces, parse_servers,
@@ -52,7 +54,9 @@ use ow_port_telemetry::{Severity, TelemetryPort};
 use ow_port_ui::UiPort;
 use ow_port_voice::{MicrophonePort, NarratorPort};
 use ow_runtime::earth::EarthViewer;
-use ow_runtime::play::check::{DaySeen, attempt_mission, attempt_scenario, observe_day};
+use ow_runtime::play::check::{
+    DaySeen, attempt_mission, attempt_mission_together, attempt_scenario, observe_day,
+};
 use ow_runtime::play::{Lasting, PlayServer, Recording, ReplayOutcome};
 use ow_runtime::test_scene::{TestSceneClient, TestSceneServer};
 use ow_runtime::{
@@ -867,6 +871,22 @@ pub fn attempt_ending(
     Ok((seen, recording.encode()))
 }
 
+/// The same for several automatic players in one group, who share the
+/// mission's tasks.
+pub fn attempt_together(
+    options: &EarthOptions,
+    adapters: HeadlessAdapters,
+    ending: &str,
+    players: usize,
+    most_s: f64,
+) -> Result<MissionTogether, String> {
+    let config = options
+        .play_config()
+        .ok_or("the mission has no start of its own: give the play option")?;
+    let ports = adapters.server_ports(options.physics);
+    attempt_mission_together(ports, config, ending, players, most_s)
+}
+
 /// A single-player session showing the phase 0 test scene, drawn and driven
 /// through the given adapters. Every other port has its null adapter.
 pub fn single_player_test_scene(
@@ -969,16 +989,17 @@ mod tests {
     }
 
     #[test]
-    fn the_mission_in_the_guide_can_be_passed_on() {
+    fn the_missions_in_the_guide_can_be_passed_on() {
         use ow_scenario::{Happening, Scenario};
         let guide = include_str!("../../../../docs/missions.md");
-        let text = guide.split("```text\n").nth(1).unwrap();
-        let text = text.split("```").next().unwrap();
-        let scenario = Scenario::from_player(text).unwrap();
-        assert_eq!(
-            Scenario::from_player(&scenario.to_text()).unwrap(),
-            scenario
-        );
+        let texts: Vec<&str> = guide.split("```text\n").skip(1).collect();
+        assert_eq!(texts.len(), 2);
+        for text in texts {
+            let text = text.split("```").next().unwrap();
+            let scenario = Scenario::from_player(text).unwrap();
+            let again = Scenario::from_player(&scenario.to_text()).unwrap();
+            assert_eq!(again, scenario);
+        }
         for kind in Happening::ALL {
             assert!(guide.contains(&format!("`{}`", kind.word())), "{kind:?}");
         }

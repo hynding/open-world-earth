@@ -205,10 +205,16 @@ what it is about. What you answer and what you do decide how it ends.
 | `where-theo-goes` | The park on the bluff | A brother who slips away every day |
 | `ten-to-curtain` | Fourth Street | An actor with two places to be |
 | `down-from-the-ridge` | The trail above the stables | A hiker with a turned ankle |
+| `who-waters-the-trees` | The Palisades village | Somebody to follow unseen, and a picture of them |
+| `six-postcards` | Palisades Park and the pier | Six pictures for a sister far away |
+| `dark-corner` | Second Street and Arizona Avenue | A generator to mend and to guard, and traffic to direct |
+| `after-the-shaking` | The Palisades village | Eleven things to do after an earthquake, laid out for eight players |
+| `red-bags-blue-bags` | The beach north of the pier | Two teams clean the sand for points |
 
 The phone (N) has them under `8 Jobs`, shows the way to each, and lets you give
 one up. `--scenario NAME` starts beside one. `earth-server --attempt NAME
---ending ENDING` has the automatic player go to one of its endings. A mission is
+--ending ENDING` has the automatic player go to one of its endings. With `--players 8`
+eight of them share its tasks. A mission is
 a text file: [docs/missions.md](docs/missions.md) tells how to make one in the
 game or by hand, and `--scenario-file FILE` plays one of your own.
 

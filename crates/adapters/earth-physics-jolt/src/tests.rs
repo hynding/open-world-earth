@@ -19,17 +19,18 @@ use ow_runtime::play::check::{
     check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
     check_landmark, check_laps, check_large_collapse, check_law, check_lift, check_lines,
     check_low, check_machine_workers, check_machines, check_mail, check_manners, check_market,
-    check_medics, check_meters, check_missions, check_nature, check_occasions, check_off_road,
-    check_onlookers, check_orchard, check_paddleboard, check_parking, check_parts, check_pass,
-    check_patrol, check_pet, check_pets, check_phone, check_pile, check_play, check_playground,
-    check_pool, check_poor_lines, check_power_pole, check_pursuit, check_quake, check_quarters,
-    check_race, check_ragdoll, check_railway, check_rebuilding, check_refresh, check_refuel,
-    check_rejoin, check_rescue, check_rescuers, check_rewind, check_riders, check_rides_together,
-    check_rip, check_roadside, check_rope_crew, check_rough_street, check_round, check_roundabout,
-    check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
-    check_shared, check_shove, check_shutters, check_skateboard, check_skunks, check_slide,
-    check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
-    check_stands, check_station_bays, check_stations, check_street_life, check_street_things,
+    check_medics, check_meters, check_mission_deeds, check_mission_for_eight, check_missions,
+    check_nature, check_occasions, check_off_road, check_onlookers, check_orchard,
+    check_paddleboard, check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets,
+    check_phone, check_pile, check_play, check_playground, check_pool, check_poor_lines,
+    check_power_pole, check_pursuit, check_quake, check_quarters, check_race, check_ragdoll,
+    check_railway, check_rebuilding, check_refresh, check_refuel, check_rejoin, check_rescue,
+    check_rescuers, check_rewind, check_riders, check_rides_together, check_rip, check_roadside,
+    check_rope_crew, check_rough_street, check_round, check_roundabout, check_sail,
+    check_sandcastle, check_scooter, check_seaplane, check_search, check_session, check_shared,
+    check_shove, check_shutters, check_skateboard, check_skunks, check_slide, check_snakes,
+    check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
+    check_station_bays, check_stations, check_street_life, check_street_things,
     check_street_trouble, check_strike, check_struck_neighbour, check_stuck, check_stuck_lift,
     check_stunts, check_sub, check_surf, check_surge, check_surprises, check_swim_lead,
     check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in, check_town,
@@ -1643,4 +1644,24 @@ fn anything_in_play_is_looked_at_and_changed() {
         report.seen.len() >= 5 && report.refused.contains("moderator"),
         "{report:?}"
     );
+}
+
+#[test]
+fn every_kind_of_goal_is_done_on_rapier() {
+    use ow_runtime::play::check::{MISSION_DEEDS, check_mission_deeds};
+    std::thread::scope(|threads| {
+        for ending in MISSION_DEEDS {
+            threads.spawn(move || {
+                check_mission_deeds(|| Box::new(JoltPhysics::new().unwrap()), ending)
+                    .expect(ending);
+            });
+        }
+    });
+}
+
+#[test]
+fn eight_see_to_an_emergency_together_on_rapier() {
+    let physics = || -> Box<dyn PhysicsPort> { Box::new(JoltPhysics::new().unwrap()) };
+    let report = ow_runtime::play::check::check_mission_for_eight(physics).unwrap();
+    assert!(report.tasks >= 8, "{report:?}");
 }
