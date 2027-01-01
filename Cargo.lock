@@ -5782,6 +5782,7 @@ version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=244f8780c639eff7ea3229fab34f3be9329cc720#244f8780c639eff7ea3229fab34f3be9329cc720"
 dependencies = [
  "ow-geo",
+ "ow-inventory",
  "ow-math",
  "ow-rules",
  "ow-sky",
@@ -6130,6 +6131,7 @@ dependencies = [
  "ow-ecology",
  "ow-entity",
  "ow-geo",
+ "ow-inventory",
  "ow-math",
  "ow-mods",
  "ow-props",

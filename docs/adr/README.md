@@ -159,3 +159,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1440](1440-the-machines-of-the-city-yards.md) | A forklift, a digger and a car carrier wait at the City Yards, and cranes turn over the sites of the map |
 | [1460](1460-the-sea-floor-is-as-it-was-measured.md) | The floor of the sea is as it was measured, from the coastal model of the USGS |
 | [1461](1461-heights-are-named-by-their-day.md) | Files of heights are named by their day, from before the fire; downtown is as a laser measured it |
+| [1470](1470-gardens-have-fruit-trees-of-seven-kinds.md) | Gardens have fruit trees of seven kinds |

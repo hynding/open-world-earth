@@ -685,6 +685,19 @@ said play-meter 'play: a player paid $2.00 at a parking meter'
 play play-orange "on foot" --play 34.024054,-118.491088,0 --time 2024-01-20T19:00Z \
     --frame-seconds 0.1 --frames 118 --weather clear --script '100:e 110:e'
 said play-orange 'play: a player picked an orange'
+# They dig a bed in the same garden, sow beans in it, and plant a lemon tree.
+play play-bed "on foot" --play 34.024054,-118.491088,180 --frame-seconds 0.1 --frames 130 \
+    --rule time.fixed_hour=12 --weather clear --rule economy.starter_gear=0 \
+    --carry bean-seeds --script '100:r'
+said play-bed 'play: a player in a garden was told: You sow it. Keep the soil moist'
+play play-young-tree "on foot" --play 34.024054,-118.491088,180 --frame-seconds 0.1 --frames 130 \
+    --rule time.fixed_hour=12 --weather clear --rule economy.starter_gear=0 \
+    --carry young-lemon-tree --script '100:r'
+said play-young-tree 'play: a player in a garden was told: You plant it. It grows over the years'
+# A storm tears a limb off a tree in the street.
+play play-gale "on foot" --play 34.024054,-118.491088,0 --frame-seconds 0.1 --frames 300 \
+    --rule time.fixed_hour=12 --weather storm --rule growth.storms_from_m_s=1
+said play-gale 'play: the wind tore a limb off a'
 # After days of a storm a bank in the canyon comes down, and mud runs over the road.
 play play-mud "on foot" --play 34.031969,-118.517424,159 --frame-seconds 0.1 --frames 420 \
     --rule time.fixed_hour=12 --weather storm --rule slide.an_hour=5000
