@@ -2,9 +2,14 @@
 //! boards and tiles that stand out of it.
 
 use bevy::asset::embedded_asset;
-use bevy::pbr::{ExtendedMaterial, MaterialExtension};
+use bevy::mesh::MeshVertexBufferLayoutRef;
+use bevy::pbr::{
+    ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
+};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::render::render_resource::{
+    AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+};
 use bevy::shader::ShaderRef;
 use ow_port_render::Relief;
 
@@ -47,6 +52,9 @@ impl WallRelief {
     }
 }
 
+/// What Bevy calls the pass that draws shadows.
+const SHADOW_PASS: &str = "prepass_pipeline";
+
 impl MaterialExtension for WallRelief {
     fn vertex_shader() -> ShaderRef {
         crate::nearer::SHADER.into()
@@ -61,7 +69,21 @@ impl MaterialExtension for WallRelief {
         false
     }
 
-    crate::nearer::moved_by_shader_alone!();
+    /// The sun finds its way through the hair-thin gaps between two pieces of a wall, and would
+    /// draw a row of dashes in a room. The insides of walls and the ceiling, which look away from
+    /// it, stop it if they throw shadows too.
+    fn specialize(
+        _: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::nearer::by_shader_alone(descriptor);
+        if descriptor.label.as_deref() == Some(SHADOW_PASS) {
+            descriptor.primitive.cull_mode = None;
+        }
+        Ok(())
+    }
 }
 
 /// Adds the material and its shader to the application.

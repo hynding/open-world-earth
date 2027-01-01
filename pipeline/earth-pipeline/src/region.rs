@@ -1,5 +1,6 @@
 //! The region file: everything the pipeline needs to know about a region.
 
+use crate::limits::Limit;
 use ow_built::{Style, Trains, TreeSpecies};
 use ow_geo::GeoRect;
 use std::fmt;
@@ -342,6 +343,9 @@ fn shares_of<T>(rest: &str, named: &dyn Fn(&str) -> Option<T>) -> Result<Shares<
     Ok((within, shares))
 }
 
+/// How many measured trees are planted on a hectare at the most where a region does not say.
+const MOST_TREES: usize = 12;
+
 /// A region to build.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Region {
@@ -358,6 +362,12 @@ pub struct Region {
     pub elevation: SourceSpec,
     /// Ground colour for the region.
     pub imagery: Vec<SourceSpec>,
+    /// What stands on the ground, as it was measured from the air. A region without this line
+    /// guesses the heights and roofs that its map does not have, and is compared with nothing.
+    pub survey: Option<SourceSpec>,
+    /// How much may be guessed and how far what is built may be from what was measured. A build
+    /// that is over one of these fails.
+    pub limits: Vec<Limit>,
     /// Heights for everywhere else.
     pub global_elevation: SourceSpec,
     /// Buildings, roads and names. A region without this line is built as
@@ -374,6 +384,12 @@ pub struct Region {
     pub styles: Vec<StyleMix>,
     /// Which trees are planted where. The first that holds counts.
     pub trees: Vec<TreeMix>,
+    /// How many of the trees that were measured are planted on a hectare at the most, without
+    /// those along streets.
+    pub most_trees: usize,
+    /// What a measured tree is that is far higher than it is wide, if the region says so,
+    /// whatever is planted around it.
+    pub slender_trees: Option<TreeSpecies>,
     /// Its caves and the rocks that lean over.
     pub rocks: Vec<RockSpec>,
     /// What runs on which railway. The first whose words a railway's name has counts.
@@ -410,11 +426,14 @@ impl Region {
         let (mut name, mut title, mut bounds, mut snapshot_before) = (None, None, None, None);
         let (mut elevation, mut imagery, mut global_elevation, mut built) =
             (None, Vec::new(), None, None);
-        let (mut world, mut land_cover) = (None, None);
+        let (mut world, mut land_cover, mut survey) = (None, None, None);
         let (mut styles, mut trees) = (Vec::new(), Vec::new());
         let (mut rails, mut rocks) = (Vec::new(), Vec::new());
         let mut fire_stations = Vec::new();
         let mut public_names = Vec::new();
+        let mut most_trees = MOST_TREES;
+        let mut limits = Vec::new();
+        let mut slender_trees = None;
         let mut pier_steps = Vec::new();
         for (index, line) in text.lines().enumerate() {
             let fail = |message: &str| RegionError {
@@ -483,6 +502,15 @@ impl Region {
                     let mix = TreeMix::parse(key, rest);
                     trees.push(mix.map_err(|message| fail(&message))?);
                 }
+                "most-trees" => {
+                    let most = rest.parse().ok().filter(|most| *most > 0);
+                    most_trees = most.ok_or_else(|| fail("most-trees needs a number"))?;
+                }
+                "slender-trees" => {
+                    let species = TreeSpecies::named(rest.trim());
+                    let missing = || fail("slender-trees needs the name of a tree");
+                    slender_trees = Some(species.ok_or_else(missing)?);
+                }
                 "trains-on" | "no-track" => {
                     let rule = RailRule::parse(key, rest);
                     rails.push(rule.map_err(|message| fail(&message))?);
@@ -501,6 +529,10 @@ impl Region {
                 "cave" | "crag" | "tide-pools" | "sea-arch" | "sea-cave" | "rocks-by-trails" => {
                     let spec = RockSpec::parse(key, rest);
                     rocks.push(spec.map_err(|message| fail(&message))?);
+                }
+                "survey" => survey = Some(source()?),
+                "at-most" => {
+                    limits.push(Limit::parse(rest).map_err(|message| fail(&message))?);
                 }
                 "world" => world = Some(source()?),
                 "land-cover" => land_cover = Some(source()?),
@@ -522,12 +554,16 @@ impl Region {
             } else {
                 imagery
             },
+            survey,
+            limits,
             global_elevation: global_elevation.ok_or_else(|| missing("global-elevation"))?,
             built,
             world,
             land_cover,
             styles,
             trees,
+            most_trees,
+            slender_trees,
             rocks,
             rails,
             fire_stations,

@@ -1,6 +1,7 @@
-//! What stands round sports grounds, playgrounds and riding arenas and where trails begin, which
-//! the source does not have: benches for whoever watches, scoreboards, things to climb on, hay
-//! and troughs, and boards with a map.
+//! What stands round sports grounds, playgrounds, riding arenas, car parks and gas stations, and
+//! where trails begin and along them, which the source does not have: benches for whoever
+//! watches, scoreboards, things to climb on, hay and troughs, lamps and pay booths, the prices of
+//! fuel, and boards with a map.
 
 use super::picnics::{InTheWay, Plan, bound};
 use super::{City, Position, chance, inside, seed_of};
@@ -39,6 +40,46 @@ const HEADS_APART_M: f64 = 120.0;
 /// How many things there are where one begins, apart from its board.
 const BY_A_HEAD: u64 = 3;
 
+/// A car park smaller than this has nothing, one larger than the next is paid for, and one larger
+/// than the last belongs to a large shop, in square metres.
+const CAR_PARK_FROM_M2: f64 = 350.0;
+const PAID_FROM_M2: f64 = 1_200.0;
+const CARTS_FROM_M2: f64 = 2_500.0;
+/// How much of a car park there is to each lamp, in square metres, and the most of them.
+const TO_A_LOT_LAMP_M2: f64 = 900.0;
+const MOST_LOT_LAMPS: usize = 6;
+/// The share of gas stations that wash cars.
+const CAR_WASH_SHARE: f64 = 0.4;
+/// How far apart what lies and grows along a trail is, in metres, and how far from the edge of it,
+/// from and to.
+const ALONG_TRAIL_M: f64 = 70.0;
+const BESIDE_TRAIL_M: (f64, f64) = (1.0, 7.0);
+
+/// What lies, grows and lives beside trails.
+const WILD: [OutdoorKind; 13] = [
+    OutdoorKind::HollowLog,
+    OutdoorKind::ThistlePatch,
+    OutdoorKind::EucalyptusBark,
+    OutdoorKind::PackRatNest,
+    OutdoorKind::DeadTree,
+    OutdoorKind::DryCreekStones,
+    OutdoorKind::SpiderWeb,
+    OutdoorKind::UprootedTree,
+    OutdoorKind::PineCones,
+    OutdoorKind::AcornTree,
+    OutdoorKind::MushroomLog,
+    OutdoorKind::FallenPalmFronds,
+    OutdoorKind::WaspNest,
+];
+/// What a gas station has besides the prices, and air and water.
+const BY_PUMPS: [OutdoorKind; 6] = [
+    OutdoorKind::WindowWashStand,
+    OutdoorKind::IceBoxOutside,
+    OutdoorKind::CarVacuum,
+    OutdoorKind::OilCanShelf,
+    OutdoorKind::FirewoodStand,
+    OutdoorKind::BottledGasCage,
+];
 const PLAYTHINGS: [OutdoorKind; 9] = [
     OutdoorKind::SpinningRoundabout,
     OutdoorKind::MonkeyBars,
@@ -65,17 +106,55 @@ const BY_AN_ARENA: [OutdoorKind; 13] = [
     OutdoorKind::FarmWindmill,
     OutdoorKind::MilkChurns,
 ];
-const BY_A_TRAIL: [OutdoorKind; 9] = [
+const BY_A_TRAIL: [OutdoorKind; 16] = [
     OutdoorKind::BearProofBin,
+    OutdoorKind::FoodStorageLocker,
     OutdoorKind::FallenLogSeat,
+    OutdoorKind::DeadTree,
     OutdoorKind::FireDangerBoard,
+    OutdoorKind::RangerBooth,
     OutdoorKind::HitchingRail,
+    OutdoorKind::HollowLog,
     OutdoorKind::TrailToilet,
+    OutdoorKind::BirdBlind,
     OutdoorKind::CampGrill,
+    OutdoorKind::DryCreekStones,
     OutdoorKind::ViewpointSign,
+    OutdoorKind::HotCoalBin,
     OutdoorKind::SageBrush,
     OutdoorKind::PackedTentSite,
 ];
+
+/// What stands by a car park of so many square metres: more by a larger one.
+fn by_a_car_park(area_m2: f64, turn: f64) -> Vec<OutdoorKind> {
+    use OutdoorKind as Kind;
+    if area_m2 < CAR_PARK_FROM_M2 {
+        return Vec::new();
+    }
+    let lamps = ((area_m2 / TO_A_LOT_LAMP_M2) as usize).clamp(1, MOST_LOT_LAMPS);
+    let mut things = vec![Kind::LotEntranceSign];
+    things.extend(std::iter::repeat_n(Kind::LotLamp, lamps));
+    if area_m2 > PAID_FROM_M2 {
+        things.push(if turn < 0.5 {
+            Kind::LotPayBooth
+        } else {
+            Kind::TicketBarrierPost
+        });
+        things.extend([Kind::MotorbikeStand, Kind::BumperRail, Kind::ParkingIsland]);
+    }
+    if area_m2 > CARTS_FROM_M2 {
+        things.extend([Kind::CartReturn, Kind::RowOfCarts, Kind::RowOfCarts]);
+    }
+    // Something somebody has left.
+    things.push(match turn {
+        ..0.3 => Kind::ScatteredLitter,
+        0.3..0.5 => Kind::TrashBagHeap,
+        0.5..0.7 => Kind::RowOfCarts,
+        0.7..0.85 => Kind::BumperRail,
+        _ => Kind::CoveredCar,
+    });
+    things
+}
 
 /// What stands round a ground of this kind and size, `turn` being a share of its own.
 fn round_about(kind: PavedKind, area_m2: f64, turn: f64) -> Vec<OutdoorKind> {
@@ -114,6 +193,13 @@ fn round_about(kind: PavedKind, area_m2: f64, turn: f64) -> Vec<OutdoorKind> {
             from(&PLAYTHINGS, count.clamp(1, MOST_PLAYTHINGS))
         }
         PavedKind::Arena => from(&BY_AN_ARENA, if area_m2 > 1_000.0 { 8 } else { 5 }),
+        PavedKind::CarPark => by_a_car_park(area_m2, turn),
+        PavedKind::Forecourt => {
+            let few = from(&BY_PUMPS, 4);
+            let wash = (turn < CAR_WASH_SHARE).then_some(Kind::CarWashArch);
+            let first = [Kind::FuelPriceSign, Kind::AirAndWaterPost];
+            first.into_iter().chain(few).chain(wash).collect()
+        }
         PavedKind::Tee if turn < WASHER_SHARE => vec![Kind::BallWasher],
         _ => Vec::new(),
     }
@@ -147,6 +233,7 @@ impl City<'_> {
             }
         }
         self.furnish_trails();
+        self.strew_trails();
     }
 
     /// Puts a thing beyond the edge of a ground, with its front to it.
@@ -300,6 +387,56 @@ impl City<'_> {
             }
             if has_any {
                 heads.push(head);
+            }
+        }
+    }
+
+    /// Puts logs, stones, nests and thistles along long paths through wild land.
+    fn strew_trails(&mut self) {
+        let mut places: Vec<(Plan, Plan, f64)> = Vec::new();
+        for way in self.ways.iter().filter(|way| way.kind == RoadKind::Path) {
+            let line: Vec<Plan> = way
+                .points
+                .iter()
+                .map(|at| self.metric.metres(*at))
+                .collect();
+            let mut left_m = ALONG_TRAIL_M * 0.5;
+            for pair in line.windows(2) {
+                let [a, b] = pair else { continue };
+                let long_m = (b.0 - a.0).hypot(b.1 - a.1);
+                let along = ((b.0 - a.0) / long_m, (b.1 - a.1) / long_m);
+                while left_m < long_m {
+                    let at = (a.0 + along.0 * left_m, a.1 + along.1 * left_m);
+                    places.push((at, along, f64::from(way.width_m) * 0.5));
+                    left_m += ALONG_TRAIL_M;
+                }
+                left_m -= long_m;
+            }
+        }
+        for (at, along, half_m) in places {
+            let round = |far: f64| ((at.0 - far, at.0 + far), (at.1 - far, at.1 + far));
+            let there = self.in_the_way(round(WILD_M));
+            if !there.is_wild() || there.nearest_road_m(at) < WILD_M * 0.5 {
+                continue;
+            }
+            let seed = seed_of(self.metric.position(at)).rotate_left(11);
+            let kind = WILD.get((chance(seed, 0) * WILD.len() as f64) as usize);
+            let taken = self.taken_in(round(BESIDE_TRAIL_M.1));
+            let place = kind.and_then(|kind| {
+                let reach_m = super::shore_things::reach_m(FittingKind::Outdoor(*kind));
+                (0..TRIES / 4).find_map(|attempt| {
+                    let draw = |salt: u64| chance(seed, attempt * 2 + salt + 1);
+                    let (near, far) = BESIDE_TRAIL_M;
+                    let out_m = half_m + reach_m + near + (far - near) * draw(0);
+                    let side = if draw(1) < 0.5 { out_m } else { -out_m };
+                    let there_at = (at.0 + along.1 * side, at.1 - along.0 * side);
+                    let way_rad = (at.0 - there_at.0).atan2(at.1 - there_at.1);
+                    self.can_stand(&there, taken.iter(), *kind, there_at)
+                        .then_some((*kind, there_at, way_rad))
+                })
+            });
+            if let Some((kind, at, way_rad)) = place {
+                self.stand(kind, at, way_rad);
             }
         }
     }

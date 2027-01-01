@@ -31,6 +31,8 @@ struct Sway {
     swings: vec4<f32>,
     // In x how far off whom the camera follows is, in metres, or 0.
     sight: vec4<f32>,
+    // The way up.
+    up: vec4<f32>,
 };
 
 @group(3) @binding(100) var<uniform> sway: Sway;
@@ -99,8 +101,72 @@ fn left_in_sight(at: vec3<f32>, follows: f32) -> f32 {
     return mix(LEFT_IN_SIGHT, 1.0, smoothstep(0.6, 1.1, out));
 }
 
+// Bark: how wide and how high its furrows and the cracks between them are, in metres, how deep the
+// deepest is, in metres, how much darker it is there, and from how wide a pixel on it, in metres,
+// it is lost.
+const FURROWS: vec2<f32> = vec2<f32>(0.045, 0.34);
+const CRACKS: vec2<f32> = vec2<f32>(0.016, 0.075);
+const BARK_M: f32 = 0.012;
+const BARK_DARK: f32 = 0.5;
+const BARK_LOST: vec2<f32> = vec2<f32>(0.006, 0.03);
+// The most it may tilt the surface.
+const BARK_TILTS: f32 = 0.9;
+
+// A number from 0 to 1 for each whole place, the same every time.
+fn chance(place: vec3<f32>) -> f32 {
+    let bits = vec3<u32>(vec3<i32>(place) + vec3<i32>(65536));
+    var n = bits.x * 374761393u + bits.y * 668265263u + bits.z * 2147483647u;
+    n = (n ^ (n >> 13u)) * 1274126177u;
+    n = n ^ (n >> 16u);
+    return f32(n & 0xffffu) / 65535.0;
+}
+
+// Smooth noise from 0 to 1 whose lumps are one unit across.
+fn lumps(at: vec3<f32>) -> f32 {
+    let cell = floor(at);
+    let within = at - cell;
+    let share = within * within * (3.0 - 2.0 * within);
+    var rows: array<f32, 4>;
+    for (var row = 0; row < 4; row += 1) {
+        let from_there = cell + vec3<f32>(0.0, f32(row & 1), f32(row >> 1));
+        rows[row] = mix(chance(from_there), chance(from_there + vec3<f32>(1.0, 0.0, 0.0)), share.x);
+    }
+    return mix(mix(rows[0], rows[1], share.y), mix(rows[2], rows[3], share.y), share.z);
+}
+
+// How far out of its furrows bark stands, 0 to 1, at a place so far east, up and north in metres.
+fn bark(at: vec3<f32>) -> f32 {
+    let wander = vec3<f32>(0.02 * lumps(at * 4.0), 0.0, 0.02 * lumps(at * 4.0 + 9.0));
+    let broad = lumps((at + wander) / FURROWS.xyx);
+    let fine = lumps((at + wander) / CRACKS.xyx + 31.0);
+    // Flat plates with narrow furrows between them.
+    return 0.7 * smoothstep(0.0, 0.3, abs(broad - 0.5)) + 0.3 * fine;
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> FragmentOutput {
+    // Wood is all one place of the picture of leaves, and no greener than it is red. What goes from
+    // pixel to pixel is asked for before any is left out: browsers refuse it after.
+    var is_wood = 0.0;
+    @if(VERTEX_UVS_A)
+    is_wood = select(0.0, 1.0, all(abs(dpdx(in.uv)) + abs(dpdy(in.uv)) < vec2<f32>(1e-9)));
+    @if(VERTEX_COLORS)
+    is_wood *= smoothstep(-0.05, 0.0, (in.color.r - in.color.g) / max(in.color.r, 0.001));
+    let across = dpdx(in.world_position.xyz);
+    let down = dpdy(in.world_position.xyz);
+    let wide = max(length(across), length(down));
+    is_wood *= 1.0 - smoothstep(BARK_LOST.x, BARK_LOST.y, wide);
+    var stands = 1.0;
+    if is_wood > 0.0 {
+        var foot = vec3<f32>(0.0);
+        @if(VERTEX_OUTPUT_INSTANCE_INDEX)
+        foot = mesh_functions::get_world_from_local(in.instance_index)[3].xyz;
+        let up = sway.up.xyz;
+        let east = normalize(cross(vec3<f32>(0.0, 0.0, 1.0), up));
+        let off = in.world_position.xyz - foot;
+        stands = bark(vec3<f32>(dot(off, east), dot(off, up), dot(off, cross(up, east))));
+    }
+    let slopes = vec2<f32>(dpdx(stands), dpdy(stands)) * BARK_M;
     let clear = sway.swings.z;
     let away = distance(in.world_position.xyz, view.world_position);
     let seen_at = (view.view_from_world * vec4<f32>(in.world_position.xyz, 1.0)).xyz;
@@ -118,6 +184,21 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
         pbr_input.material.alpha_cutoff,
         pbr_input.material.base_color,
     );
+    if is_wood > 0.0 {
+        let dark = 1.0 - BARK_DARK * (1.0 - stands) * is_wood;
+        // Plates are paler than the wood was without them, so that a tree is as light as before.
+        let shown = pbr_input.material.base_color.rgb * dark * (1.0 + 0.3 * is_wood);
+        pbr_input.material.base_color = vec4<f32>(shown, 1.0);
+        let normal = pbr_input.N;
+        let one = cross(down, normal);
+        let two = cross(normal, across);
+        let area = dot(across, one);
+        if abs(area) > 1.0e-12 {
+            var tilt = (slopes.x * one + slopes.y * two) / area * is_wood;
+            tilt *= min(1.0, BARK_TILTS / max(length(tilt), 0.001));
+            pbr_input.N = normalize(normal - tilt);
+        }
+    }
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);

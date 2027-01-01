@@ -22,7 +22,7 @@ use bevy::render::render_resource::{
     ColorTargetState, ColorWrites, FilterMode, FragmentState, Operations, PipelineCache,
     RenderPassColorAttachment, RenderPassDescriptor, RenderPipelineDescriptor, Sampler,
     SamplerBindingType, SamplerDescriptor, ShaderStages, ShaderType, SpecializedRenderPipeline,
-    SpecializedRenderPipelines, TextureFormat, TextureSampleType, TextureUsages,
+    SpecializedRenderPipelines, TextureFormat, TextureSampleType,
 };
 use bevy::render::renderer::{RenderContext, RenderDevice, ViewQuery};
 use bevy::render::sync_component::SyncComponent;
@@ -63,23 +63,6 @@ pub(crate) fn set(
         }
         None => {
             commands.entity(camera).remove::<HotAir>();
-        }
-    }
-}
-
-/// Lets the shader see how far off everything is while there is hot air.
-fn show_depths(
-    mut hot: Query<&mut Camera3d, Added<HotAir>>,
-    mut cooled: RemovedComponents<HotAir>,
-    mut others: Query<&mut Camera3d, Without<HotAir>>,
-) {
-    let seen = TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING;
-    for mut camera in &mut hot {
-        camera.depth_texture_usages = seen.into();
-    }
-    for camera in cooled.read() {
-        if let Ok(mut camera) = others.get_mut(camera) {
-            camera.depth_texture_usages = Camera3d::default().depth_texture_usages;
         }
     }
 }
@@ -296,8 +279,7 @@ impl Plugin for ShimmerPlugin {
         app.add_plugins((
             ExtractComponentPlugin::<HotAir>::default(),
             UniformComponentPlugin::<AirUniform>::default(),
-        ))
-        .add_systems(PostUpdate, show_depths);
+        ));
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
             return;
         };

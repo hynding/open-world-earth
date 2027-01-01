@@ -15,6 +15,7 @@ mod bones;
 mod boxes;
 mod capture;
 mod config;
+mod corners;
 mod film;
 mod grain;
 mod host;
