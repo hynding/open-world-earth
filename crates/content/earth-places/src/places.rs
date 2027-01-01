@@ -997,8 +997,8 @@ pub fn newcomers() -> Newcomers {
 /// the row in degrees north and east, the compass direction they face, in degrees, and how
 /// many there are. The dirt bikes stand where fire roads and trails begin, the golf carts by
 /// two clubhouses, and the kayaks lie off two beaches: their places are at the edge of the
-/// water.
-const YARDS: [(&str, YardKind, f64, f64, f64, u32); 9] = [
+/// water. The working machines stand in the yard of the city's works.
+const YARDS: [(&str, YardKind, f64, f64, f64, u32); 11] = [
     (
         "Sullivan Ridge",
         YardKind::DirtBikes,
@@ -1054,6 +1054,23 @@ const YARDS: [(&str, YardKind, f64, f64, f64, u32); 9] = [
         -118.535_61,
         200.0,
         3,
+    ),
+    // Where the city keeps its own machines, by the railway.
+    (
+        "City Yards",
+        YardKind::Machines,
+        34.025_534,
+        -118.472_231,
+        45.0,
+        3,
+    ),
+    (
+        "City Yards",
+        YardKind::CarCarriers,
+        34.025_678,
+        -118.472_058,
+        135.0,
+        1,
     ),
     // On the apron south of the runway, between two taxiways, where no light aeroplanes stand.
     (
