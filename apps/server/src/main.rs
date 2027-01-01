@@ -1201,7 +1201,7 @@ fn host(
     let mut measured = None;
     if timings {
         let telemetry = TimedTelemetry::new(adapters.telemetry);
-        measured = Some(telemetry.timings());
+        measured = telemetry.timings();
         adapters.telemetry = Box::new(telemetry);
     }
     let mut simulation = dedicated_earth(adapters, net, &earth, name)?;

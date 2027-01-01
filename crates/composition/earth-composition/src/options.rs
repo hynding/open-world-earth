@@ -10,7 +10,7 @@ use ow_port_audio::Outlet;
 use ow_port_physics::PhysicsPort;
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
-use ow_runtime::earth::{CameraPose, EarthViewerConfig, Newcomers};
+use ow_runtime::earth::{CameraPose, EarthViewerConfig, Newcomers, Tour};
 use ow_runtime::play::{Hearing, VoiceMode};
 use ow_runtime::play::{Lasting, PlayConfig};
 use ow_runtime::{Entry, PlacedLandmark, PlacedWheel};
@@ -40,6 +40,8 @@ pub struct EarthOptions {
     pub adaptive_detail: bool,
     /// Follow the tour from the start.
     pub tour: bool,
+    /// A way the camera goes from the start in place of that tour.
+    pub flight: Option<Tour>,
     /// The named version of the world to show. `base` is the world as
     /// surveyed; any other state uses its own layers where the tileset has
     /// them and the base ones elsewhere.
@@ -224,6 +226,7 @@ impl Default for EarthOptions {
             tier: None,
             adaptive_detail: true,
             tour: false,
+            flight: None,
             state: "base".to_owned(),
             city: true,
             names: true,
@@ -857,7 +860,10 @@ impl EarthOptions {
             time_rate: self.time_rate,
             tier: self.tier,
             adaptive_detail: self.adaptive_detail,
-            tour: self.tour.then(crate::places::tour),
+            tour: self
+                .flight
+                .clone()
+                .or_else(|| self.tour.then(crate::places::tour)),
             state: self.state.clone(),
             built: self.city,
             labels: self.names,
@@ -974,7 +980,9 @@ pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
     config.rings = places::rings();
 }
 
-fn parse_view(text: &str) -> Result<CameraPose, String> {
+/// Reads where a camera is and looks: the name of a place, or
+/// `LAT,LON,HEIGHT[,HEADING,PITCH]` in degrees and metres.
+pub fn parse_view(text: &str) -> Result<CameraPose, String> {
     if let Some(named) = place(text) {
         return Ok(named.pose());
     }

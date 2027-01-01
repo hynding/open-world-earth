@@ -435,6 +435,71 @@ picture does, and have their front away from the wall:
   `weather-vane`, `welcome-plank`, `welcome-to-town`, `wheel-stop`,
   `white-birch`, `window-box`, `window-cooler`, `wire-fence-panel`,
   `wire-reindeer`, `wooden-shutters`, `wooden-stile`, `wrong-way-sign`
+- From the seventh library, by letter: `acorn-tree`, `air-and-water-post`,
+  `air-bottle-rack`, `art-table`, `atlas-stand`, `baby-bath`, `baby-bouncer`,
+  `baby-play-arch`, `badminton-net`, `ball-pit`, `banquet-table`, `bat-house`,
+  `battle-ropes`, `bed-curtain`, `bicycle-hook`, `bicycle-wall`, `bird-blind`,
+  `blanket-box`, `boat-on-trailer`, `bocce-lane`, `body-scanner`, `book-bins`,
+  `book-return`, `boss-desk`, `bottled-gas-cage`, `bounce-board`, `boxing-ring`,
+  `bread-oven`, `bread-tray-stack`, `breakfast-buffet`, `brochure-rack`,
+  `broken-chair`, `bucket-drums`, `bumper-rail`, `burst-trash-bag`,
+  `butchers-counter`, `cable-machine`, `camera-crane`, `camera-dolly`,
+  `car-on-stands`, `car-vacuum`, `car-wash-arch`, `caravan`, `card-catalogue`,
+  `cardboard-bale`, `cardboard-heap`, `cart-return`, `cat-litter-box`,
+  `chaise-longue`, `chalk-drawing`, `choir-steps`, `cinema-seats`,
+  `clapperboard`, `cleaned-clothes-rail`, `clothes-airer`, `coat-cubbies`,
+  `coin-counter`, `colour-cards`, `coloured-window`, `confessional`,
+  `costume-rail`, `counting-frame`, `covered-car`, `covered-motorbike`,
+  `crash-barrels`, `crew-bunk`, `crew-food-table`, `croquet-set`, `crown-case`,
+  `cube-shelves`, `curb-sofa`, `day-bed`, `dead-tree`, `deep-fryer`,
+  `deposit-boxes`, `diner-booth`, `diner-counter`, `directors-chair`,
+  `disc-basket`, `dog-a-frame`, `dog-crate`, `dog-drinking-post`, `dog-hurdle`,
+  `dog-seesaw`, `dog-tunnel`, `dog-tyre-jump`, `dog-walk-plank`,
+  `dog-weave-poles`, `door-alarm-posts`, `dough-mixer`, `drain-grille-and-curb`,
+  `drinks-cabinet`, `drinks-fountain`, `dry-creek-stones`, `electric-meters`,
+  `empty-bottles`, `eucalyptus-bark`, `exit-gore-sign`, `fallen-palm-fronds`,
+  `false-front`, `file-shelves`, `film-camera`, `film-generator`, `film-light`,
+  `film-reader`, `fire-pole`, `firewood-stand`, `first-motor-car`,
+  `folding-bed`, `food-storage-locker`, `foot-bath-chair`, `four-in-a-row`,
+  `free-stuff-box`, `freeway-call-box`, `fuel-price-sign`, `giant-ammonite`,
+  `giant-tumbling-tower`, `grease-bin`, `greek-vase`, `greeting-cards`,
+  `grill-table`, `guard-rail-end`, `guitar-wall`, `hair-wash-chair`,
+  `hamster-cage`, `handbag-shelves`, `hanging-chair`, `hanging-mobile`,
+  `hanging-pots`, `heart-monitor`, `heat-lamp-pass`, `hollow-log`,
+  `horseshoe-stakes`, `hose-drying-rack`, `hot-coal-bin`, `housekeeping-cart`,
+  `hummingbird-feeder`, `ice-bath`, `ice-box-outside`, `incubator`,
+  `insect-hotel`, `jigsaw-table`, `jumping-boxes`, `keg-stack`, `key-cutter`,
+  `ladder-shelf`, `ladder-toss`, `large-abstract-canvas`, `large-cooker`,
+  `laundry-sink`, `library-steps`, `loose-goods-bins`, `lot-entrance-sign`,
+  `lot-lamp`, `lot-pay-booth`, `luggage-rack`, `lunch-table`, `magicians-table`,
+  `makeup-station`, `mammoth`, `massage-table`, `meat-spit`, `medicine-balls`,
+  `message-board`, `mile-post`, `milk-crate-stack`, `minibar`, `model-railway`,
+  `model-town`, `money-cart`, `monitor-tent`, `mop-bucket`, `motorbike-stand`,
+  `moving-boxes`, `moving-container`, `mushroom-log`, `nail-table`,
+  `nativity-scene`, `oil-can-shelf`, `old-biplane`, `old-fridge`,
+  `old-mattress`, `old-television`, `old-toilet`, `one-man-band`,
+  `operating-lamp`, `operating-table`, `outdoor-film-screen`, `oxygen-bottles`,
+  `pack-rat-nest`, `park-toilets`, `parking-island`, `pedal-go-kart`,
+  `pet-bowls`, `pharmacy-counter`, `phone-display`, `photo-light-and-backdrop`,
+  `picnic-blanket`, `picnic-shelter`, `pigeonholes`, `pinball-machine`,
+  `pine-cones`, `planet-model`, `poker-table`, `polish-rack`, `pottery-kiln`,
+  `prayer-desk`, `preparing-table`, `press-microphones`, `pulpit`,
+  `puppet-theatre`, `push-sled`, `racing-seat`, `ranger-booth`, `ready-boots`,
+  `reflector-posts`, `rescue-tools`, `roll-cage`, `rolled-carpet`,
+  `roof-box-and-racks`, `room-service-table`, `row-of-carts`,
+  `row-of-folding-chairs`, `salad-bar`, `sauce-stand`, `sauna-cabin`,
+  `scattered-litter`, `science-bench`, `shoe-bench`, `shredded-tyre`,
+  `shuffleboard-table`, `slot-car-track`, `soft-light`, `sound-cart`,
+  `spider-web`, `sports-rack`, `stage-truss`, `star-trailer`, `stone-grill`,
+  `storage-boxes`, `story-mat`, `study-booth`, `sushi-belt`, `swallow-nests`,
+  `swept-leaves`, `teardrop-camper`, `television-wall`, `teller-window`,
+  `tetherball-pole`, `thistle-patch`, `three-sinks`, `ticket-barrier-post`,
+  `tipped-bin`, `towel-warmer`, `train-table`, `trainers-wall`,
+  `trash-bag-heap`, `tray-stand`, `try-on-room`, `ultrasound-machine`,
+  `uprooted-tree`, `utility-trailer`, `vault-door`, `vaulting-box`, `wall-bed`,
+  `wall-of-garden-tools`, `wall-vents`, `wallpaper-rolls`, `washer-wall`,
+  `wasp-nest`, `water-softener`, `wedding-dress`, `wig-heads`, `wind-machine`,
+  `window-wash-stand`, `x-ray-arm`, `yard-waste-bags`
 
 The sizes are in `models.md` of the reference pages that `earth-mod reference`
 writes, and the items of the game, which are written the same way, in `items.md`.
@@ -647,6 +712,41 @@ one carries is `hand-lantern` here.
 |  | Children's parties | `bounce-castle`, `party-marquee`, `balloon-arch`, `paper-pinata`, `birthday-table`, `photo-booth`, `party-lights`, `spun-sugar-cart` |
 |  | Feasts round the world | `lion-dance-head`, `paper-lantern-string`, `fireworks-rack`, `painted-eggs`, `heart-arch`, `flag-bunting` |
 |  | Big evenings | `party-stage`, `barrel-smoker`, `drinks-tub`, `glass-tower`, `ice-swan`, `velvet-rope-line`, `red-carpet`, `dance-lights` |
+| Alleys and litter | Rubbish | `trash-bag-heap`, `burst-trash-bag`, `cardboard-heap`, `cardboard-bale`, `tipped-bin`, `scattered-litter`, `empty-bottles`, `yard-waste-bags`, `swept-leaves` |
+|  | Behind the shops | `grease-bin`, `milk-crate-stack`, `bread-tray-stack`, `roll-cage`, `keg-stack`, `bottled-gas-cage`, `mop-bucket`, `electric-meters`, `wall-vents` |
+|  | Left at the curb | `curb-sofa`, `old-mattress`, `old-television`, `old-fridge`, `free-stuff-box`, `broken-chair`, `rolled-carpet`, `moving-boxes`, `old-toilet` |
+| Cars and the road | Car parks | `cart-return`, `row-of-carts`, `lot-pay-booth`, `lot-lamp`, `lot-entrance-sign`, `motorbike-stand`, `parking-island`, `ticket-barrier-post`, `bumper-rail` |
+|  | Filling stations | `fuel-price-sign`, `air-and-water-post`, `window-wash-stand`, `ice-box-outside`, `car-vacuum`, `car-wash-arch`, `oil-can-shelf`, `firewood-stand` |
+|  | In a driveway | `covered-car`, `covered-motorbike`, `car-on-stands`, `roof-box-and-racks`, `pedal-go-kart`, `moving-container` |
+|  | Trailers and campers | `caravan`, `teardrop-camper`, `boat-on-trailer`, `utility-trailer` |
+|  | Roads and freeways | `freeway-call-box`, `crash-barrels`, `message-board`, `guard-rail-end`, `reflector-posts`, `mile-post`, `shredded-tyre`, `exit-gore-sign`, `drain-grille-and-curb` |
+| Film sets and stages | Cameras and lights | `film-camera`, `camera-dolly`, `camera-crane`, `film-light`, `soft-light`, `bounce-board`, `sound-cart`, `monitor-tent`, `film-generator` |
+|  | About a film set | `directors-chair`, `clapperboard`, `makeup-station`, `costume-rail`, `crew-food-table`, `star-trailer`, `wind-machine`, `false-front` |
+|  | On a stage | `stage-truss`, `press-microphones`, `bucket-drums`, `one-man-band`, `chalk-drawing`, `photo-light-and-backdrop`, `magicians-table`, `outdoor-film-screen`, `row-of-folding-chairs` |
+| Clinics, banks and hotels | In a clinic | `body-scanner`, `x-ray-arm`, `operating-table`, `operating-lamp`, `incubator`, `bed-curtain`, `heart-monitor`, `ultrasound-machine`, `oxygen-bottles` |
+|  | In a bank or office | `vault-door`, `teller-window`, `deposit-boxes`, `coin-counter`, `money-cart`, `boss-desk`, `file-shelves`, `pigeonholes` |
+|  | In a hotel | `housekeeping-cart`, `breakfast-buffet`, `brochure-rack`, `folding-bed`, `luggage-rack`, `minibar`, `room-service-table` |
+| Libraries, schools and churches | In a library | `card-catalogue`, `film-reader`, `book-bins`, `book-return`, `atlas-stand`, `study-booth`, `library-steps` |
+|  | In a school | `science-bench`, `art-table`, `coat-cubbies`, `lunch-table`, `vaulting-box`, `planet-model`, `pottery-kiln`, `counting-frame`, `story-mat` |
+|  | In a church | `pulpit`, `confessional`, `nativity-scene`, `choir-steps`, `prayer-desk`, `coloured-window` |
+| Museums, gyms, salons and crews | Shown in a museum | `hanging-mobile`, `large-abstract-canvas`, `greek-vase`, `crown-case`, `old-biplane`, `mammoth`, `giant-ammonite`, `model-town`, `first-motor-car` |
+|  | To train with | `battle-ropes`, `jumping-boxes`, `boxing-ring`, `sauna-cabin`, `cable-machine`, `medicine-balls`, `push-sled`, `ice-bath` |
+|  | In a salon | `nail-table`, `massage-table`, `polish-rack`, `wig-heads`, `hair-wash-chair`, `towel-warmer`, `foot-bath-chair` |
+|  | In a fire station | `air-bottle-rack`, `fire-pole`, `crew-bunk`, `rescue-tools`, `hose-drying-rack`, `ready-boots` |
+| Restaurants and shops | Where one eats | `diner-booth`, `diner-counter`, `sushi-belt`, `salad-bar`, `drinks-fountain`, `tray-stand`, `sauce-stand`, `banquet-table`, `grill-table` |
+|  | In a large kitchen | `deep-fryer`, `large-cooker`, `heat-lamp-pass`, `hanging-pots`, `dough-mixer`, `preparing-table`, `three-sinks`, `meat-spit`, `bread-oven` |
+|  | Walls of goods | `trainers-wall`, `handbag-shelves`, `phone-display`, `television-wall`, `loose-goods-bins`, `wallpaper-rolls`, `colour-cards`, `guitar-wall`, `greeting-cards` |
+|  | Special shops | `pharmacy-counter`, `butchers-counter`, `key-cutter`, `washer-wall`, `cleaned-clothes-rail`, `wedding-dress`, `try-on-room`, `bicycle-wall`, `door-alarm-posts` |
+| Still more for a home | Living rooms and bedrooms | `day-bed`, `wall-bed`, `drinks-cabinet`, `blanket-box`, `ladder-shelf`, `cube-shelves`, `chaise-longue`, `hanging-chair` |
+|  | For babies and small ones | `baby-bath`, `baby-bouncer`, `baby-play-arch`, `train-table`, `puppet-theatre`, `ball-pit` |
+|  | For pets | `pet-bowls`, `hamster-cage`, `cat-litter-box`, `dog-crate` |
+|  | Garages and laundries | `storage-boxes`, `laundry-sink`, `clothes-airer`, `bicycle-hook`, `sports-rack`, `wall-of-garden-tools`, `water-softener`, `shoe-bench` |
+|  | Games at home | `pinball-machine`, `shuffleboard-table`, `poker-table`, `cinema-seats`, `slot-car-track`, `model-railway`, `jigsaw-table`, `racing-seat` |
+| Parks and wild places | Games on the grass | `disc-basket`, `bocce-lane`, `horseshoe-stakes`, `croquet-set`, `badminton-net`, `giant-tumbling-tower`, `four-in-a-row`, `tetherball-pole`, `ladder-toss` |
+|  | Where dogs play | `dog-hurdle`, `dog-tunnel`, `dog-a-frame`, `dog-weave-poles`, `dog-tyre-jump`, `dog-walk-plank`, `dog-seesaw`, `dog-drinking-post` |
+|  | Small buildings of a park | `picnic-shelter`, `park-toilets`, `ranger-booth`, `picnic-blanket`, `stone-grill`, `hot-coal-bin`, `food-storage-locker`, `bird-blind` |
+|  | On wild ground | `fallen-palm-fronds`, `eucalyptus-bark`, `hollow-log`, `dead-tree`, `uprooted-tree`, `mushroom-log`, `pine-cones`, `dry-creek-stones`, `thistle-patch` |
+|  | Homes of wild animals | `insect-hotel`, `bat-house`, `wasp-nest`, `spider-web`, `acorn-tree`, `pack-rat-nest`, `hummingbird-feeder`, `swallow-nests` |
 
 ### What the map has
 
@@ -745,6 +845,34 @@ Those in gardens, on farms, at stables and sports grounds, by trails and roads a
 `red-carpet`, `bunting`, `dock-box`, `dock-steps`, `hose-post`, `shore-power-post`,
 `life-ring-post`, `boat-fenders`, `dock-cart`, `crab-pot`, `fish-crates`, `heap-of-nets`,
 `coil-of-rope`, `fish-cleaning-table`, `bait-tank` and `dock-cleat`.
+
+Those behind shops, at the kerb, by car parks, gas stations and freeways, and in parks and wild
+land are `trash-bag-heap`, `burst-trash-bag`, `heap-of-cardboard`, `bale-of-cardboard`,
+`tipped-bin`, `litter`, `empty-bottles`, `bags-of-leaves`, `heap-of-leaves`, `grease-bin`,
+`milk-crates`, `bread-trays`, `roll-cage`, `beer-kegs`, `cage-of-gas-bottles`, `mop-and-bucket`,
+`electric-meters`, `vents-of-a-kitchen`, `abandoned-sofa`, `old-mattress`, `old-television`,
+`old-fridge`, `box-of-free-things`, `broken-chair`, `rolled-carpet`, `moving-boxes`,
+`old-toilet`, `cart-return`, `row-of-carts`, `pay-booth`, `car-park-lamp`, `parking-sign`,
+`parked-motorbikes`, `parking-island`, `ticket-post`, `bumper-rail`, `fuel-prices`,
+`air-and-water`, `window-washing-stand`, `ice-box`, `vacuum-for-cars`, `car-wash-arch`,
+`shelf-of-oil-cans`, `bundles-of-firewood`, `covered-car`, `covered-motorbike`,
+`car-without-wheels`, `roof-box`, `pedal-car`, `moving-container`, `caravan`, `small-camper`,
+`boat-on-a-trailer`, `open-trailer`, `emergency-call-box`, `crash-barrels`, `message-board`,
+`end-of-a-guard-rail`, `reflector-posts`, `mile-post`, `shredded-tyre`, `exit-sign`,
+`drain-grille`, `film-camera`, `camera-dolly`, `camera-crane`, `film-lamp`, `soft-light`,
+`bounce-board`, `sound-cart`, `monitor-tent`, `film-generator`, `director's-chair`,
+`clapperboard`, `makeup-table`, `rail-of-costumes`, `table-of-food`, `trailer-of-a-film-star`,
+`wind-machine`, `front-without-a-house`, `stage-truss`, `press-microphones`, `bucket-drums`,
+`one-man-band`, `chalk-drawing`, `photo-backdrop`, `magician's-table`, `film-screen`,
+`row-of-folding-chairs`, `disc-basket`, `bocce-lane`, `horseshoe-pit`, `croquet-set`,
+`badminton-net`, `giant-wooden-tower`, `giant-four-in-a-row`, `tetherball-pole`, `ladder-toss`,
+`dog-hurdle`, `dog-tunnel`, `ramp-for-dogs`, `weave-poles-for-dogs`, `dog-tyre-jump`,
+`walkway-for-dogs`, `dog-seesaw`, `drinking-fountain-for-dogs`, `picnic-shelter`,
+`park-toilets`, `ranger's-booth`, `picnic-blanket`, `stone-grill`, `bin-for-hot-coals`,
+`bear-proof-food-locker`, `hide-for-watching-birds`, `fallen-palm-fronds`, `eucalyptus-bark`,
+`hollow-log`, `dead-tree`, `uprooted-tree`, `mushroom-log`, `pine-cones`, `dry-creek-stones`,
+`thistles`, `insect-hotel`, `bat-house`, `branch-with-a-wasp-nest`, `spider's-web`,
+`acorn-tree`, `wood-rat's-nest`, `hummingbird-feeder` and `swallows'-nests`.
 
 What is put down on a floating dock this way goes up and down with the tide, as what stands
 there already does. A model of the library that is built there stays at the height it was given.

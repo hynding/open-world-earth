@@ -36,6 +36,8 @@ struct SwayUniform {
     swings: Vec4,
     /// In x, how far off whom the camera follows is, in metres, or 0.
     sight: Vec4,
+    /// The way up, which bark goes by.
+    up: Vec4,
 }
 
 /// What is added to Bevy's lit material.
@@ -76,6 +78,7 @@ impl Sway {
                 push: Vec4::ZERO,
                 swings: Vec4::ZERO,
                 sight: Vec4::new(sight_m, 0.0, 0.0, 0.0),
+                up: Vec4::Y,
             },
             sway_m: desc.sway_m,
             clear_m: desc.clear_within_m,
@@ -88,6 +91,11 @@ impl Sway {
     /// Sets how far off whom the camera follows is, as [`sight_m`] gives it.
     pub(crate) fn follow(&mut self, sight_m: f32) {
         self.now.sight.x = sight_m;
+    }
+
+    /// Sets which way is up, as a way of length 1.
+    pub(crate) fn stand(&mut self, up: Vec3) {
+        self.now.up = up.extend(0.0);
     }
 
     /// Sets it to the wind as it is. From there the shader goes on by its own clock.

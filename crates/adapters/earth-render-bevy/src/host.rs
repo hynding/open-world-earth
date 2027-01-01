@@ -4,7 +4,7 @@ use crate::apply::{Mirror, apply_commands, show_next_kind};
 use crate::boxes::BoxesPlugin;
 use crate::capture::{CaptureState, capture_frame};
 use crate::config::BevyHostConfig;
-
+use crate::corners::CornersPlugin;
 use crate::grain::GrainPlugin;
 use crate::input::collect_input;
 use crate::lettering::LetteringPlugin;
@@ -275,6 +275,7 @@ impl HostPort for BevyHost {
             .add_plugins(ReliefPlugin)
             .add_plugins(SkyPlugin)
             .add_plugins(ShimmerPlugin)
+            .add_plugins(CornersPlugin)
             .insert_resource(SharedResource(shared))
             .insert_resource(Handler(Mutex::new(handler)))
             .insert_resource(DrawingStops(Some(stopped)))

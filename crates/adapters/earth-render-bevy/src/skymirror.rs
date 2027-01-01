@@ -21,9 +21,12 @@ const GROUND_SHARE: f32 = 0.2;
 /// they are beside the sky behind them.
 const SKYLINE_SIN: f32 = 0.1;
 const SKYLINE_SHARE: f32 = 0.5;
-/// How much more of the light from all around comes from straight above than from the side,
-/// and how much less from below, as shares.
-const FROM_ABOVE: f32 = 0.12;
+/// How many texels wide a side of the light from all around is: it is one broad slope.
+const AROUND_SIDE: u32 = 8;
+/// It is taken as coming from another side when that is off by more than this.
+const TURNS_BY: f32 = 0.02;
+/// The most of it that may come from one side, so that none is left dark.
+const MOST_FROM: f32 = 0.9;
 /// The colours are taken as changed when one of them is off by more than this share.
 const CHANGES_BY: f32 = 0.02;
 /// For how many frames a new picture is on its way to the graphics card, with one to spare.
@@ -40,6 +43,10 @@ struct Colors {
     zenith: Vec3,
     horizon: Vec3,
     around: Vec3,
+    /// Where more of that comes from than from elsewhere, and its colour on what faces down
+    /// beside that on what faces up. Y is up here.
+    from: Vec3,
+    below: Vec3,
 }
 
 impl Colors {
@@ -50,6 +57,14 @@ impl Colors {
         near(self.zenith, other.zenith)
             && near(self.horizon, other.horizon)
             && near(self.around, other.around)
+            && near(self.below, other.below)
+            && (self.from - other.from).length() <= TURNS_BY
+    }
+
+    /// The light from all around on a surface that faces a way of length 1.
+    fn lights(&self, way: Vec3) -> Vec3 {
+        let below = Vec3::ONE.lerp(self.below, 0.5 - 0.5 * way.y);
+        self.around * below * (1.0 + way.dot(self.from))
     }
 
     /// What is seen in a direction whose upward part is `up`, from nothing below to 1 above.
@@ -83,11 +98,12 @@ struct Maps {
 
 impl Maps {
     fn made_of(colors: Colors, images: &mut Assets<Image>) -> Self {
-        let around = |up: f32, _: f32| colors.around * (1.0 + FROM_ABOVE * up);
         Self {
             colors,
-            diffuse: images.add(cubemap(1, 1, &around)),
-            specular: images.add(cubemap(SIDE, LEVELS, &|up, wide| colors.blurred(up, wide))),
+            diffuse: images.add(cubemap(AROUND_SIDE, 1, &|way, _| colors.lights(way))),
+            specular: images.add(cubemap(SIDE, LEVELS, &|way, wide| {
+                colors.blurred(way.y, wide)
+            })),
         }
     }
 }
@@ -112,10 +128,15 @@ impl SkyMirror {
         // Colours of the sky are given as they are drawn, and light in its own unit.
         let white_cd_m2 = EXPOSURE_AT_0 * ev100.exp2();
         let around_cd_m2 = environment.ambient_lux / std::f32::consts::PI;
+        let rotation = Quat::from_rotation_arc(Vec3::Y, up.normalize_or(Vec3::Y));
+        let from = environment.ambient_from;
+        let from = rotation.inverse() * Vec3::new(from.x, from.y, from.z);
         let colors = Colors {
             zenith: Vec3::from(environment.clear_color),
             horizon: Vec3::from(environment.fog_color),
             around: Vec3::from(environment.ambient_color) * (around_cd_m2 / white_cd_m2.max(LEAST)),
+            from: from.clamp_length_max(MOST_FROM),
+            below: Vec3::from(environment.ambient_below),
         };
         // All light from around is gone while a picture is not on the card yet, so the one
         // before it stays until then.
@@ -135,7 +156,7 @@ impl SkyMirror {
             diffuse_map,
             specular_map,
             intensity: white_cd_m2,
-            rotation: Quat::from_rotation_arc(Vec3::Y, up.normalize_or(Vec3::Y)),
+            rotation,
             ..EnvironmentMapLight::default()
         }
     }
@@ -157,8 +178,8 @@ fn half_float(number: f32) -> u16 {
 }
 
 /// A picture of all round, of six sides each `side` texels wide and `levels` sizes, in the
-/// colours `seen` gives for how far up a direction goes and how rough what mirrors it is.
-fn cubemap(side: u32, levels: u32, seen: &dyn Fn(f32, f32) -> Vec3) -> Image {
+/// colours `seen` gives for a way of length 1 and how rough what mirrors it is.
+fn cubemap(side: u32, levels: u32, seen: &dyn Fn(Vec3, f32) -> Vec3) -> Image {
     let mut data = Vec::new();
     for face in 0..6 {
         for level in 0..levels {
@@ -168,17 +189,17 @@ fn cubemap(side: u32, levels: u32, seen: &dyn Fn(f32, f32) -> Vec3) -> Image {
                 for column in 0..texels {
                     let at = |index: u32| (index as f32 + 0.5) / texels as f32 * 2.0 - 1.0;
                     let (across, down) = (at(column), at(row));
-                    // The third and the fourth side are up and down.
-                    let up = match face {
-                        2 => 1.0,
-                        3 => -1.0,
-                        _ => -down,
+                    // The sides are right, left, up, down, behind and ahead: pictures of all
+                    // round are seen from outside, so Z is the other way than in the world.
+                    let way = match face {
+                        0 => Vec3::new(1.0, -down, across),
+                        1 => Vec3::new(-1.0, -down, -across),
+                        2 => Vec3::new(across, 1.0, -down),
+                        3 => Vec3::new(across, -1.0, down),
+                        4 => Vec3::new(across, -down, -1.0),
+                        _ => Vec3::new(-across, -down, 1.0),
                     };
-                    let long = match face {
-                        2 | 3 => Vec3::new(across, 1.0, down).length(),
-                        _ => Vec3::new(across, down, 1.0).length(),
-                    };
-                    let color = seen(up / long, rough);
+                    let color = seen(way.normalize_or(Vec3::Y), rough);
                     for part in [color.x, color.y, color.z, 1.0] {
                         data.extend(half_float(part).to_le_bytes());
                     }
@@ -251,7 +272,14 @@ mod tests {
             zenith: Vec3::new(0.3, 0.5, 0.9),
             horizon: Vec3::new(0.8, 0.8, 0.9),
             around: Vec3::ONE,
+            from: Vec3::new(0.0, 0.2, -0.3),
+            below: Vec3::new(1.2, 1.0, 0.7),
         };
+        // More from above and from ahead, and warmer from below.
+        let lights = |x: f32, y: f32, z: f32| colors.lights(Vec3::new(x, y, z));
+        assert!(lights(0.0, 1.0, 0.0).abs_diff_eq(Vec3::splat(1.2), 1e-5));
+        assert!(lights(0.0, 0.0, -1.0).y > 1.8 * lights(0.0, 0.0, 1.0).y);
+        assert!(lights(0.0, -1.0, 0.0).x > 1.6 * lights(0.0, -1.0, 0.0).z);
         assert!(colors.seen(1.0).abs_diff_eq(colors.zenith, 1e-5));
         assert!(colors.seen(-0.5).z < 0.3 * colors.seen(0.5).z);
         // Rough things mirror less of the edge between them.
