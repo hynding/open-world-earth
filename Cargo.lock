@@ -5832,6 +5832,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ow-inspect"
+version = "0.1.0"
+source = "git+https://github.com/hynding/open-world?rev=244f8780c639eff7ea3229fab34f3be9329cc720#244f8780c639eff7ea3229fab34f3be9329cc720"
+dependencies = [
+ "ow-rules",
+ "ow-wire",
+]
+
+[[package]]
 name = "ow-inventory"
 version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=244f8780c639eff7ea3229fab34f3be9329cc720#244f8780c639eff7ea3229fab34f3be9329cc720"
@@ -6070,6 +6079,7 @@ dependencies = [
  "ow-flight",
  "ow-games",
  "ow-geo",
+ "ow-inspect",
  "ow-inventory",
  "ow-math",
  "ow-mods",
@@ -6131,7 +6141,11 @@ dependencies = [
  "ow-ecology",
  "ow-entity",
  "ow-geo",
+<<<<<<< /tmp/mf/Cargo.lock.ours
  "ow-inventory",
+=======
+ "ow-inspect",
+>>>>>>> /tmp/mf/Cargo.lock.theirs
  "ow-math",
  "ow-mods",
  "ow-props",

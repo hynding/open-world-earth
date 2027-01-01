@@ -945,8 +945,8 @@ mod tests {
         check_flats_together, check_flowers, check_followed_in, check_garage, check_garden_wall,
         check_gas, check_gear, check_golf, check_groups, check_halls, check_handover, check_haul,
         check_haulout, check_heavy_helicopter, check_helicopter, check_hitch, check_home,
-        check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet,
-        check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock,
+        check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_inspect,
+        check_jet, check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock,
         check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps,
         check_large_collapse, check_law, check_lift, check_lines, check_low, check_machine_workers,
         check_machines, check_mail, check_manners, check_market, check_medics, check_meters,
@@ -1708,6 +1708,15 @@ mod tests {
     #[test]
     fn holes_are_dug_and_the_sea_fills_them_on_avian() {
         check_dig(|| Box::new(AvianPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn anything_in_play_is_looked_at_and_changed() {
+        let report = check_inspect(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(
+            report.seen.len() >= 5 && report.refused.contains("moderator"),
+            "{report:?}"
+        );
     }
 
     #[test]
