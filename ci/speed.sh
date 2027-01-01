@@ -44,7 +44,9 @@ if [ "$mode" != alone ]; then
         cp "$kept/build/release/earth-client" "$program"
         git worktree remove --force "$source"
     fi
-    if ! "$program" --help-of-none 2>&1 | grep -q -- --speed-file; then
+    # Asked for nothing it knows, the program lists its options and fails.
+    options="$("$program" --help-of-none 2>&1 || true)"
+    if ! grep -q -- --speed-file <<<"$options"; then
         echo "$before cannot go a flight yet: that came with decision record 1270" >&2
         exit 2
     fi
