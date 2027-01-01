@@ -706,8 +706,10 @@ fn build_city(
     say("putting things on the beaches and the quays");
     city.add_beach_things(&land);
     city.add_quay_things(harbours);
-    say("putting things round the sports grounds and signs by the roads");
+    say("putting things round sports grounds, car parks and gas stations and by the roads");
+    city.add_scenes(&land_use);
     city.add_ground_things();
+    city.add_freeway_things();
     city.add_road_signs(&land_use);
     say("planting trees");
     city.plant_trees();
