@@ -13,25 +13,24 @@
 mod decode;
 mod ears;
 mod limit;
-mod loud;
+mod loaded;
 mod muffle;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod stream;
 mod tape;
+mod way;
 
 pub use tape::Recorder;
 
 use ears::Ears;
 use kira::backend::Backend;
 use kira::effect::reverb::{ReverbBuilder, ReverbHandle};
-use kira::sound::static_sound::StaticSoundData;
-use kira::sound::{PlaybackState, SoundData};
+use kira::sound::SoundData;
 use kira::track::{MainTrackBuilder, SendTrackBuilder, SendTrackHandle, TrackBuilder, TrackHandle};
-use kira::{AudioManager, AudioManagerSettings, Capacities, Decibels, Mix, Tween};
+use kira::{AudioManager, AudioManagerSettings, Decibels, Mix, Tween};
 use limit::Limit;
-use loud::{Loud, LoudHandle};
-use muffle::ClearBelow;
+use loaded::{Loaded, LoadedHandle, Recorded};
 use ow_math::{DVec3, Transform, Vec3};
 use ow_port_audio::{
     AudioBus, AudioCapabilities, AudioError, AudioPort, AudioTape, PlayDesc, Played, SoundHandle,
@@ -41,6 +40,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 use stream::{LiveSound, Tap};
 use tape::Tape;
+use way::{Basin, OnItsWay, WayHandle};
 
 /// What carries the sound of the game to the machine it runs on.
 #[cfg(not(target_arch = "wasm32"))]
@@ -76,9 +76,9 @@ const ROUND_S: f64 = 0.031;
 /// The most of a sound that is left after going round once. More would hardly
 /// ever end.
 const LEFT_AT_MOST: f64 = 0.97;
-/// The most tracks there can be. A voice that is ending keeps its own for a
-/// moment after its place has been taken.
-const MOST_TRACKS: usize = MAX_VOICES * 4;
+/// The most sounds the track of the voices has room for. A voice that is
+/// ending goes on for a moment after its place has been taken.
+const MOST_ENDING: usize = MAX_VOICES * 4;
 
 fn bus_index(bus: AudioBus) -> usize {
     match bus {
@@ -128,7 +128,7 @@ enum Playing {
     /// Nothing: there is no device.
     Nowhere,
     /// Kira, from a sound that was loaded.
-    Loaded(LoudHandle),
+    Loaded(LoadedHandle),
     /// Kira, from what is fed to it.
     Live(Tap),
 }
@@ -139,15 +139,15 @@ struct Voice {
     /// Whether it is a stream, which plays until it is stopped.
     live: bool,
     desc: PlayDesc,
-    /// Its own track, when there is a device: what muffles it and how much
-    /// of it goes to the echo. It lasts until the sound on it ends.
-    track: Option<(TrackHandle, ClearBelow)>,
+    /// What muffles it and how much of it goes to the echo, when there is a
+    /// device.
+    way: Option<WayHandle>,
 }
 
 impl Voice {
     fn is_playing(&self) -> bool {
         match &self.playing {
-            Playing::Loaded(handle) => handle.rest.state() != PlaybackState::Stopped,
+            Playing::Loaded(handle) => !handle.is_over(),
             Playing::Live(_) => true,
             // With nothing to play it, only what has no end lasts.
             Playing::Nowhere => self.desc.looped || self.live,
@@ -158,7 +158,7 @@ impl Voice {
 /// The mixer, over whichever backend carries the sound.
 struct Mixer<B: Backend> {
     manager: Option<AudioManager<B>>,
-    sounds: BTreeMap<u64, StaticSoundData>,
+    sounds: BTreeMap<u64, Recorded>,
     voices: BTreeMap<u64, Voice>,
     next_id: u64,
     listener: Transform,
@@ -169,7 +169,18 @@ struct Mixer<B: Backend> {
     /// Whether the device plays what it is given now.
     is_awake: fn() -> bool,
     /// What walls give back of every voice, when there is a device.
-    echo: Option<(SendTrackHandle, ReverbHandle)>,
+    echo: Option<Echo>,
+    /// The track all voices play on, when there is a device.
+    track: Option<TrackHandle>,
+}
+
+/// What walls give back.
+struct Echo {
+    reverb: ReverbHandle,
+    /// Where voices put what echoes of them.
+    basin: Basin,
+    /// The track it plays on, which ends when this is let go.
+    _track: SendTrackHandle,
 }
 
 impl<B: Backend> Mixer<B> {
@@ -183,16 +194,14 @@ impl<B: Backend> Mixer<B> {
             main_track_builder: MainTrackBuilder::new()
                 .with_effect(Limit::new())
                 .with_effect(ears.clone()),
-            capacities: Capacities {
-                sub_track_capacity: MOST_TRACKS,
-                ..Capacities::default()
-            },
             backend_settings,
             ..AudioManagerSettings::<B>::default()
         };
         let mut manager = AudioManager::<B>::new(settings).ok();
         let echo = manager.as_mut().and_then(|manager| {
             let mut track = SendTrackBuilder::new();
+            let basin = Basin::default();
+            track.add_effect(basin.clone());
             let space = Space::default();
             let reverb = track.add_effect(
                 ReverbBuilder::new()
@@ -200,11 +209,22 @@ impl<B: Backend> Mixer<B> {
                     .damping(f64::from(space.dulls))
                     .mix(Mix::WET),
             );
-            Some((manager.add_send_track(track).ok()?, reverb))
+            Some(Echo {
+                reverb,
+                basin,
+                _track: manager.add_send_track(track).ok()?,
+            })
+        });
+        let track = manager.as_mut().and_then(|manager| {
+            let track = TrackBuilder::new()
+                .sub_track_capacity(0)
+                .sound_capacity(MOST_ENDING);
+            manager.add_sub_track(track).ok()
         });
         Self {
             ears,
             echo,
+            track,
             ..Self::new(manager)
         }
     }
@@ -220,6 +240,7 @@ impl<B: Backend> Mixer<B> {
             listener_velocity: Vec3::ZERO,
             is_awake: || true,
             echo: None,
+            track: None,
             bus_gains: [1.0; 5],
         }
     }
@@ -274,29 +295,22 @@ impl<B: Backend> Mixer<B> {
         }
     }
 
-    /// Plays something on a track of its own.
-    fn play_on_track<D: SoundData>(
+    /// Plays something, if there is a device.
+    fn send_off<D: SoundData>(
         &mut self,
         sound: D,
         desc: &PlayDesc,
-    ) -> Result<Option<(D::Handle, TrackHandle, ClearBelow)>, AudioError> {
-        let Some(manager) = &mut self.manager else {
+    ) -> Result<Option<(D::Handle, WayHandle)>, AudioError> {
+        let (Some(track), Some(echo)) = (&mut self.track, &self.echo) else {
             return Ok(None);
         };
-        let clear_below = ClearBelow::new(desc.clear_below_hz);
-        let mut builder = TrackBuilder::new()
-            .sub_track_capacity(0)
-            .sound_capacity(1)
-            .persist_until_sounds_finish(true)
-            .with_effect(clear_below.clone());
-        if let Some((send, _)) = &self.echo {
-            builder = builder.with_send(send, decibels(share(desc.echo)));
-        }
-        let mut track = manager
-            .add_sub_track(builder)
-            .map_err(|_| AudioError::NoDevice)?;
-        let handle = track.play(sound).map_err(|_| AudioError::NoDevice)?;
-        Ok(Some((handle, track, clear_below)))
+        let sent = track.play(OnItsWay {
+            sound,
+            clear_below_hz: desc.clear_below_hz,
+            echo: decibels(share(desc.echo)),
+            basin: echo.basin.clone(),
+        });
+        sent.map(Some).map_err(|_| AudioError::NoDevice)
     }
 
     fn apply(&mut self, id: u64) {
@@ -308,19 +322,11 @@ impl<B: Backend> Mixer<B> {
         let Some(voice) = self.voices.get_mut(&id) else {
             return;
         };
-        if let Some((track, clear_below)) = &mut voice.track {
-            clear_below.set(desc.clear_below_hz);
-            if let Some((send, _)) = &self.echo {
-                // Its only error is a send it does not have.
-                let _ = track.set_send(send, decibels(share(desc.echo)), smooth());
-            }
+        if let Some(way) = &mut voice.way {
+            way.set(desc.clear_below_hz, decibels(share(desc.echo)), smooth());
         }
         match &mut voice.playing {
-            Playing::Loaded(handle) => {
-                handle.set_loudness(decibels(gain), smooth());
-                handle.rest.set_panning(side, smooth());
-                handle.rest.set_playback_rate(rate, smooth());
-            }
+            Playing::Loaded(handle) => handle.set(decibels(gain), side, rate, smooth()),
             Playing::Live(tap) => tap.set_level(gain, side),
             Playing::Nowhere => {}
         }
@@ -365,7 +371,7 @@ impl<B: Backend> Mixer<B> {
         match oldest.and_then(|id| self.voices.remove(&id)) {
             Some(mut voice) => {
                 if let Playing::Loaded(handle) = &mut voice.playing {
-                    handle.rest.stop(smooth());
+                    handle.stop(smooth());
                 }
                 true
             }
@@ -410,15 +416,18 @@ where
     }
 
     fn play(&mut self, sound: SoundHandle, desc: PlayDesc) -> Result<VoiceHandle, AudioError> {
-        let data = self
+        let recorded = self
             .sounds
             .get(&sound.0)
             .ok_or(AudioError::UnknownSound(sound))?;
         let (gain, side) = self.heard(&desc);
-        let mut data = data.panning(side).playback_rate(self.rate(&desc));
-        if desc.looped {
-            data = data.loop_region(..);
-        }
+        let loaded = Loaded {
+            sound: recorded.clone(),
+            looped: desc.looped,
+            loudness: decibels(gain),
+            side,
+            rate: self.rate(&desc),
+        };
         if !self.make_room() {
             return Err(AudioError::NoDevice);
         }
@@ -428,21 +437,17 @@ where
         let begun = if is_missed {
             None
         } else {
-            let loud = Loud {
-                sound: data,
-                loudness: decibels(gain),
-            };
-            self.play_on_track(loud, &desc)?
+            self.send_off(loaded, &desc)?
         };
-        let (playing, track) = match begun {
-            Some((handle, track, clear)) => (Playing::Loaded(handle), Some((track, clear))),
+        let (playing, way) = match begun {
+            Some((handle, way)) => (Playing::Loaded(handle), Some(way)),
             None => (Playing::Nowhere, None),
         };
         Ok(self.keep(Voice {
             playing,
             live: false,
             desc,
-            track,
+            way,
         }))
     }
 
@@ -456,15 +461,15 @@ where
         }
         let (gain, side) = self.heard(&desc);
         let sound = LiveSound::new(sample_rate_hz, gain, side);
-        let (playing, track) = match self.play_on_track(sound, &desc)? {
-            Some((tap, track, clear)) => (Playing::Live(tap), Some((track, clear))),
+        let (playing, way) = match self.send_off(sound, &desc)? {
+            Some((tap, way)) => (Playing::Live(tap), Some(way)),
             None => (Playing::Nowhere, None),
         };
         Ok(self.keep(Voice {
             playing,
             live: true,
             desc,
-            track,
+            way,
         }))
     }
 
@@ -504,7 +509,7 @@ where
             SMOOTHING_SECONDS
         };
         match &mut held.playing {
-            Playing::Loaded(handle) => handle.rest.stop(Tween {
+            Playing::Loaded(handle) => handle.stop(Tween {
                 duration: Duration::from_secs_f64(seconds),
                 ..Tween::default()
             }),
@@ -515,7 +520,7 @@ where
     }
 
     fn set_space(&mut self, space: Space) {
-        if let Some((_, reverb)) = &mut self.echo {
+        if let Some(Echo { reverb, .. }) = &mut self.echo {
             reverb.set_feedback(left_each_round(space.dies_s), smooth());
             reverb.set_damping(f64::from(share(space.dulls)), smooth());
         }
@@ -1059,7 +1064,7 @@ mod tests {
     #[test]
     fn voices_that_come_and_go_do_not_use_the_tracks_up() {
         let (mut mixer, recorder, sound) = taped();
-        for _ in 0..MOST_TRACKS * 3 {
+        for _ in 0..MOST_ENDING * 3 {
             let voice = mixer.play(sound, looping()).unwrap();
             mixer.stop(voice, 0.0).unwrap();
             recorder.wind(0.02);
