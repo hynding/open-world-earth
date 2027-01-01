@@ -456,6 +456,16 @@ play play-load "flying a helicopter" --play 34.014893,-118.451205,180 --weather 
     --rule time.fixed_hour=10 --rule traffic.density=0 --frame-seconds 0.1 --frames 590 \
     --script '91:+w 124:-w 131:e 141:+space 201:-space 222:+space 297:-space 313:+w 325:-w 351:+w 357:-w 371:+c 403:-c 422:+c 446:-c 452:+s 458:-s 495:g 510:+space 530:-space 570:g'
 said play-load 'play: a helicopter hooks up something of' 'play: a helicopter lets its load go'
+# A tower crane over a building site takes up a pallet of bricks and swings it round.
+play play-tower-crane "working a machine" --play 34.040776,-118.442416,301 --weather clear \
+    --rule time.fixed_hour=13 --rule traffic.density=0 --frame-seconds 0.1 --frames 420 \
+    --script '110:e 118:+c 326:-c 330:g 336:+space 400:-space 370:+d 410:-d'
+said play-tower-crane 'play: a machine takes up something of 900 kg'
+# The car carrier at the City Yards winches up the car behind it and drives off with it.
+play play-car-carrier "driving" --play 34.025794,-118.472144,135 --weather clear \
+    --rule time.fixed_hour=13 --rule traffic.density=0 --frame-seconds 0.1 --frames 330 \
+    --script '110:+w 150:-w 154:e 162:1 290:+w'
+said play-car-carrier 'play: a player: The car goes up onto the bed.'
 # The big wheel on the pier: the player starts on the deck, not in the
 # water under it, walks to the foot of the wheel and is carried round.
 play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
