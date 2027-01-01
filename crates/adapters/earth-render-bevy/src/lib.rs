@@ -14,7 +14,9 @@ mod apply;
 mod bones;
 mod boxes;
 mod capture;
+mod composing;
 mod config;
+mod corners;
 mod film;
 mod grain;
 mod host;
@@ -42,6 +44,7 @@ mod unnamed;
 mod water;
 mod wind;
 
+pub use composing::{ERRAND as SHADER_ERRAND, compose as compose_shader};
 pub use config::{BevyHostConfig, Capture};
 pub use host::{BevyHost, bevy_adapters};
 pub use platform_port::BevyPlatform;

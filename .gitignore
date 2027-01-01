@@ -37,6 +37,9 @@ rustc-ice-*.txt
 /settings/
 /saves/
 
+# How fast the game was and why it stopped, where a player asked for it.
+/reports/
+
 # Challenges that players pass on to each other as files.
 /challenges/
 

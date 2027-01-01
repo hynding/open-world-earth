@@ -31,7 +31,7 @@ standard library.
 ## Building the world
 
 The world is streamed from a tileset that the pipeline builds from open
-data. It is not committed; build it once (about 1.4 GB of downloads, then
+data. It is not committed; build it once (about 3.5 GB of downloads, then
 six minutes on four cores):
 
 ```sh
@@ -44,16 +44,31 @@ This writes two layers to `data/tiles`:
   Monica and Pacific Palisades down to 2.4 m per picture pixel, as they
   were in September 2024, with 227 pools, fountains and ponds and 128 km
   of creeks from Overture Maps.
-- `built`: 3,069 tiles (13 MB) holding the region's 80,009 buildings,
+- `built`: 3,069 tiles (18 MB) holding the region's 79,228 buildings,
   20,067 roads, railways and paths, 2,634 place and street names, five
-  piers and 118,335 trees, from the Overture Maps release of 18 December
-  2024, the last before the fire. Buildings and roads are as mapped; the
-  trees are placed from the ground picture and are not surveyed.
+  piers and 644,383 trees, from the Overture Maps release of 18 December
+  2024, the last before the fire. Buildings and roads are as mapped;
+  heights, roofs and trees are as a USGS laser survey measured them in
+  autumn 2023.
+
+The build then compares the town with the survey and the satellite picture,
+and fails if more is guessed or out than the region file allows. To look at
+tiles that are there already:
+
+```sh
+cargo run --release -p earth-pipeline -- compare --region regions/santa-monica-palisades.region \
+    --around -118.530,34.043,-118.520,34.051
+```
+
+This lists what is out in `data/tiles/compared.txt` and draws that part of
+the town over the survey in `data/tiles/compared.png`.
 
 `--only built` or `--only terrain` rebuilds one layer. To play somewhere else, begin a
 region of your own with `earth-pipeline new-region`: see `docs/new-region.md`.
 
 ## Running
+
+Building takes Rust, CMake and a C++ compiler: one of the three physics engines is C++.
 
 ```sh
 cargo run -p earth-client                        # a window on Santa Monica Bay
@@ -274,6 +289,14 @@ which have it and what was tried in them. On Linux the desktop client
 needs the X11 or Wayland, ALSA and udev development packages and a Vulkan
 driver.
 
+### Experiments
+
+`earth-server --experiment NAME` lives through a stretch of the town many times with nothing drawn,
+changes one thing from one time to the next, and writes what it counted as tables: a street that is
+closed, a crowd on the pier, rush hour, dark signals, rain, an earthquake. `--list-experiments` names
+them, and [docs/experiments.md](docs/experiments.md) says how far each can be trusted and how to
+write one.
+
 ## Checks
 
 ```sh
@@ -287,6 +310,15 @@ into `ci/out/`, and fails if any is blank, was taken before the world
 finished loading, shows no buildings where the city should be, or holds
 more tiles than the quality tier allows. `ci/gate.sh memory` checks in two
 minutes that busy streets still fit into a browser tab.
+
+```sh
+ci/speed.sh COMMIT # is this version slower than that one? 20 quiet minutes
+ci/soak.sh 4       # does anything grow in four hours of play?
+```
+
+Both go the fixed flights in `flights/` and draw nothing, so they need the
+tileset and no graphics card. In the game, F3 shows what each part of a frame
+takes and what memory is used.
 
 ## Working on both repositories
 

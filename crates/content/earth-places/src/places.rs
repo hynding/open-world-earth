@@ -177,11 +177,11 @@ pub const STARTS: [Start; 19] = [
     },
     Start {
         name: "shop",
-        description: "a few steps outside the door of a general store on the Third Street \
+        description: "a few steps outside the door of a general store by the Third Street \
                       Promenade in Santa Monica, facing in",
-        latitude_deg: 34.015460,
-        longitude_deg: -118.496450,
-        heading_deg: 316.0,
+        latitude_deg: 34.015151,
+        longitude_deg: -118.496663,
+        heading_deg: 136.0,
         deck_m: None,
     },
     Start {
@@ -882,7 +882,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 18] = [
+const OUTINGS_DEG: [(&str, f64, f64); 20] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -897,6 +897,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 18] = [
         "A jet and a heavy helicopter to fly",
         34.015_14,
         -118.450_71,
+    ),
+    (
+        "Dirt bikes for jumps and riding on one wheel",
+        34.056_96,
+        -118.528_69,
     ),
     ("Trams to ride or drive", 34.013_950, -118.491_480),
     ("Tide pools and a sea cave", 34.039_450, -118.578_600),
@@ -944,6 +949,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 18] = [
         "Bars and a dome to climb by the beach",
         34.008_275,
         -118.494_185,
+    ),
+    (
+        "Bars with music, from five in the evening",
+        34.016_913,
+        -118.493_706,
     ),
     ("Chess tables by the beach", 34.009_515, -118.495_110),
     ("The rings of Muscle Beach", 34.008_954, -118.494_740),

@@ -18,7 +18,7 @@ const DEFAULT_OUT: &str = "results";
 pub const USAGE: &str = "\
 usage: earth-server --experiment NAME|FILE [--out FOLDER] [--cores N]
                     [--runs N] [--seed N] [--steps 20|30|60]
-                    [--physics rapier|avian] [--tiles FOLDER]
+                    [--physics rapier|avian|jolt] [--tiles FOLDER]
                     [--rule NAME=VALUE]... [--rules FILE]
        earth-server --list-experiments
 

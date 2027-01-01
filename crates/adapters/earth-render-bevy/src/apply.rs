@@ -3,6 +3,8 @@
 use crate::bones::{Joints, tie};
 use crate::boxes::Boxes;
 use crate::capture::{Wanted, keep_frame};
+use crate::composing::{PageMaterial, Unchanged};
+use crate::corners;
 use crate::film::undeveloped;
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
@@ -35,7 +37,7 @@ use bevy::post_process::bloom::Bloom;
 use bevy::post_process::dof::{DepthOfField, DepthOfFieldMode};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    Extent3d, TextureDimension, TextureFormat as GpuTextureFormat,
+    Extent3d, TextureDimension, TextureFormat as GpuTextureFormat, TextureUsages,
 };
 use ow_math::DVec3;
 use ow_port_render::{
@@ -86,6 +88,8 @@ const TIDE_STEP_M: f32 = 0.04;
 enum Surface {
     /// Bevy's own lit material.
     Plain(Handle<StandardMaterial>),
+    /// The same in a page.
+    InPage(Handle<PageMaterial>),
     /// The same with waves.
     Water(Handle<WaterMaterial>),
     /// The same with the fine pattern of ground.
@@ -156,6 +160,12 @@ impl Mirror {
         self.meshes.insert(handle, mesh);
     }
 
+    /// The way up round the origin.
+    fn up(&self) -> Vec3 {
+        let up = self.origin.normalize_or(DVec3::Y).as_vec3();
+        Vec3::new(up.x, up.y, up.z)
+    }
+
     fn forget_material(&mut self, handle: u64) -> Option<Surface> {
         if let Some(turns) = &mut self.turns {
             turns.materials.remove(&handle);
@@ -175,6 +185,7 @@ impl Surface {
             Self::Wall(_) => 4,
             Self::Laid(_) => 5,
             Self::Sky(_) => 6,
+            Self::InPage(_) => 7,
         }
     }
 }
@@ -507,6 +518,16 @@ fn camera_bundle(desc: &CameraDesc, origin: DVec3) -> (Transform, Projection, Ex
     )
 }
 
+/// A camera whose measure of how far off everything is can be read after the scene is drawn: the
+/// shade in corners and hot air go by it.
+fn eye_that_measures() -> Camera3d {
+    let read = TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING;
+    Camera3d {
+        depth_texture_usages: read.into(),
+        ..Camera3d::default()
+    }
+}
+
 /// The lens that blurs as much as is asked for.
 ///
 /// Bevy works out how wide a point becomes from a focal length and an f-number, and the focal
@@ -578,6 +599,9 @@ pub(crate) fn show_next_kind(
     }
 }
 
+/// The materials whose shaders a page's helpers put together, which are there only in a page.
+type PageMaterials<'w> = Option<ResMut<'w, Assets<PageMaterial>>>;
+
 /// Applies every render call the core made this frame.
 #[expect(
     clippy::too_many_arguments,
@@ -595,9 +619,10 @@ pub(crate) fn apply_commands(
     mut leaves: ResMut<Assets<LeafMaterial>>,
     mut walls: ResMut<Assets<WallMaterial>>,
     mut laids: ResMut<Assets<LaidMaterial>>,
-    // Bevy takes no more than sixteen of these, so two come as one.
-    (mut skies, mut at_rest): (
+    // Bevy takes no more than sixteen of these, so some come as one.
+    (mut skies, mut in_page, mut at_rest): (
         ResMut<Assets<SkyMaterial>>,
+        PageMaterials<'_>,
         ResMut<Assets<SkinnedMeshInverseBindposes>>,
     ),
     mut clear_color: ResMut<ClearColor>,
@@ -656,7 +681,11 @@ pub(crate) fn apply_commands(
                 } else if has_sway(&desc) {
                     Surface::Leaf(leaves.add(LeafMaterial {
                         base: material,
-                        extension: Sway::new(&desc, &mirror.clock, mirror.sight_m),
+                        extension: {
+                            let mut sway = Sway::new(&desc, &mirror.clock, mirror.sight_m);
+                            sway.stand(mirror.up());
+                            sway
+                        },
                     }))
                 } else if let Some(relief) = &desc.relief {
                     Surface::Wall(walls.add(WallMaterial {
@@ -674,6 +703,11 @@ pub(crate) fn apply_commands(
                     Surface::Laid(laids.add(LaidMaterial {
                         base: material,
                         extension: Laid::new(&desc),
+                    }))
+                } else if let Some(in_page) = &mut in_page {
+                    Surface::InPage(in_page.add(PageMaterial {
+                        base: material,
+                        extension: Unchanged::default(),
                     }))
                 } else {
                     Surface::Plain(materials.add(material))
@@ -693,6 +727,12 @@ pub(crate) fn apply_commands(
                     Some(Surface::Plain(id)) => {
                         if let Some(mut one) = materials.get_mut(id) {
                             look(&mut one);
+                        }
+                    }
+                    Some(Surface::InPage(id)) => {
+                        let one = in_page.as_mut().and_then(|all| all.get_mut(id));
+                        if let Some(mut one) = one {
+                            look(&mut one.base);
                         }
                     }
                     Some(Surface::Water(id)) => {
@@ -731,6 +771,11 @@ pub(crate) fn apply_commands(
             RenderCommand::DestroyMaterial(handle) => match mirror.forget_material(handle) {
                 Some(Surface::Plain(material)) => {
                     materials.remove(&material);
+                }
+                Some(Surface::InPage(material)) => {
+                    if let Some(in_page) = &mut in_page {
+                        in_page.remove(&material);
+                    }
                 }
                 Some(Surface::Water(material)) => {
                     waters.remove(&material);
@@ -778,6 +823,7 @@ pub(crate) fn apply_commands(
                 ));
                 match material {
                     Surface::Plain(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::InPage(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Water(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Ground(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Leaf(material) => entity.insert(MeshMaterial3d(material.clone())),
@@ -858,11 +904,12 @@ pub(crate) fn apply_commands(
                     }
                     None => {
                         let entity = commands
-                            .spawn((Camera3d::default(), GLARE, FILM, bundle))
+                            .spawn((eye_that_measures(), GLARE, FILM, bundle))
                             .id();
                         if let Some(environment) = &mirror.environment {
                             insert_fog(&mut commands, entity, environment);
                             shimmer::set(&mut commands, entity, environment.shimmer, mirror.origin);
+                            corners::set(&mut commands, entity, environment.corner_shade);
                         }
                         entity
                     }
@@ -895,6 +942,7 @@ pub(crate) fn apply_commands(
                 if let Some((camera, _)) = mirror.camera {
                     insert_fog(&mut commands, camera, &environment);
                     shimmer::set(&mut commands, camera, environment.shimmer, mirror.origin);
+                    corners::set(&mut commands, camera, environment.corner_shade);
                 }
                 mirror.environment = Some(environment);
             }
@@ -919,6 +967,7 @@ pub(crate) fn apply_commands(
                     for surface in mirror.materials.values() {
                         match surface {
                             Surface::Plain(_)
+                            | Surface::InPage(_)
                             | Surface::Ground(_)
                             | Surface::Wall(_)
                             | Surface::Laid(_)
@@ -941,6 +990,14 @@ pub(crate) fn apply_commands(
             RenderCommand::SetOrigin(origin) => {
                 mirror.origin = origin;
                 replace_all(&mut commands, &mirror);
+                let up = mirror.up();
+                for surface in mirror.materials.values() {
+                    if let Surface::Leaf(leaf) = surface
+                        && let Some(mut leaf) = leaves.get_mut(leaf)
+                    {
+                        leaf.extension.stand(up);
+                    }
+                }
             }
             RenderCommand::TakePicture(file) => wanted.push(Wanted::File(file)),
             RenderCommand::CopyPicture(number, most_px) => {
@@ -949,8 +1006,8 @@ pub(crate) fn apply_commands(
         }
     }
     keep_frame(&mut commands, wanted);
+    let up = mirror.up();
     let Mirror {
-        origin,
         camera: Some((camera, desc)),
         environment: Some(environment),
         sky,
@@ -959,8 +1016,6 @@ pub(crate) fn apply_commands(
     else {
         return;
     };
-    let up = origin.normalize_or(DVec3::Y).as_vec3();
-    let up = Vec3::new(up.x, up.y, up.z);
     let mut light = sky.light(&mut images, environment, desc.exposure_ev100, up);
     light.intensity *= fill(desc.exposure_ev100);
     commands.entity(*camera).insert(light);

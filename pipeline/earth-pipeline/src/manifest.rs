@@ -1,6 +1,7 @@
 //! The record of what a build was made from.
 
 use crate::built::Summary;
+use crate::limits::Found;
 use crate::region::Region;
 use crate::sources::SourceRecord;
 use ow_null::NullCodec;
@@ -56,9 +57,10 @@ pub fn problems(region: &Region, sources: &[SourceRecord]) -> Vec<String> {
         if source.attribution.trim().is_empty() {
             problems.push(format!("{} has no attribution", source.name));
         }
-        // Dates are YYYY-MM-DD, which compare correctly as text. Imagery and
-        // the built layer are what the fire changed.
-        if let (Some(limit), "imagery" | "built") = (&region.snapshot_before, source.layer.as_str())
+        // Dates are YYYY-MM-DD, which compare correctly as text. Imagery, the
+        // built layer and what was measured of it are what the fire changed.
+        if let (Some(limit), "imagery" | "built" | "survey") =
+            (&region.snapshot_before, source.layer.as_str())
         {
             match &source.date {
                 Some(date) if date.as_str() < limit.as_str() => {}
@@ -83,6 +85,7 @@ pub fn to_json(
     tile_count: u64,
     finest_level: u8,
     built: Option<&Summary>,
+    found: &[Found],
 ) -> Result<String, String> {
     let count = |value: usize| Value::Int(i64::try_from(value).unwrap_or(i64::MAX));
     let built = built.map_or(Value::Null, |built| {
@@ -101,6 +104,19 @@ pub fn to_json(
                 "buildings_with_height_from_source".to_owned(),
                 count(built.buildings_with_height),
             ),
+            (
+                "buildings_measured".to_owned(),
+                count(built.buildings_measured),
+            ),
+            (
+                "buildings_left_out_as_gone".to_owned(),
+                count(built.buildings_absent),
+            ),
+            (
+                "buildings_added_as_measured".to_owned(),
+                count(built.buildings_added),
+            ),
+            ("trees_measured".to_owned(), count(built.trees_measured)),
             ("roads_in_source".to_owned(), count(built.roads_in_source)),
             (
                 "roads_left_out_as_tunnels_or_ferries".to_owned(),
@@ -113,6 +129,19 @@ pub fn to_json(
             ("street_things".to_owned(), count(built.standing)),
         ])
     });
+    let [heights, roofs, trees] = if region.survey.is_some() {
+        [
+            "Building heights are measured from the air, and from the source or the outline's area where trees hide the roof.",
+            "Roofs slope, have gables or are flat as measured, unless the source says otherwise.",
+            "Trees stand where one was measured, as high and wide as it was, the largest of each hectare; their species are guessed from the street or the neighbourhood.",
+        ]
+    } else {
+        [
+            "Building heights missing from the source are estimated from the outline's area.",
+            "Roof shapes missing from the source are guessed for small rectangular houses.",
+            "Trees are placed where the ground picture is dark green near buildings; they are not surveyed.",
+        ]
+    };
     let manifest = Value::Map(vec![
         ("region".to_owned(), text(&region.name)),
         ("title".to_owned(), text(&region.title)),
@@ -136,17 +165,20 @@ pub fn to_json(
         ("attribution".to_owned(), text(&attribution(sources))),
         ("built".to_owned(), built),
         (
+            "guessed_or_out".to_owned(),
+            Value::Map(
+                found
+                    .iter()
+                    .map(|(name, share)| ((*name).to_owned(), Value::Float(*share)))
+                    .collect(),
+            ),
+        ),
+        (
             "notes".to_owned(),
             Value::Array(vec![
-                text(
-                    "Building heights missing from the source are estimated from the outline's area.",
-                ),
-                text(
-                    "Roof shapes missing from the source are guessed for small rectangular houses.",
-                ),
-                text(
-                    "Trees are placed where the ground picture is dark green near buildings; they are not surveyed.",
-                ),
+                text(heights),
+                text(roofs),
+                text(trees),
                 text("Heights above sea level are used as heights above the WGS 84 ellipsoid."),
                 text(
                     "The sea floor in the detailed area is modelled from the distance to the shore, not surveyed: 3 m deeper for every 100 m out to 300 m, then 0.8 m for every 100 m. It rises back to the surface at the edge of the detailed area.",
@@ -229,11 +261,17 @@ mod tests {
     #[test]
     fn the_manifest_is_json_that_reads_back() {
         let sources = [imagery(Some("2024-09-04"))];
-        let json = to_json(&region(), &sources, 4321, 15, None).unwrap();
+        let json = to_json(&region(), &sources, 4321, 15, None, &[("tops-out", 0.25)]).unwrap();
         let value = NullCodec
             .decode_data(DataFormat::Json, json.as_bytes())
             .unwrap();
         assert_eq!(value.get("tile_count").and_then(Value::as_i64), Some(4321));
+        assert_eq!(
+            value
+                .get("guessed_or_out")
+                .and_then(|it| it.get("tops-out")?.as_f64()),
+            Some(0.25)
+        );
         assert_eq!(
             value.get("tile_licence").and_then(Value::as_str),
             Some(TILE_LICENCE)

@@ -1,0 +1,8 @@
+# On foot on the promenade at noon: people, shops, animals and sounds all round.
+seconds 40
+from 10
+option play 34.015850,-118.496300,138
+option time 2024-09-21T20:00Z
+option fixed-detail
+option quality high
+script 420:+w 900:-w 960:+left 1000:-left 1020:+w 1500:-w 1560:+left 1600:-left 1620:+w 2280:-w

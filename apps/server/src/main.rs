@@ -81,16 +81,16 @@ usage: earth-server [--frames N]
                     [--mod FILE]... [--timings]
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
-       earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian]
+       earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian|jolt]
        earth-server --attempt SCENARIO [--ending NAME] [--record FILE]
-                    [--tiles FOLDER] [--play START] [--physics rapier|avian]
+                    [--tiles FOLDER] [--play START] [--physics rapier|avian|jolt]
        earth-server --experiment NAME|FILE [--out FOLDER] [--cores N] ...
        earth-server --list-experiments
        earth-server --check-mod FILE
        earth-server --list-rules
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
                     [--time T] [--weather NAME] [--weather-seed N]
-                    [--physics rapier|avian]
+                    [--physics rapier|avian|jolt]
                     [--rule NAME=VALUE]...
   --frames N       stop after N frames
   --listen ADDRESS serve a shared session to desktop and browser clients
@@ -1210,7 +1210,7 @@ fn host(
     let mut measured = None;
     if timings {
         let telemetry = TimedTelemetry::new(adapters.telemetry);
-        measured = Some(telemetry.timings());
+        measured = telemetry.timings();
         adapters.telemetry = Box::new(telemetry);
     }
     let mut simulation = dedicated_earth(adapters, net, &earth, name)?;

@@ -216,6 +216,8 @@ pub(super) struct Known {
     pub(super) area_m2: f64,
     pub(super) high_m: f32,
     pub(super) is_house: bool,
+    /// Whether its roof is flat, if that was measured.
+    pub(super) is_flat: Option<bool>,
     /// What its roof looks like from above, as sRGB.
     pub(super) seen: Option<[f32; 3]>,
 }
@@ -244,6 +246,7 @@ impl City<'_> {
         };
         // What the source says of the roof rules out what has another.
         let is_flat = text(row, "roof_shape").map(|shape| shape == "flat");
+        let is_flat = is_flat.or(known.is_flat);
         let is_red = known.seen.map(|[red, _, blue]| red - blue >= RED_FROM);
         let share = |(style, share): &(Style, f64)| {
             let fits = match (is_flat, habit(*style)) {

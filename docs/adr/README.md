@@ -138,9 +138,22 @@ and the runtime are in open-world's `docs/adr/`.
 | [1240](1240-jets-and-heavy-helicopters-stand-on-the-south-apron.md) | Jets and heavy helicopters stand on the south apron of Santa Monica Airport |
 | [1260](1260-a-crowd-without-screens-tries-a-server.md) | A crowd without screens tries a server |
 | [1261](1261-a-server-can-take-fewer-steps-a-second.md) | A server can take fewer steps a second |
+| [1270](1270-fixed-flights-are-gone-by-every-version.md) | Fixed flights are gone by every version, and two are held against each other |
+| [1271](1271-a-run-of-hours.md) | A run of hours goes a flight again and again |
+| [1272](1272-a-lock-tells-that-the-game-stopped.md) | A locked file tells that the game stopped by itself |
+| [1273](1273-what-says-how-the-device-does.md) | Two small libraries say what memory the game takes and what the battery holds |
 | [1280](1280-a-tool-for-those-who-make-mods.md) | A program of its own begins, checks and bundles mods, and writes reference pages |
 | [1281](1281-a-region-anywhere.md) | A region can be begun anywhere, from 30 m heights where there are no finer ones |
 | [1290](1290-kira-plays-round-a-head-of-our-own.md) | Kira plays each sound through a head of our own when headphones are worn |
 | [1300](1300-sports-grounds-arenas-trails-and-roads-are-furnished.md) | Sports grounds, arenas, trails and roads are furnished when tiles are made |
 | [1310](1310-fs4-says-how-much-room-a-disk-has.md) | `fs4` says how much room a disk has |
+| [1340](1340-the-town-is-as-a-laser-measured-it.md) | Buildings, roofs and trees are as a laser measured them in autumn 2023 |
+| [1341](1341-a-build-fails-when-too-much-is-guessed.md) | A build is compared with the real place, and fails when too much is guessed or out |
+| [1360](1360-the-shade-of-corners-comes-from-the-depth.md) | The shade of corners comes from the depth of the finished picture |
+| [1361](1361-bark-is-worked-out-in-the-shader.md) | Bark is worked out in the shader |
+| [1362](1362-walls-throw-shadows-from-both-sides.md) | Walls and roofs throw shadows from both sides |
+| [1370](1370-car-parks-freeways-and-wild-land-are-furnished.md) | Car parks, gas stations, freeways and wild land are furnished, and scenes are set in parks |
+| [1410](1410-jolt-is-a-third-physics-engine.md) | Jolt, in C++, is a third physics engine for the desktop and the server, chosen by an option |
+| [1430](1430-shaders-are-put-together-beside-the-page.md) | Shaders are put together by the helpers of a page, not in its frames |
+| [1431](1431-two-long-steps-do-not-come-in-one-turn.md) | A turn of a page ends before a second long step |
 | [1520](1520-the-server-runs-experiments-on-several-cores.md) | The server runs experiments, each run on a core of its own |

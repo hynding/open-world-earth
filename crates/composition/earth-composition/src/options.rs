@@ -7,10 +7,10 @@ use crate::scenarios::{SHIPPED, shipped_scenario};
 use ow_geo::Geodetic;
 use ow_mods::{MOST_MODS, Mod};
 use ow_port_audio::Outlet;
-use ow_port_physics::PhysicsPort;
+use ow_port_physics::{PhysicsError, PhysicsPort};
 use ow_port_storage::StoragePort;
 use ow_rules::RuleSet;
-use ow_runtime::earth::{CameraPose, EarthViewerConfig, Newcomers};
+use ow_runtime::earth::{CameraPose, EarthViewerConfig, Newcomers, Tour};
 use ow_runtime::play::{Hearing, VoiceMode};
 use ow_runtime::play::{Lasting, PlayConfig};
 use ow_runtime::{Entry, PlacedLandmark, PlacedWheel};
@@ -40,6 +40,8 @@ pub struct EarthOptions {
     pub adaptive_detail: bool,
     /// Follow the tour from the start.
     pub tour: bool,
+    /// A way the camera goes from the start in place of that tour.
+    pub flight: Option<Tour>,
     /// The named version of the world to show. `base` is the world as
     /// surveyed; any other state uses its own layers where the tileset has
     /// them and the base ones elsewhere.
@@ -170,12 +172,20 @@ pub enum PhysicsChoice {
     /// threads it starts are not to be had.
     #[cfg(not(target_arch = "wasm32"))]
     Avian,
+    /// Jolt, the third adapter. Not in the browser build, which would need
+    /// a C++ compiler for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    Jolt,
 }
 
 impl PhysicsChoice {
+    /// Every engine of this build, the default first.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) const ALL: [Self; 3] = [Self::Rapier, Self::Avian, Self::Jolt];
+
     /// The names the `physics` option takes.
     #[cfg(not(target_arch = "wasm32"))]
-    pub const NAMES: &'static str = "rapier, avian";
+    pub const NAMES: &'static str = "rapier, avian, jolt";
     /// The names the `physics` option takes.
     #[cfg(target_arch = "wasm32")]
     pub const NAMES: &'static str = "rapier";
@@ -186,6 +196,8 @@ impl PhysicsChoice {
             "rapier" => Some(Self::Rapier),
             #[cfg(not(target_arch = "wasm32"))]
             "avian" => Some(Self::Avian),
+            #[cfg(not(target_arch = "wasm32"))]
+            "jolt" => Some(Self::Jolt),
             _ => None,
         }
     }
@@ -196,16 +208,23 @@ impl PhysicsChoice {
             Self::Rapier => "rapier",
             #[cfg(not(target_arch = "wasm32"))]
             Self::Avian => "avian",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Jolt => "jolt",
         }
     }
 
     /// A new, empty world on this engine.
-    pub(crate) fn world(self) -> Box<dyn PhysicsPort> {
-        match self {
+    ///
+    /// # Errors
+    /// When the engine cannot be started.
+    pub(crate) fn world(self) -> Result<Box<dyn PhysicsPort>, PhysicsError> {
+        Ok(match self {
             Self::Rapier => Box::new(earth_physics_rapier::RapierPhysics::new()),
             #[cfg(not(target_arch = "wasm32"))]
             Self::Avian => Box::new(earth_physics_avian::AvianPhysics::new()),
-        }
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Jolt => Box::new(earth_physics_jolt::JoltPhysics::new()?),
+        })
     }
 }
 
@@ -224,6 +243,7 @@ impl Default for EarthOptions {
             tier: None,
             adaptive_detail: true,
             tour: false,
+            flight: None,
             state: "base".to_owned(),
             city: true,
             names: true,
@@ -262,7 +282,7 @@ impl Default for EarthOptions {
 impl EarthOptions {
     /// The names [`EarthOptions::set`] accepts, with what each takes.
     pub const HELP: &'static str = "\
-  physics rapier|avian                       which engine simulates bodies
+  physics rapier|avian|jolt                  which engine simulates bodies
                                              (rapier unless said)
   area SOUTH,WEST,NORTH,EAST                 the part of the map a server looks
                                              after, in degrees
@@ -857,7 +877,10 @@ impl EarthOptions {
             time_rate: self.time_rate,
             tier: self.tier,
             adaptive_detail: self.adaptive_detail,
-            tour: self.tour.then(crate::places::tour),
+            tour: self
+                .flight
+                .clone()
+                .or_else(|| self.tour.then(crate::places::tour)),
             state: self.state.clone(),
             built: self.city,
             labels: self.names,
@@ -974,7 +997,9 @@ pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
     config.rings = places::rings();
 }
 
-fn parse_view(text: &str) -> Result<CameraPose, String> {
+/// Reads where a camera is and looks: the name of a place, or
+/// `LAT,LON,HEIGHT[,HEADING,PITCH]` in degrees and metres.
+pub fn parse_view(text: &str) -> Result<CameraPose, String> {
     if let Some(named) = place(text) {
         return Ok(named.pose());
     }

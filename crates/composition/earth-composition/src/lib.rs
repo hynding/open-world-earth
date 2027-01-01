@@ -25,7 +25,7 @@ pub use friends::{
     DrawSecret, address_of, come_by, invite_friends, keep_secrets, set_invitation, way_in,
     with_invitation,
 };
-pub use options::{EarthOptions, PhysicsChoice, PlayStart};
+pub use options::{EarthOptions, PhysicsChoice, PlayStart, parse_view};
 pub use ow_null::InlineTasks;
 pub use ow_port_net::NetPort;
 pub use ow_port_storage::StoragePort;
@@ -213,26 +213,36 @@ impl HeadlessAdapters {
         let mut ports = ServerPorts::null();
         ports.telemetry = self.telemetry;
         ports.script = self.script;
-        ports.physics = physics.world();
-        ports.telemetry.log(
-            Severity::Info,
-            "earth",
-            &format!("bodies are simulated by {}", physics.name()),
-        );
+        ports.physics = physics_of(physics, ports.telemetry.as_mut());
         ports.geodata = self.tiles;
         ports.task = self.task;
         ports
     }
 }
 
-/// A new, empty world of bodies on the engine the options choose, which the log is told.
-fn physics_of(options: &EarthOptions, telemetry: &mut dyn TelemetryPort) -> Box<dyn PhysicsPort> {
-    telemetry.log(
-        Severity::Info,
-        "earth",
-        &format!("bodies are simulated by {}", options.physics.name()),
-    );
-    options.physics.world()
+/// A new, empty world of bodies on the chosen engine, or on the default one if that cannot be
+/// started. The log is told which.
+fn physics_of(choice: PhysicsChoice, telemetry: &mut dyn TelemetryPort) -> Box<dyn PhysicsPort> {
+    let mut say = |severity, words: &str| telemetry.log(severity, "earth", words);
+    match choice.world() {
+        Ok(world) => {
+            say(
+                Severity::Info,
+                &format!("bodies are simulated by {}", choice.name()),
+            );
+            world
+        }
+        Err(error) => {
+            say(
+                Severity::Warning,
+                &format!(
+                    "{} did not start ({error}): bodies are simulated by rapier",
+                    choice.name()
+                ),
+            );
+            Box::new(earth_physics_rapier::RapierPhysics::new())
+        }
+    }
 }
 
 /// Makes the server of the world somebody steps into from the viewer, by the same options
@@ -241,7 +251,7 @@ fn world_maker(options: &EarthOptions) -> WorldMaker {
     let options = options.clone();
     Box::new(move |mut ports, entry, left| {
         let options = options.entered(&entry, left);
-        ports.physics = physics_of(&options, ports.telemetry.as_mut());
+        ports.physics = physics_of(options.physics, ports.telemetry.as_mut());
         let mut server = Server::new(ports, TICK_RATE_HZ);
         if let Some(play) = options.play_config() {
             server.add_module(Box::new(PlayServer::new(play)));
@@ -293,7 +303,7 @@ fn earth_here(
 ) -> Simulation {
     let (client_ports, mut server_ports) = adapters.ports();
     let mut simulation = if let Some(play) = options.play_config() {
-        server_ports.physics = physics_of(options, server_ports.telemetry.as_mut());
+        server_ports.physics = physics_of(options.physics, server_ports.telemetry.as_mut());
         let is_shared = others.is_some();
         let mut simulation = match others {
             None => Simulation::single_player(server_ports, client_ports, TICK_RATE_HZ),
@@ -918,7 +928,7 @@ mod tests {
     }
 
     #[test]
-    fn a_recording_keeps_to_its_course_on_the_other_physics_engine() {
+    fn a_recording_keeps_to_its_course_on_another_physics_engine() {
         use earth_physics_avian::AvianPhysics;
         use earth_physics_rapier::RapierPhysics;
         use ow_runtime::play::check::check_course;
@@ -936,22 +946,28 @@ mod tests {
             |_| {},
         )
         .unwrap();
+        let jolt = || PhysicsChoice::Jolt.world().unwrap();
+        check_course(|| Box::new(RapierPhysics::new()), jolt, |_| {}).unwrap();
+        check_course(jolt, || Box::new(RapierPhysics::new()), |_| {}).unwrap();
     }
 
     #[test]
-    fn a_challenge_can_be_lost_tried_again_and_won_on_both_engines() {
+    fn a_challenge_can_be_lost_tried_again_and_won_on_every_engine() {
         use ow_runtime::play::check::check_challenge;
-        check_challenge(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
-        check_challenge(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        for engine in PhysicsChoice::ALL {
+            check_challenge(engine.world().unwrap()).unwrap();
+        }
     }
 
     #[test]
-    fn a_player_plays_a_challenge_of_their_own_on_both_engines() {
+    fn a_player_plays_a_challenge_of_their_own_on_every_engine() {
         use ow_runtime::play::check::{check_chosen, check_passed_on};
-        check_chosen(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
-        check_chosen(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
-        check_passed_on(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
-        check_passed_on(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        for engine in PhysicsChoice::ALL {
+            check_chosen(|| engine.world().unwrap()).unwrap();
+        }
+        for engine in PhysicsChoice::ALL {
+            check_passed_on(engine.world().unwrap()).unwrap();
+        }
     }
 
     #[test]
@@ -971,28 +987,33 @@ mod tests {
     }
 
     #[test]
-    fn a_player_plays_a_mission_of_their_own_on_both_engines() {
+    fn a_player_plays_a_mission_of_their_own_on_every_engine() {
         use ow_runtime::play::check::{check_made_mission, check_made_together};
-        check_made_mission(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
-        check_made_mission(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
-        check_made_together(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
-        check_made_together(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        for engine in PhysicsChoice::ALL {
+            check_made_mission(|| engine.world().unwrap()).unwrap();
+        }
+        for engine in PhysicsChoice::ALL {
+            check_made_together(engine.world().unwrap()).unwrap();
+        }
     }
 
     #[test]
-    fn places_are_put_up_while_people_play_on_both_engines() {
+    fn places_are_put_up_while_people_play_on_every_engine() {
         use ow_runtime::play::check::{check_built, check_built_together};
-        check_built(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
-        check_built(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
-        check_built_together(Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
-        check_built_together(Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        for engine in PhysicsChoice::ALL {
+            check_built(|| engine.world().unwrap()).unwrap();
+        }
+        for engine in PhysicsChoice::ALL {
+            check_built_together(engine.world().unwrap()).unwrap();
+        }
     }
 
     #[test]
-    fn a_house_of_the_map_is_moved_while_people_play_on_both_engines() {
+    fn a_house_of_the_map_is_moved_while_people_play_on_every_engine() {
         use ow_runtime::play::check::check_map_changed;
-        check_map_changed(|| Box::new(earth_physics_rapier::RapierPhysics::new())).unwrap();
-        check_map_changed(|| Box::new(earth_physics_avian::AvianPhysics::new())).unwrap();
+        for engine in PhysicsChoice::ALL {
+            check_map_changed(|| engine.world().unwrap()).unwrap();
+        }
     }
 
     #[test]
