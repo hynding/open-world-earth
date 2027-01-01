@@ -67,6 +67,20 @@ pub(crate) fn clock_ms() -> f64 {
         .map_or(0.0, |clock| clock.now())
 }
 
+/// When the frame that is being made began, by the page's timeline. A browser without one, or a
+/// page that is not shown yet, has no answer.
+pub(crate) fn frame_time_ms() -> Option<f64> {
+    let document = web_sys::window()?.document()?;
+    property(&property(&document, "timeline")?, "currentTime")?.as_f64()
+}
+
+#[wasm_bindgen(module = "/src/soon.js")]
+extern "C" {
+    /// Has a function called as soon as the page is through with what it does now.
+    #[wasm_bindgen(js_name = doSoon)]
+    pub(crate) fn do_soon(act: JsValue);
+}
+
 pub(crate) fn require_webgpu() -> Result<(), PlatformError> {
     let has_gpu = web_sys::window()
         .map(|window| JsValue::from(window.navigator()))

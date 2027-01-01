@@ -22,7 +22,10 @@ const MOST_TURN_MS: f64 = 4_000.0;
 const LEAST_REST_MS: f64 = 8.0;
 /// The least time jobs are given in a turn while a game is starting, in milliseconds. Nobody plays
 /// yet, and what they wait for is the world.
-const STARTING_TURN_MS: f64 = 20.0;
+const STARTING_TURN_MS: f64 = 12.0;
+/// How long jobs go on at a time between two frames while a game is starting, in milliseconds.
+/// The browser draws the next frame in time between two of these.
+const STARTING_BETWEEN_MS: f64 = 6.0;
 /// A game has started once there was nothing to do for so long, or after so long at the latest,
 /// both in milliseconds. Files that are on their way make for shorter pauses.
 const STARTED_AFTER_QUIET_MS: f64 = 2_000.0;
@@ -111,12 +114,22 @@ struct Queue {
     away: BTreeMap<u64, Away>,
     /// When the last turn began and ended, in milliseconds.
     last_turn: Option<(f64, f64)>,
+    /// The frame that turn was in, where that is known.
+    last_frame: Option<f64>,
+    /// Whether jobs are to go on once the frame is over.
+    goes_on_between: bool,
     /// How long jobs rested before that turn, in milliseconds.
     rested_ms: f64,
     start: Start,
 }
 
 impl Queue {
+    /// Notes how far the game is with starting, now that there is something to do or not.
+    fn note_start(&mut self, now_ms: f64) {
+        let is_busy = !self.waiting.is_empty() || !self.away.is_empty();
+        self.start = self.start.after(now_ms, is_busy);
+    }
+
     /// Takes in a job to be done here.
     fn put(&mut self, priority: f32, asker: usize, id: TaskId, job: SteppedJob) {
         self.waiting.push(Waiting {
@@ -163,11 +176,15 @@ impl Queue {
     /// their turn. After a turn that ran long they rest for as long again, so
     /// that two long jobs never hold up two frames in a row. The time goes by
     /// the shorter of the last two rests: where every frame is slow more is
-    /// done in each, but one slow frame does not make the next one slow.
-    fn turn_ms(&self, now_ms: f64) -> Option<f64> {
+    /// done in each, but one slow frame does not make the next one slow. There is never more than
+    /// one turn in a frame, however long the frame takes.
+    fn turn_ms(&self, now_ms: f64, frame: Option<f64>) -> Option<f64> {
         let Some((began_ms, ended_ms)) = self.last_turn else {
             return Some(LEAST_TURN_MS);
         };
+        if frame.is_some() && frame == self.last_frame {
+            return None;
+        }
         let rested_ms = now_ms - ended_ms;
         if self.start != Start::Over {
             return (rested_ms >= LEAST_REST_MS).then_some(STARTING_TURN_MS);
@@ -184,6 +201,18 @@ fn whole(job: Job) -> SteppedJob {
     Box::new(move || job.take().map(|job| job()))
 }
 
+/// What the page is asked for.
+#[derive(Clone, Copy)]
+struct Page {
+    /// Milliseconds from any fixed moment.
+    clock_ms: fn() -> f64,
+    /// A number that is the same throughout a frame and another in the next, where the page has
+    /// one.
+    frame: fn() -> Option<f64>,
+    /// Has something done once the frame that is being made is over, and says whether it will be.
+    soon: fn(Box<dyn FnOnce()>) -> bool,
+}
+
 /// The task port of a page, which has one thread for everything.
 ///
 /// Jobs wait in a queue and are run when their results are asked for, the
@@ -192,21 +221,40 @@ fn whole(job: Job) -> SteppedJob {
 /// than its turn is not cut short, but the next waits for as long again. Ports made with [`TabTasks::beside`] share one queue, so that
 /// together they take no more of a frame than one would.
 pub struct TabTasks {
-    queue: Arc<Mutex<Queue>>,
+    shared: Shared,
     place: usize,
-    clock_ms: fn() -> f64,
+}
+
+/// What the ports that share a queue have in common.
+#[derive(Clone)]
+struct Shared {
+    queue: Arc<Mutex<Queue>>,
+    page: Page,
 }
 
 impl TabTasks {
     /// A port with a queue of its own.
     pub fn new() -> Self {
-        Self::with_clock(crate::clock_ms)
+        Self::on(Page {
+            clock_ms: crate::clock_ms,
+            frame: crate::frame_number,
+            soon: crate::soon,
+        })
     }
 
     /// A port with a queue of its own that measures time by `clock_ms`, which
     /// gives milliseconds from any fixed moment.
     pub fn with_clock(clock_ms: fn() -> f64) -> Self {
-        Self::joining(Arc::default(), clock_ms)
+        Self::on(Page {
+            clock_ms,
+            frame: || None,
+            soon: |_| false,
+        })
+    }
+
+    fn on(page: Page) -> Self {
+        let queue = Arc::default();
+        Self::joining(Shared { queue, page })
     }
 
     /// Gives jobs more of each frame from now until the world around the player is there: the
@@ -235,39 +283,53 @@ impl TabTasks {
     /// results of its own jobs.
     #[must_use]
     pub fn beside(&self) -> Self {
-        Self::joining(Arc::clone(&self.queue), self.clock_ms)
+        Self::joining(self.shared.clone())
     }
 
-    fn joining(shared: Arc<Mutex<Queue>>, clock_ms: fn() -> f64) -> Self {
-        let mut queue = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let place = queue.pending.len();
-        queue.pending.push(0);
-        queue.finished.push(Vec::new());
-        drop(queue);
-        Self {
-            queue: shared,
-            place,
-            clock_ms,
-        }
+    fn joining(shared: Shared) -> Self {
+        let place = shared.with_queue(|queue| {
+            queue.pending.push(0);
+            queue.finished.push(Vec::new());
+            queue.pending.len() - 1
+        });
+        Self { shared, place }
     }
 
+    fn with_queue<R>(&self, act: impl FnOnce(&mut Queue) -> R) -> R {
+        self.shared.with_queue(act)
+    }
+}
+
+impl Shared {
     fn with_queue<R>(&self, act: impl FnOnce(&mut Queue) -> R) -> R {
         act(&mut self.queue.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Runs what waiting jobs there are, if it is their turn.
     fn take_turn(&self) {
-        let began_ms = (self.clock_ms)();
+        let began_ms = (self.page.clock_ms)();
+        let frame = (self.page.frame)();
         // A turn with nothing to do is one too. Otherwise a quiet while would pass for one slow
         // frame, and the first job after it be done in one go.
         let turn = self.with_queue(|queue| {
-            let is_busy = !queue.waiting.is_empty() || !queue.away.is_empty();
-            queue.start = queue.start.after(began_ms, is_busy);
-            queue.turn_ms(began_ms)
+            queue.note_start(began_ms);
+            queue.turn_ms(began_ms, frame)
         });
         let Some(turn_ms) = turn else {
             return;
         };
+        self.run_for(began_ms, turn_ms);
+        let ended_ms = (self.page.clock_ms)();
+        self.with_queue(|queue| {
+            let before = queue.last_turn.replace((began_ms, ended_ms));
+            queue.rested_ms = before.map_or(0.0, |(_, ended_ms)| began_ms - ended_ms);
+            queue.last_frame = frame;
+        });
+        self.go_on_between();
+    }
+
+    /// Runs the most urgent jobs until `turn_ms` have gone by since `began_ms`.
+    fn run_for(&self, began_ms: f64, turn_ms: f64) {
         loop {
             // The queue is let go while a job runs.
             let Some(mut next) = self.with_queue(|queue| queue.waiting.pop()) else {
@@ -283,15 +345,33 @@ impl TabTasks {
                     }
                 }
             });
-            if (self.clock_ms)() - began_ms >= turn_ms {
+            if (self.page.clock_ms)() - began_ms >= turn_ms {
                 break;
             }
         }
-        let ended_ms = (self.clock_ms)();
-        self.with_queue(|queue| {
-            let before = queue.last_turn.replace((began_ms, ended_ms));
-            queue.rested_ms = before.map_or(0.0, |(_, ended_ms)| began_ms - ended_ms);
+    }
+
+    /// Has jobs go on in the time the page has left until its next frame, while a game is
+    /// starting. That is time nobody else wants: the page would only wait.
+    fn go_on_between(&self) {
+        let is_wanted = self.with_queue(|queue| {
+            let is_wanted =
+                queue.start != Start::Over && !queue.goes_on_between && !queue.waiting.is_empty();
+            queue.goes_on_between |= is_wanted;
+            is_wanted
         });
+        if !is_wanted {
+            return;
+        }
+        let shared = self.clone();
+        let will_be = (self.page.soon)(Box::new(move || {
+            shared.with_queue(|queue| queue.goes_on_between = false);
+            shared.run_for((shared.page.clock_ms)(), STARTING_BETWEEN_MS);
+            shared.go_on_between();
+        }));
+        if !will_be {
+            self.with_queue(|queue| queue.goes_on_between = false);
+        }
     }
 }
 
@@ -351,7 +431,7 @@ impl TaskPort for TabTasks {
 
     fn poll(&mut self) -> Vec<(TaskId, TaskOutput)> {
         self.with_queue(Queue::take_back);
-        self.take_turn();
+        self.shared.take_turn();
         self.with_queue(|queue| {
             let done = queue
                 .finished
@@ -387,7 +467,7 @@ impl Drop for TabTasks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
 
     thread_local! {
         static NOW_MS: Cell<f64> = const { Cell::new(0.0) };
@@ -509,7 +589,7 @@ mod tests {
         for name in 0..80 {
             tasks.spawn(0.0, job(name, 1.0));
         }
-        assert_eq!(tasks.poll().len(), 20);
+        assert_eq!(tasks.poll().len(), 12);
         for _ in 0..160 {
             pass(16.0);
             let _ = tasks.poll();
@@ -520,6 +600,62 @@ mod tests {
         }
         pass(16.0);
         assert_eq!(tasks.poll().len(), 4);
+    }
+
+    thread_local! {
+        static FRAME: Cell<f64> = const { Cell::new(0.0) };
+        static SOON: RefCell<Vec<Box<dyn FnOnce()>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// A page that knows its frames and has time between them.
+    fn page() -> Page {
+        Page {
+            clock_ms: now_ms,
+            frame: || Some(FRAME.get()),
+            soon: |act| {
+                SOON.with_borrow_mut(|soon| soon.push(act));
+                true
+            },
+        }
+    }
+
+    #[test]
+    fn there_is_one_turn_in_a_frame_however_long_it_takes() {
+        let mut tasks = TabTasks::on(page());
+        for name in 0..80 {
+            tasks.spawn(0.0, job(name, 1.0));
+        }
+        assert_eq!(tasks.poll().len(), 3);
+        for _ in 0..5 {
+            pass(100.0);
+            assert!(tasks.poll().is_empty(), "a second turn in the same frame");
+        }
+        FRAME.set(1.0);
+        assert!(!tasks.poll().is_empty());
+        assert!(SOON.take().is_empty(), "jobs hold up a game that is played");
+    }
+
+    #[test]
+    fn a_game_that_starts_uses_the_time_between_its_frames() {
+        let mut tasks = TabTasks::on(page());
+        tasks.starts();
+        for name in 0..40 {
+            tasks.spawn(0.0, job(name, 1.0));
+        }
+        assert_eq!(tasks.poll().len(), 3);
+        let mut rounds = 0;
+        while let Some(act) = SOON.with_borrow_mut(Vec::pop) {
+            let began_ms = now_ms();
+            act();
+            assert!(now_ms() - began_ms <= STARTING_BETWEEN_MS);
+            assert!(SOON.with_borrow(Vec::len) <= 1);
+            rounds += 1;
+        }
+        // It ends when there is nothing left to do, and what was done is there to collect.
+        assert_eq!(rounds, 7);
+        FRAME.set(1.0);
+        assert_eq!(tasks.poll().len(), 37);
+        assert_eq!(tasks.pending(), 0);
     }
 
     #[test]

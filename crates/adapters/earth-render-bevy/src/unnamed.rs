@@ -25,13 +25,19 @@ impl Plugin for UnnamedPlugin {
     }
 }
 
-fn use_own_names(mut came: MessageReader<AssetEvent<Shader>>, mut shaders: ResMut<Assets<Shader>>) {
+pub(crate) fn use_own_names(
+    mut came: MessageReader<AssetEvent<Shader>>,
+    mut shaders: ResMut<Assets<Shader>>,
+) {
     for event in came.read() {
         let AssetEvent::Added { id } = event else {
             continue;
         };
         let text = match shaders.get(*id).map(|shader| &shader.source) {
-            Some(Source::Wesl(text) | Source::Wgsl(text)) => with_own_names(text),
+            Some(Source::Wesl(text) | Source::Wgsl(text)) => {
+                let bare = without_remarks(text);
+                Some(with_own_names(&bare).unwrap_or(bare))
+            }
             _ => None,
         };
         // It is on its way already, so nobody has to be told that it changed.
@@ -44,6 +50,20 @@ fn use_own_names(mut came: MessageReader<AssetEvent<Shader>>, mut shaders: ResMu
             }
         }
     }
+}
+
+/// The text without the lines that only the people who wrote it need. It is read anew for each
+/// way of drawing, and a third of Bevy's is remarks.
+fn without_remarks(text: &str) -> String {
+    let mut bare = String::with_capacity(text.len());
+    for line in text.lines() {
+        let words = line.trim_start();
+        if !words.is_empty() && !words.starts_with("//") {
+            bare.push_str(line);
+            bare.push('\n');
+        }
+    }
+    bare
 }
 
 /// The other name a line gives to a picture or a sampler, and the thing's own name.
@@ -143,6 +163,15 @@ fn b(texture: f32) -> f32 { return texture; }
 ";
         assert_eq!(with_own_names(text).as_deref(), Some(wanted));
         assert_eq!(with_own_names(wanted), None);
+    }
+
+    #[test]
+    fn remarks_are_left_out_and_nothing_else() {
+        let text = "// What it is.\n@if(A)\n  /// More.\n\n  fn a() {\n    b(); // c\n  }\n";
+        assert_eq!(
+            without_remarks(text),
+            "@if(A)\n  fn a() {\n    b(); // c\n  }\n"
+        );
     }
 
     /// Fails when a new version of Bevy names its pictures in a way this does not know.

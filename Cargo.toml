@@ -82,6 +82,10 @@ gltf = { version = "1.4.1", default-features = false, features = ["names", "KHR_
 parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
 bytes = "1"
 rapier3d = "0.36"
+# What Rapier collides shapes with, for its feature that writes them as bytes, and the format
+# of those bytes. The version is the one Rapier goes by.
+parry3d = { version = "0.31", features = ["serde-serialize"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
 avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-f32", "xpbd_joints"] }
 # Scripts: no modules, files or clock. `internals` gives the hook that sends
 # unknown function calls to the host; its shape may change between releases,
@@ -199,10 +203,4 @@ opt-level = "s"
 opt-level = "s"
 
 [profile.web-release.package.wast]
-opt-level = "s"
-
-[profile.web-release.package.wesl]
-opt-level = "s"
-
-[profile.web-release.package.wgsl-parse]
 opt-level = "s"

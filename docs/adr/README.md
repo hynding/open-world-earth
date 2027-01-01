@@ -119,3 +119,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [1020](1020-fires-are-in-the-shimmer-pass.md) | The air over fires is drawn by the pass for hot air |
 | [1050](1050-we-set-how-loud-a-sound-is.md) | We set how loud a sound is, not Kira |
 | [1051](1051-meshes-are-packed-here-as-bevy-packs-them.md) | Meshes are packed here, to the same numbers as Bevy packs them |
+| [1120](1120-a-page-takes-one-turn-of-jobs-a-frame.md) | A page takes one turn of its jobs a frame, and goes on between frames while it starts |
+| [1121](1121-shaders-are-let-in-a-few-at-a-time.md) | Shaders are let in a few at a time |
+| [1122](1122-the-world-begins-slowly-in-a-page.md) | The world begins slowly in a page |
+| [1123](1123-shapes-and-meshes-are-sent-as-bytes.md) | Shapes and meshes are sent between copies of the program as bytes |

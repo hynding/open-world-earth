@@ -11,6 +11,8 @@ repository.workspace = true
 ow-math.workspace = true
 ow-port-physics.workspace = true
 rapier3d.workspace = true
+parry3d.workspace = true
+postcard.workspace = true
 
 [dev-dependencies]
 ow-conformance.workspace = true

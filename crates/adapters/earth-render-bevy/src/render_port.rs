@@ -9,18 +9,18 @@ use ow_math::{DVec3, Transform};
 use ow_port_render::{
     CameraDesc, CopiedPicture, EnvironmentDesc, InstanceDesc, InstanceHandle, LightDesc,
     LightHandle, MaterialDesc, MaterialHandle, MeshData, MeshHandle, MeshPacker, MeshPacking,
-    PictureRequest, ReadyMesh, RenderCapabilities, RenderError, RenderPort, RenderStats, SeaDesc,
-    TextureData, TextureHandle, sharpness_of, validate_look,
+    MeshSender, PictureRequest, ReadyMesh, RenderCapabilities, RenderError, RenderPort,
+    RenderStats, SeaDesc, TextureData, TextureHandle, sharpness_of, validate_look,
 };
 
 /// A mesh as Bevy holds it, made ahead of the frame that adds it.
-struct Packed {
-    mesh: Box<Mesh>,
-    triangles: u64,
+pub(crate) struct Packed {
+    pub(crate) mesh: Box<Mesh>,
+    pub(crate) triangles: u64,
 }
 
 /// Checks and packs a mesh. An unsound one is left as it is, for the port to say so.
-fn packed_ahead(mesh: MeshData, within_m: f32) -> ReadyMesh {
+pub(crate) fn packed_ahead(mesh: MeshData, within_m: f32) -> ReadyMesh {
     if mesh.validate().is_err() {
         return ReadyMesh::plain(mesh, within_m);
     }
@@ -29,6 +29,12 @@ fn packed_ahead(mesh: MeshData, within_m: f32) -> ReadyMesh {
     let bytes = packing.bytes(mesh.positions.len(), mesh.indices.len());
     let mesh = Box::new(build_mesh(mesh, packing));
     ReadyMesh::own(bytes, Packed { mesh, triangles })
+}
+
+/// Makes meshes ready without a renderer, and sends them: for a copy of this program that helps
+/// another one.
+pub fn meshes_to_send() -> (MeshPacker, MeshSender) {
+    (packed_ahead, crate::sending::SENDER)
 }
 
 /// The rendering port backed by Bevy.
@@ -65,6 +71,10 @@ impl RenderPort for BevyRender {
 
     fn mesh_packer(&self) -> MeshPacker {
         packed_ahead
+    }
+
+    fn mesh_sender(&self) -> Option<MeshSender> {
+        Some(crate::sending::SENDER)
     }
 
     fn create_ready_mesh(&mut self, mesh: ReadyMesh) -> Result<MeshHandle, RenderError> {
