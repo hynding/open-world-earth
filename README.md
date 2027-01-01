@@ -13,9 +13,9 @@ standard library.
 
 | Folder | What is in it |
 | --- | --- |
-| `crates/adapters/` | One crate per wrapped library or platform. `earth-render-bevy` (Bevy: rendering, window, input, frame loop), `earth-platform-native` (files, logs), `earth-platform-web` (fetches, console), `earth-codec-image` (JPEG and PNG), `earth-models-gltf` (glTF models), `earth-raster-tiff` (GeoTIFF), `earth-table-parquet` (Parquet tables). |
+| `crates/adapters/` | One crate per wrapped library or platform. [Ports and adapters](docs/ports-and-adapters.md) lists them all, and how to put in another. |
 | `crates/composition/` | Assembles the application from adapters, shared by every app. |
-| `crates/content/` | Things of a place, made from the core's types alone. `earth-landmarks` holds the landmarks of Santa Monica and Pacific Palisades. |
+| `crates/content/` | Things of a place, made from the core's types alone. `earth-landmarks` holds the landmarks of Santa Monica and Pacific Palisades, `earth-places` their climate, coast, places, bus lines, missions and words. |
 | `apps/client-native/` | The desktop client, `earth-client`. |
 | `apps/client-web/` | The browser client, drawn with WebGPU. |
 | `apps/server/` | The dedicated server, `earth-server`. |
