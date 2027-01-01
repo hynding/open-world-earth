@@ -925,7 +925,8 @@ wait "$serving" || true
 stop_serving
 ls "$world"/*.owsv > /dev/null 2>&1 || { echo "world: nothing was saved" >&2; exit 1; }
 serve_world "$out/world-second.log"
-world_as_ann 500 '300:e' "$out/world-Ann-again.log"
+# If it was knocked in traffic it is looked over first, and the first choice is to get in.
+world_as_ann 500 '300:e 330:1' "$out/world-Ann-again.log"
 stop_serving
 # Where she last was on foot, and where she first was the next time, as one number each.
 stood() { sed -n 's/.*play: now on foot at \([-0-9.]*\), \([-0-9.]*\),.*/\1 \2/p' "$1" | "$2" -n 1; }
