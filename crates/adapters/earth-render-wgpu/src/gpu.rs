@@ -605,7 +605,8 @@ impl Gpu {
                 environment.ambient_color[0] * ambient,
                 environment.ambient_color[1] * ambient,
                 environment.ambient_color[2] * ambient,
-                0.0,
+                // How far off whom the camera follows is, or 0.
+                camera.follows_m.filter(|m| *m > 0.0).unwrap_or(0.0),
             ],
         );
         let density = match environment.fog_half_distance_m {

@@ -15,7 +15,7 @@ use crate::shimmer;
 use crate::sky::{AsGiven, SkyMaterial, is_as_given};
 use crate::skymirror::SkyMirror;
 use crate::water::{WaterMaterial, Waves, has_waves};
-use crate::wind::{LeafMaterial, Sway, has_sway};
+use crate::wind::{LeafMaterial, Sway, has_sway, sight_m};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
 use bevy::core_pipeline::tonemapping::Tonemapping;
@@ -112,6 +112,8 @@ pub(crate) struct Mirror {
     camera: Option<(Entity, CameraDesc)>,
     environment: Option<EnvironmentDesc>,
     clock: SeaClock,
+    /// How far off whom the camera follows was when leaves were last told, in metres, or 0.
+    sight_m: f32,
     /// How the sea was when the ground under it was last told.
     under: SeaDesc,
     sky: SkyMirror,
@@ -579,7 +581,7 @@ pub(crate) fn apply_commands(
                 } else if has_sway(&desc) {
                     Surface::Leaf(leaves.add(LeafMaterial {
                         base: material,
-                        extension: Sway::new(&desc, &mirror.clock),
+                        extension: Sway::new(&desc, &mirror.clock, mirror.sight_m),
                     }))
                 } else if let Some(relief) = &desc.relief {
                     Surface::Wall(walls.add(WallMaterial {
@@ -776,6 +778,17 @@ pub(crate) fn apply_commands(
                     }
                     None => {
                         commands.entity(entity).remove::<DepthOfField>();
+                    }
+                }
+                let sight_m = sight_m(desc.follows_m, mirror.sight_m);
+                if sight_m != mirror.sight_m {
+                    mirror.sight_m = sight_m;
+                    for surface in mirror.materials.values() {
+                        if let Surface::Leaf(leaf) = surface
+                            && let Some(mut leaf) = leaves.get_mut(leaf)
+                        {
+                            leaf.extension.follow(sight_m);
+                        }
                     }
                 }
                 mirror.camera = Some((entity, desc));

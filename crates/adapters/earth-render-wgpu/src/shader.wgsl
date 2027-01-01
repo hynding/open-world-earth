@@ -12,7 +12,8 @@ struct Light {
 struct Frame {
     proj: mat4x4<f32>,
     lights: array<Light, 4>,
-    // Ambient colour times its strength and the exposure.
+    // Ambient colour times its strength and the exposure, and in w how far off whom the camera
+    // follows is, in metres, or 0.
     ambient: vec4<f32>,
     // Fog colour, and in w the fog's density per metre.
     fog: vec4<f32>,
@@ -82,6 +83,28 @@ fn unfolded(shown: vec3<f32>) -> vec3<f32> {
     return -log(max(vec3<f32>(1.0) - shown, vec3<f32>(0.004)));
 }
 
+// What stands before whom the camera follows is thinned out to this share, in an ellipse so many
+// metres wide and high to each side of its middle, which is so far under their head, and only
+// what is so much nearer than they are, in metres.
+const LEFT_IN_SIGHT: f32 = 0.1;
+const SIGHT_WIDE_M: f32 = 0.8;
+const SIGHT_HIGH_M: f32 = 1.35;
+const SIGHT_UNDER_M: f32 = 0.75;
+const SIGHT_BEFORE_M: f32 = 0.45;
+
+// What share of a surface is drawn at a place in the camera's own frame, when the camera looks at
+// the head of somebody `follows` metres ahead, or at nobody if that is 0.
+fn left_in_sight(at: vec3<f32>, follows: f32) -> f32 {
+    let ahead = -at.z;
+    if follows <= 0.0 || ahead <= 0.0 || ahead > follows - SIGHT_BEFORE_M {
+        return 1.0;
+    }
+    // Where it would be beside them.
+    let beside = at.xy * follows / ahead + vec2<f32>(0.0, SIGHT_UNDER_M);
+    let out = length(beside / vec2<f32>(SIGHT_WIDE_M, SIGHT_HIGH_M));
+    return mix(LEFT_IN_SIGHT, 1.0, smoothstep(0.6, 1.1, out));
+}
+
 @fragment
 fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surface = instance.base_color * in.color
@@ -95,7 +118,11 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     if clear > 0.0 {
         // Thinned out pixel by pixel from twice as far.
         let spread = fract(52.9829189 * fract(dot(in.clip.xy, vec2<f32>(0.06711056, 0.00583715))));
-        if spread >= smoothstep(clear, 2.0 * clear, length(in.view_position)) {
+        let left = min(
+            smoothstep(clear, 2.0 * clear, length(in.view_position)),
+            left_in_sight(in.view_position, frame.ambient.w),
+        );
+        if spread >= left {
             discard;
         }
     }
