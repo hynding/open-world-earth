@@ -152,3 +152,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1360](1360-the-shade-of-corners-comes-from-the-depth.md) | The shade of corners comes from the depth of the finished picture |
 | [1361](1361-bark-is-worked-out-in-the-shader.md) | Bark is worked out in the shader |
 | [1362](1362-walls-throw-shadows-from-both-sides.md) | Walls and roofs throw shadows from both sides |
+| [1470](1470-gardens-have-fruit-trees-of-seven-kinds.md) | Gardens have fruit trees of seven kinds |

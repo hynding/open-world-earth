@@ -109,7 +109,7 @@ garden-trees -118.5040 34.0142 -118.4982 34.0183 mexican-fan-palm 45 canary-isla
 garden-trees -118.5085 34.0183 -118.5026 34.0225 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
 garden-trees -118.5160 34.0225 -118.5071 34.0285 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
 garden-trees -118.517 34.031 -118.504 34.052 blue-gum 45 western-sycamore 25 coast-live-oak 30
-garden-trees tree 24 orange-tree 13 olive 9 coast-live-oak 9 italian-cypress 9 jacaranda 6 mexican-fan-palm 6 queen-palm 6 canary-island-pine 5 southern-magnolia 4 blue-gum 4 deodar-cedar 3 western-sycamore 2
+garden-trees tree 18 orange-tree 12 lemon-tree 5 avocado-tree 3 fig-tree 2 peach-tree 2 pomegranate-tree 1 olive 8 coast-live-oak 9 italian-cypress 9 jacaranda 6 mexican-fan-palm 6 queen-palm 6 canary-island-pine 5 southern-magnolia 4 blue-gum 4 deodar-cedar 3 western-sycamore 2
 
 # Caves and rocks that lean over. No map has their shapes, so these are ours: named ones stand
 # where Overture's places have them, and where each cave opens is read from the slopes there.
