@@ -6,11 +6,13 @@
 //! earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
 //!                      [--only terrain|built|atlas]
 //! earth-pipeline validate [--out DIR]
+//! earth-pipeline compare --region FILE [--cache DIR] [--out DIR] [--around W,S,E,N]
 //! earth-pipeline import FILE --out DIR [--around LAT,LON,METRES] [--at LAT,LON[,DEGREES]]
 //!                       [--name NAME] [--title WORDS] [--made-of MATERIAL] [--scale N]
 //!                       [--detail METRES] [--pictures PIXELS]
 //! ```
 
+use earth_codec_image::encode_png;
 use earth_pipeline::build::{Sources, terrarium_tiles_for, tile_path};
 use earth_pipeline::built::creeks::{self, Creek};
 use earth_pipeline::built::grading::{Grading, Ground};
@@ -19,8 +21,10 @@ use earth_pipeline::built::rocks::Rocks;
 use earth_pipeline::built::waters::{self, Water};
 use earth_pipeline::built::yards::Yards;
 use earth_pipeline::built::{self, City, Summary};
+use earth_pipeline::compare::{self, compare};
 use earth_pipeline::fetch::{Download, fetch_all};
 use earth_pipeline::import;
+use earth_pipeline::limits::{self, Found};
 use earth_pipeline::manifest;
 use earth_pipeline::new_region::{self, Online, Talk, Wanted};
 use earth_pipeline::plan::{FINEST_LEVEL, detailed_area, plan, tiles_of};
@@ -28,12 +32,15 @@ use earth_pipeline::region::Region;
 use earth_pipeline::seafloor::SeaFloor;
 use earth_pipeline::sources::copernicus;
 use earth_pipeline::sources::land_cover::{self, LandCover};
+use earth_pipeline::sources::lidar;
 use earth_pipeline::sources::natural_earth::NaturalEarth;
 use earth_pipeline::sources::overture::{Box2, Overture, collections};
 use earth_pipeline::sources::sentinel2::{self, Mosaic, Scene};
 use earth_pipeline::sources::terrarium::{self, Terrarium};
 use earth_pipeline::sources::usgs::{self, Elevation, Heights};
 use earth_pipeline::sources::{SourceRecord, heights_download};
+use earth_pipeline::survey::Survey;
+use earth_pipeline::treetops::treetops;
 use earth_pipeline::validate::validate;
 use earth_pipeline::world;
 use ow_built::BuiltTile;
@@ -54,6 +61,7 @@ const USAGE: &str = "usage:
   earth-pipeline build --region FILE [--cache DIR] [--out DIR] [--threads N] [--finest-level N]
                        [--only terrain|built|atlas]
   earth-pipeline validate [--out DIR]
+  earth-pipeline compare --region FILE [--cache DIR] [--out DIR] [--around W,S,E,N]
   earth-pipeline pack [--out DIR] --pack FILE.owpk
   earth-pipeline import FILE --out DIR [--around LAT,LON,METRES] [--at LAT,LON[,DEGREES]]
                         [--name NAME] [--title WORDS] [--made-of MATERIAL] [--scale N]
@@ -104,6 +112,7 @@ struct Chosen {
     elevation_tiles: Vec<String>,
     scene_paths: Vec<String>,
     records: Vec<SourceRecord>,
+    survey: Option<lidar::Chosen>,
     overture: Option<Overture>,
     natural_earth: Option<NaturalEarth>,
     /// Whether the colours of the world's land are wanted.
@@ -158,6 +167,17 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             .map(|(scene_path, date)| sentinel2::record(scene_path, date, cache)),
     );
     records.push(terrarium::record());
+    let survey = match &region.survey {
+        None => None,
+        Some(source) if source.kind != "usgs-lidar" => {
+            return Err(format!("survey source {} is not supported", source.kind));
+        }
+        Some(source) => {
+            let survey = lidar::Chosen::parse(&source.arguments)?;
+            records.push(survey.record());
+            Some(survey)
+        }
+    };
     let overture = match &region.built {
         None => None,
         Some(built) => {
@@ -213,6 +233,7 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             .map(|(scene_path, _)| scene_path)
             .collect(),
         records,
+        survey,
         overture,
         natural_earth,
         has_land_cover,
@@ -363,6 +384,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         )?),
         None => Harbours::default(),
     };
+    let mut found = Vec::new();
     let built_summary = match (&chosen.overture, only) {
         (Some(overture), None | Some("built")) => {
             say("loading heights and imagery for the city");
@@ -372,7 +394,16 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             let scene = load_scenes(&chosen.scene_paths, &cache, |path| {
                 Scene::load_part(path, &region.bounds)
             })?;
+            let survey = load_survey(&region, chosen.survey.as_ref(), &cache)?;
             let mut city = City::new(region.bounds, &ground, &scene);
+            if let Some(survey) = &survey {
+                say("looking for trees in the survey");
+                let trees = treetops(survey, &ground, &|_| true);
+                say(&format!("{} trees measured", trees.len()));
+                let date = chosen.survey.as_ref().map_or("", |it| it.date.as_str());
+                city.measured_by((survey, date), trees, region.most_trees);
+                city.slender_trees_are(region.slender_trees);
+            }
             city.build_in(&region.styles);
             city.run_on(&region.rails);
             city.call_out_from(&region.fire_stations);
@@ -381,13 +412,21 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             city.plant_with(&region.trees);
             city.lies_on_graded_ground();
             city.keep_clear_of(&waters);
-            Some(build_city(
+            let summary = build_city(
                 &region,
                 overture,
                 (city, &harbours),
                 &overture.record().attribution,
                 &out,
-            )?)
+            )?;
+            found = limits::guessed(&summary);
+            if let Some(survey) = &survey {
+                say("comparing the town with what was measured");
+                let (compared, _) = compare(&finest_tiles(&out)?, survey, &elevation, &scene);
+                compared.lines().iter().for_each(|line| say(line));
+                found.extend(limits::out(&compared));
+            }
+            Some(summary)
         }
         _ => None,
     };
@@ -400,7 +439,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             &chosen.records,
             &index,
             tiles.len(),
-            built_summary,
+            (built_summary, &found),
         );
     }
 
@@ -479,7 +518,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         &chosen.records,
         &index,
         tiles.len(),
-        built_summary,
+        (built_summary, &found),
     )
 }
 
@@ -489,7 +528,7 @@ fn write_manifest(
     records: &[SourceRecord],
     index: &TilesetIndex,
     tile_count: usize,
-    built: Option<Summary>,
+    (built, found): (Option<Summary>, &[Found]),
 ) -> Result<(), String> {
     let json = manifest::to_json(
         region,
@@ -497,13 +536,44 @@ fn write_manifest(
         tile_count as u64,
         index.max_level().unwrap_or(0),
         built.as_ref(),
+        found,
     )?;
     write_file(&out.join("manifest.json"), json.as_bytes())?;
     write_file(
         &out.join("ATTRIBUTION.txt"),
         format!("{}\n", manifest::attribution(records)).as_bytes(),
     )?;
-    check(out)
+    check(out)?;
+    // What was built stays, so that it can be looked at.
+    if built.is_some() {
+        within_limits(region, found)?;
+    }
+    Ok(())
+}
+
+/// Fails if more is guessed or out than the region allows.
+fn within_limits(region: &Region, found: &[Found]) -> Result<(), String> {
+    let broken = limits::broken(&region.limits, found);
+    if broken.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "too much is guessed, or is not as the real place is:\n  {}",
+        broken.join("\n  ")
+    ))
+}
+
+/// Loads the region's survey, if it has one. The first time it takes some minutes.
+fn load_survey(
+    region: &Region,
+    chosen: Option<&lidar::Chosen>,
+    cache: &Path,
+) -> Result<Option<Survey>, String> {
+    let Some(chosen) = chosen else {
+        return Ok(None);
+    };
+    say("loading what was measured of buildings and trees");
+    chosen.load(&region.bounds, cache).map(Some)
 }
 
 /// Loads each imagery scene with `load` and lays them side by side.
@@ -667,10 +737,15 @@ fn build_city(
                 "roof_color",
                 "names",
                 "is_underground",
+                "sources",
             ],
             &mut |rows| city.add_buildings(&rows),
         )?;
     }
+    // Roads are read whole: a road's name goes on its longest stretch, which
+    // can only be chosen with every stretch in hand.
+    let segments = overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?;
+    city.add_forgotten(&segments);
     city.add_helipads();
     city.add_car_parks(&rows);
     say("reading sports grounds");
@@ -681,9 +756,8 @@ fn build_city(
     )?;
     city.add_grounds(&land_use);
     say("reading roads");
-    // Roads are read whole: a road's name goes on its longest stretch, which
-    // can only be chosen with every stretch in hand.
-    city.add_segments(&overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?);
+    city.add_segments(&segments);
+    drop(segments);
     city.add_platforms();
     city.add_crossing_gates();
     city.add_picnic_tables(&land_use);
@@ -745,15 +819,19 @@ fn build_city(
     write_file(&index_path(out, &index), index.to_text().as_bytes())?;
     let summary = city.summary();
     say(&format!(
-        "built layer: {} of {} buildings ({} with a surveyed height), {} of {} roads, {} trees, {} pieces of median, {} roundabouts, \
-         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches, quays and by sports grounds and {} signs by the roads, {} pieces of wall, fence and hedge ({} between gardens), \
+        "built layer: {} of {} buildings ({} with a height in the source, {} measured, {} added and {} left out as measured), {} of {} roads, {} trees ({} measured), {} pieces of median, {} roundabouts, \
+         {} names, {} piers, {} tram stops, {} train stops, {} gates at level crossings, {} platforms, {} things along the streets, {} of them on beaches, quays and by sports grounds, {} pieces of wall, fence and hedge ({} between gardens), \
          {} poles, {} wires, {} car parks, {} sports grounds and the like, {} docks with {} boats, {} of {} places that sell something given a door, {} buildings opened to walk into",
         summary.buildings,
         summary.buildings_in_source,
         summary.buildings_with_height,
+        summary.buildings_measured,
+        summary.buildings_added,
+        summary.buildings_absent,
         summary.roads,
         summary.roads_in_source,
         summary.trees,
+        summary.trees_measured,
         summary.medians,
         summary.roundabouts,
         summary.labels,
@@ -816,6 +894,19 @@ fn check_atlas(out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Every tile of an index, from the coarsest it lists down.
+fn listed_in(index: &TilesetIndex) -> Vec<TileId> {
+    let mut listed = index.roots();
+    let mut next = 0;
+    while let Some(id) = listed.get(next).copied() {
+        next += 1;
+        if let Some(children) = id.children() {
+            listed.extend(children.into_iter().filter(|child| index.contains(*child)));
+        }
+    }
+    listed
+}
+
 /// Reads every tile of the built layer back and counts what the finest
 /// level holds.
 fn check_built(out: &Path) -> Result<(), String> {
@@ -827,16 +918,7 @@ fn check_built(out: &Path) -> Result<(), String> {
     let finest = index.max_level().unwrap_or(0);
     let (mut tiles, mut buildings, mut roads, mut trees, mut labels) = (0, 0, 0, 0, 0);
     let mut problems = Vec::new();
-    // Walk down from the coarsest tiles the index lists.
-    let mut listed = index.roots();
-    let mut next = 0;
-    while let Some(id) = listed.get(next).copied() {
-        next += 1;
-        if let Some(children) = id.children() {
-            listed.extend(children.into_iter().filter(|child| index.contains(*child)));
-        }
-    }
-    for id in listed {
+    for id in listed_in(&index) {
         let path = tile_path(out, &index.layer, &index.state, id);
         let tile = std::fs::read(&path)
             .map_err(|error| error.to_string())
@@ -940,6 +1022,79 @@ fn begin_region(options: &HashMap<String, String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Every tile of the built layer's finest level.
+fn finest_tiles(out: &Path) -> Result<Vec<BuiltTile>, String> {
+    let path = out.join("built").join("base").join(INDEX_FILE);
+    let text =
+        std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let index = TilesetIndex::parse(&text).map_err(|error| error.to_string())?;
+    let finest = index.max_level().unwrap_or(0);
+    let ids = listed_in(&index)
+        .into_iter()
+        .filter(|id| id.level == finest);
+    ids.map(|id| {
+        let path = tile_path(out, &index.layer, &index.state, id);
+        let bytes = std::fs::read(&path).map_err(|error| error.to_string());
+        let tile = bytes.and_then(|it| BuiltTile::decode(&it).map_err(|error| error.to_string()));
+        tile.map_err(|error| format!("{}: {error}", path.display()))
+    })
+    .collect()
+}
+
+/// Compares what is in the tiles with the region's survey and picture.
+fn compare_tiles(options: &HashMap<String, String>) -> Result<(), String> {
+    let path = options.get("region").ok_or("compare needs --region")?;
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    let mut region = Region::parse(&text).map_err(|error| error.to_string())?;
+    let cache = PathBuf::from(options.get("cache").map_or(DEFAULT_CACHE, String::as_str));
+    let out = PathBuf::from(options.get("out").map_or(DEFAULT_OUT, String::as_str));
+    let chosen = choose_sources(&region, &cache)?;
+    let survey = load_survey(&region, chosen.survey.as_ref(), &cache)?;
+    let survey = survey.ok_or("the region file names no survey")?;
+    let ground = Elevation::load(&chosen.elevation_tiles, &cache, &region.bounds)
+        .map_err(|error| error.to_string())?;
+    let scene = load_scenes(&chosen.scene_paths, &cache, |path| {
+        Scene::load_part(path, &region.bounds)
+    })?;
+    let tiles = finest_tiles(&out)?;
+    let (comparison, findings) = compare(&tiles, &survey, &ground, &scene);
+    comparison.lines().iter().for_each(|line| say(line));
+    if let Some(area) = options.get("around") {
+        let [west, south, east, north] = numbers(area, "around", 4)?[..] else {
+            return Err("--around takes west, south, east and north".to_owned());
+        };
+        let picture = compare::picture(
+            &tiles,
+            &survey,
+            &ground,
+            &findings,
+            [west, south, east, north],
+        );
+        let bytes = encode_png(&picture).map_err(|error| error.to_string())?;
+        write_file(&out.join("compared.png"), &bytes)?;
+        say(&format!("drawn in {}", out.join("compared.png").display()));
+    }
+    let mut list = String::new();
+    for ((longitude, latitude), off_m) in &findings.tops {
+        list.push_str(&format!("top {latitude:.6} {longitude:.6} {off_m:.1}\n"));
+    }
+    for (longitude, latitude) in &findings.absent {
+        list.push_str(&format!("absent {latitude:.6} {longitude:.6}\n"));
+    }
+    for ((longitude, latitude), area_m2) in &findings.forgotten {
+        list.push_str(&format!(
+            "forgotten {latitude:.6} {longitude:.6} {area_m2:.0}\n"
+        ));
+    }
+    write_file(&out.join("compared.txt"), list.as_bytes())?;
+    // How much was guessed is known only while it is built.
+    let found = limits::out(&comparison);
+    let limits = region.limits.iter();
+    let limits = limits.filter(|limit| found.iter().any(|(name, _)| *name == limit.of));
+    region.limits = limits.cloned().collect();
+    within_limits(&region, &found)
+}
+
 fn run(arguments: &[String]) -> Result<(), String> {
     let (command, rest) = arguments.split_first().ok_or(USAGE)?;
     if command == "import" {
@@ -953,6 +1108,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
         "validate" => check(Path::new(
             options.get("out").map_or(DEFAULT_OUT, String::as_str),
         )),
+        "compare" => compare_tiles(&options),
         "pack" => pack_tiles(
             Path::new(options.get("out").map_or(DEFAULT_OUT, String::as_str)),
             Path::new(options.get("pack").ok_or(USAGE)?),

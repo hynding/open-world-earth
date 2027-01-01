@@ -147,3 +147,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1290](1290-kira-plays-round-a-head-of-our-own.md) | Kira plays each sound through a head of our own when headphones are worn |
 | [1300](1300-sports-grounds-arenas-trails-and-roads-are-furnished.md) | Sports grounds, arenas, trails and roads are furnished when tiles are made |
 | [1310](1310-fs4-says-how-much-room-a-disk-has.md) | `fs4` says how much room a disk has |
+| [1340](1340-the-town-is-as-a-laser-measured-it.md) | Buildings, roofs and trees are as a laser measured them in autumn 2023 |
+| [1341](1341-a-build-fails-when-too-much-is-guessed.md) | A build is compared with the real place, and fails when too much is guessed or out |

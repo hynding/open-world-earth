@@ -19,6 +19,28 @@ elevation usgs-3dep-13 n35w119 n34w119
 # Ground colour at 10 m, from one cloud-free Sentinel-2 scene.
 imagery sentinel-2-l2a 11/S/LT/2024/9/S2A_11SLT_20240904_0_L2A 2024-09-04
 
+# What stands on the ground, as the same program measured it with a laser from the air: the
+# heights and the roofs of buildings, and the trees. This area was flown from 15 October to
+# 8 December 2023. Of its tree of files 10 levels are read, a point for every 1.5 m or so.
+survey usgs-lidar CA_LosAngeles_1_B23 2023-12-08 10
+
+# How much may be guessed, and how far the town may be from what was measured and photographed,
+# as shares from 0 to 1. A build that is over one of these fails. Each is a little over what the
+# build of 1 January 2027 had.
+at-most heights-guessed 0.02
+at-most roofs-guessed 0.08
+at-most trees-guessed 0.02
+at-most tops-out 0.05
+at-most roofs-wrong 0.03
+at-most nothing-there 0.005
+at-most roofs-forgotten 0.003
+at-most cover-off 0.20
+at-most trees-low 0.25
+# The ground in the hills is from older surveys than the town, and is steep.
+at-most ground-out 0.30
+at-most shore-out 0.005
+at-most colours-out 0.20
+
 # Heights for the rest of the globe and the surroundings.
 global-elevation terrarium
 
@@ -48,6 +70,13 @@ house-styles spanish 26 ranch 24 traditional 20 contemporary 16 cottage 8 crafts
 block-styles -118.503 34.008 -118.484 34.024 deco 26 plain 26 spanish 20 contemporary 16 mid-century 12
 block-styles -118.500 33.985 -118.476 34.008 plain 26 mid-century 24 contemporary 22 spanish 16 deco 12
 block-styles mid-century 36 plain 24 spanish 20 contemporary 14 deco 6
+
+# How many of the trees that were measured are planted on a hectare at the most, the largest
+# first, without those along streets. There are more; this is what a browser's memory takes.
+most-trees 40
+# A tree of 12 m and more that is six times as high as its crown reaches is one of these here,
+# whatever grows around it.
+slender-trees mexican-fan-palm
 
 # Which trees stand where. Streets of their own, from the Urban Forest Master Plan of the City of
 # Santa Monica (2017) and, for Olympic Boulevard, PBS SoCal's guide to flowering trees.
