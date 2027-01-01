@@ -7,7 +7,7 @@ use crate::wait::block_on;
 use ow_math::{DQuat, DVec3};
 use ow_port_render::{
     CameraDesc, InstanceDesc, LightKind, MaterialDesc, MeshData, Projection, RenderCapabilities,
-    TextureData, TextureFormat, TextureHandle,
+    Shimmer, TextureData, TextureFormat, TextureHandle,
 };
 use std::collections::BTreeMap;
 
@@ -750,7 +750,7 @@ impl Gpu {
         };
         let attachment = wgpu::TextureUsages::RENDER_ATTACHMENT;
         let color = target(COLOR_FORMAT, SAMPLES, attachment);
-        let hot = scene.environment.shimmer.filter(|air| air.wavers > 0.0);
+        let hot = scene.environment.shimmer.filter(Shimmer::is_seen);
         let read_later = if hot.is_some() {
             wgpu::TextureUsages::TEXTURE_BINDING
         } else {

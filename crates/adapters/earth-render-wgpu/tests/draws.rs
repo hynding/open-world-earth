@@ -7,8 +7,8 @@ use earth_render_wgpu::{Picture, WgpuHostConfig, wgpu_adapters};
 use ow_math::{DVec3, Quat, Transform, Vec3};
 use ow_port_platform::{FrameControl, FrameHandler, HostPort};
 use ow_port_render::{
-    CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MaterialDesc, MeshData,
-    RenderPort, Shimmer, TextureData, TextureFormat,
+    CameraDesc, EnvironmentDesc, InstanceDesc, LightDesc, LightKind, MAX_PLUMES, MaterialDesc,
+    MeshData, Plume, Projection, RenderPort, Shimmer, TextureData, TextureFormat,
 };
 use std::sync::mpsc;
 
@@ -238,6 +238,7 @@ fn hot_air_bends_what_is_seen_near_the_horizon_and_nothing_else() {
         mirrors: 0.0,
         up: Vec3::Y,
         seconds: 5.0,
+        plumes: [Plume::NONE; MAX_PLUMES],
     }));
     let changed = |rows: std::ops::Range<u32>| {
         let all = rows.len() * 1280;
@@ -254,4 +255,41 @@ fn hot_air_bends_what_is_seen_near_the_horizon_and_nothing_else() {
     assert!(near_horizon > 0.02, "only {near_horizon} of it moved");
     assert!(changed(0..250) == 0.0);
     assert!(changed(470..720) == 0.0);
+}
+
+#[test]
+fn hot_air_over_a_fire_bends_what_is_behind_it_and_nothing_beside_it() {
+    let cool = seen_through(None);
+    // Twenty metres ahead and to the right, over the height of the camera.
+    let foot = FAR_AWAY + DVec3::new(6.0, 1.0, -20.0);
+    let mut air = Shimmer {
+        wavers: 0.0,
+        mirrors: 0.0,
+        up: Vec3::Y,
+        seconds: 5.0,
+        plumes: [Plume::NONE; MAX_PLUMES],
+    };
+    air.plumes[0] = Plume {
+        foot,
+        top: foot + DVec3::new(0.0, 12.0, 0.0),
+        wide_m: 1.5,
+    };
+    let hot = seen_through(Some(air));
+    let changed = |columns: std::ops::Range<u32>, rows: std::ops::Range<u32>| {
+        let all = columns.len() * rows.len();
+        let other = rows
+            .flat_map(|y| columns.clone().map(move |x| (x, y)))
+            .filter(|(x, y)| pixel(&cool, *x, *y)[0].abs_diff(pixel(&hot, *x, *y)[0]) > 30)
+            .count();
+        other as f64 / all as f64
+    };
+    // Six metres aside at twenty is three tenths of the way ahead.
+    let Projection::Perspective { fov_y_rad, .. } = CameraDesc::default().projection;
+    let across = |share: f64| (640.0 + share / f64::from(fov_y_rad * 0.5).tan() * 360.0) as u32;
+    let middle = across(0.3);
+    let over = changed(middle - 40..middle + 40, 180..320);
+    assert!(over > 0.01, "only {over} of it moved");
+    assert_eq!(changed(0..across(-0.15), 0..720), 0.0);
+    // Nothing is hot under the fire.
+    assert_eq!(changed(0..1280, 420..720), 0.0);
 }
