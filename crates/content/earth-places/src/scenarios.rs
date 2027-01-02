@@ -45,6 +45,10 @@ pub const SHIPPED: [(&str, &str); 19] = [
         include_str!("../../../../scenarios/storm-run-wasm.scenario"),
     ),
     (
+        "what-if-bridge-falls",
+        include_str!("../../../../scenarios/what-if-bridge-falls.scenario"),
+    ),
+    (
         "what-if-dark-quarter",
         include_str!("../../../../scenarios/what-if-dark-quarter.scenario"),
     ),

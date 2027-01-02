@@ -3374,6 +3374,7 @@ impl<'a> City<'a> {
                     Vec::new()
                 };
                 tile.roads.push(Road {
+                    columns: None,
                     points,
                     leans,
                     crowns,

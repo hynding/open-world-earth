@@ -1881,10 +1881,34 @@ said play-bars 'play: a player took hold of the bars'
 
 step "events: down a manhole and along the storm drain"
 # The player lifts the cover they stand by, climbs down and walks on toward the next.
-play play-drain "in a storm drain" --play 34.0156479,-118.4942988,-43 --weather clear \
+play play-drain "in a storm drain" --play 34.0067275,-118.4911278,138 --weather clear \
     --frame-seconds 0.1 --frames 190 --rule time.fixed_hour=12 \
     --rule traffic.parked_share=0 --script '100:e 150:+w'
 said play-drain 'play: a player climbed down into a storm drain at '
+
+step "events: down into a sewer"
+# The covers of the larger streets lead into the sewer, those of the small ones into a drain.
+play play-sewer "in a sewer" --play 34.019434,-118.488281,45 --weather clear \
+    --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=14 --script '30:e 75:+w'
+said play-sewer 'play: a player climbed down into a sewer at '
+
+step "events: yoga in Tongva Park"
+# One who leads and those who follow, on their mats, two hours after sunrise.
+play play-yoga "on foot" --play 34.01110,-118.49351,0 --weather clear \
+    --frame-seconds 0.1 --frames 70 --rule time.fixed_hour=8 --rule exercise.meets_share=1
+said play-yoga 'play: [0-9]* people do yoga on the grass at '
+
+step "events: diving over the eelgrass"
+# The bed lies some 11 m down on the sand off Las Tunas, beside the kelp.
+play play-eelgrass "diving" --play 34.0349,-118.5990,90 --weather clear \
+    --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=12 --script '5:+c'
+
+step "events: a bridge gives way with a player on it"
+# The player walks out on the bridge of 4th Street and goes down with the part that falls.
+play play-bridge "on foot" --play 34.01228,-118.49035,300 --weather clear \
+    --frame-seconds 0.1 --frames 230 --rule time.fixed_hour=14 --script '5:+w 45:-w' \
+    --scenario-file scenarios/what-if-bridge-falls.scenario
+said play-bridge 'play: a part of a bridge gives way at ' 'play: a part of a bridge [0-9]* m long fell '
 
 step "events: a tent on the beach"
 # The player takes the tent out of the bag and puts it up.

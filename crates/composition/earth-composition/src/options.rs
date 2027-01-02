@@ -914,6 +914,7 @@ impl EarthOptions {
                 Vec::new()
             },
             climate: earth_places::climate::climate(),
+            eelgrass: crate::places::eelgrass(),
             ..EarthViewerConfig::new(view, self.time)
         }
     }

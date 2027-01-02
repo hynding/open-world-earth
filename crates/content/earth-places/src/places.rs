@@ -4,7 +4,7 @@ use ow_assembly::WheelShape;
 use ow_geo::{Geodetic, LocalFrame};
 use ow_math::DVec3;
 use ow_runtime::PlacedWheel;
-use ow_runtime::earth::{CameraPose, Newcomers, Outing, ShowSite, Tour, TourStop};
+use ow_runtime::earth::{CameraPose, EelgrassBed, Newcomers, Outing, ShowSite, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{
     COURT_KEPT_CLEAR_M, CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope,
@@ -278,6 +278,27 @@ pub fn beach_kept_clear() -> Vec<(Geodetic, f64)> {
     courts
         .map(|court| (court.middle, COURT_KEPT_CLEAR_M))
         .collect()
+}
+
+/// The beds of eelgrass off Las Tunas Beach, in degrees north and east, and how far each reaches,
+/// in metres. Surveys of the bay find it in small beds that come and go off its north-western
+/// shore, ten to twelve metres down, and none between Topanga and Santa Monica. That it grows
+/// off Las Tunas is known from blades on the beach; where just is a guess.
+const EELGRASS_DEG: [(f64, f64, f64); 3] = [
+    (34.034_9, -118.599_0, 28.0),
+    (34.034_8, -118.593_8, 32.0),
+    (34.034_4, -118.592_2, 24.0),
+];
+
+/// Where eelgrass grows on the floor of the sea.
+pub fn eelgrass() -> Vec<EelgrassBed> {
+    let beds = EELGRASS_DEG.iter();
+    beds.map(|(latitude_deg, longitude_deg, reach_m)| EelgrassBed {
+        latitude_deg: *latitude_deg,
+        longitude_deg: *longitude_deg,
+        reach_m: *reach_m,
+    })
+    .collect()
 }
 
 /// Where the barge lies that fireworks are let off from, in degrees north and east: off the
