@@ -1,0 +1,16 @@
+experiment rain-on-the-promenade
+title The Third Street Promenade in fair and foul weather
+about Who is still out on foot when it rains, and how fast do vehicles go on the
+about boulevard beside it?
+start 34.01590 -118.49640 315
+hour 17.5
+rule street.people 3
+settles 90
+lasts 300
+every 60
+runs 6
+vary rule weather.fixed clear=0 drizzle=5 rain=6 storm=7
+line promenade people 34.016365 -118.496865 34.016165 -118.497115
+area promenade_people people 34.01620 -118.49690 100
+area boulevard vehicles 34.01605 -118.49563 100
+tally roads_crossed

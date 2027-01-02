@@ -104,7 +104,7 @@ impl Lining<'_> {
 type Stretch = ((f64, f64), (f64, f64), f64, usize);
 
 /// How far a place is from a stretch of road, in metres.
-fn from_line_m(at: (f64, f64), (a, b): ((f64, f64), (f64, f64))) -> f64 {
+pub(super) fn from_line_m(at: (f64, f64), (a, b): ((f64, f64), (f64, f64))) -> f64 {
     let way = (b.0 - a.0, b.1 - a.1);
     let long = way.0 * way.0 + way.1 * way.1;
     let share = ((at.0 - a.0) * way.0 + (at.1 - a.1) * way.1) / long.max(1e-9);

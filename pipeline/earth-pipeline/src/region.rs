@@ -365,6 +365,8 @@ pub struct Region {
     /// The floor of the sea as it was measured. A region without this line has one that is
     /// modelled from how far the shore is.
     pub sea_floor: Option<SourceSpec>,
+    /// The map of what lies below the surface, if one is read.
+    pub geology: Option<SourceSpec>,
     /// What stands on the ground, as it was measured from the air. A region without this line
     /// guesses the heights and roofs that its map does not have, and is compared with nothing.
     pub survey: Option<SourceSpec>,
@@ -430,7 +432,7 @@ impl Region {
         let (mut elevation, mut imagery, mut global_elevation, mut built) =
             (None, Vec::new(), None, None);
         let (mut world, mut land_cover, mut survey) = (None, None, None);
-        let mut sea_floor = None;
+        let (mut sea_floor, mut geology) = (None, None);
         let (mut styles, mut trees) = (Vec::new(), Vec::new());
         let (mut rails, mut rocks) = (Vec::new(), Vec::new());
         let mut fire_stations = Vec::new();
@@ -535,6 +537,7 @@ impl Region {
                     rocks.push(spec.map_err(|message| fail(&message))?);
                 }
                 "sea-floor" => sea_floor = Some(source()?),
+                "geology" => geology = Some(source()?),
                 "survey" => survey = Some(source()?),
                 "at-most" => {
                     limits.push(Limit::parse(rest).map_err(|message| fail(&message))?);
@@ -560,6 +563,7 @@ impl Region {
                 imagery
             },
             sea_floor,
+            geology,
             survey,
             limits,
             global_elevation: global_elevation.ok_or_else(|| missing("global-elevation"))?,

@@ -1,0 +1,14 @@
+experiment earthquake-damage
+title What an earthquake breaks downtown, by its magnitude
+about The ground shakes ten seconds after counting begins. What has come down within
+about two minutes around 4th Street and Santa Monica Boulevard?
+start 34.01665 -118.49462 225
+hour 14
+settles 30
+lasts 120
+every 30
+runs 6
+do shock quake 6 from 10
+vary do shock off 5.5 6 6.5 7 7.5
+tally windows_broken
+tally buildings_down
