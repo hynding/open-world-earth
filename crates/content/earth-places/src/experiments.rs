@@ -4,7 +4,7 @@ use ow_scenario::experiment::Experiment;
 
 /// The name of each experiment that ships, with its text: the files of the `experiments`
 /// folder.
-pub const SHIPPED: [(&str, &str); 6] = [
+pub const SHIPPED: [(&str, &str); 7] = [
     (
         "closed-street",
         include_str!("../../../../experiments/closed-street.experiment"),
@@ -16,6 +16,10 @@ pub const SHIPPED: [(&str, &str); 6] = [
     (
         "rush-hour",
         include_str!("../../../../experiments/rush-hour.experiment"),
+    ),
+    (
+        "left-turn-lanes",
+        include_str!("../../../../experiments/left-turn-lanes.experiment"),
     ),
     (
         "dark-signals",

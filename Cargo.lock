@@ -5880,6 +5880,7 @@ dependencies = [
  "ow-math",
  "ow-props",
  "ow-rules",
+ "ow-scenario",
 ]
 
 [[package]]
