@@ -1,7 +1,7 @@
 //! A world in which a group of players was last seen all over the map.
 
-use earth_composition::StoragePort;
 use earth_composition::transit::bus_lines;
+use earth_composition::{ModeratorList, StoragePort};
 use earth_platform_native::FileStorage;
 use ow_geo::{Geodetic, LocalFrame};
 use ow_math::DVec3;
@@ -10,6 +10,8 @@ use ow_session::{CarFit, KeptPlayer, SaveGame, SavedCar};
 
 /// The moment it is in that world: a December noon in California, in seconds since 1970 UTC.
 const WORLD_SECONDS: f64 = 1_734_724_800.0;
+/// The file in the folder of a world that names its moderators.
+const MODERATORS_FILE: &str = "moderators.txt";
 /// How far north of its player each car stands, in metres.
 const CAR_AHEAD_M: f64 = 3.0;
 
@@ -81,6 +83,13 @@ pub(crate) fn write(folder: &str, players: usize, first_token: u64) -> Result<St
             .result
             .map_err(|error| format!("{folder}: {error:?}"))?;
     }
+    let mut moderators = ModeratorList::default();
+    for index in 0..players {
+        moderators.appoint(first_token + index as u64, &format!("Guest {}", index + 1));
+    }
+    let list = std::path::Path::new(folder).join(MODERATORS_FILE);
+    std::fs::write(&list, moderators.to_text())
+        .map_err(|error| format!("{}: {error}", list.display()))?;
     Ok(format!(
         "{players} players are spread in {folder}: start earth-server with --world {folder}"
     ))

@@ -650,6 +650,14 @@ play play-pelicans "swimming" --play 34.00875,-118.49925,137 --time 2024-07-15T2
     --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
     --weather clear --frame-seconds 0.1 --frames 98
 said play-pelicans 'play: a pelican plunges for a fish at'
+# A shoal of fish comes up off the beach, a dark patch that splashes under a wheel of birds, and
+# gulls and pelicans come to it from farther off.
+play play-shoal "swimming" --play 34.0053,-118.5029,225 --time 2024-07-15T20:00Z \
+    --rule time.fixed_hour=14 --weather clear --frame-seconds 0.25 --frames 980
+said play-shoal 'play: [a-z ]*s come to a shoal of fish [0-9]* m from a player'
+# Hail comes down in a thunderstorm, bounces and lies about the player.
+play play-hail "on foot" --play 34.01637,-118.49694,315 --time 2024-02-04T20:00Z \
+    --rule time.fixed_hour=14 --weather storm --frame-seconds 0.25 --frames 470
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 # The picture is taken while one still lies there.
@@ -715,8 +723,9 @@ said play-young-tree 'play: a player in a garden was told: You plant it. It grow
 play play-gale "on foot" --play 34.024054,-118.491088,0 --frame-seconds 0.1 --frames 300 \
     --rule time.fixed_hour=12 --weather storm --rule growth.storms_from_m_s=1
 said play-gale 'play: the wind tore a limb off a'
-# After days of a storm a bank in the canyon comes down, and mud runs over the road.
-play play-mud "on foot" --play 34.031969,-118.517424,159 --frame-seconds 0.1 --frames 420 \
+# After days of a storm a bank in the canyon comes down, and mud runs over the road. It is a
+# soft one: the banks of firm rock farther down the road mostly hold.
+play play-mud "on foot" --play 34.0325,-118.5180,159 --frame-seconds 0.1 --frames 420 \
     --rule time.fixed_hour=12 --weather storm --rule slide.an_hour=5000
 said play-mud 'play: mud runs out over the road at'
 # The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
@@ -1953,6 +1962,13 @@ play play-mission "on foot" --scenario ring-in-the-sand --play 34.012628,-118.49
     --weather clear --frame-seconds 0.1 --frames 150 --rule time.fixed_hour=12 \
     --script '110:e 118:1'
 said play-mission 'play: a player takes on the mission "The ring in the sand"'
+
+step "events: the phone rings about what came of an earlier mission"
+# In the park on the bluff Marisol rings up. The player answers and promises to go after Dex.
+play play-call "on foot" --scenario who-cut-the-rope --play 34.01405,-118.49838,315 \
+    --weather clear --frame-seconds 0.1 --frames 150 --rule time.fixed_hour=15 \
+    --script '110:n 118:1'
+said play-call 'play: a player takes on the mission "Who cut the rope?"'
 
 step "events: a house is bought and a window of it broken"
 # At the front door of a house the player buys it, steps back, and fires a slingshot at a

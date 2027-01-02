@@ -668,6 +668,7 @@ const SEGMENT_COLUMNS: &[&str] = &[
     "subclass",
     "names",
     "road_flags",
+    "level_rules",
     "access_restrictions",
 ];
 /// What is read of each pier, wall, pole and other thing people have built.

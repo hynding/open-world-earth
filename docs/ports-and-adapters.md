@@ -52,9 +52,9 @@ give plain grids and rows and have no port.
 
 1. Make a crate beside these, or in a private repository, that names the library
    and implements the port. No type of the library leaves it.
-2. Run the port's `ow_conformance::check_*` in its tests. For physics, run the
-   checks of play that `earth-physics-rapier` runs too: they are the same for
-   every engine.
+2. Run the port's `ow_conformance::check_*` in its tests. For physics, one
+   line, `ow_runtime::play_checks!(Box::new(MyPhysics::new()));`, runs every
+   check of play on it.
 3. Say what it can do in its capabilities. The runtime asks those and never which
    adapter it has.
 4. Choose it in `crates/composition/earth-composition`, and add it to the table

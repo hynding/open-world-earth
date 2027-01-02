@@ -19,6 +19,7 @@ ow-port-platform.workspace = true
 ow-port-storage.workspace = true
 ow-runtime.workspace = true
 ow-session.workspace = true
+ow-speed.workspace = true
 
 [lints]
 workspace = true

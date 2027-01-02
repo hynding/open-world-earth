@@ -17,6 +17,7 @@ mod capture;
 mod composing;
 mod config;
 mod corners;
+mod draws;
 mod film;
 mod finish;
 mod grain;

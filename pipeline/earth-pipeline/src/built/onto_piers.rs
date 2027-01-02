@@ -130,6 +130,7 @@ impl City<'_> {
             last: edge,
             from_m: 0.0,
             to_m: 0.0,
+            level: 1,
         }];
         if begins_on_deck {
             way.turn_round();

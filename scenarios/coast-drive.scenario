@@ -2,7 +2,7 @@ scenario coast-drive
 title Down the coast road
 start 34.04699 -118.52424 169
 limit 880
-medal gold 420
+medal gold 440
 medal silver 520
 medal bronze 680
 rule traffic.density 0.3

@@ -1,0 +1,61 @@
+scenario an-empty-chair
+title An empty chair
+start 34.04412 -118.52462 135
+story petrel
+after who-cut-the-rope/shown who-cut-the-rope/told
+place car 34.04395 -118.52443 136
+cast marisol 34.04690 -118.52440 180 later | Marisol Quade
+cast dex 34.04075 -118.52081 225 later | Dex Quade
+step call marisol | Answer your phone.
+say I put your picture on the table. Dex took one look at it.
+need done who-cut-the-rope/shown
+say I told Dex what you told me. He did not say one word.
+need done who-cut-the-rope/told
+say He has gone, and his chair is still warm. Almost.
+say He sits by the canyon in the Palisades when he is like this.
+say He will not answer me. Would you go?
+answer I will find him.
+do come dex
+answer Let him sit.
+then leave
+stage go
+step near dex 6 1 | Look for Dex at the edge of the canyon, south of the village.
+step talk dex | Talk to Dex.
+say You take good pictures.
+need done who-cut-the-rope/shown
+say So you are the one who tells her things.
+need done who-cut-the-rope/told
+say I owed that man, and he wanted the Petrel for it.
+say I cut her loose so that he would not find her there.
+answer I did not know. I am sorry.
+do mark sorry
+answer You could have told her.
+stage choose
+step talk dex | Talk to Dex.
+say What does she say about me?
+answer Ask her. Here, take my phone.
+then phone
+answer Come, I will take you home.
+do follow dex
+then walk
+answer That you need not come back.
+do wrong dex
+then gone
+stage phone
+step call marisol | Your phone rings. It is Marisol.
+say Is he there? Tell him that there is soup.
+answer There is soup, Dex.
+do thank dex
+then soup
+answer He is not here.
+do wrong marisol
+then gone
+stage walk
+step arrive dex 34.04170 -118.52176 8 | Walk up the street with Dex.
+do thank dex
+do thank marisol
+then home
+end soup | They talk for an hour, on your phone. It costs you four dollars.
+do pay -400
+end home | At the first corner he begins to talk, and he does not stop until the door.
+end gone | Dex takes the night bus north. He sends a postcard, and it says nothing.

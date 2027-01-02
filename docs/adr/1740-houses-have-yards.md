@@ -1,4 +1,6 @@
-# 0030: Houses have yards
+# 1740: Houses have yards
+
+This record was numbered 0030 until another was found to have that number too.
 
 Date: 2026-12-27. Status: accepted.
 
