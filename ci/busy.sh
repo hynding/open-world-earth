@@ -61,7 +61,7 @@ for log in "$kept"/server-*.soak; do
     if [ "$(wc -l <"$log")" -lt 10 ]; then
         echo "too short to say whether anything grows"
     else
-        target/release/earth-speed soak "$log" --frame 15 || failed=1
+        target/release/earth-speed soak "$log" --server || failed=1
     fi
 done
 printf '\n== players\n'

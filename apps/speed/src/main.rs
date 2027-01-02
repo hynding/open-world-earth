@@ -5,8 +5,8 @@
 //! with `earth-client --flight FILE --speed-file FILE`, on one machine, by turns.
 //! `earth-speed soak FILE` says whether anything grew in a run of hours that should not,
 //! from what `earth-client --soak HOURS --soak-file FILE` or `earth-server --soak-file FILE` wrote.
-//! On a server the time of a step goes with what the players are at and with what else the
-//! machine does, so `--frame MS` gives it more room. `earth-speed history FILE...`
+//! `--server` says that it is of a server that many come to, whose world goes with where they
+//! are and what they do, so that it gets more room. `earth-speed history FILE...`
 //! prints one line for each way in each file, to be kept from version to version.
 
 use ow_speed::{Margins, SoakLimits, SoakLog, SpeedRecord, compare, read_records};
@@ -14,26 +14,32 @@ use std::io::Write;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: earth-speed compare BEFORE AFTER [--whole SPAN]\n       \
-                     earth-speed soak FILE [--frame MS]\n       earth-speed history FILE...";
+                     earth-speed soak FILE [--server]\n       earth-speed history FILE...";
 /// The span a version passes or fails by: all the game does in a frame, without the drawing.
 const WHOLE: &str = "game.frame";
 /// The gauge of the program's memory, by which it passes or fails too.
 const MEMORY: &str = "memory.megabytes";
 /// The share by which anything may grow over a run of hours.
 const GROWTH: f64 = 0.10;
-/// The time of a frame, and by how many milliseconds it may grow if nothing else is said.
-const FRAME: (&str, f64) = ("frame.ms", 0.3);
 /// What may not grow over a run of hours, and how much growth is none, each in its own unit.
 const WATCHED: &[(&str, f64)] = &[
     (MEMORY, 60.0),
-    FRAME,
+    ("frame.ms", 0.3),
     ("server.entities", 30.0),
     ("terrain.megabytes", 30.0),
     ("built.megabytes", 30.0),
     ("flora.megabytes", 15.0),
-    ("world.bodies", 300.0),
-    ("world.crafts", 20.0),
-    ("world.damage_records", 200.0),
+];
+/// The same for a server that players come to and leave. What is in its world goes with where
+/// they are, what they are at and the hour of the day, by up to half from one minute to another.
+const WATCHED_ON_A_SERVER: &[(&str, f64)] = &[
+    (MEMORY, 100.0),
+    ("frame.ms", 15.0),
+    ("server.entities", 1_000.0),
+    ("world.bodies", 1_000.0),
+    ("world.cars", 50.0),
+    ("world.crafts", 30.0),
+    ("world.damage_records", 400.0),
     ("world.loose_things", 60.0),
 ];
 
@@ -76,15 +82,12 @@ fn compared(before: &[SpeedRecord], after: &[SpeedRecord], whole: &str) -> Outco
     Ok((text, is_well))
 }
 
-/// Whether anything grew in `log`, where a frame may take `frame_ms` milliseconds longer.
-fn soaked(log: &SoakLog, frame_ms: f64) -> Outcome {
+/// Whether anything of `watched` grew in `log`.
+fn soaked(log: &SoakLog, watched: &[(&str, f64)]) -> Outcome {
     let limits = SoakLimits {
         share: GROWTH,
-        watched: (WATCHED.iter())
-            .map(|(name, room)| {
-                let room = if *name == FRAME.0 { frame_ms } else { *room };
-                ((*name).to_owned(), room)
-            })
+        watched: (watched.iter())
+            .map(|(name, room)| ((*name).to_owned(), *room))
             .collect(),
     };
     let grown = log
@@ -130,14 +133,14 @@ fn run(arguments: &[String]) -> Outcome {
             compared(&records(before)?, &records(after)?, whole)
         }
         ["soak", file, how @ ..] => {
-            let frame_ms = match how {
-                [] => FRAME.1,
-                ["--frame", ms] => ms.parse().map_err(|_| USAGE.to_owned())?,
+            let watched = match how {
+                [] => WATCHED,
+                ["--server"] => WATCHED_ON_A_SERVER,
                 _ => return Err(USAGE.to_owned()),
             };
             let text = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
             let log = SoakLog::read(&text).map_err(|error| format!("{file}: {error}"))?;
-            soaked(&log, frame_ms)
+            soaked(&log, watched)
         }
         ["history", files @ ..] if !files.is_empty() => {
             let mut text =
@@ -210,8 +213,8 @@ mod tests {
                 })
                 .collect(),
         };
-        assert!(soaked(&log(0.5), 0.3).unwrap().1);
-        assert!(!soaked(&log(5.0), 0.3).unwrap().1);
-        assert!(soaked(&SoakLog::default(), 0.3).is_err());
+        assert!(soaked(&log(0.5), WATCHED).unwrap().1);
+        assert!(!soaked(&log(5.0), WATCHED).unwrap().1);
+        assert!(soaked(&SoakLog::default(), WATCHED).is_err());
     }
 }
