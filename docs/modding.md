@@ -1246,6 +1246,7 @@ With `may disasters`:
 | --- | --- |
 | `light_fire(metres)` | sets fire to the nearest standing tree within that many metres of the player; false if there is none |
 | `quake(magnitude)` | starts an earthquake under the player; false if one is going on or they are switched off |
+| `break_bridge(metres)` | brings down the nearest part of a bridge no farther than that, and 300 at most, from the first player; false if the rules allow none |
 | `landslide()` | brings a steep bank by a road near the players down; false if the rules have none |
 | `surge(metres)` | starts a storm surge that rises that far; false if one is under way or they are switched off |
 | `tsunami(metres)` | warns of a tsunami that comes up that far; false if the sea is off its level already or the rules have none |

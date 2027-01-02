@@ -161,3 +161,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1461](1461-heights-are-named-by-their-day.md) | Files of heights are named by their day, from before the fire; downtown is as a laser measured it |
 | [1470](1470-gardens-have-fruit-trees-of-seven-kinds.md) | Gardens have fruit trees of seven kinds |
 | [1520](1520-the-server-runs-experiments-on-several-cores.md) | The server runs experiments, each run on a core of its own |
+| [1670](1670-eelgrass-beds-are-named-by-hand.md) | The beds of eelgrass are named by hand |

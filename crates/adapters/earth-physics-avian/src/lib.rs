@@ -933,12 +933,12 @@ mod tests {
     use ow_runtime::play::check::{
         CROWD, check_along, check_animals, check_apart, check_asking, check_bench, check_berth,
         check_blackout, check_blast, check_block, check_boat_deck, check_body_lead, check_breach,
-        check_breakdown, check_bridge, check_brigade, check_broken_landmark, check_bucket,
-        check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel,
-        check_carpentry, check_caves, check_changes, check_charging, check_climb, check_collapse,
-        check_collection, check_collide, check_company, check_concert, check_craft_lead,
-        check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily, check_damage,
-        check_day, check_death, check_deck, check_detector, check_dig, check_dock,
+        check_breakdown, check_bridge, check_brigade, check_broken_bridge, check_broken_landmark,
+        check_bucket, check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds,
+        check_carousel, check_carpentry, check_caves, check_changes, check_charging, check_climb,
+        check_collapse, check_collection, check_collide, check_company, check_concert,
+        check_craft_lead, check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily,
+        check_damage, check_day, check_death, check_deck, check_detector, check_dig, check_dock,
         check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_far_rescue,
         check_fares, check_felling, check_fence, check_fence_by_hand, check_fetch, check_film,
         check_finds_together, check_fire, check_fishing, check_fixtures, check_flats,
@@ -2163,6 +2163,12 @@ mod tests {
     }
 
     #[test]
+    fn a_part_of_a_bridge_falls_with_who_is_on_it() {
+        let report = check_broken_bridge(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.rode_down_m.is_some_and(|m| m > 1.0), "{report:?}");
+    }
+
+    #[test]
     fn a_car_and_traffic_go_over_a_bridge_and_under_it() {
         let report = check_bridge(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.driven_at_m.is_some(), "{report:?}");
@@ -2378,6 +2384,19 @@ mod tests {
     fn a_player_goes_through_the_storm_drains_on_avian() {
         let report = ow_runtime::play::check::check_drains(Box::new(AvianPhysics::new())).unwrap();
         assert!(report.walked_m > 20.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_clears_a_blocked_sewer_on_avian() {
+        let report = ow_runtime::play::check::check_sewers(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.rats > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_joins_in_the_yoga_on_avian() {
+        let report =
+            ow_runtime::play::check::check_exercise(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.moves >= 5, "{report:?}");
     }
 
     #[test]
