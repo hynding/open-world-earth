@@ -62,7 +62,7 @@ impl Solids {
             let local = frame.to_local(at);
             DVec3::new(local.x, -local.z, local.y)
         };
-        for face in mesh.indices.chunks_exact(3) {
+        for face in mesh.indices.as_chunks::<3>().0 {
             let face = [corner(&face[0]), corner(&face[1]), corner(&face[2])];
             let of = |pick: fn(&DVec3) -> f64| {
                 let all = face.iter().map(pick);
