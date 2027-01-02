@@ -5,6 +5,7 @@
 //! no trees. A region with a survey has all three from that. What the map does say of a roof's
 //! shape still wins, as somebody looked at it.
 
+use super::courts::Round;
 use super::{
     CellSet, City, HOUSE_MAX_CORNERS, KEEP_CLEAR_CELL_M, KNOWN_HOUSE_M2, Position,
     TREE_MIN_GROUND_M, TREE_TRUNK_IN_M, chance, point,
@@ -261,12 +262,13 @@ impl<'a> City<'a> {
     /// What was measured of a building that the map has `told_m` high, if it says so.
     pub(super) fn measured(
         &self,
-        ring: &[Position],
+        (ring, round): (&[Position], &Round),
         area_m2: f64,
         highest_m: f32,
         told_m: Option<f64>,
     ) -> Found {
-        let seen = self.survey.and_then(|survey| roof_seen(survey, ring));
+        let roof = round.cut_out_of(ring);
+        let seen = self.survey.and_then(|survey| roof_seen(survey, &roof));
         let found = seen.map_or(Found::Unknown, |seen| {
             built_as(seen, ring.len(), area_m2, highest_m)
         });

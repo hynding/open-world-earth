@@ -9,6 +9,7 @@ mod avenues;
 mod barriers;
 mod camber;
 mod car_parks;
+mod courts;
 pub mod creeks;
 mod crossroads;
 mod dips;
@@ -55,6 +56,7 @@ use measured::Found;
 use ow_built::{
     Building, BuiltTile, Crossroads, DOOR_HEIGHT_M, FittingKind, GeoPoint, Hall, LEANS_MOST, Label,
     LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Standing, Tree, room_places, signed_area_m2,
+    stand_on_stilts,
 };
 use ow_economy::ShopKind;
 use ow_geo::{GeoRect, TileId};
@@ -727,6 +729,8 @@ struct Sited {
     centre: Position,
     /// Whether its roof was measured.
     is_measured: bool,
+    /// The courts that the map has in it.
+    round: courts::Round,
 }
 
 /// A road with the class it came with.
@@ -745,6 +749,8 @@ struct Way {
     trains: ow_built::Trains,
     /// The roundabout it is part of, if it is.
     round: Option<ow_built::Round>,
+    /// Whether it goes up in steps.
+    steps: bool,
 }
 
 /// A part of a way that is on a bridge.
@@ -1001,6 +1007,14 @@ pub struct Summary {
     pub places_in_source: usize,
     /// How many buildings people walk into that are no shops.
     pub halls: usize,
+    /// Courtyards that buildings stand round.
+    pub courts: usize,
+    /// Those of the map that do not fit their building.
+    pub courts_left_out: usize,
+    /// The ways into courtyards under the buildings.
+    pub ways_into_courts: usize,
+    /// Those of these ways that the map does not have.
+    pub passages_guessed: usize,
     /// Places given a door in a building.
     pub places: usize,
     /// Piers given a deck.
@@ -1102,6 +1116,10 @@ pub struct City<'a> {
     median_trees: Vec<Tree>,
     /// The lines of streets for people on foot, until they are laid from wall to wall.
     malls: Vec<Vec<Position>>,
+    /// The ways for people and the drives that the map has in tunnels, until the courts are
+    /// open, and which of the ways those are that led into one.
+    passages: Vec<Way>,
+    led_under: BTreeMap<usize, usize>,
     /// The trees in them.
     mall_trees: Vec<Tree>,
     standing: Vec<Standing>,
@@ -1171,6 +1189,8 @@ impl<'a> City<'a> {
             meetings: camber::Meetings::default(),
             median_trees: Vec::new(),
             malls: Vec::new(),
+            passages: Vec::new(),
+            led_under: BTreeMap::new(),
             mall_trees: Vec::new(),
             standing: Vec::new(),
             helipads: Vec::new(),
@@ -1321,7 +1341,10 @@ impl<'a> City<'a> {
                     purpose: ow_built::Purpose::Other,
                     style: ow_built::Style::Plain,
                     ground_m: Vec::new(),
+                    courts: Vec::new(),
+                    stilts: None,
                 },
+                round: courts::Round::default(),
             });
             self.piers.push(ring);
             self.summary.piers += 1;
@@ -1350,22 +1373,29 @@ impl<'a> City<'a> {
                 }
                 self.summary.buildings_in_source += 1;
                 let ring = simplify(&self.metric, &ring, OUTLINE_TOLERANCE_M);
-                let area = area_m2(&self.metric, &ring);
+                let (round, courts_m2) = self.courts_in(rings.get(1..).unwrap_or_default());
+                let area = area_m2(&self.metric, &ring) - courts_m2;
                 if ring.len() < 3 || area < SMALLEST_BUILDING_M2 {
                     continue;
                 }
-                self.put_building(row, ring, area);
+                self.put_building(row, (ring, round), area);
             }
         }
         self.summary.buildings = self.buildings.len() - self.summary.piers;
     }
 
     /// Puts up what a row tells of, over an outline of so many square metres.
-    fn put_building(&mut self, row: &Row, ring: Vec<Position>, area: f64) {
-        let Some(mut sited) = self.building(row, ring, area) else {
+    fn put_building(
+        &mut self,
+        row: &Row,
+        (ring, round): (Vec<Position>, courts::Round),
+        area: f64,
+    ) {
+        let Some(mut sited) = self.building(row, ring, &round, area) else {
             self.summary.buildings_absent += 1;
             return;
         };
+        sited.round = round;
         let roof_m = match sited.building.roof {
             Roof::Flat => 0.0,
             _ => sited.building.roof_height_m,
@@ -1415,21 +1445,27 @@ impl<'a> City<'a> {
             let area = area_m2(&self.metric, &ring);
             if self.within(centre(&ring)) {
                 self.summary.buildings_added += 1;
-                self.put_building(&Row::new(), ring, area);
+                self.put_building(&Row::new(), (ring, courts::Round::default()), area);
             }
         }
         self.summary.buildings = self.buildings.len() - self.summary.piers;
     }
 
     /// The building with an outline. `None` if the survey shows that nothing stands there.
-    fn building(&mut self, row: &Row, ring: Vec<Position>, area: f64) -> Option<Sited> {
+    fn building(
+        &mut self,
+        row: &Row,
+        ring: Vec<Position>,
+        round: &courts::Round,
+        area: f64,
+    ) -> Option<Sited> {
         let middle = centre(&ring);
         let seed = seed_of(middle);
         let stands: Vec<f32> = ring.iter().map(|p| self.standing_m(*p)).collect();
         let lowest = stands.iter().copied().fold(f32::INFINITY, f32::min);
         let highest = stands.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let given = number(row, "height").filter(|height| *height > 1.0);
-        let measured = match self.measured(&ring, area, highest, given) {
+        let measured = match self.measured((&ring, round), area, highest, given) {
             Found::Nothing if !self.is_newer_than_survey(row) => return None,
             Found::Nothing | Found::Unknown => None,
             Found::Roof(measured) => Some(measured),
@@ -1603,10 +1639,13 @@ impl<'a> City<'a> {
                 } else {
                     Vec::new()
                 },
+                courts: Vec::new(),
+                stilts: None,
             },
             area_m2: area,
             centre: middle,
             is_measured: measured.is_some(),
+            round: courts::Round::default(),
         })
     }
 
@@ -1686,6 +1725,9 @@ impl<'a> City<'a> {
                     continue;
                 }
                 self.summary.roads_in_source += 1;
+                if !tunnels.is_empty() && self.is_kept_for_courts(kind, row, &line) {
+                    continue;
+                }
                 if !tunnels.is_empty() && !tunnels::may_be_bored(kind) {
                     self.summary.roads_left_out += 1;
                     continue;
@@ -1754,6 +1796,7 @@ impl<'a> City<'a> {
                     bridges,
                     trains,
                     round: None,
+                    steps: class == "steps",
                 };
                 if tunnels.is_empty() {
                     if is_mall && !way.on_pier && way.bridges.is_empty() {
@@ -2718,7 +2761,9 @@ impl<'a> City<'a> {
                 let Some((first, last)) = along_of(wall_m) else {
                     continue;
                 };
-                if wall_m < SHORTEST_DOOR_WALL_M {
+                // Nobody looks for the door of a shop in a courtyard.
+                let looks_out = self.buildings[index].building.looks_out(edge);
+                if wall_m < SHORTEST_DOOR_WALL_M || !looks_out {
                     continue;
                 }
                 let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
@@ -3285,6 +3330,14 @@ impl<'a> City<'a> {
                     .iter()
                     .map(|p| (p.longitude_deg, p.latitude_deg))
                     .collect();
+                let filled = sited.round.filled(steps_up);
+                if filled.is_none() && !building.courts.is_empty() {
+                    // Its courts are to be seen from here. They are cut into the outline as it is.
+                    tile.buildings.push(building);
+                    continue;
+                }
+                building.courts.clear();
+                let ring = filled.map_or(ring, <[Position]>::to_vec);
                 let simpler = simplify(&self.metric, &ring, 2.0 * f64::from(steps_up));
                 if simpler.len() >= 3 {
                     building.footprint = simpler.iter().map(|p| point(*p)).collect();
@@ -3376,6 +3429,7 @@ impl<'a> City<'a> {
                     leans,
                     crowns,
                     round: way.round,
+                    steps: way.steps,
                     width_m: way.width_m,
                     kind: way.kind,
                     one_way: way.one_way,
@@ -3449,7 +3503,14 @@ impl<'a> City<'a> {
                 tile.labels.push(label.clone());
             }
         }
-        tiles.into_values().collect()
+        let mut tiles: Vec<BuiltTile> = tiles.into_values().collect();
+        if steps_up == 0 {
+            // Which takes all that is round each house.
+            for tile in &mut tiles {
+                stand_on_stilts(tile);
+            }
+        }
+        tiles
     }
 
     /// Counts the names, for the summary. Call when everything is added.
@@ -3641,6 +3702,7 @@ mod tests {
             trains: ow_built::Trains::None,
             one_way: false,
             bridges: Vec::new(),
+            steps: false,
         };
         let level = FINEST_LEVEL;
         let row = |latitude_deg: f64| TileId::containing(level, latitude_deg.to_radians(), 0.0).y;
@@ -3872,6 +3934,8 @@ mod tests {
                 purpose: ow_built::Purpose::Other,
                 style: ow_built::Style::Plain,
                 ground_m: Vec::new(),
+                courts: Vec::new(),
+                stilts: None,
             };
             let door = corner(10.0, 0.0);
             city.shop_floor_m(&shop, wall, (door.longitude_deg, door.latitude_deg))
@@ -4123,6 +4187,7 @@ mod tests {
                 trains: ow_built::Trains::None,
                 one_way: true,
                 bridges: vec![span(0, 30.0, 38.0), span(1, 38.0, 30.0)],
+                steps: false,
             }
         };
         let (near, far) = (track(0.0, 300.0), track(5.0, 400.0));

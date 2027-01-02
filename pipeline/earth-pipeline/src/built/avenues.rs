@@ -456,6 +456,7 @@ mod tests {
                 trains: ow_built::Trains::None,
                 one_way: false,
                 bridges: Vec::new(),
+                steps: false,
             });
         };
         way((150.0, -100.0), (150.0, 5_000.0), RoadKind::Motorway);
