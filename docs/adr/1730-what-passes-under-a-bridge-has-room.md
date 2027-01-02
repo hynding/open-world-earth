@@ -37,6 +37,6 @@ After the bridges have the heights of their ends, and the railways are lifted:
 
 - Terrain and built tiles of every region are made again. No format changes. Make both: the ground
   is graded for the roads as they lie, and with the old ground a street ends in a step.
-- On the way from Santa Monica to downtown about 10 places are left where something stands across
+- On the way from Santa Monica to downtown about a dozen places are left where something stands across
   every lane, of some 200. In Santa Monica and the hills there is one, where there were nine.
 - Bridges whose ends the map has wrong are higher than the real ones by up to some metres.
