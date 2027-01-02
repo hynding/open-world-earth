@@ -1,13 +1,13 @@
 //! Car parks and aprons: the source has their outlines, and says of some what they are paved
 //! with. Runways and taxiways it has as lines, which are made as wide here as such are.
 
+use super::{Cell, cells, tag, text};
 use super::{
     City, Metric, Position, Row, Shape, Sited, area_m2, centre, inside, point, shape, simplify,
 };
-use super::{tag, text};
 use ow_built::{BuiltTile, PavedArea, PavedKind, RoadPoint, Roof};
 use ow_geo::TileId;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The smallest that is kept, in square metres.
 const LEAST_M2: f64 = 80.0;
@@ -207,12 +207,13 @@ impl City<'_> {
         }
         // The source has some twice, or a part of one beside the whole of it.
         found.sort_by(|a, b| b.area_m2.total_cmp(&a.area_m2));
+        let buildings = self.buildings_by_cell();
         for lot in found {
             let known = self
                 .car_parks
                 .iter()
                 .any(|other| inside(&other.outline, lot.middle));
-            if !known && !self.is_built_over(&lot) {
+            if !known && !self.is_built_over(&lot, &buildings) {
                 self.car_parks.push(lot);
             }
         }
@@ -234,8 +235,9 @@ impl City<'_> {
         }
     }
 
-    /// Whether a car park is in a building, under it or on its deck.
-    pub(super) fn is_built_over(&self, lot: &Lot) -> bool {
+    /// Whether a car park is in a building, under it or on its deck. The buildings are given by
+    /// their cells: a city has millions.
+    pub(super) fn is_built_over(&self, lot: &Lot, buildings: &HashMap<Cell, Vec<usize>>) -> bool {
         let is_over = |sited: &Sited| {
             let is_deck = sited.building.roof == Roof::Deck;
             let ring = || -> Vec<Position> {
@@ -248,7 +250,11 @@ impl City<'_> {
                 && (is_deck || self.metric.distance_m(sited.centre, lot.middle) < NEAR_M)
                 && inside(&ring(), lot.middle)
         };
-        self.buildings.iter().any(is_over)
+        cells(&[lot.middle, lot.middle])
+            .filter_map(|cell| buildings.get(&cell))
+            .flatten()
+            .filter_map(|index| self.buildings.get(*index))
+            .any(is_over)
     }
 
     /// The outlines that no tree is planted in.

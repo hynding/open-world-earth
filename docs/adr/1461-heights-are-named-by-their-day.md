@@ -26,10 +26,7 @@ heights had no date.
 
 ## Left out
 
-- The laser survey for greater Los Angeles. It covers the region, but at 1.5 m it is 4.5 thousand
-  million squares: some 80 GB to fetch and 22 GB to hold, and the pipeline holds a survey whole. It
-  has to be read and used a piece at a time first. That region has the dated heights and the
-  measured sea floor.
+- The laser survey for greater Los Angeles, which the pipeline could not hold: see 1570.
 
 ## Consequences
 

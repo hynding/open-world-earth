@@ -31,6 +31,7 @@ mod named;
 mod onto_piers;
 mod open_roofs;
 mod picnics;
+mod places;
 mod platforms;
 mod purposes;
 mod road_signs;
@@ -52,7 +53,7 @@ use crate::region::Planted;
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Heights;
-use crate::survey::Survey;
+use crate::survey::{Survey, Window};
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use measured::Found;
@@ -133,6 +134,8 @@ const PIER_THICK_M: f32 = 1.1;
 const PIER_PILES_M: f32 = 15.0;
 /// From how many levels up a pier's piles are too small to see.
 const PILES_LOST_AFTER_LEVELS: u8 = 1;
+/// How high a building is, in metres, that counts from afar as much as one of twice its ground.
+const TALL_M: f32 = 12.0;
 /// How many levels over the finest runways and taxiways are left out.
 const STRIPS_LOST_AFTER_LEVELS: u8 = 3;
 
@@ -1085,6 +1088,9 @@ pub struct City<'a> {
     /// What a tree far higher than it is wide is, if the region says so.
     slender_trees: Option<ow_built::TreeSpecies>,
     buildings: Vec<Sited>,
+    /// The roads and the buildings by where they are.
+    last_near: barriers::LastNear,
+    whereabouts: places::Whereabouts,
     ways: Vec<Way>,
     piers: Vec<Vec<Position>>,
     /// Where each stretch of railway that is on a bridge begins and ends.
@@ -1174,6 +1180,8 @@ impl<'a> City<'a> {
             street_sizes: HashMap::new(),
             most_trees: 0,
             buildings: Vec::new(),
+            last_near: barriers::LastNear::default(),
+            whereabouts: places::Whereabouts::default(),
             ways: Vec::new(),
             piers: Vec::new(),
             rail_bridges: Vec::new(),
@@ -1422,32 +1430,30 @@ impl<'a> City<'a> {
 
     /// Puts up the plain buildings that were measured where the map has none, clear of the
     /// roads in the rows of the segments.
-    pub fn add_forgotten(&mut self, segments: &[Row]) {
-        let Some(survey) = self.survey else { return };
-        let mut cover = Cover::new(survey);
-        for sited in &self.buildings {
-            let corners = sited.building.footprint.iter();
-            let ring: Vec<Position> = corners
-                .map(|at| (at.longitude_deg, at.latitude_deg))
-                .collect();
-            cover.add_roof(survey, &ring);
-        }
-        for row in segments {
+    pub fn add_forgotten(&mut self, segments: &[Row]) -> Result<(), String> {
+        let Some(survey) = self.survey else {
+            return Ok(());
+        };
+        let is_wide = |row: &&Row| {
             let class = text(row, "class").unwrap_or("");
-            if let Some(Shape::Lines(lines)) = shape(row)
-                && !matches!(class, "footway" | "path" | "steps" | "pedestrian")
-            {
-                for line in &lines {
-                    cover.add_road(survey, line, ROAD_HALF_M);
-                }
-            }
-        }
-        for patch in forgotten(survey, &cover, self.elevation, self.scene) {
-            let Some(ring) = outline(survey, &cover, self.elevation, &patch) else {
-                continue;
-            };
-            // Several smooth parts may be of one roof.
-            cover.add_roof(survey, &ring);
+            !matches!(class, "footway" | "path" | "steps" | "pedestrian")
+        };
+        let shapes = segments.iter().filter(is_wide).filter_map(shape);
+        let roads: Vec<Vec<Position>> = shapes
+            .filter_map(|shape| match shape {
+                Shape::Lines(lines) => Some(lines),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let mut found: Vec<Vec<Position>> = Vec::new();
+        survey.each_part(&mut |part, own| self.find_forgotten(part, own, &roads, &mut found))?;
+        // In the same order however the survey is cut into parts.
+        found.sort_by(|a, b| {
+            let (a, b) = (centre(a), centre(b));
+            a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0))
+        });
+        for ring in found {
             let area = area_m2(&self.metric, &ring);
             if self.within(centre(&ring)) {
                 self.summary.buildings_added += 1;
@@ -1455,6 +1461,47 @@ impl<'a> City<'a> {
             }
         }
         self.summary.buildings = self.buildings.len() - self.summary.piers;
+        Ok(())
+    }
+
+    /// Finds them in the part of the survey that is in memory, on its `own` squares.
+    fn find_forgotten(
+        &self,
+        survey: &Survey,
+        own: &Window,
+        roads: &[Vec<Position>],
+        found: &mut Vec<Vec<Position>>,
+    ) {
+        let mut cover = Cover::new(survey);
+        for sited in &self.buildings {
+            let corners = sited.building.footprint.iter();
+            let ring: Vec<Position> = corners
+                .map(|at| (at.longitude_deg, at.latitude_deg))
+                .collect();
+            if cover.reaches(survey, &ring) {
+                cover.add_roof(survey, &ring);
+            }
+        }
+        for ring in found.iter() {
+            if cover.reaches(survey, ring) {
+                cover.add_roof(survey, ring);
+            }
+        }
+        for line in roads {
+            if cover.reaches(survey, line) {
+                cover.add_road(survey, line, ROAD_HALF_M);
+            }
+        }
+        let patches = forgotten(survey, &cover, self.elevation, self.scene);
+        let is_own = |patch: &&Vec<(i64, i64)>| patch.first().is_some_and(|it| own.contains(*it));
+        for patch in patches.iter().filter(is_own) {
+            let Some(ring) = outline(survey, &cover, self.elevation, patch) else {
+                continue;
+            };
+            // Several smooth parts may be of one roof.
+            cover.add_roof(survey, &ring);
+            found.push(ring);
+        }
     }
 
     /// The building with an outline. `None` if the survey shows that nothing stands there.
@@ -3302,17 +3349,34 @@ impl<'a> City<'a> {
 
         // Buildings: every one near by, only the large or tall from afar,
         // and without roof shapes once they are too small to see.
-        let (smallest_m2, or_taller_m) = match steps_up {
-            0 | 1 => (0.0, 0.0),
-            2 => (150.0, 12.0),
-            3 => (600.0, 25.0),
-            _ => (2_500.0, 50.0),
+        let (smallest_m2, or_taller_m, most) = match steps_up {
+            0 => (0.0, 0.0, usize::MAX),
+            1 => (0.0, 0.0, 2_200),
+            2 => (150.0, 12.0, 1_200),
+            3 => (600.0, 25.0, 900),
+            _ => (2_500.0, 50.0, 600),
         };
+        let is_seen =
+            |sited: &Sited| sited.area_m2 >= smallest_m2 || sited.building.height_m >= or_taller_m;
+        // Where a city is dense even those are too many for a browser: the rest of a tile's stay
+        // away until they are near.
+        let mut in_tile: HashMap<TileId, Vec<(f64, usize)>> = HashMap::new();
+        if most < usize::MAX {
+            for (number, sited) in self.buildings.iter().enumerate() {
+                let id = tile_of(sited.centre);
+                if is_seen(sited) && tiles.contains_key(&id) {
+                    let higher = 1.0 + f64::from(sited.building.height_m / or_taller_m.max(TALL_M));
+                    let list = in_tile.entry(id).or_default();
+                    list.push((sited.area_m2 * higher, number));
+                }
+            }
+        }
+        let left_out = too_many(in_tile.into_values(), most);
         // Where each building went, for the places in them.
         let mut placed: BTreeMap<usize, (TileId, u32)> = BTreeMap::new();
         for (number, sited) in self.buildings.iter().enumerate() {
             let building = &sited.building;
-            if sited.area_m2 < smallest_m2 && building.height_m < or_taller_m {
+            if !is_seen(sited) || left_out.contains(&number) {
                 continue;
             }
             let Some(tile) = tiles.get_mut(&tile_of(sited.centre)) else {
@@ -3669,6 +3733,17 @@ fn bridges_of(piece: &[LaidPoint]) -> Vec<(u16, u16)> {
     bridges
 }
 
+/// The numbers of the buildings that are left out, when each list, a tile's, keeps `most` of its
+/// buildings at the most: those with the largest first value.
+fn too_many(lists: impl Iterator<Item = Vec<(f64, usize)>>, most: usize) -> HashSet<usize> {
+    let mut left_out = HashSet::new();
+    for mut list in lists.filter(|list| list.len() > most) {
+        list.sort_by(|a, b| b.0.total_cmp(&a.0));
+        left_out.extend(list.iter().skip(most).map(|(_, number)| number));
+    }
+    left_out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3700,6 +3775,14 @@ mod tests {
                 assert!(deep == 1 || deep * columns <= BAND_TILES);
             }
         }
+    }
+
+    #[test]
+    fn a_tile_with_too_many_buildings_keeps_those_that_are_seen_best() {
+        let dense = vec![(20.0, 0), (300.0, 1), (15.0, 2), (120.0, 3)];
+        let sparse = vec![(1.0, 4), (2.0, 5)];
+        let left_out = too_many([dense, sparse].into_iter(), 2);
+        assert_eq!(left_out, HashSet::from([0, 2]));
     }
 
     #[test]
