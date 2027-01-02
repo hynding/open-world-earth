@@ -168,4 +168,8 @@ and the runtime are in open-world's `docs/adr/`.
 | [1650](1650-courtyards-get-a-way-in.md) | Courtyards come from the map and most get a way in |
 | [1660](1660-the-practice-field-is-at-the-airport.md) | The practice field is at the airport |
 | [1670](1670-eelgrass-beds-are-named-by-hand.md) | The beds of eelgrass are named by hand |
+| [1680](1680-finishes-are-worked-out-in-one-shader.md) | Finishes are worked out in one shader |
+| [1681](1681-leaves-let-light-through.md) | Leaves let light through, and foam is froth |
+| [1700](1700-what-a-telephone-needs-of-the-page.md) | What a telephone needs of the page |
+| [1701](1701-shade-in-corners-keeps-within-half-numbers.md) | Shade in corners keeps within half numbers |
 | [1780](1780-hills-works-and-places-get-what-belongs-there.md) | Hills, works and places by the road get what belongs there |
