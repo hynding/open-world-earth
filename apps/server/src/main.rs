@@ -15,8 +15,8 @@ mod kept;
 use earth_composition::mods::{every_rule, tell_of_mod};
 use earth_composition::{
     AdminRequest, BanList, ChallengeList, DayOnTheStreets, EarthOptions, Encryption,
-    HeadlessAdapters, ModeratorList, PhysicsChoice, PlaceList, ReportList, SafePlaces,
-    SessionReplay, TICK_RATE_HZ, ask_server, bans_of, between_servers, challenges_of,
+    HeadlessAdapters, MissionAttempt, ModeratorList, PhysicsChoice, PlaceList, ReportList,
+    SafePlaces, SessionReplay, TICK_RATE_HZ, ask_server, bans_of, between_servers, challenges_of,
     day_on_the_streets, dedicated_earth, dedicated_test_scene, handovers_from, invite_friends,
     is_encrypted, keep_saves, keep_secrets, moderators_of, open_doors, places_of, players_in,
     replay_session, reports_of, safe_places_of, said_across_from, set_bans, set_challenges,
@@ -161,6 +161,7 @@ usage: earth-server [--frames N]
                    have an automatic player attempt a scenario, a file or the
                    name of one that ships, and say how long each step took
   --ending NAME    which of its endings it goes to, for a mission
+  --players N      how many go through the mission side by side (1, at most 8)
   --record FILE    keep a recording of the attempt
   --day START      let 24 hours pass around a player standing at a start
                    (street, beach, village, bluff, stables, airport, shop) or LAT,LON
@@ -210,6 +211,8 @@ enum Mode {
         record: Option<String>,
         /// Which ending of a mission it goes to.
         ending: Option<String>,
+        /// How many players go through a mission side by side.
+        players: usize,
     },
     /// Watch a day pass.
     Day {
@@ -574,6 +577,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut attempt = false;
     let mut record = None;
     let mut ending = None;
+    let mut players = None;
     let mut physics = None;
     let mut day = false;
     let mut tiles = DEFAULT_TILES.to_owned();
@@ -612,6 +616,17 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             }
             "--record" => record = Some(value()?.clone()),
             "--ending" => ending = Some(value()?.clone()),
+            "--players" => {
+                let text = value()?;
+                players = Some(
+                    text.parse::<usize>()
+                        .ok()
+                        .filter(|players| (1..=ATTEMPT_PLAYERS_AT_MOST).contains(players))
+                        .ok_or_else(|| {
+                            format!("--players: {text} is not 1 to {ATTEMPT_PLAYERS_AT_MOST}")
+                        })?,
+                );
+            }
             "--listen" => listen = Some(value()?.clone()),
             "--name" => name = value()?.clone(),
             "--encrypt" => encrypt = true,
@@ -704,6 +719,13 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     if ending.is_some() && !attempt {
         return Err("--ending is for an attempt: give --attempt too".to_owned());
     }
+    if players.is_some() && ending.is_none() {
+        return Err("--players is for an attempt at an ending: give --ending too".to_owned());
+    }
+    let players = players.unwrap_or(1);
+    if players > 1 && record.is_some() {
+        return Err("--record keeps the attempt of one player: leave --players out".to_owned());
+    }
     if attempt {
         if earth.scenario.is_mission() != ending.is_some() {
             let endings = &earth.scenario.plot.endings;
@@ -724,6 +746,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             tiles,
             record,
             ending,
+            players,
         });
     }
     if let Some(listen) = listen {
@@ -871,6 +894,9 @@ fn replay_verdict(outcome: &SessionReplay) -> Result<String, String> {
     }
 }
 
+/// The most automatic players that go through a mission side by side.
+const ATTEMPT_PLAYERS_AT_MOST: usize = 8;
+
 /// The most play an attempt at a scenario may take, in seconds.
 const ATTEMPT_AT_MOST_S: f64 = 1_200.0;
 
@@ -935,6 +961,37 @@ fn attempt_ending(
 ) -> Result<(), String> {
     let (seen, recording) =
         earth_composition::attempt_ending(earth, headless(tiles), ending, ATTEMPT_AT_MOST_S)?;
+    if let Some(file) = record {
+        std::fs::write(&file, &recording).map_err(|error| format!("{file}: {error}"))?;
+        let bytes = recording.len();
+        let _ = writeln!(std::io::stdout(), "recorded in {file}: {bytes} bytes");
+    }
+    tell_attempt(&seen, ending)
+}
+
+/// Has several automatic players go through a mission side by side, and says how it went.
+fn attempt_together(
+    earth: &EarthOptions,
+    tiles: &str,
+    ending: &str,
+    players: usize,
+) -> Result<(), String> {
+    let adapters = headless(tiles);
+    let seen =
+        earth_composition::attempt_together(earth, adapters, ending, players, ATTEMPT_AT_MOST_S)?;
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "at most {} things to do at one time", seen.tasks);
+    if !seen.scores.is_empty() {
+        let _ = writeln!(out, "points of the teams: {:?}", seen.scores);
+    }
+    for told in &seen.told {
+        let _ = writeln!(out, "told last: {told}");
+    }
+    tell_attempt(&seen.attempt, ending)
+}
+
+/// Writes how a mission went, and fails if it did not come to the ending wanted.
+fn tell_attempt(seen: &MissionAttempt, ending: &str) -> Result<(), String> {
     let mut out = std::io::stdout();
     for failure in &seen.failures {
         let _ = writeln!(out, "it went wrong: {failure}");
@@ -942,11 +999,7 @@ fn attempt_ending(
     for (seconds, text) in &seen.steps {
         let _ = writeln!(out, "{seconds:>7.1} s  {text}");
     }
-    if let Some(file) = record {
-        std::fs::write(&file, &recording).map_err(|error| format!("{file}: {error}"))?;
-        let _ = writeln!(out, "recorded in {file}: {} bytes", recording.len());
-    }
-    match seen.ended {
+    match &seen.ended {
         Some((seconds, came_to)) if came_to == ending => {
             let _ = writeln!(out, "came to the ending {ending} after {seconds:.1} s");
             Ok(())
@@ -956,8 +1009,9 @@ fn attempt_ending(
             let (latitude, longitude, activity) = seen.last_seen;
             Err(format!(
                 "the mission did not end; the player was last seen {} at \
-                 {latitude:.5},{longitude:.5}",
-                activity.words()
+                 {latitude:.5},{longitude:.5}, where the screen said {:?}",
+                activity.words(),
+                seen.last_prompt
             ))
         }
     }
@@ -1263,12 +1317,21 @@ fn main() -> ExitCode {
             tiles,
             record,
             ending: None,
+            ..
         }) => attempt(&earth, &tiles, record),
+        Ok(Mode::Attempt {
+            earth,
+            tiles,
+            ending: Some(ending),
+            players,
+            ..
+        }) if players > 1 => attempt_together(&earth, &tiles, &ending, players),
         Ok(Mode::Attempt {
             earth,
             tiles,
             record,
             ending: Some(ending),
+            ..
         }) => attempt_ending(&earth, &tiles, &ending, record),
         Ok(Mode::ListRules) => {
             let _ = write!(std::io::stdout(), "{}", every_rule());
@@ -1371,6 +1434,20 @@ mod tests {
         assert!(read(&["--attempt", "ring-in-the-sand"]).is_err());
         assert!(read(&["--attempt", "pier-slalom", "--ending", "returned"]).is_err());
         assert!(read(&["--ending", "returned"]).is_err());
+        let eight = [
+            "--attempt",
+            "after-the-shaking",
+            "--ending",
+            "stayed",
+            "--players",
+        ];
+        let asked = |players| read(&[&eight[..], &[players]].concat());
+        let Ok(Mode::Attempt { players, .. }) = asked("8") else {
+            panic!("not an attempt by eight");
+        };
+        assert_eq!(players, 8);
+        assert!(asked("9").is_err());
+        assert!(read(&["--players", "2"]).is_err());
     }
 
     #[test]

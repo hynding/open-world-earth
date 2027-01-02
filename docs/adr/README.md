@@ -156,3 +156,7 @@ and the runtime are in open-world's `docs/adr/`.
 | [1410](1410-jolt-is-a-third-physics-engine.md) | Jolt, in C++, is a third physics engine for the desktop and the server, chosen by an option |
 | [1430](1430-shaders-are-put-together-beside-the-page.md) | Shaders are put together by the helpers of a page, not in its frames |
 | [1431](1431-two-long-steps-do-not-come-in-one-turn.md) | A turn of a page ends before a second long step |
+| [1440](1440-the-machines-of-the-city-yards.md) | A forklift, a digger and a car carrier wait at the City Yards, and cranes turn over the sites of the map |
+| [1460](1460-the-sea-floor-is-as-it-was-measured.md) | The floor of the sea is as it was measured, from the coastal model of the USGS |
+| [1461](1461-heights-are-named-by-their-day.md) | Files of heights are named by their day, from before the fire; downtown is as a laser measured it |
+| [1470](1470-gardens-have-fruit-trees-of-seven-kinds.md) | Gardens have fruit trees of seven kinds |

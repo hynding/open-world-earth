@@ -15,14 +15,15 @@ use ow_runtime::play::check::{
     check_flats_together, check_flowers, check_followed_in, check_garage, check_garden_wall,
     check_gas, check_gear, check_golf, check_groups, check_halls, check_handover, check_haul,
     check_haulout, check_heavy_helicopter, check_helicopter, check_hitch, check_home, check_horse,
-    check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet, check_jet_ski,
-    check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
-    check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law, check_lift,
-    check_lines, check_low, check_mail, check_manners, check_market, check_medics, check_meters,
-    check_missions, check_nature, check_occasions, check_off_road, check_onlookers, check_orchard,
-    check_paddleboard, check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets,
-    check_phone, check_pile, check_play, check_playground, check_pool, check_poor_lines,
-    check_power_pole, check_pursuit, check_quake, check_race, check_ragdoll, check_railway,
+    check_hurt, check_hydrant, check_ice_cream, check_indoors, check_inspect, check_jet,
+    check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder,
+    check_lamp, check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law,
+    check_lift, check_lines, check_low, check_machine_workers, check_machines, check_mail,
+    check_manners, check_market, check_medics, check_meters, check_missions, check_nature,
+    check_occasions, check_off_road, check_onlookers, check_orchard, check_paddleboard,
+    check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets, check_phone,
+    check_pile, check_play, check_playground, check_pool, check_poor_lines, check_power_pole,
+    check_pursuit, check_quake, check_quarters, check_race, check_ragdoll, check_railway,
     check_rebuilding, check_refresh, check_refuel, check_rejoin, check_rescue, check_rescuers,
     check_rewind, check_riders, check_rides_together, check_rip, check_roadside, check_rope_crew,
     check_rough_street, check_round, check_roundabout, check_sail, check_sandcastle, check_scooter,
@@ -1619,4 +1620,60 @@ fn a_jet_ski_breaks_a_weak_pile_and_not_a_strong_one() {
 #[test]
 fn bars_fill_goods_arrive_and_people_quarrel() {
     check_street_life(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
+}
+
+#[test]
+fn townspeople_work_a_crane_and_a_forklift() {
+    let report = check_machine_workers(Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(report.crane_m > 7.0, "{report:?}");
+    assert!(report.moved_m > 2.5, "{report:?}");
+    assert!(
+        report.lifted >= 3 && report.lifted - report.set_down <= 1,
+        "{report:?}"
+    );
+}
+
+#[test]
+fn two_players_lift_carry_and_dig_with_machines() {
+    let report = check_machines(Box::new(JoltPhysics::new().unwrap())).unwrap();
+    let (high_m, far_m) = report.bricks.unwrap();
+    assert!(high_m > 0.8 && far_m > 8.0, "{report:?}");
+    assert!(report.wandered_m.unwrap() < 0.25, "{report:?}");
+    let (high_m, far_m) = report.pipes.unwrap();
+    assert!(high_m > 1.0 && far_m > 2.0, "{report:?}");
+}
+
+#[test]
+fn one_quarter_is_without_power_and_the_next_is_not_on_rapier() {
+    let report = check_quarters(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(report.paid_cents > 0, "{report:?}");
+}
+
+#[test]
+fn anything_in_play_is_looked_at_and_changed() {
+    let report = check_inspect(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(
+        report.seen.len() >= 5 && report.refused.contains("moderator"),
+        "{report:?}"
+    );
+}
+
+#[test]
+fn every_kind_of_goal_is_done_on_rapier() {
+    use ow_runtime::play::check::{MISSION_DEEDS, check_mission_deeds};
+    std::thread::scope(|threads| {
+        for ending in MISSION_DEEDS {
+            threads.spawn(move || {
+                check_mission_deeds(|| Box::new(JoltPhysics::new().unwrap()), ending)
+                    .expect(ending);
+            });
+        }
+    });
+}
+
+#[test]
+fn eight_see_to_an_emergency_together_on_rapier() {
+    let physics = || -> Box<dyn PhysicsPort> { Box::new(JoltPhysics::new().unwrap()) };
+    let report = ow_runtime::play::check::check_mission_for_eight(physics).unwrap();
+    assert!(report.tasks >= 8, "{report:?}");
 }

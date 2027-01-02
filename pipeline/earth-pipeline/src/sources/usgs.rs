@@ -8,7 +8,9 @@ use ow_geo::GeoRect;
 use std::path::Path;
 
 /// Where the one-degree tiles are published.
-const BASE_URL: &str = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current";
+const BASE_URL: &str = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF";
+/// What stands between the name of a tile and the day of its edition.
+const EDITION: char = '@';
 /// Heights below this, in metres, are treated as missing whatever the file's
 /// own marker says; nothing on Earth's land is this low.
 const LOWEST_VALID_M: f32 = -1000.0;
@@ -24,30 +26,45 @@ pub fn tile_at(south_deg: i32, west_deg: i32) -> String {
     format!("{ns}{:02}{ew}{:03}", north_deg.abs(), west_deg.abs())
 }
 
-/// The download for one tile, named like `n35w119`.
+/// The day on which a tile's edition came out, as YYYY-MM-DD, if it names one.
+fn edition(tile: &str) -> Option<&str> {
+    tile.split_once(EDITION).map(|(_, day)| day)
+}
+
+/// The download for one tile, named like `n35w119` for the newest there is, or
+/// `n35w119@2024-02-07` for the edition of a day.
 pub fn download(tile: &str, cache: &Path) -> Download {
+    let (folder, file) = match tile.split_once(EDITION) {
+        None => (format!("current/{tile}"), format!("USGS_13_{tile}.tif")),
+        Some((name, day)) => (
+            format!("historical/{name}"),
+            format!("USGS_13_{name}_{}.tif", day.replace('-', "")),
+        ),
+    };
     Download {
-        url: format!("{BASE_URL}/{tile}/USGS_13_{tile}.tif"),
-        path: cache.join("usgs").join(format!("USGS_13_{tile}.tif")),
+        url: format!("{BASE_URL}/{folder}/{file}"),
+        path: cache.join("usgs").join(file),
     }
 }
 
-/// How the source is recorded in the manifest.
+/// How the source is recorded in the manifest. Its date is that of its newest edition, and it
+/// has none if a tile names no edition.
 pub fn record(tiles: &[String], cache: &Path) -> SourceRecord {
+    let days: Option<Vec<&str>> = tiles.iter().map(|tile| edition(tile)).collect();
     SourceRecord {
         layer: "elevation".to_owned(),
         name: "USGS 3D Elevation Program, 1/3 arc-second".to_owned(),
         version: tiles.join(" "),
-        date: None,
+        date: days.and_then(|days| days.into_iter().max().map(str::to_owned)),
         licence: "US public domain".to_owned(),
         attribution: "Elevation: U.S. Geological Survey, 3D Elevation Program".to_owned(),
         urls: tiles.iter().map(|tile| download(tile, cache).url).collect(),
     }
 }
 
-/// A rectangle of heights cut from one tile and held in memory.
+/// A rectangle of heights cut from one raster and held in memory.
 #[derive(Debug)]
-struct Patch {
+pub(super) struct Patch {
     placement: Georeference,
     /// The first column and row of the patch within the whole raster.
     column: u32,
@@ -92,9 +109,41 @@ impl Patch {
         (!missing).then_some(height)
     }
 
-    /// The height at a position, blended from the four nearest pixels.
-    fn sample(&self, latitude_deg: f64, longitude_deg: f64) -> Option<f32> {
-        let (x, y) = self.placement.pixel_of(longitude_deg, latitude_deg);
+    /// Cuts what lies between two corners, in map units, from a raster. `None` if none of it does.
+    pub(super) fn cut(
+        raster: &mut GeoRaster,
+        (west, south): (f64, f64),
+        (east, north): (f64, f64),
+        is_whole: bool,
+    ) -> Result<Option<Self>, RasterError> {
+        let placement = raster.georeference();
+        let (left, top) = placement.pixel_of(west, north);
+        let (right, bottom) = placement.pixel_of(east, south);
+        let clamp = |value: f64, limit: u32| value.clamp(0.0, f64::from(limit)) as u32;
+        // One pixel of margin for the blend at the edges.
+        let column = clamp(left.floor() - 1.0, raster.width());
+        let row = clamp(top.floor() - 1.0, raster.height());
+        let width = clamp(right.ceil() + 1.0, raster.width()).saturating_sub(column);
+        let height = clamp(bottom.ceil() + 1.0, raster.height()).saturating_sub(row);
+        if width == 0 || height == 0 {
+            return Ok(None);
+        }
+        let grid = raster.read_window(column, row, width, height)?;
+        Ok(Some(Self {
+            placement,
+            column,
+            row,
+            width,
+            height,
+            heights_m: grid.values,
+            no_data: raster.no_data(),
+            whole: is_whole.then(|| (i64::from(raster.width()), i64::from(raster.height()))),
+        }))
+    }
+
+    /// The height at a position in map units, blended from the four nearest pixels.
+    pub(super) fn sample(&self, x: f64, y: f64) -> Option<f32> {
+        let (x, y) = self.placement.pixel_of(x, y);
         // Pixel values sit at pixel centres.
         let (x, y) = (x - 0.5, y - 0.5);
         let (column, row) = (x.floor(), y.floor());
@@ -104,6 +153,31 @@ impl Patch {
         let bottom = self.height_at(column, row + 1)? * (1.0 - fx)
             + self.height_at(column + 1, row + 1)? * fx;
         Some(top * (1.0 - fy) + bottom * fy)
+    }
+}
+
+#[cfg(test)]
+impl Patch {
+    /// One with the height that `height_m` has for the middle of each pixel, by its column and
+    /// row.
+    pub(super) fn made_up(
+        placement: Georeference,
+        (width, height): (u32, u32),
+        height_m: impl Fn(f64, f64) -> Option<f32>,
+    ) -> Self {
+        let pixels = (0..height).flat_map(|row| (0..width).map(move |column| (column, row)));
+        Self {
+            placement,
+            column: 0,
+            row: 0,
+            width,
+            height,
+            heights_m: pixels
+                .map(|(x, y)| height_m(f64::from(x) + 0.5, f64::from(y) + 0.5).unwrap_or(f32::NAN))
+                .collect(),
+            no_data: None,
+            whole: None,
+        }
     }
 }
 
@@ -119,32 +193,14 @@ impl Elevation {
         let mut patches = Vec::new();
         for tile in tiles {
             let mut raster = GeoRaster::open(&heights_download(tile, cache).path)?;
-            let placement = raster.georeference();
-            let (left, top) =
-                placement.pixel_of(area.west_rad.to_degrees(), area.north_rad.to_degrees());
-            let (right, bottom) =
-                placement.pixel_of(area.east_rad.to_degrees(), area.south_rad.to_degrees());
-            let clamp = |value: f64, limit: u32| value.clamp(0.0, f64::from(limit)) as u32;
-            // One pixel of margin for the blend at the edges.
-            let column = clamp(left.floor() - 1.0, raster.width());
-            let row = clamp(top.floor() - 1.0, raster.height());
-            let width = clamp(right.ceil() + 1.0, raster.width()).saturating_sub(column);
-            let height = clamp(bottom.ceil() + 1.0, raster.height()).saturating_sub(row);
-            if width == 0 || height == 0 {
-                continue;
-            }
-            let grid = raster.read_window(column, row, width, height)?;
-            patches.push(Patch {
-                placement,
-                column,
-                row,
-                width,
-                height,
-                heights_m: grid.values,
-                no_data: raster.no_data(),
-                whole: copernicus::is_tile(tile)
-                    .then(|| (i64::from(raster.width()), i64::from(raster.height()))),
-            });
+            let low = (area.west_rad.to_degrees(), area.south_rad.to_degrees());
+            let high = (area.east_rad.to_degrees(), area.north_rad.to_degrees());
+            patches.extend(Patch::cut(
+                &mut raster,
+                low,
+                high,
+                copernicus::is_tile(tile),
+            )?);
         }
         Ok(Self { patches })
     }
@@ -161,7 +217,7 @@ impl Heights for Elevation {
     fn sample(&self, latitude_deg: f64, longitude_deg: f64) -> Option<f32> {
         self.patches
             .iter()
-            .find_map(|patch| patch.sample(latitude_deg, longitude_deg))
+            .find_map(|patch| patch.sample(longitude_deg, latitude_deg))
     }
 }
 
@@ -189,25 +245,25 @@ mod tests {
             no_data: Some(-999_999.0),
             whole: None,
         };
-        assert_eq!(patch.sample(34.75, -118.75), Some(10.0));
-        assert_eq!(patch.sample(34.75, -118.5), Some(15.0));
-        assert_eq!(patch.sample(34.5, -118.75), Some(20.0));
-        assert_eq!(patch.sample(34.5, -118.5), Some(25.0));
+        assert_eq!(patch.sample(-118.75, 34.75), Some(10.0));
+        assert_eq!(patch.sample(-118.5, 34.75), Some(15.0));
+        assert_eq!(patch.sample(-118.75, 34.5), Some(20.0));
+        assert_eq!(patch.sample(-118.5, 34.5), Some(25.0));
         assert_eq!(
-            patch.sample(34.2, -118.2),
+            patch.sample(-118.2, 34.2),
             None,
             "a missing pixel poisons the blend"
         );
-        assert_eq!(patch.sample(36.0, -118.75), None, "outside the patch");
+        assert_eq!(patch.sample(-118.75, 36.0), None, "outside the patch");
         // The first column and row begin where another raster ends.
-        assert_eq!(patch.sample(34.75, -118.9), None);
+        assert_eq!(patch.sample(-118.9, 34.75), None);
         let patch = Patch {
             whole: Some((3, 3)),
             ..patch
         };
-        assert_eq!(patch.sample(34.75, -118.9), Some(10.0));
-        assert_eq!(patch.sample(34.95, -118.9), Some(10.0));
-        assert_eq!(patch.sample(36.0, -118.75), None, "outside the patch");
+        assert_eq!(patch.sample(-118.9, 34.75), Some(10.0));
+        assert_eq!(patch.sample(-118.9, 34.95), Some(10.0));
+        assert_eq!(patch.sample(-118.75, 36.0), None, "outside the patch");
     }
 
     #[test]
@@ -217,5 +273,20 @@ mod tests {
         let download = download("n35w119", Path::new("cache"));
         assert!(download.url.ends_with("/n35w119/USGS_13_n35w119.tif"));
         assert_eq!(download.path, Path::new("cache/usgs/USGS_13_n35w119.tif"));
+    }
+
+    #[test]
+    fn a_tile_may_name_its_edition() {
+        let dated = "n35w119@2024-02-07".to_owned();
+        let download = download(&dated, Path::new("cache"));
+        assert!(
+            download
+                .url
+                .ends_with("/historical/n35w119/USGS_13_n35w119_20240207.tif")
+        );
+        let other = "n34w119@2019-09-17".to_owned();
+        let date = |tiles: &[String]| record(tiles, Path::new("cache")).date;
+        assert_eq!(date(&[other, dated.clone()]).as_deref(), Some("2024-02-07"));
+        assert_eq!(date(&[dated, "n34w119".to_owned()]), None);
     }
 }

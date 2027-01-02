@@ -62,6 +62,31 @@ mod tests {
     }
 
     #[test]
+    fn every_word_of_a_mission_is_in_every_book() {
+        let books = books();
+        for (name, text) in crate::missions::MISSIONS {
+            let words = text.lines().filter_map(|line| {
+                let plain = ["title ", "hail ", "say ", "answer ", "do tell "];
+                let plain = plain.iter().find_map(|word| line.strip_prefix(word));
+                // People keep their names.
+                let named = line.split_once(" | ").map(|(_, words)| words);
+                let named = named.filter(|_| !line.starts_with("cast "));
+                let told = plain.or(named)?;
+                // What lies about is told of in the words that say how to pick it up.
+                let is_thing = line.starts_with("thing ");
+                let before = if is_thing { "Press E to pick up " } else { "" };
+                Some((told, format!("{before}{told}")))
+            });
+            for (told, words) in words {
+                for (language, _) in PHRASES {
+                    let said = books.line(language, &words);
+                    assert!(!said.contains(told), "{name}, {language:?}: {said}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn missions_and_outings_are_told_in_spanish() {
         let books = books();
         for (text, said) in [

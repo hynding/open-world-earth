@@ -1,0 +1,55 @@
+scenario who-waters-the-trees
+title Who waters the trees?
+start 34.04674 -118.52605 190
+cast pilar 34.04668 -118.526067 10 | Pilar Quint
+cast ansel 34.04618 -118.52619 195 | Ansel Brody
+hail Psst! Do you have a good pair of eyes?
+step talk pilar | Talk to Pilar.
+say Our street trees should be dry, and somebody waters them.
+say He is gone before anyone can thank him. There he goes now!
+say Find out where he goes, and bring me a picture of him.
+answer I will follow him.
+do send ansel 34.04572 -118.52631
+do send ansel 34.04488 -118.52653
+do send ansel 34.04480 -118.52700
+do send ansel 34.04484 -118.52760
+answer Let him be.
+then leave
+stage tail
+step arrive ansel 34.04484 -118.52760 6 | Follow Ansel. He looks round now and then: stay far back.
+way caught seen ansel 2
+way lost far ansel 115
+stage picture
+step photo ansel | Take his picture from here. The phone draws far things near.
+way caught seen ansel 2
+stage report
+step talk pilar | Take the picture to Pilar.
+say That is Ansel! He lost his garden when he moved here.
+say And what do we do now?
+answer Thank him in front of everybody.
+do pay 3000
+then thanked
+answer Find him a garden of his own.
+do thank ansel
+do pay 3000
+then garden
+answer Leave him his secret.
+then secret
+stage caught
+step talk ansel | He has seen you. Talk to Ansel.
+say You walk like a cat behind a fish cart.
+say I had one garden once. Now I have forty trees.
+answer May I take your picture for Pilar?
+do thank ansel
+then pose
+answer I have seen nothing.
+do thank ansel
+then secret
+stage pose
+step photo ansel | Ansel holds still. Take his picture.
+then report
+fail lost | He is gone, and the next tree is wet already.
+end thanked | The whole street claps, and Ansel looks for the nearest way out.
+end garden | There is a plot behind the library. Ansel has the key by evening.
+end secret | The trees stay green, and nobody knows why.
+do pay 1000

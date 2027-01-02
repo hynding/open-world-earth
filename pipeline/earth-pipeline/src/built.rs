@@ -485,8 +485,8 @@ const ONE_WAY_MINOR_WIDTH_M: f32 = 7.0;
 const CYCLEWAY_WIDTH_M: f32 = 4.3;
 /// How far above the ground a deck may be all along and still be a boardwalk
 /// that lies on it, in metres, and how long it is at the least: a shorter one
-/// may cross a ditch that the ground does not show.
-const BOARDWALK_LOW_M: f32 = 0.3;
+/// may cross a ditch that the ground does not show. Sand is uneven by half a metre.
+const BOARDWALK_LOW_M: f32 = 0.6;
 const BOARDWALK_LONG_M: f64 = 40.0;
 /// How far apart a deck is measured against the ground, in metres.
 const BOARDWALK_STEP_M: f64 = 4.0;

@@ -1,5 +1,6 @@
 //! The data sources the pipeline can read.
 
+pub mod coned;
 pub mod copernicus;
 pub mod land_cover;
 pub mod lidar;

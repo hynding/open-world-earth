@@ -500,6 +500,8 @@ picture does, and have their front away from the wall:
   `wall-of-garden-tools`, `wall-vents`, `wallpaper-rolls`, `washer-wall`,
   `wasp-nest`, `water-softener`, `wedding-dress`, `wig-heads`, `wind-machine`,
   `window-wash-stand`, `x-ray-arm`, `yard-waste-bags`
+- Of what supplies a quarter: `pump-house`, `substation-gantry`,
+  `substation-transformer`, `switch-cabinets`
 
 The sizes are in `models.md` of the reference pages that `earth-mod reference`
 writes, and the items of the game, which are written the same way, in `items.md`.
@@ -687,6 +689,7 @@ one carries is `hand-lantern` here.
 |  | Lights and signals | `traffic-light`, `walk-signal`, `flashing-beacon`, `double-street-lamp`, `globe-street-lamp`, `path-light`, `solar-street-lamp`, `floodlight-mast` |
 |  | Set into the street | `speed-hump`, `wheel-stop`, `street-drain`, `manhole-cover`, `curb-ramp`, `tree-grate`, `bus-bench`, `road-tubes`, `planter-barrier` |
 |  | Wires, pipes and boxes | `power-pole`, `ground-transformer`, `telephone-cabinet`, `gas-meter`, `water-valves`, `phone-mast`, `large-dish-antenna`, `pipeline-marker` |
+|  | Power yards and pumps | `substation-transformer`, `substation-gantry`, `switch-cabinets`, `pump-house` |
 | Trees, bushes and flowers | Flowering bushes | `hibiscus-bush`, `oleander-bush`, `azalea-bush`, `lantana-bush`, `camellia-bush`, `rosemary-bush`, `manzanita-bush`, `sage-brush`, `butterfly-bush` |
 |  | Small trees | `lemon-tree`, `fig-tree`, `banana-plant`, `joshua-tree`, `red-maple`, `white-birch`, `blossom-tree`, `staked-sapling`, `tree-fern` |
 |  | Large leaves and spikes | `bamboo-clump`, `blue-fescue`, `elephant-ears`, `paradise-clump`, `spanish-yucca`, `aloe-plant`, `dragon-tree`, `sago-palm`, `century-bloom` |
@@ -1199,7 +1202,8 @@ It may always call these:
 | `fires()` | how many things are on fire |
 | `shaking()` | how fast the ground is moving, in metres per second |
 | `flood()` | how far the sea stands over its level, in metres |
-| `power()` | whether the power is on |
+| `power()` | whether the power is on where the player is |
+| `quarter_has(what)` | whether the quarter the player is in has "power", "water" or "phone" |
 | `keep(name, value)` | keeps a truth, a number or text for this player under a name, as long as the world runs |
 | `kept(name)` | what was kept for the player under a name, or nothing |
 | `name()` | what the player is called |
@@ -1246,6 +1250,7 @@ With `may disasters`:
 | `surge(metres)` | starts a storm surge that rises that far; false if one is under way or they are switched off |
 | `tsunami(metres)` | warns of a tsunami that comes up that far; false if the sea is off its level already or the rules have none |
 | `cut_power(seconds)` | cuts the power for that long; false if it is off already or cuts are switched off |
+| `fail_quarter(what)` | has the "power", "water" or "phone" fail in the quarter the player is in, until it is mended; false if it is gone already or the rules have none |
 | `burst_main()` | bursts a water main under the road near the player; false if the rules have none |
 | `leak_gas()` | has a gas main leak under the road near by; false if none may |
 | `light_gas()` | has gas that leaks catch fire; false if none does |

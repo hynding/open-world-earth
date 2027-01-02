@@ -48,7 +48,7 @@ the clients, and has to give the sea something under it to swim in.
   frames and `--frame-seconds` sets how long each captured frame stands
   for, so the gate can make a player run into the sea or drive down a
   street and read from the log that it happened.
-- **The sea floor is modelled, not surveyed.** The detailed heights are
+- **The sea floor is modelled, not surveyed** (measured since 1460). The detailed heights are
   flattened to zero over water and the global heights are zero this close
   to shore, and no host with soundings is reachable from the build
   machine. The pipeline measures every sea point's distance to the nearest

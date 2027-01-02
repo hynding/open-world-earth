@@ -50,7 +50,7 @@ pub struct Sources {
     pub scene: Mosaic,
     /// The colour of the land everywhere else, where the region file names a source for it.
     pub land_cover: Option<LandCover>,
-    /// The modelled sea floor for the region.
+    /// The sea floor for the region, measured or modelled.
     pub sea_floor: SeaFloor,
     /// The heights the region's roads have changed.
     pub grading: Grading,
@@ -134,17 +134,15 @@ impl Sources {
 
     /// The height of the solid ground in metres at a position in degrees,
     /// as stored in tiles of a level. In the detailed levels the sea has
-    /// the modelled floor under it; in the coarse ones, which are only seen
+    /// its floor under it; in the coarse ones, which are only seen
     /// from far away, everything below sea level is the sea's surface.
     pub fn ground_m(&self, level: u8, latitude_deg: f64, longitude_deg: f64) -> f32 {
         let height = self.height_m(level, latitude_deg, longitude_deg);
         if level >= FIRST_DETAILED_LEVEL
             && self.sea_floor.is_sea(height, latitude_deg, longitude_deg)
+            && let Some(floor_m) = self.sea_floor.floor_m(latitude_deg, longitude_deg)
         {
-            let depth = self.sea_floor.depth_m(latitude_deg, longitude_deg);
-            if depth > 0.0 {
-                return -depth;
-            }
+            return floor_m;
         }
         let is_shoal = level < FIRST_IMAGERY_LEVEL
             && height > 0.0
