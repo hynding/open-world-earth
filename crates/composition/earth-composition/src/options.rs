@@ -499,7 +499,7 @@ impl EarthOptions {
                 self.scenario = built_in(value)
                     .or_else(|| shipped_scenario(value))
                     .ok_or_else(|| {
-                        let shipped = SHIPPED.iter().chain(&crate::missions::MISSIONS);
+                        let shipped = SHIPPED.iter().chain(crate::missions::MISSIONS);
                         let shipped: Vec<&str> = shipped.map(|(name, _)| *name).collect();
                         format!(
                             "scenario is free-play, tutorial-on-foot, tutorial-swimming, \

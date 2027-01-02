@@ -6,7 +6,13 @@
 //! `earth-crowd --spread FOLDER --players N` writes a world for `earth-server --world FOLDER`
 //! in which the same players were last seen all over the map, so that the next group to join
 //! is not all in one street.
+//!
+//! `earth-crowd ADDRESS --hours H --log FILE` has them come and go for hours and try whatever
+//! the server offers, while things happen round them. Each minute is a line of the log, which
+//! `earth-speed soak` reads.
 
+mod busy;
+mod curious;
 mod doings;
 mod report;
 mod spread;
@@ -36,6 +42,8 @@ const COME_IN_EVERY_S: f64 = 0.15;
 /// How to call the program.
 const USAGE: &str = "\
 usage: earth-crowd ADDRESS [--players N] [--seconds S] [--doing LIST]
+       earth-crowd ADDRESS --hours H --log FILE [--players N] [--stay S]
+                   [--happens S] [--places FILE] [--happenings FILE]
        earth-crowd --spread FOLDER [--players N]
   ADDRESS          a server on this machine, ws://127.0.0.1:PORT or
                    udp://127.0.0.1:PORT. No other machine is tried
@@ -45,7 +53,19 @@ usage: earth-crowd ADDRESS [--players N] [--seconds S] [--doing LIST]
                    (walk,drive,run,fly)
   --every S        the time between one coming in and the next (0.15)
   --spread FOLDER  write a world for earth-server --world FOLDER in which these
-                   players are spread over the map, each with a car at hand";
+                   players are spread over the map, each with a car at hand, and
+                   may do there what moderators may
+  --hours H        have them try everything there is for so many hours
+  --log FILE       where a line is written for each minute of that
+  --stay S         how long each stays before they leave and come again, give or
+                   take (600); 0 for until the end
+  --happens S      the time between one thing happening near somebody, such as a
+                   fire or a falling bridge, and the next (20); 0 for nothing
+  --places FILE    places they go to, LATITUDE,LONGITUDE a line
+                   (ci/busy-places.txt)
+  --happenings FILE
+                   what may happen: on each line what a moderator would type for
+                   it, with semicolons between (ci/busy-happenings.txt)";
 
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +76,12 @@ struct Wanted {
     seconds: f64,
     doing: Vec<Doing>,
     every_s: f64,
+    hours: Option<f64>,
+    stay_s: f64,
+    happens_s: f64,
+    log: Option<String>,
+    places: String,
+    happenings: String,
 }
 
 fn read(arguments: &[String]) -> Result<Wanted, String> {
@@ -66,6 +92,12 @@ fn read(arguments: &[String]) -> Result<Wanted, String> {
         seconds: 30.0,
         doing: vec![Doing::Walk, Doing::Drive, Doing::Run, Doing::Fly],
         every_s: COME_IN_EVERY_S,
+        hours: None,
+        stay_s: 600.0,
+        happens_s: 20.0,
+        log: None,
+        places: "ci/busy-places.txt".to_owned(),
+        happenings: "ci/busy-happenings.txt".to_owned(),
     };
     let mut rest = arguments.iter();
     while let Some(option) = rest.next() {
@@ -79,6 +111,12 @@ fn read(arguments: &[String]) -> Result<Wanted, String> {
             "--players" => wanted.players = number(value()?)?.clamp(1.0, 1_000.0) as usize,
             "--seconds" => wanted.seconds = number(value()?)?.max(1.0),
             "--every" => wanted.every_s = number(value()?)?,
+            "--hours" => wanted.hours = Some(number(value()?)?),
+            "--stay" => wanted.stay_s = number(value()?)?,
+            "--happens" => wanted.happens_s = number(value()?)?,
+            "--log" => wanted.log = Some(value()?.clone()),
+            "--places" => wanted.places.clone_from(value()?),
+            "--happenings" => wanted.happenings.clone_from(value()?),
             "--spread" => wanted.spread = Some(value()?.clone()),
             "--doing" => {
                 wanted.doing = (value()?.split(','))
@@ -96,6 +134,9 @@ fn read(arguments: &[String]) -> Result<Wanted, String> {
     }
     if let Some(address) = &wanted.address {
         is_here(address)?;
+    }
+    if wanted.hours.is_some() != (wanted.log.is_some() && wanted.address.is_some()) {
+        return Err("--hours and --log go together, with the address of a server".to_owned());
     }
     Ok(wanted)
 }
@@ -207,6 +248,22 @@ fn run(wanted: Wanted) -> Result<(), String> {
         let _ = writeln!(std::io::stdout(), "{words}");
         return Ok(());
     }
+    if let (Some(hours), Some(log), Some(address)) = (wanted.hours, &wanted.log, &wanted.address) {
+        let busy = busy::Busy::new(busy::Wanted {
+            address: address.clone(),
+            players: wanted.players,
+            hours,
+            stay_s: wanted.stay_s,
+            happens_s: wanted.happens_s,
+            log: log.clone(),
+            places: busy::read_places(&wanted.places)?,
+            happenings: busy::read_happenings(&wanted.happenings)?,
+            first_token: FIRST_TOKEN,
+        })?;
+        return Box::new(PacedHost::new(FRAMES_PER_SECOND))
+            .run(Box::new(busy))
+            .map_err(|problem| problem.to_string());
+    }
     let outcome = Arc::new(Mutex::new(Ok(())));
     let crowd = Crowd {
         address: wanted.address.clone().unwrap_or_default(),
@@ -259,10 +316,24 @@ mod tests {
     }
 
     #[test]
+    fn the_places_they_go_to_read() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/busy-places.txt");
+        let places = busy::read_places(file).unwrap();
+        assert!(
+            places
+                .iter()
+                .all(|at| (33.9..34.1).contains(&at.0) && at.1 < -118.4)
+        );
+        assert!(places.len() > 50);
+    }
+
+    #[test]
     fn what_they_do_is_read() {
         let wanted = given(&["ws://127.0.0.1:1", "--doing", "stand,drive"]).unwrap();
         assert_eq!(wanted.doing, [Doing::Stand, Doing::Drive]);
         assert!(given(&["ws://127.0.0.1:1", "--doing", "dance"]).is_err());
+        assert!(given(&["ws://127.0.0.1:1", "--hours", "2", "--log", "a"]).is_ok());
+        assert!(given(&["ws://127.0.0.1:1", "--hours", "2"]).is_err());
         assert!(given(&["ws://127.0.0.1:1", "--players", "many"]).is_err());
     }
 }

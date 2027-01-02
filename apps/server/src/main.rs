@@ -30,8 +30,8 @@ use earth_composition::{
 use earth_geodata_pack::open_tiles;
 use earth_net_tungstenite::WsClient;
 use earth_platform_native::{
-    FileStorage, PacedHost, StderrTelemetry, StopAsked, TimedTelemetry, WorkerTasks, print_timings,
-    probe, secret_number,
+    FileStorage, MinuteLog, PacedHost, StderrTelemetry, StopAsked, TimedTelemetry, WorkerTasks,
+    print_timings, probe, secret_number,
 };
 use kept::{Kept, KeptList};
 use ow_port_net::{Delivery, NetEvent, NetPort};
@@ -41,6 +41,7 @@ use ow_runtime::Simulation;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 /// The time between status lines, in seconds.
 const REPORT_INTERVAL_SECONDS: f64 = 1.0;
@@ -78,7 +79,7 @@ usage: earth-server [--frames N]
                     [--places FILE] [--reports FILE] [--safe-places FILE]
                     [--steps N]
                     [--tiles FOLDER] [--rules FILE] [--rule NAME=VALUE]...
-                    [--mod FILE]... [--timings]
+                    [--mod FILE]... [--timings] [--soak-file FILE]
                     [--area S,W,N,E --server-key N
                      --neighbour NAME=ADDRESS=S,W,N,E]...
        earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian|jolt]
@@ -117,6 +118,9 @@ usage: earth-server [--frames N]
                    and the invitation are kept there too, unless other files are
                    named for them.
                    Without it all of that lasts until the server stops
+  --soak-file FILE write a line for every minute: memory, how long the ticks and
+                   their parts took, and how much there is of everything.
+                   'earth-speed soak FILE' says whether anything grew
   --timings        say how long the parts of the ticks took when the server
                    stops
   --name NAME      what the server calls itself to those who join
@@ -251,6 +255,8 @@ enum Mode {
         private: bool,
         /// Say how long the parts of the ticks took when it stops.
         timings: bool,
+        /// The file that a line is written to for every minute, if one is.
+        soak: Option<String>,
         /// The folder the world is kept in, if it is kept.
         world: Option<String>,
         /// The files its lists are kept in, those that are named.
@@ -260,6 +266,8 @@ enum Mode {
 
 /// The simulation plus a status line now and then.
 struct ServerLoop {
+    /// Where a line is written for every minute, if one is.
+    minutes: Option<MinuteLog>,
     simulation: Simulation,
     since_report_seconds: f64,
     /// What whoever runs a shared session types, a line at a time.
@@ -526,6 +534,7 @@ impl ServerLoop {
 
 impl FrameHandler for ServerLoop {
     fn frame(&mut self, elapsed_seconds: f64) -> FrameControl {
+        let begins = Instant::now();
         let typed: Vec<String> = self
             .console
             .as_ref()
@@ -568,6 +577,9 @@ impl FrameHandler for ServerLoop {
             self.since_report_seconds = 0.0;
             self.report();
         }
+        if let Some(minutes) = &mut self.minutes {
+            minutes.frame(elapsed_seconds, begins.elapsed().as_secs_f64());
+        }
         control
     }
 }
@@ -597,6 +609,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
     let mut encrypt = false;
     let mut private = false;
     let mut timings = false;
+    let mut soak = None;
     let mut certificate = None;
     let mut key = None;
     let mut world = None;
@@ -640,6 +653,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             "--encrypt" => encrypt = true,
             "--private" => private = true,
             "--timings" => timings = true,
+            "--soak-file" => soak = Some(value()?.clone()),
             "--certificate" => certificate = Some(value()?.clone()),
             "--key" => key = Some(value()?.clone()),
             "--world" => world = Some(value()?.clone()),
@@ -800,6 +814,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
             encryption,
             private,
             timings,
+            soak,
             world,
             files: Box::new(files),
         });
@@ -808,6 +823,9 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
         return Err(
             "--encrypt and --certificate are for a shared session: give --listen too".to_owned(),
         );
+    }
+    if soak.is_some() {
+        return Err("--soak-file is for a shared session: give --listen too".to_owned());
     }
     if timings {
         return Err("--timings is for a shared session: give --listen too".to_owned());
@@ -1079,6 +1097,7 @@ fn scene(frames: Option<u64>) -> Result<(), String> {
         host = host.with_max_frames(frames);
     }
     let handler = ServerLoop {
+        minutes: None,
         simulation: dedicated_test_scene(),
         since_report_seconds: 0.0,
         console: None,
@@ -1241,14 +1260,23 @@ fn unix_s() -> u64 {
     since.map_or(0, |since| since.as_secs())
 }
 
-/// Serves a shared session to whoever comes in by `net` until stopped, or for so many `frames`,
-/// and says with `timings` how long the parts of the ticks took.
+/// How long a shared session goes on, and what is said of how fast it was.
+struct Lasts {
+    /// For so many frames, or until it is stopped.
+    frames: Option<u64>,
+    /// Say how long the parts of the ticks took when it stops.
+    timings: bool,
+    /// Write a line for every minute to this file.
+    soak: Option<String>,
+}
+
+/// Serves a shared session to whoever comes in by `net` for as long as `lasts` says.
 fn host(
     earth: &EarthOptions,
     tiles: &str,
     net: Box<dyn NetPort>,
     name: &str,
-    (frames, timings): (Option<u64>, bool),
+    lasts: Lasts,
     way_in: Option<String>,
     lists: Lists,
 ) -> Result<(), String> {
@@ -1262,7 +1290,7 @@ fn host(
     }
     let mut adapters = headless(tiles);
     let mut measured = None;
-    if timings {
+    if lasts.timings || lasts.soak.is_some() {
         let telemetry = TimedTelemetry::new(adapters.telemetry);
         measured = telemetry.timings();
         adapters.telemetry = Box::new(telemetry);
@@ -1292,10 +1320,13 @@ fn host(
         }
     });
     let mut host = PacedHost::new(earth.tick_rate_hz);
-    if let Some(frames) = frames {
+    if let Some(frames) = lasts.frames {
         host = host.with_max_frames(frames);
     }
+    let minutes = (lasts.soak.as_ref().zip(measured.as_ref()))
+        .map(|(path, all)| MinuteLog::begin(path, vec![all.clone()]).with_parts());
     let handler = ServerLoop {
+        minutes,
         simulation,
         since_report_seconds: 0.0,
         console: Some(console),
@@ -1306,7 +1337,7 @@ fn host(
         stop,
     };
     let ended = Box::new(host).run(Box::new(handler));
-    if let Some(measured) = measured {
+    if let Some(measured) = measured.filter(|_| lasts.timings) {
         print_timings(&measured, "the server");
     }
     ended.map_err(|problem| problem.to_string())
@@ -1382,6 +1413,7 @@ fn main() -> ExitCode {
             encryption,
             private,
             timings,
+            soak,
             world,
             files,
         }) => Lists::open(world, *files).and_then(|lists| {
@@ -1393,7 +1425,11 @@ fn main() -> ExitCode {
                 earth.tick_rate_hz
             );
             let way_in = private.then_some(doors.way_in);
-            let lasts = (frames, timings);
+            let lasts = Lasts {
+                frames,
+                timings,
+                soak,
+            };
             host(&earth, &tiles, doors.net, &name, lasts, way_in, lists)
         }),
         Err(problem) => Err(format!("{problem}\n{USAGE}")),
@@ -1600,6 +1636,7 @@ mod tests {
         assert!(read(&["--world", "bay"]).is_err());
         assert!(read(&["--private"]).is_err());
         assert!(read(&["--timings"]).is_err());
+        assert!(read(&["--soak-file", "a"]).is_err());
         assert_eq!(earth.rules.get("session.invited_only"), None);
         let Ok(Mode::Host {
             earth: among_friends,

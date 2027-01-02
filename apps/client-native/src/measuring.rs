@@ -1,10 +1,9 @@
 //! Measuring a run from its beginning to its end: how fast it was, and what it was like from
 //! minute to minute.
 
-use earth_platform_native::{Timings, memory_used_bytes};
+use earth_platform_native::{MinuteLog, Timings, memory_used_bytes};
 use ow_port_platform::{FrameControl, FrameHandler};
-use ow_speed::{Measured, SoakLog, SoakMinute, SpeedRecord};
-use std::collections::BTreeMap;
+use ow_speed::{Measured, SpeedRecord};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::time::Instant;
@@ -48,11 +47,8 @@ pub(crate) struct Measuring {
     /// What neither half of the session knows of itself.
     own: Measured,
     began: Instant,
-    /// How many minutes are written, and how long the frames of this one took, in seconds.
-    minutes: u32,
-    minute_frames: u32,
-    minute_work_s: f64,
-    minute_most_s: f64,
+    /// Where each minute is written, if it is.
+    minutes: Option<MinuteLog>,
 }
 
 /// Something went wrong with a file: that is said, and the run goes on.
@@ -62,11 +58,7 @@ fn tell(problem: &str) {
 
 impl Measuring {
     pub(crate) fn new(session: Box<dyn FrameHandler>, halves: Vec<Timings>, plan: Plan) -> Self {
-        if let Some(path) = &plan.soak_path
-            && let Err(error) = std::fs::write(path, SoakLog::HEAD_LINE)
-        {
-            tell(&format!("the minutes are not written to {path}: {error}"));
-        }
+        let minutes = (plan.soak_path.as_ref()).map(|path| MinuteLog::begin(path, halves.clone()));
         Self {
             session,
             halves,
@@ -77,39 +69,8 @@ impl Measuring {
             since_memory_s: f64::INFINITY,
             own: Measured::default(),
             began: Instant::now(),
-            minutes: 0,
-            minute_frames: 0,
-            minute_work_s: 0.0,
-            minute_most_s: 0.0,
+            minutes,
         }
-    }
-
-    /// Writes down what the minute that is over was like.
-    fn end_minute(&mut self) {
-        self.minutes += 1;
-        let Some(path) = &self.plan.soak_path else {
-            return;
-        };
-        let mut values = BTreeMap::new();
-        for recent in self.halves.iter().map(Timings::recent) {
-            values.extend(recent.gauges.iter().cloned());
-        }
-        if let Some(bytes) = memory_used_bytes() {
-            values.insert(MEMORY.to_owned(), bytes as f64 / 1e6);
-        }
-        let frames = f64::from(self.minute_frames.max(1));
-        values.insert("frame.ms".to_owned(), self.minute_work_s * 1_000.0 / frames);
-        values.insert("frame.most_ms".to_owned(), self.minute_most_s * 1_000.0);
-        let line = SoakMinute {
-            minute: self.minutes,
-            values,
-        }
-        .line();
-        let file = OpenOptions::new().append(true).open(path);
-        if let Err(error) = file.and_then(|mut file| file.write_all(line.as_bytes())) {
-            tell(&format!("a minute was not written to {path}: {error}"));
-        }
-        (self.minute_frames, self.minute_work_s, self.minute_most_s) = (0, 0.0, 0.0);
     }
 
     fn write_record(&self) {
@@ -149,10 +110,9 @@ impl FrameHandler for Measuring {
             self.own.span(FRAME, whole_ms, self.passed_s);
         }
         let control = self.session.frame(elapsed_seconds);
-        let work_s = begins.elapsed().as_secs_f64();
-        self.minute_frames += 1;
-        self.minute_work_s += work_s;
-        self.minute_most_s = self.minute_most_s.max(work_s);
+        if let Some(minutes) = &mut self.minutes {
+            minutes.frame(elapsed_seconds, begins.elapsed().as_secs_f64());
+        }
         self.passed_s += elapsed_seconds.max(0.0);
         self.since_memory_s += elapsed_seconds.max(0.0);
         if self.is_measured && self.since_memory_s >= MEMORY_EVERY_S {
@@ -160,9 +120,6 @@ impl FrameHandler for Measuring {
             if let Some(bytes) = memory_used_bytes() {
                 self.own.gauge(MEMORY, bytes as f64 / 1e6, self.passed_s);
             }
-        }
-        if self.passed_s >= f64::from(self.minutes + 1) * MINUTE_S {
-            self.end_minute();
         }
         match self.plan.ends_s {
             Some(ends_s) if self.passed_s >= ends_s => FrameControl::Exit,
@@ -189,7 +146,7 @@ mod tests {
     use super::*;
     use earth_platform_native::{StderrTelemetry, TimedTelemetry};
     use ow_port_telemetry::{Severity, TelemetryPort};
-    use ow_speed::read_records;
+    use ow_speed::{SoakLog, read_records};
 
     struct Session(TimedTelemetry);
 

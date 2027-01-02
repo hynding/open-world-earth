@@ -33,7 +33,7 @@ const LEVEL_WITHIN_M: f32 = 0.15;
 
 /// What else there is in a park, in the order in which it is put there: the largest parks have
 /// all of it, and smaller ones begin at a place in the list that is their own.
-const IN_PARKS: [OutdoorKind; 107] = [
+const IN_PARKS: &[OutdoorKind] = &[
     OutdoorKind::FlowerBed,
     OutdoorKind::HeroStatue,
     OutdoorKind::PicnicShelter,

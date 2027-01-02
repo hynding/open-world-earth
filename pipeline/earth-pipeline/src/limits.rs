@@ -6,7 +6,7 @@ use crate::compare::Comparison;
 
 /// What is measured of every build with a built layer, and what of one that has a survey to be
 /// compared with. All are shares from 0 to 1.
-const KNOWN: [(&str, &str); 13] = [
+const KNOWN: &[(&str, &str)] = &[
     ("heights-guessed", "of the heights of buildings are guessed"),
     (
         "roofs-guessed",
@@ -178,7 +178,10 @@ mod tests {
         let mut found = guessed(&Summary::default(), 0.0);
         found.extend(out(&Comparison::default()));
         let names: Vec<&str> = found.iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, KNOWN.map(|(name, _)| name));
+        assert!(
+            names.iter().eq(KNOWN.iter().map(|(name, _)| name)),
+            "{names:?}"
+        );
     }
 
     #[test]

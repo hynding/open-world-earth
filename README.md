@@ -285,6 +285,10 @@ cargo run --release -p earth-crowd -- ws://127.0.0.1:7777 --players 32
 Four cores hold 64 in one street. Of players who are far apart from each other they
 hold 32 with `earth-server --steps 30`.
 
+`ci/busy.sh HOURS` has 32 such players come and go for hours on a server of its own, go about
+the whole region and try whatever the server offers them, while bridges fall and cars burn near
+them. The server is stopped and started again in the middle.
+
 For the browser, build the client and serve it with the tiles beside it:
 
 ```sh
@@ -323,10 +327,11 @@ minutes that busy streets still fit into a browser tab.
 ```sh
 ci/speed.sh COMMIT # is this version slower than that one? 20 quiet minutes
 ci/soak.sh 4       # does anything grow in four hours of play?
+ci/busy.sh 2       # does a busy server hold for two hours?
 ```
 
-Both go the fixed flights in `flights/` and draw nothing, so they need the
-tileset and no graphics card. In the game, F3 shows what each part of a frame
+The first two go the fixed flights in `flights/`. None of them draws anything, so they
+need the tileset and no graphics card. In the game, F3 shows what each part of a frame
 takes and what memory is used.
 
 ## Working on both repositories
@@ -334,7 +339,8 @@ takes and what memory is used.
 The framework is pinned to one commit of open-world in `Cargo.toml`. To change
 both together, check open-world out beside this folder and run
 `ci/use-local-core.sh`; undo it with `ci/use-local-core.sh off` before
-committing `Cargo.lock`.
+committing `Cargo.lock`. `ci/pin-core.sh COMMIT` pins another commit, and settles
+a merge in which both sides had changed the pin.
 
 ## Licence
 

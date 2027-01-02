@@ -6,6 +6,7 @@ use crate::capture::{CaptureState, capture_frame};
 use crate::composing::{Beside, ComposingPlugin};
 use crate::config::BevyHostConfig;
 use crate::corners::CornersPlugin;
+use crate::draws::DrawsPlugin;
 use crate::finish::FinishPlugin;
 use crate::grain::GrainPlugin;
 use crate::input::collect_input;
@@ -282,6 +283,7 @@ impl HostPort for BevyHost {
         app.add_plugins(plugins)
             .add_plugins(LetteringPlugin)
             .add_plugins(BoxesPlugin)
+            .add_plugins(DrawsPlugin)
             // Before the others, whose materials ask for its shader as soon as they are added.
             .add_plugins(NearerPlugin)
             .add_plugins(WaterPlugin)
