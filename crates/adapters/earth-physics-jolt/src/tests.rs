@@ -1215,6 +1215,14 @@ fn a_car_brings_a_street_light_down_on_jolt() {
 }
 
 #[test]
+fn two_share_what_burns_falls_and_runs_over() {
+    let report =
+        ow_runtime::play::check::check_newest_together(|| Box::new(JoltPhysics::new().unwrap()))
+            .unwrap();
+    assert!(report.rode_down_m.is_some_and(|m| m > 1.0), "{report:?}");
+}
+
+#[test]
 fn a_part_of_a_bridge_falls_with_who_is_on_it() {
     let report = check_broken_bridge(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
     assert!(report.rode_down_m.is_some_and(|m| m > 1.0), "{report:?}");
@@ -1755,7 +1763,7 @@ fn eight_see_to_an_emergency_together_on_rapier() {
 
 #[test]
 fn balloons_lift_a_car_and_a_thruster_pushes_it_on_rapier() {
-    let report = ow_runtime::play::check::check_lifters(Box::new(JoltPhysics::new().unwrap()))
+    let report = ow_runtime::play::check::check_lifters(|| Box::new(JoltPhysics::new().unwrap()))
         .unwrap()
         .unwrap();
     assert!(report.lifted_m > 5.0 && report.pushed_m > 5.0, "{report:?}");
