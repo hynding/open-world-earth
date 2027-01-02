@@ -2,6 +2,7 @@
 
 pub mod coned;
 pub mod copernicus;
+pub mod geology;
 pub mod land_cover;
 pub mod lidar;
 pub mod natural_earth;

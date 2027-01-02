@@ -5,6 +5,7 @@
 //! no trees. A region with a survey has all three from that. What the map does say of a roof's
 //! shape still wins, as somebody looked at it.
 
+use super::trunks::Walls;
 use super::{
     CellSet, City, HOUSE_MAX_CORNERS, KEEP_CLEAR_CELL_M, KNOWN_HOUSE_M2, Position,
     TREE_MIN_GROUND_M, TREE_TRUNK_IN_M, chance, point,
@@ -187,7 +188,7 @@ pub(super) struct Standing {
 /// The size of the cells they are looked up in, in metres.
 const CELL_M: f64 = 10.0;
 
-fn cell_of(at: (f64, f64), size_m: f64) -> (i64, i64) {
+pub(super) fn cell_of(at: (f64, f64), size_m: f64) -> (i64, i64) {
     (
         (at.0 / size_m).floor() as i64,
         (at.1 / size_m).floor() as i64,
@@ -326,9 +327,16 @@ impl<'a> City<'a> {
             self.bounds.west_rad.to_degrees(),
             self.bounds.south_rad.to_degrees(),
         ));
+        let outline = |sited: &super::Sited| {
+            let corners = sited.building.footprint.iter();
+            corners
+                .map(|p| self.metric.metres((p.longitude_deg, p.latitude_deg)))
+                .collect()
+        };
+        let walls = Walls::new(self.buildings.iter().map(outline).collect());
         let is_free = |at: (f64, f64)| {
             let (x, y) = cell_of((at.0 - corner.0, at.1 - corner.1), KEEP_CLEAR_CELL_M);
-            !taken.contains(x, y)
+            !taken.contains(x, y) && walls.leave_room_at(at)
         };
         let mut trunks: HashMap<(i64, i64), Vec<(f64, f64)>> = HashMap::new();
         let mut in_plot: HashMap<(i64, i64), usize> = HashMap::new();

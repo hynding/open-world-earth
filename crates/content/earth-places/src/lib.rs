@@ -6,6 +6,7 @@
 //! has in other languages. Another region is another crate like this one.
 
 pub mod climate;
+pub mod experiments;
 pub mod lore;
 pub mod missions;
 pub mod phrases;

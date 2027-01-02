@@ -30,6 +30,11 @@ sea-floor usgs-coned CA_Southern_CoNED_DEM_2016_8658 2014-12-31 8 Southern_Calif
 # 8 December 2023. Of its tree of files 10 levels are read, a point for every 1.5 m or so.
 survey usgs-lidar CA_LosAngeles_1_B23 2023-12-08 10
 
+# What lies below the surface: the geologic map of the Santa Monica Mountains and what is round
+# them, at 1:100,000, that the National Park Service adapted from the California Geological
+# Survey's. South of 34 degrees north it has nothing, and what lies there goes on from its edge.
+geology nps-gri digital-geologic-gis-map-of-santa-monica-mountains-national-recreation-area-and-vicinity-c 673620.zip 2022-07-12
+
 # How much may be guessed, and how far the town may be from what was measured and photographed,
 # as shares from 0 to 1. A build that is over one of these fails. Each is a little over what the
 # build of 1 January 2027 had.

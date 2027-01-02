@@ -43,6 +43,7 @@ comments.
 | `bounds WEST SOUTH EAST NORTH` | The area, in degrees |
 | `elevation KIND TILE...` | Ground heights: `usgs-3dep-13` or `copernicus-30m`, and the one-degree tiles. `n35w119@2024-02-07` is a tile as it was published on that day; without a day it is the newest, which changes |
 | `sea-floor usgs-coned MODEL DATE PIXEL_M PREFIX TILE...` | The measured sea floor: a model that NOAA has on AWS, the day of its last survey, how fine a copy is read, and its files |
+| `geology nps-gri DATASET FILE DATE` | The map of what rock and soil lies below the surface: a geologic map of the National Park Service for a park, its name on data.gov, the archive in it with the map for globes, and its day. Without one the ground is earth all the way down |
 | `imagery sentinel-2-l2a PATH DATE` | A picture of the ground. One for each that is needed |
 | `snapshot-before DATE` | Pictures, the map, and heights and sea floors with a day have to be from before that day |
 | `survey usgs-lidar NAME DATE LEVELS` | A laser survey: what the USGS calls it, the day of the last flight that is taken, and how many levels of its tree of files are read (10 is a point for every 1.5 m). It gives heights, roofs and trees. A town needs some hundred megabytes of disk, a whole city tens of gigabytes: greater Los Angeles has 80 GB to fetch and keeps about 14 |

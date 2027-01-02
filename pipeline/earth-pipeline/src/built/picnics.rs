@@ -158,6 +158,11 @@ pub(super) struct InTheWay {
 }
 
 impl InTheWay {
+    /// The corners of each building that is there.
+    pub(super) fn walls(&self) -> &[Vec<Plan>] {
+        &self.walls
+    }
+
     /// How far the middle of the nearest path is, in metres.
     pub(super) fn nearest_path_m(&self, at: Plan) -> f64 {
         let paths = self.ways.iter().filter(|(.., is_path)| *is_path);
