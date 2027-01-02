@@ -145,7 +145,7 @@ impl City<'_> {
     }
 
     /// The corners of a building in metres.
-    fn corners_m(&self, sited: &Sited) -> Vec<Plan> {
+    pub(super) fn corners_m(&self, sited: &Sited) -> Vec<Plan> {
         let corners = sited.building.footprint.iter();
         corners
             .map(|corner| {

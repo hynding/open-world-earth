@@ -1797,6 +1797,16 @@ play play-cleaners "on foot" --play 34.015620,-118.497050,146 --weather clear \
     --script '60:p 62:+e 102:-e 102:+w 128:-w'
 said play-cleaners 'play: window cleaners are at work at '
 
+step "hills: up a flight of steps, through a passage into a courtyard, a house on stilts"
+# Forty metres of steps between two streets, climbed on foot. Then the way into the court of a block of
+# flats, which the building goes on over. Then a house that stands on posts.
+play play-steps "on foot" --play 34.009411,-118.494181,46 --weather clear --frame-seconds 0.1 \
+    --frames 260 --rule time.fixed_hour=12 --rule traffic.density=0 --script '100:+w'
+play play-courtyard "on foot" --play 34.005867,-118.489694,76 --weather clear --frame-seconds 0.1 \
+    --frames 160 --rule time.fixed_hour=12 --rule traffic.density=0 --script '100:+w 130:-w'
+play play-stilts "on foot" --play 34.044922,-118.543799,103 --weather clear --frame-seconds 0.1 \
+    --frames 120 --rule time.fixed_hour=12 --rule traffic.density=0
+
 step "events: a gym people walk into"
 # The door is open, somebody works at the desk, and an hour on the machines costs twelve dollars.
 play play-gym "on foot" --play 34.017887,-118.490265,-45 --weather clear --frame-seconds 0.1 \
