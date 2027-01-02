@@ -8,6 +8,8 @@ the police station on Olympic Drive = la comisaría de Olympic Drive
 the hospital on 16th Street = el hospital de la calle 16
 the hospital on Santa Monica Boulevard = el hospital de Santa Monica Boulevard
 the hospital in Westwood = el hospital de Westwood
+the hospital in {} = el hospital de {}
+the police station in {} = la comisaría de {}
 
 ## Tasks
 A flight to the hospital = Un vuelo al hospital
@@ -215,6 +217,8 @@ Chess tables by the beach = Mesas de ajedrez junto a la playa
 The rings of Muscle Beach = Las anillas de Muscle Beach
 Shops on the Promenade = Tiendas del Promenade
 Horses to ride at Will Rogers park = Caballos para montar en el parque Will Rogers
+The whole city from the observatory = Toda la ciudad desde el observatorio
+A train to ride or drive = Un tren para viajar o conducir
 An aeroplane to fly at the airport = Un avión para volar en el aeropuerto
 A jet and a heavy helicopter to fly = Un reactor y un helicóptero pesado para pilotar
 Telescopes that look out to sea = Telescopios que miran al mar

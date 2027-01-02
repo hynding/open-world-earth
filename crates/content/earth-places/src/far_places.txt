@@ -1,0 +1,502 @@
+# Where the far parts of the city have their hospitals, police stations and fire stations, and
+# where cabs go there. What is near Santa Monica and the Palisades is in places.rs.
+#
+# A line is the kind, the place in degrees north and east, the compass direction somebody who
+# stands there faces, in degrees, and the name: the part of the city for a hospital or a police
+# station. The stations and hospitals are from Overture Maps' places of December 2024, the cab
+# stops were chosen by hand. Hospitals, police stations and cab stops are on the pavement before
+# the place, fire stations in the building.
+
+hospital 34.05629 -118.45931 348 Sawtelle
+hospital 33.98178 -118.43836 103 Marina del Rey
+hospital 34.02330 -118.39748 56 Culver City
+hospital 34.03798 -118.37597 198 Culver City
+hospital 34.07544 -118.38125 180 Beverly Hills
+hospital 33.95072 -118.34749 90 Inglewood
+hospital 34.15690 -118.48695 189 Encino
+hospital 34.16031 -118.45009 330 Sherman Oaks
+hospital 34.17167 -118.53322 359 Tarzana
+hospital 34.09702 -118.32525 360 Hollywood
+hospital 34.17185 -118.58827 90 Woodland Hills
+hospital 34.19569 -118.46408 360 Van Nuys
+hospital 34.09821 -118.29473 180 Little Armenia
+hospital 34.03723 -118.26544 118 downtown Los Angeles
+hospital 34.05408 -118.26425 118 Westlake
+hospital 34.15555 -118.32950 339 Toluca Lake
+hospital 34.06940 -118.26284 105 Echo Park
+hospital 33.89246 -118.29482 178 Gardena
+hospital 33.83945 -118.35666 360 Torrance
+hospital 34.21933 -118.53378 180 Northridge
+hospital 34.22035 -118.45739 295 Panorama City
+hospital 34.21873 -118.43116 245 Panorama City
+hospital 34.20286 -118.62942 270 West Hills
+hospital 33.92444 -118.24386 345 Willowbrook
+hospital 33.98928 -118.22373 180 Huntington Park
+hospital 34.12750 -118.25652 1 Glendale
+hospital 34.04886 -118.21725 179 Boyle Heights
+hospital 33.81025 -118.34394 194 Torrance
+hospital 34.06110 -118.20875 27 Boyle Heights
+hospital 34.23990 -118.39595 49 Sun Valley
+hospital 33.92911 -118.20362 198 Lynwood
+hospital 34.02386 -118.18431 360 East Los Angeles
+hospital 34.15048 -118.22860 117 Glendale
+hospital 34.28136 -118.45968 8 Mission Hills
+hospital 33.78821 -118.29494 133 Harbor City
+hospital 34.04984 -118.13861 297 Monterey Park
+hospital 34.20396 -118.21492 146 Glendale
+hospital 34.09021 -118.14342 180 Alhambra
+hospital 34.13385 -118.15186 90 Pasadena
+hospital 33.93437 -118.12993 122 Downey
+hospital 34.06861 -118.12359 180 Monterey Park
+hospital 33.73885 -118.30616 180 San Pedro
+hospital 33.91717 -118.12826 180 Downey
+hospital 33.80695 -118.19255 90 Long Beach
+hospital 33.86016 -118.14993 360 Lakewood
+hospital 34.01595 -118.10041 15 Montebello
+hospital 34.10127 -118.10498 93 San Gabriel
+hospital 33.91240 -118.09913 270 Norwalk
+hospital 33.77904 -118.18679 180 Long Beach
+hospital 34.28869 -118.74655 180 Simi Valley
+hospital 33.78916 -118.14412 64 Long Beach
+hospital 33.91031 -118.06447 271 Norwalk
+hospital 33.96953 -118.04794 151 Whittier
+hospital 34.04730 -118.04391 213 South El Monte
+hospital 34.20633 -118.88347 158 Thousand Oaks
+hospital 33.77800 -118.12065 0 Long Beach
+hospital 34.39792 -118.55180 114 Santa Clarita
+hospital 34.13317 -118.04179 134 Arcadia
+hospital 33.84813 -118.03948 284 La Palma
+hospital 33.80399 -118.06638 90 Los Alamitos
+hospital 33.94987 -118.00398 202 Whittier
+hospital 34.06670 -117.98559 351 Bassett
+hospital 34.14874 -117.99223 90 Monrovia
+hospital 34.12982 -117.97170 108 Duarte
+hospital 33.82480 -117.99517 180 Anaheim
+hospital 34.06619 -117.94683 345 West Covina
+hospital 33.89380 -117.92709 190 Fullerton
+hospital 33.84721 -117.93423 179 Anaheim
+hospital 34.08899 -117.89242 89 Covina
+hospital 33.82046 -117.90903 74 Anaheim
+hospital 34.12758 -117.86618 271 Glendora
+hospital 33.77452 -117.91311 180 Garden Grove
+hospital 33.78736 -117.88964 265 Orange
+hospital 33.71413 -117.93694 270 Fountain Valley
+hospital 34.09863 -117.83488 334 Charter Oak
+hospital 33.88628 -117.84239 119 Placentia
+hospital 33.85400 -117.84545 343 Anaheim
+hospital 33.78232 -117.86486 287 Orange
+hospital 33.71135 -117.88341 90 Santa Ana
+hospital 33.75425 -117.83415 269 Tustin
+hospital 34.07866 -117.75084 19 North Pomona
+hospital 34.09911 -117.74667 2 North Pomona
+hospital 34.07772 -117.69622 180 Montclair
+hospital 34.00928 -117.68914 269 Chino
+hospital 34.02629 -117.68525 359 Chino
+
+police 33.97023 -118.44602 124 Marina del Rey
+police 33.99174 -118.42019 303 Del Rey
+police 34.07341 -118.40022 231 Beverly Hills
+police 34.08456 -118.38379 249 West Hollywood
+police 33.96313 -118.35509 269 Inglewood
+police 34.04642 -118.34305 170 Mid-City
+police 33.93825 -118.35178 180 Lennox
+police 33.88788 -118.41001 337 Manhattan Beach
+police 33.91816 -118.35440 360 Hawthorne
+police 34.09571 -118.33096 270 Hollywood
+police 34.05019 -118.29077 90 Pico-Union
+police 34.18385 -118.44444 90 Van Nuys
+police 33.93086 -118.29826 1 West Athens
+police 34.17209 -118.38595 0 North Hollywood
+police 33.97028 -118.27824 271 South Los Angeles
+police 33.84493 -118.38892 226 Redondo Beach
+police 34.05629 -118.26730 207 Westlake
+police 34.01236 -118.25644 269 Newton
+police 33.88371 -118.30733 0 Gardena
+police 34.21447 -118.44498 249 Panorama City
+police 34.12784 -118.27045 331 Los Feliz
+police 34.00501 -118.23032 90 Vernon
+police 34.13795 -118.71417 5 Agoura
+police 34.22099 -118.59975 180 Canoga Park
+police 33.80004 -118.39146 354 Palos Verdes Estates
+police 34.23864 -118.53377 270 Northridge
+police 34.11885 -118.24971 232 Glassell Park
+police 34.18294 -118.30847 132 Burbank
+police 33.97965 -118.21904 269 Huntington Park
+police 34.04457 -118.21290 209 Boyle Heights
+police 33.92804 -118.22546 82 Willowbrook
+police 34.14711 -118.24891 90 Glendale
+police 33.95719 -118.20493 6 South Gate
+police 34.25326 -118.41065 318 Pacoima
+police 33.89401 -118.22430 87 Compton
+police 33.97889 -118.18892 277 Bell
+police 33.83400 -118.26294 179 Carson
+police 34.27309 -118.46775 81 Mission Hills
+police 33.78596 -118.32060 0 Lomita
+police 34.28322 -118.43898 49 San Fernando
+police 34.03351 -118.15824 180 East Los Angeles
+police 33.96768 -118.15021 294 Bell Gardens
+police 33.89716 -118.16027 89 Paramount
+police 34.11587 -118.15204 178 South Pasadena
+police 33.75746 -118.28895 126 San Pedro
+police 34.05975 -118.12600 360 Monterey Park
+police 34.02118 -118.11621 14 Montebello
+police 34.09215 -118.12625 61 Alhambra
+police 34.14907 -118.14436 89 Pasadena
+police 33.78382 -118.21338 180 Long Beach
+police 34.28648 -118.71950 180 Simi Valley
+police 33.80669 -118.17204 90 Signal Hill
+police 33.98194 -118.08834 117 Pico Rivera
+police 34.12114 -118.10613 257 San Marino
+police 33.76926 -118.19703 0 Long Beach
+police 34.18976 -118.13254 22 Altadena
+police 34.10337 -118.07592 360 Temple City
+police 33.91360 -118.06949 178 Norwalk
+police 34.24726 -118.83353 106 Thousand Oaks
+police 33.97539 -118.03430 0 Whittier
+police 33.86595 -118.06596 179 Cerritos
+police 34.13737 -118.04003 308 Arcadia
+police 33.84987 -118.03646 360 La Palma
+police 34.28339 -118.87460 270 Moorpark
+police 33.82437 -118.04004 179 Cypress
+police 33.86397 -117.99798 270 Buena Park
+police 34.02467 -117.95878 224 La Puente
+police 34.08503 -117.95928 132 Baldwin Park
+police 33.82903 -117.99322 269 Anaheim
+police 33.93263 -117.94606 270 La Habra
+police 34.07210 -117.93884 1 West Covina
+police 34.10464 -117.93407 270 Irwindale
+police 33.87089 -117.92863 269 Fullerton
+police 33.75709 -117.98547 90 Westminster
+police 34.13485 -117.90628 90 Azusa
+police 33.83078 -117.91858 75 Anaheim
+police 33.91751 -117.88895 289 Brea
+police 33.80989 -117.92393 270 Anaheim
+police 33.77614 -117.93533 179 Garden Grove
+police 34.40048 -118.91462 349 Fillmore
+police 34.13428 -117.86495 180 Glendora
+police 34.02841 -117.83396 151 Diamond Bar
+police 33.80608 -117.86109 180 Orange
+police 33.75095 -117.87988 90 Santa Ana
+police 33.74309 -117.82003 360 Tustin
+police 33.99816 -117.73254 270 Chino Hills
+police 33.86813 -117.74728 218 Anaheim
+police 34.09646 -117.72230 358 Claremont
+police 34.09309 -117.69850 83 Montclair
+police 34.11059 -117.67785 180 Upland
+
+fire 33.98412 -118.44855 0 Fire Station 110
+fire 33.97437 -118.42831 0 Fire Station 67
+fire 34.02306 -118.40537 0 Fire Station 43
+fire 33.98612 -118.38681 0 Fire Station 3
+fire 34.05077 -118.38419 0 Fire Station 58
+fire 34.06524 -118.38950 0 Fire Station 3
+fire 33.94061 -118.39709 0 Fire Station 51
+fire 33.98791 -118.36303 0 Fire Station 58
+fire 33.94520 -118.38139 0 Fire Station 95
+fire 34.08704 -118.38531 0 Fire Station 7
+fire 33.96464 -118.35695 0 Fire Station 171
+fire 34.01723 -118.34528 0 Fire Station 94
+fire 34.04084 -118.34924 0 Fire Station 68
+fire 33.92380 -118.38506 0 Fire Station 2
+fire 33.99317 -118.34243 0 Fire Station 38
+fire 34.13163 -118.44047 0 Fire Station 99
+fire 34.03844 -118.64983 0 Fire Station 70
+fire 34.06940 -118.34714 0 Fire Station 61
+fire 34.12708 -118.40637 0 Fire Station 108
+fire 33.93804 -118.35567 0 Fire Station 18
+fire 34.09095 -118.35651 0 Fire Station 8
+fire 34.02125 -118.32488 0 Fire Station 34
+fire 33.88790 -118.40951 0 Fire Station 1
+fire 34.09729 -118.35305 0 Fire Station 41
+fire 33.90201 -118.37292 0 Fire Station 160
+fire 34.16104 -118.50094 0 Fire Station 83
+fire 33.95571 -118.32669 0 Fire Station 173
+fire 33.91663 -118.35441 0 Fire Station 161
+fire 34.12621 -118.37445 0 Fire Station 97
+fire 34.14436 -118.40533 0 Fire Station 78
+fire 33.98930 -118.31166 0 Fire Station 66
+fire 34.06209 -118.31552 0 Fire Station 29
+fire 34.03359 -118.69186 0 Fire Station 88
+fire 33.89812 -118.35116 0 Fire Station 21
+fire 33.92195 -118.32679 0 Fire Station 162
+fire 34.17271 -118.54924 0 Fire Station 93
+fire 34.12678 -118.34560 0 Fire Station 76
+fire 34.08375 -118.30801 0 Fire Station 52
+fire 34.14842 -118.37057 0 Fire Station 86
+fire 34.13954 -118.35663 0 Fire Station 51
+fire 34.00403 -118.28687 0 Fire Station 46
+fire 34.04756 -118.28967 0 Fire Station 13
+fire 33.96857 -118.29137 0 Fire Station 57
+fire 34.02432 -118.28512 0 Fire Station 15
+fire 33.93835 -118.30062 0 Fire Station 14
+fire 33.86891 -118.36838 0 Fire Station 2
+fire 34.18504 -118.44705 0 Fire Station 39
+fire 33.90911 -118.31474 0 Fire Station 159
+fire 34.16780 -118.37873 0 Fire Station 60
+fire 33.98140 -118.27372 0 Fire Station 33
+fire 34.05531 -118.27408 0 Fire Station 11
+fire 34.15189 -118.65242 0 Fire Station 68
+fire 34.03735 -118.26381 0 Fire Station 10
+fire 34.10026 -118.28761 0 Fire Station 35
+fire 34.20536 -118.53621 0 Fire Station 73
+fire 33.83646 -118.38675 0 Fire Station 1
+fire 33.93794 -118.27423 0 Fire Station 64
+fire 33.86581 -118.33394 0 Fire Station 3
+fire 34.07713 -118.26525 0 Fire Station 20
+fire 33.88364 -118.30617 0 Fire Station 158
+fire 34.21583 -118.49431 0 Fire Station 114
+fire 34.18585 -118.62373 0 Fire Station 105
+fire 34.19935 -118.39675 0 Fire Station 89
+fire 34.21312 -118.44472 0 Fire Station 81
+fire 33.96630 -118.24753 0 Fire Station 16
+fire 34.17955 -118.33628 0 Fire Station 14
+fire 34.10753 -118.26405 0 Fire Station 56
+fire 33.89307 -118.27763 0 Fire Station 95
+fire 34.05012 -118.23611 0 Fire Station 4
+fire 34.15118 -118.69770 0 Fire Station 125
+fire 34.22886 -118.52878 0 Fire Station 103
+fire 34.00550 -118.23056 0 Fire Station 2
+fire 34.02519 -118.23011 0 Fire Station 17
+fire 33.94577 -118.24045 0 Fire Station 65
+fire 33.98343 -118.23051 0 Fire Station 164
+fire 33.81324 -118.37010 0 Fire Station 4
+fire 34.19573 -118.34101 0 Fire Station 13
+fire 33.83083 -118.32907 0 Fire Station 1
+fire 33.92472 -118.24023 0 Fire Station 41
+fire 34.11548 -118.24477 0 Fire Station 50
+fire 33.90386 -118.24532 0 Fire Station 3
+fire 34.24242 -118.45163 0 Fire Station 7
+fire 34.14400 -118.26186 0 Fire Station 21
+fire 34.21920 -118.62809 0 Fire Station 106
+fire 34.09701 -118.23091 0 Fire Station 44
+fire 34.04921 -118.21345 0 Fire Station 2
+fire 34.03104 -118.20782 0 Fire Station 25
+fire 33.97622 -118.20857 0 Fire Station 165
+fire 34.24975 -118.53637 0 Fire Station 70
+fire 33.99690 -118.20532 0 Fire Station 13
+fire 33.86730 -118.26189 0 Fire Station 116
+fire 34.20055 -118.31270 0 Fire Station 16
+fire 34.25467 -118.50212 0 Fire Station 87
+fire 33.93038 -118.21433 0 Fire Station 147
+fire 34.13424 -118.75365 0 Fire Station 65
+fire 34.23625 -118.36717 0 Fire Station 77
+fire 34.16315 -118.25538 0 Fire Station 26
+fire 33.89500 -118.22652 0 Fire Station 1
+fire 33.87585 -118.23978 0 Fire Station 4
+fire 33.79652 -118.33789 0 Fire Station 2
+fire 34.25741 -118.57367 0 Fire Station 107
+fire 34.12382 -118.21855 0 Fire Station 55
+fire 33.77221 -118.37621 0 Fire Station 106
+fire 33.82455 -118.27713 0 Fire Station 36
+fire 34.27229 -118.46670 0 Fire Station 75
+fire 33.89822 -118.20872 0 Fire Station 2
+fire 33.79181 -118.32022 0 Fire Station 6
+fire 34.14792 -118.76942 0 Fire Station 89
+fire 33.94852 -118.18383 0 Fire Station 54
+fire 34.06631 -118.18039 0 Fire Station 16
+fire 34.02313 -118.17367 0 Fire Station 3
+fire 34.13942 -118.21089 0 Fire Station 42
+fire 33.84659 -118.23547 0 Fire Station 10
+fire 34.17333 -118.22876 0 Fire Station 24
+fire 33.85973 -118.21643 0 Fire Station 105
+fire 34.28139 -118.56968 0 Fire Station 28
+fire 34.28961 -118.50137 0 Fire Station 18
+fire 33.75678 -118.35411 0 Fire Station 56
+fire 33.82449 -118.23841 0 Fire Station 127
+fire 34.26385 -118.33691 0 Fire Station 24
+fire 33.96904 -118.14940 0 Fire Station 39
+fire 34.14023 -118.17929 0 Fire Station 39
+fire 34.07575 -118.15101 0 Fire Station 74
+fire 34.20759 -118.23280 0 Fire Station 29
+fire 34.00088 -118.14041 0 Fire Station 50
+fire 34.25853 -118.30156 0 Fire Station 74
+fire 33.89659 -118.16807 0 Fire Station 31
+fire 33.85421 -118.19239 0 Fire Station 11
+fire 34.13894 -118.81943 0 Fire Station 144
+fire 33.74907 -118.32496 0 Fire Station 83
+fire 34.02385 -118.13496 0 Fire Station 57
+fire 33.87301 -118.17548 0 Fire Station 12
+fire 33.92928 -118.14755 0 Fire Station 1
+fire 34.30890 -118.44796 0 Fire Station 91
+fire 34.27150 -118.67676 0 Fire Station 43
+fire 34.29595 -118.37568 0 Fire Station 74
+fire 34.16672 -118.17628 0 Fire Station 38
+fire 34.07883 -118.12951 0 Fire Station 72
+fire 33.80213 -118.21448 0 Fire Station 13
+fire 34.14321 -118.15060 0 Fire Station 31
+fire 34.09732 -118.12995 0 Fire Station 71
+fire 33.76582 -118.25598 0 Fire Station 49
+fire 34.19748 -118.18655 0 Fire Station 82
+fire 33.98283 -118.10833 0 Fire Station 103
+fire 33.91670 -118.12353 0 Fire Station 2
+fire 34.03999 -118.88347 0 Fire Station 99
+fire 34.01910 -118.10508 0 Fire Station 55
+fire 34.16528 -118.15034 0 Fire Station 36
+fire 33.74062 -118.27853 0 Fire Station 112
+fire 33.89998 -118.12496 0 Fire Station 98
+fire 33.94352 -118.10882 0 Fire Station 4
+fire 33.72175 -118.31037 0 Fire Station 101
+fire 33.88190 -118.13014 0 Fire Station 23
+fire 33.72947 -118.29029 0 Fire Station 48
+fire 33.85363 -118.14421 0 Fire Station 45
+fire 34.19296 -118.15868 0 Fire Station 12
+fire 34.15483 -118.13271 0 Fire Station 33
+fire 34.29455 -118.70911 0 Fire Station 46
+fire 34.14133 -118.12231 0 Fire Station 34
+fire 34.08420 -118.09993 0 Fire Station 51
+fire 34.06028 -118.09034 0 Fire Station 4
+fire 34.14068 -118.87619 0 Fire Station 33
+fire 33.80615 -118.16412 0 Fire Station 60
+fire 34.00147 -118.07856 0 Fire Station 40
+fire 33.76888 -118.19753 0 Fire Station 1
+fire 33.94590 -118.08301 0 Fire Station 4
+fire 33.78485 -118.17333 0 Fire Station 10
+fire 34.28865 -118.76259 0 Fire Station 47
+fire 33.88772 -118.09217 0 Fire Station 115
+fire 34.15429 -118.10023 0 Fire Station 32
+fire 33.84634 -118.10692 0 Fire Station 94
+fire 33.91323 -118.07413 0 Fire Station 20
+fire 33.79830 -118.13630 0 Fire Station 17
+fire 34.12840 -118.07345 0 Fire Station 5
+fire 34.14991 -118.07925 0 Fire Station 37
+fire 33.92850 -118.05790 0 Fire Station 1
+fire 34.21843 -118.86810 0 Fire Station 34
+fire 33.77188 -118.15053 0 Fire Station 4
+fire 33.81826 -118.10799 0 Fire Station 18
+fire 34.10851 -118.05826 0 Fire Station 47
+fire 34.38757 -118.53374 0 Fire Station 73
+fire 34.38497 -118.41388 0 Fire Station 123
+fire 34.07514 -118.04166 0 Fire Station 166
+fire 33.97088 -118.03754 0 Fire Station 28
+fire 34.38760 -118.58194 0 Fire Station 124
+fire 34.13242 -118.05396 0 Fire Station 106
+fire 33.76954 -118.13202 0 Fire Station 14
+fire 33.81870 -118.08718 0 Fire Station 5
+fire 33.83696 -118.07220 0 Fire Station 34
+fire 33.75872 -118.13090 0 Fire Station 8
+fire 34.06456 -118.01828 0 Fire Station 168
+fire 34.07886 -118.02085 0 Fire Station 167
+fire 33.87348 -118.03942 0 Fire Station 35
+fire 34.13209 -118.03114 0 Fire Station 105
+fire 34.41503 -118.55335 0 Fire Station 126
+fire 34.41678 -118.45127 0 Fire Station 107
+fire 34.15745 -118.03482 0 Fire Station 107
+fire 33.80179 -118.06961 0 Fire Station 2
+fire 33.94641 -118.00123 0 Fire Station 59
+fire 33.90509 -118.01153 0 Fire Station 49
+fire 34.04619 -117.99345 0 Fire Station 87
+fire 33.77283 -118.07710 0 Fire Station 48
+fire 33.81058 -118.04623 0 Fire Station 17
+fire 34.43419 -118.53191 0 Fire Station 111
+fire 33.92966 -117.99367 0 Fire Station 15
+fire 34.12722 -118.00182 0 Fire Station 102
+fire 34.43913 -118.41755 0 Fire Station 132
+fire 33.87337 -117.99739 0 Fire Station 62
+fire 33.84613 -118.00438 0 Fire Station 61
+fire 34.01028 -117.95558 0 Fire Station 43
+fire 33.89610 -117.97236 0 Fire Station 6
+fire 34.09219 -117.96191 0 Fire Station 29
+fire 34.03640 -117.95118 0 Fire Station 26
+fire 33.82436 -117.99731 0 Fire Station 11
+fire 34.14073 -117.96673 0 Fire Station 44
+fire 33.71733 -118.07023 0 Fire Station 3
+fire 33.80740 -117.99521 0 Fire Station 46
+fire 34.00028 -117.93530 0 Fire Station 118
+fire 33.82472 -117.98149 0 Fire Station 4
+fire 33.86642 -117.95911 0 Fire Station 2
+fire 33.71179 -118.06137 0 Fire Station 7
+fire 34.08316 -117.93617 0 Fire Station 3
+fire 33.92701 -117.93281 0 Fire Station 192
+fire 33.72290 -118.02558 0 Fire Station 8
+fire 33.92718 -117.90706 0 Fire Station 1
+fire 34.09591 -117.90589 0 Fire Station 152
+fire 33.72683 -118.00039 0 Fire Station 2
+fire 34.13188 -117.91026 0 Fire Station 32
+fire 33.81476 -117.94114 0 Fire Station 6
+fire 34.06493 -117.89317 0 Fire Station 2
+fire 33.92097 -117.89758 0 Fire Station 2
+fire 34.08954 -117.88856 0 Fire Station 154
+fire 33.75714 -117.95595 0 Fire Station 80
+fire 33.86434 -117.89795 0 Fire Station 3
+fire 34.14487 -117.89255 0 Fire Station 97
+fire 33.83420 -117.90795 0 Fire Station 1
+fire 33.88902 -117.88694 0 Fire Station 5
+fire 34.02065 -117.86559 0 Fire Station 61
+fire 34.40056 -118.91950 0 Fire Station 91
+fire 33.80551 -117.91051 0 Fire Station 3
+fire 34.40311 -118.92678 0 Fire Station 27
+fire 33.92357 -117.86343 0 Fire Station 3
+fire 33.97641 -117.85554 0 Fire Station 119
+fire 34.04515 -117.85285 0 Fire Station 146
+fire 34.13770 -117.86778 0 Fire Station 151
+fire 34.09596 -117.85761 0 Fire Station 153
+fire 33.76680 -117.91778 0 Fire Station 83
+fire 33.74908 -117.92865 0 Fire Station 78
+fire 34.11379 -117.85104 0 Fire Station 85
+fire 33.89042 -117.85459 0 Fire Station 2
+fire 33.78451 -117.89018 0 Fire Station 6
+fire 33.71989 -117.92867 0 Fire Station 2
+fire 34.07473 -117.82937 0 Fire Station 141
+fire 34.00204 -117.81408 0 Fire Station 120
+fire 33.78999 -117.86691 0 Fire Station 5
+fire 34.12820 -117.82029 0 Fire Station 86
+fire 33.71581 -117.90388 0 Fire Station 77
+fire 33.89128 -117.81234 0 Fire Station 10
+fire 34.10556 -117.80256 0 Fire Station 64
+fire 33.74418 -117.86831 0 Fire Station 75
+fire 33.72788 -117.86980 0 Fire Station 74
+fire 34.06307 -117.78498 0 Fire Station 184
+fire 34.03366 -117.76999 0 Fire Station 188
+fire 34.08205 -117.76612 0 Fire Station 189
+fire 33.80992 -117.79906 0 Fire Station 23
+fire 33.82709 -117.79204 0 Fire Station 8
+fire 34.05442 -117.75402 0 Fire Station 181
+fire 33.89087 -117.76584 0 Fire Station 32
+fire 33.74727 -117.80760 0 Fire Station 21
+fire 34.03738 -117.73790 0 Fire Station 185
+fire 34.06555 -117.73649 0 Fire Station 183
+fire 34.00410 -117.73330 0 Fire Station 66
+fire 34.12112 -117.73823 0 Fire Station 102
+fire 33.86335 -117.74213 0 Fire Station 10
+fire 33.78978 -117.76265 0 Fire Station 7
+fire 34.03151 -117.70792 0 Fire Station 65
+fire 33.74983 -117.77072 0 Fire Station 43
+fire 33.87440 -117.71020 0 Fire Station 53
+fire 33.94980 -117.68247 0 Fire Station 62
+fire 34.01954 -117.67454 0 Fire Station 67
+fire 34.07637 -117.67030 0 Fire Station 4
+
+cab 33.98750 -118.47252 144 Venice Beach
+cab 33.97903 -118.45187 89 Marina del Rey
+cab 34.08855 -118.47489 264 Getty Center
+cab 34.06903 -118.40293 231 Rodeo Drive
+cab 33.94383 -118.40204 308 Los Angeles International Airport
+cab 34.09305 -118.60187 240 Topanga
+cab 34.07208 -118.35938 279 Farmers Market
+cab 34.00604 -118.33100 1 Leimert Park
+cab 33.88490 -118.41044 337 Manhattan Beach Pier
+cab 34.10161 -118.33952 0 Hollywood Boulevard
+cab 33.92376 -118.33449 0 Hawthorne Airport
+cab 34.10947 -118.33637 291 Hollywood Bowl
+cab 34.06167 -118.30204 179 Koreatown
+cab 34.01546 -118.28662 11 Exposition Park
+cab 34.16855 -118.37676 63 North Hollywood
+cab 33.83907 -118.38985 16 Redondo Beach Pier
+cab 34.11913 -118.30035 178 Griffith Observatory
+cab 34.20979 -118.49245 270 Van Nuys Airport
+cab 34.07290 -118.25975 279 Echo Park Lake
+cab 34.05584 -118.24527 308 Grand Park
+cab 34.19349 -118.35497 13 Burbank Airport
+cab 34.07033 -118.24259 29 Dodger Stadium
+cab 34.05579 -118.23750 100 Union Station
+cab 33.93867 -118.24122 1 Watts Towers
+cab 33.83498 -118.31798 319 Torrance
+cab 34.14601 -118.25515 270 Glendale
+cab 34.02400 -118.17198 284 Whittier Boulevard
+cab 34.14585 -118.15001 0 Old Pasadena
+cab 33.73880 -118.27915 0 San Pedro waterfront
+cab 33.81727 -118.14429 205 Long Beach Airport
+cab 33.76317 -118.19353 210 Long Beach waterfront
+cab 34.07304 -118.03283 251 El Monte
+cab 33.83585 -117.91194 346 Anaheim
+cab 34.05596 -117.75000 179 Pomona

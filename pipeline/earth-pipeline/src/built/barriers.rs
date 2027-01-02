@@ -6,7 +6,7 @@
 //! the wires between them, so poles that stand in a row are wired up.
 
 use super::{
-    Cell, City, FINEST_LEVEL, LaidPoint, Metric, Position, Row, Shape, Way, cells,
+    Cell, City, FINEST_LEVEL, LaidPoint, Metric, Plan, Position, Row, Shape, Way, cells,
     cut_at_tile_edges, inside, point, shape, simplify, tag, text,
 };
 use ow_built::{Barrier, BarrierKind, BuiltTile, Pole, PoleKind, RoadKind, RoadPoint};
@@ -393,6 +393,25 @@ impl City<'_> {
         for laid in level_runs(&self.metric, laid) {
             self.lines.barriers.push((kind, high_m, laid));
         }
+    }
+
+    /// The ends of each stretch of the barriers that run through a part of the plan, in metres:
+    /// its west and east edge, then its south and north one.
+    pub(super) fn barriers_in(
+        &self,
+        ((west, east), (south, north)): (Plan, Plan),
+    ) -> Vec<(Plan, Plan)> {
+        let low = self.metric.position((west, south));
+        let high = self.metric.position((east, north));
+        let is_in = |laid: &LaidPoint| {
+            (low.0..=high.0).contains(&laid.at.0) && (low.1..=high.1).contains(&laid.at.1)
+        };
+        let lines = self.lines.barriers.iter().map(|(.., line)| line);
+        let stretches = lines.flat_map(|line| line.iter().zip(line.iter().skip(1)));
+        stretches
+            .filter(|(a, b)| is_in(a) || is_in(b))
+            .map(|(a, b)| (self.metric.metres(a.at), self.metric.metres(b.at)))
+            .collect()
     }
 
     /// How high a barrier's foot is, in metres. One along the edge of a pier

@@ -10,12 +10,15 @@ mod barriers;
 mod camber;
 mod campus_things;
 mod car_parks;
+mod clearance;
 mod court_things;
 mod courts;
 pub mod creeks;
 mod crossroads;
 mod dips;
+mod easing;
 mod flags;
+mod forks;
 mod freeway_things;
 mod gardens;
 pub mod grading;
@@ -24,6 +27,7 @@ mod grounds;
 mod halls;
 pub mod harbours;
 mod helipads;
+mod hill_things;
 mod malls;
 mod measured;
 mod medians;
@@ -31,6 +35,7 @@ mod named;
 mod onto_piers;
 mod open_roofs;
 mod picnics;
+mod place_signs;
 mod places;
 mod platforms;
 mod purposes;
@@ -44,6 +49,7 @@ mod trains;
 mod trams;
 mod trunks;
 pub mod tunnels;
+mod under_decks;
 pub mod waters;
 mod yard_things;
 pub mod yards;
@@ -559,6 +565,55 @@ fn flagged_shares(row: &Row, flag: &str) -> Vec<(f64, f64)> {
     apart(shares)
 }
 
+/// How many bridges up the parts of a segment are, as the source says, each as fractions of
+/// its length. What it says nothing of is on the ground, or is the first bridge over it.
+fn level_shares(row: &Row) -> Vec<(f64, f64, i8)> {
+    let Some(Value::List(rules)) = column(row, "level_rules") else {
+        return Vec::new();
+    };
+    rules
+        .iter()
+        .filter_map(|rule| {
+            let level = rule.get("value")?.as_f64()?.clamp(-9.0, 9.0) as i8;
+            let (from, to) = match rule.get("between") {
+                Some(Value::List(ends)) => match ends.as_slice() {
+                    [from, to] => (from.as_f64().unwrap_or(0.0), to.as_f64().unwrap_or(1.0)),
+                    _ => (0.0, 1.0),
+                },
+                _ => (0.0, 1.0),
+            };
+            Some((from, to, level))
+        })
+        .collect()
+}
+
+/// A bridge cut where the map has it go from one level to another: from where to where in
+/// metres along a segment of a length, and how many bridges up.
+fn levelled(
+    (from_m, to_m): (f64, f64),
+    levels: &[(f64, f64, i8)],
+    long_m: f64,
+) -> Vec<(f64, f64, i8)> {
+    let mut cuts: Vec<f64> = levels
+        .iter()
+        .flat_map(|(from, to, _)| [from * long_m, to * long_m])
+        .filter(|cut_m| (from_m + SAME_POINT_M..to_m - SAME_POINT_M).contains(cut_m))
+        .chain([from_m, to_m])
+        .collect();
+    cuts.sort_by(f64::total_cmp);
+    cuts.windows(2)
+        .filter_map(|pair| {
+            let &[a, b] = pair else { return None };
+            let middle = (a + b) / 2.0 / long_m.max(SAME_POINT_M);
+            let level = levels
+                .iter()
+                .find(|(from, to, _)| (*from..=*to).contains(&middle))
+                .map_or(1, |(_, _, level)| (*level).max(1));
+            Some((a, b, level))
+        })
+        .collect()
+}
+
 /// Stretches in their order, with those that touch or overlap made one.
 fn apart(mut shares: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
     shares.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -768,6 +823,8 @@ struct Span {
     /// How high the deck is at each, in metres.
     from_m: f32,
     to_m: f32,
+    /// How many bridges up it is, as the map says: 1 over the ground, 2 over one of those.
+    level: i8,
 }
 
 impl Way {
@@ -784,6 +841,7 @@ impl Way {
                 last: last.saturating_sub(span.first),
                 from_m: span.to_m,
                 to_m: span.from_m,
+                level: span.level,
             })
             .collect();
     }
@@ -1772,7 +1830,15 @@ impl<'a> City<'a> {
             let street = primary_name(row).map(std::sync::Arc::<str>::from);
             let is_mall = subtype == "road" && class == "pedestrian";
             let shares = bridge_shares(row);
+            let levels = level_shares(row);
             let tunnels = flagged_shares(row, "is_tunnel");
+            let lines: Vec<Vec<Position>> = match kind {
+                RoadKind::Rail => lines
+                    .into_iter()
+                    .flat_map(|line| self.above_ground(line, primary_name(row).as_deref()))
+                    .collect(),
+                _ => lines,
+            };
             for mut line in lines {
                 if line.len() < 2 || !line.iter().any(|p| self.within(*p)) {
                     continue;
@@ -1820,15 +1886,18 @@ impl<'a> City<'a> {
                 for (from, to) in shares.iter().filter(|_| !on_pier) {
                     let (from_m, to_m) =
                         self.out_of_the_cut(&line, width_m, (from * length, to * length));
-                    let first = self.point_at(&mut line, from_m);
-                    let last = self.point_at(&mut line, to_m);
-                    if first < last {
-                        bridges.push(Span {
-                            first,
-                            last,
-                            from_m: 0.0,
-                            to_m: 0.0,
-                        });
+                    for (from_m, to_m, level) in levelled((from_m, to_m), &levels, length) {
+                        let first = self.point_at(&mut line, from_m);
+                        let last = self.point_at(&mut line, to_m);
+                        if first < last {
+                            bridges.push(Span {
+                                first,
+                                last,
+                                from_m: 0.0,
+                                to_m: 0.0,
+                                level,
+                            });
+                        }
                     }
                 }
                 if backwards {
@@ -1886,6 +1955,12 @@ impl<'a> City<'a> {
         self.raise_bridges();
         self.lay_boardwalks();
         self.lift_railways();
+        self.clear_bridges();
+        self.level_forks();
+        self.ease_decks();
+        self.level_forks();
+        self.clear_footways();
+        self.keep_under_decks();
         let mut names: Vec<_> = named.into_iter().collect();
         names.sort_by(|a, b| (&a.0.0, a.0.1).cmp(&(&b.0.0, b.0.1)));
         for ((name, _), (_, middle, rank)) in names {
@@ -2386,6 +2461,7 @@ impl<'a> City<'a> {
                 last: self.point_at(line, piece.to.0),
                 from_m: piece.from.1 as f32,
                 to_m: piece.to.1 as f32,
+                level: 1,
             })
             .filter(|span| span.first < span.last)
             .collect()
@@ -4271,6 +4347,7 @@ mod tests {
                 last: first + 1,
                 from_m,
                 to_m,
+                level: 1,
             };
             Way {
                 round: None,
