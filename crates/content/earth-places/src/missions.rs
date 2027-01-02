@@ -3,8 +3,9 @@
 
 use ow_scenario::Scenario;
 
-/// The name of each mission that ships, with its text.
-pub const MISSIONS: [(&str, &str); 10] = [
+/// The name of each mission that ships, with its text. Those that follow from each other come in
+/// the order they are played in.
+pub const MISSIONS: [(&str, &str); 16] = [
     (
         "ring-in-the-sand",
         include_str!("../../../../missions/ring-in-the-sand.scenario"),
@@ -45,6 +46,31 @@ pub const MISSIONS: [(&str, &str); 10] = [
         "one-notebook",
         include_str!("../../../../missions/one-notebook.scenario"),
     ),
+    // The story of the Petrel, which begins with the first of these.
+    (
+        "the-petrel",
+        include_str!("../../../../missions/the-petrel.scenario"),
+    ),
+    (
+        "who-cut-the-rope",
+        include_str!("../../../../missions/who-cut-the-rope.scenario"),
+    ),
+    (
+        "low-in-the-water",
+        include_str!("../../../../missions/low-in-the-water.scenario"),
+    ),
+    (
+        "a-ride-for-dex",
+        include_str!("../../../../missions/a-ride-for-dex.scenario"),
+    ),
+    (
+        "an-empty-chair",
+        include_str!("../../../../missions/an-empty-chair.scenario"),
+    ),
+    (
+        "high-water",
+        include_str!("../../../../missions/high-water.scenario"),
+    ),
 ];
 
 /// The missions that ship, in the order the phone lists them.
@@ -58,6 +84,7 @@ mod tests {
     use super::*;
     use crate::places::STARTS;
     use ow_geo::{Geodetic, great_circle_distance_m};
+    use ow_scenario::story_problems;
 
     /// How far from where players start nobody calls out to them, in metres.
     const LEFT_ALONE_M: f64 = 60.0;
@@ -75,9 +102,24 @@ mod tests {
         assert_eq!(shipped_missions().len(), MISSIONS.len());
     }
 
+    /// Every mission but those that somebody rings up about.
+    fn offered_on_the_street() -> impl Iterator<Item = Scenario> {
+        let all = shipped_missions().into_iter();
+        all.filter(|mission| !mission.is_offered_by_phone())
+    }
+
+    #[test]
+    fn missions_that_follow_from_others_can_be_come_to_with_all_there_is_in_them() {
+        let missions = shipped_missions();
+        let later = missions.iter().filter(|it| !it.plot.after.is_empty());
+        assert!(later.count() >= 5);
+        let problems = story_problems(&missions);
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
     #[test]
     fn nobody_calls_out_to_a_player_who_has_just_started() {
-        for mission in shipped_missions() {
+        for mission in offered_on_the_street() {
             let giver = &mission.plot.cast[mission.offered_by().unwrap()];
             let giver = Geodetic::from_degrees(giver.latitude_deg, giver.longitude_deg, 0.0);
             for start in STARTS {
@@ -92,7 +134,7 @@ mod tests {
     fn new_players_are_told_of_every_mission_and_step_in_away_from_them() {
         let newcomers = crate::places::newcomers();
         let (start, _) = newcomers.start.unwrap();
-        for mission in shipped_missions() {
+        for mission in offered_on_the_street() {
             let giver = &mission.plot.cast[mission.offered_by().unwrap()];
             let giver = Geodetic::from_degrees(giver.latitude_deg, giver.longitude_deg, 0.0);
             let is_told = |outing: &ow_runtime::earth::Outing| {

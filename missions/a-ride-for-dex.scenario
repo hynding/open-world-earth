@@ -1,0 +1,56 @@
+scenario a-ride-for-dex
+title A ride for Dex
+start 34.04412 -118.52462 135
+story petrel
+after who-cut-the-rope/stood who-cut-the-rope/lent
+place car 34.04395 -118.52443 136
+cast dex 34.043946 -118.524495 135 later | Dex Quade
+cast ivo 34.04094 -118.52103 45 later | Ivo Strand
+step call dex | Answer your phone.
+say It is Dex. You did not have to be decent to me.
+say Marisol knows now. She has not thrown anything since.
+need done who-cut-the-rope/stood
+say I still have one of your notes. For luck.
+need done who-cut-the-rope/lent
+say Ivo has a paper that I signed. He waits at the canyon.
+say Would you drive me there, up in the Palisades, and stay?
+answer I will drive you.
+do come dex
+do come ivo
+answer Find somebody else.
+then leave
+stage car
+step near dex 5 1 | Meet Dex by the car, on the street south of the village.
+do follow dex
+step enter | Get in the car. Dex comes along.
+step arrive dex 34.04102 -118.52094 16 | Drive Dex down the street to the edge of the canyon.
+step exit | Stop, and get out.
+stage paper
+step talk ivo | Talk to Ivo.
+say Dex. And you brought a driver. How very formal.
+say The boat for the paper. That is what we said.
+answer The paper, or I talk about the Halcyon.
+need done low-in-the-water/found
+then freed
+answer A hundred dollars, and the paper is ours.
+need money 10000
+do pay -10000
+then bought
+answer Take it, Dex, and run!
+do menace ivo dex
+then run
+answer Give him the boat, Dex.
+do wrong dex
+then signed
+stage run
+step escort dex 34.04112 -118.52104 4 | Keep Ivo off Dex until he is back at the car.
+then away
+way torn disheartened dex
+end freed | Ivo puts the paper into Dex's pocket, and pats it. He does not look at you.
+do thank dex
+end bought | Ivo counts it twice. Dex eats the paper, all of it, on the way home.
+do thank dex
+end away | Dex throws the paper out over the canyon. It takes a long time to come down.
+do thank dex
+end torn | Half of the paper is in Dex's hand. Ivo has the half with the name on it.
+end signed | Dex signs. He does not say a word on the way home, and then he is not there.

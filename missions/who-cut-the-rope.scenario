@@ -1,0 +1,63 @@
+scenario who-cut-the-rope
+title Who cut the rope?
+start 34.01405 -118.49838 315
+story petrel
+after the-petrel
+cast marisol 34.01395 -118.49828 315 later | Marisol Quade
+cast dex 34.01440 -118.49875 315 later | Dex Quade
+cast ivo 34.01568 -118.50014 135 later | Ivo Strand
+step call marisol | Answer your phone.
+say It is Marisol, with the boat.
+say I keep looking at that rope. One clean cut.
+need done the-petrel/cut
+say That rope was not worn. I found the other end of it.
+need done the-petrel/hushed
+say I will pay you again, if that is what it takes.
+need done the-petrel/paid
+say Dex could not look at me today. Now he is off to the park.
+say Would you see who he meets? Do not let him see you.
+answer I will.
+do come dex
+do come ivo
+answer That is between the two of you.
+then leave
+stage park
+step reach 34.01405 -118.49838 18 | Go to Dex in the park on the bluff. Keep behind him.
+do send dex 34.01500 -118.49938
+do send dex 34.01560 -118.50005
+stage tail
+step arrive dex 34.01560 -118.50005 6 | Follow Dex. He looks round now and then: stay far back.
+way caught seen dex 2
+way lost far dex 120
+stage picture
+step photo ivo | Take a picture of the man he meets. The phone draws him near.
+way caught seen dex 2
+stage report
+step call marisol | Answer your phone.
+say Well? Who is it?
+answer A man in a grey coat. I am sending you his picture.
+do wrong dex
+then shown
+answer Give me a minute. I want to ask Dex first.
+stage caught
+step talk dex | Talk to Dex.
+say She sent you. Of course she did.
+say That is Ivo Strand. He buys old boats, and they all sink.
+say I owe him money, and he wants the Petrel for it.
+say I cut her loose so that he would not find her there.
+answer Tell Marisol. I will stand next to you.
+do thank dex
+then stood
+answer Here are fifty dollars. Give him that for now.
+need money 5000
+do pay -5000
+do thank dex
+then lent
+answer She will hear it from me.
+do wrong dex
+then told
+fail lost | Dex is gone among the trees.
+end shown | Marisol looks at the picture, and then she does not answer for a long time.
+end told | Marisol thanks you in a very small voice, and rings off.
+end stood | Dex tells her himself. She throws a sponge at him, and then she makes coffee.
+end lent | Dex folds the notes very small. Nobody has lent him anything for a year.

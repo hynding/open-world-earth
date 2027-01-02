@@ -416,7 +416,12 @@ mod tests {
             guide[from..].split("```").next().unwrap()
         };
         let head = "mod a\ntitle A\nversion 1\nfor 1\nplace stand stall 34 -118 0\n";
-        let other = format!("{head}{}{}", part("event market"), part("panel prices"));
+        let other = format!(
+            "{head}may players\n{}{}{}",
+            part("event market"),
+            part("panel prices"),
+            part("mission lost-kite")
+        );
         for text in [part("mod night-plaza"), &other] {
             let read = |path: &Path| match path.to_str() {
                 Some("a.mod") => Ok(text.as_bytes().to_vec()),

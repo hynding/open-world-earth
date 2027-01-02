@@ -995,13 +995,16 @@ mod tests {
         use ow_scenario::{Happening, Scenario};
         let guide = include_str!("../../../../docs/missions.md");
         let texts: Vec<&str> = guide.split("```text\n").skip(1).collect();
-        assert_eq!(texts.len(), 2);
+        assert_eq!(texts.len(), 3);
+        let mut story = Vec::new();
         for text in texts {
             let text = text.split("```").next().unwrap();
             let scenario = Scenario::from_player(text).unwrap();
             let again = Scenario::from_player(&scenario.to_text()).unwrap();
             assert_eq!(again, scenario);
+            story.push(scenario);
         }
+        assert_eq!(ow_scenario::story_problems(&story), [""; 0]);
         for kind in Happening::ALL {
             assert!(guide.contains(&format!("`{}`", kind.word())), "{kind:?}");
         }
