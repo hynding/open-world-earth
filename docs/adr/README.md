@@ -162,4 +162,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1470](1470-gardens-have-fruit-trees-of-seven-kinds.md) | Gardens have fruit trees of seven kinds |
 | [1520](1520-the-server-runs-experiments-on-several-cores.md) | The server runs experiments, each run on a core of its own |
 | [1540](1540-schools-hospitals-cemeteries-and-the-airport-are-furnished.md) | Schools, hospitals, cemeteries and the airport are furnished |
+| [1560](1560-trees-leave-walls-and-ways-free.md) | Trees leave walls and ways free |
 | [1600](1600-soil-and-rock-are-those-of-the-park-service-map.md) | Soil and rock are those of the National Park Service's geologic map |
