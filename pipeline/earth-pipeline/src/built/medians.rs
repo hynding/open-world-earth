@@ -5,9 +5,7 @@
 //! kerb to kerb, with a row of trees along it, as on San Vicente Boulevard. Where a track runs
 //! there is none: it lies in its bed, as on Colorado Avenue.
 
-use super::{
-    CellSet, City, KEEP_CLEAR_CELL_M, METRES_PER_DEGREE, Position, Way, chance, inside, point,
-};
+use super::{CellSet, City, KEEP_CLEAR_CELL_M, METRES_PER_DEGREE, Position, Way, chance, point};
 use crate::region::Planted;
 use ow_built::{BuiltTile, PavedArea, PavedKind, RoadKind, RoadPoint, Tree};
 use ow_geo::TileId;
@@ -106,8 +104,7 @@ impl City<'_> {
             let east_m = (place.0 - corner.0) * self.metric.east_m_per_degree;
             let north_m = (place.1 - corner.1) * METRES_PER_DEGREE;
             let cell = |metres: f64| (metres / KEEP_CLEAR_CELL_M).floor() as i64;
-            !built_on.contains(cell(east_m), cell(north_m))
-                && !self.car_park_outlines().any(|lot| inside(lot, place))
+            !built_on.contains(cell(east_m), cell(north_m)) && !self.is_on_a_ground(place)
         };
         let mut roads: HashMap<(i64, i64), Vec<Stretch>> = HashMap::new();
         for (number, way) in self.ways.iter().enumerate() {
@@ -388,6 +385,7 @@ mod tests {
                 trains: ow_built::Trains::None,
                 one_way,
                 bridges: Vec::new(),
+                steps: false,
             });
         };
         if let Some(north_m) = track_m {

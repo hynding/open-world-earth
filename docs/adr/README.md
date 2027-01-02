@@ -34,8 +34,8 @@ and the runtime are in open-world's `docs/adr/`.
 | [0027](0027-shining-things-mirror-the-sky.md) | Paint, glass and wet streets mirror a small picture of the sky, which is also the light from all around |
 | [0028](0028-bright-things-have-a-glare.md) | Light brighter than white is kept and a small share of it is scattered, so that lamps and flames have a glare; the picture is developed with the ACES film curve |
 | [0029](0029-streets-are-lined-with-trees.md) | Streets are lined with palms and shade trees that the pipeline makes up |
-| [0030](0030-encrypted-sessions-over-webtransport-and-tls.md) | Sessions can be encrypted: WebTransport for browsers and desktops, TLS under WebSocket for the rest, and an address that holds the certificate it should have |
 | [0030](0030-houses-have-yards.md) | The ground picture shows lawns, dry gardens and paving round buildings instead of blurred roofs |
+| [0030](0030-encrypted-sessions-over-webtransport-and-tls.md) | Sessions can be encrypted: WebTransport for browsers and desktops, TLS under WebSocket for the rest, and an address that holds the certificate it should have |
 | [0031](0031-speech-is-packed-with-opus-in-rust.md) | Speech between players is packed with Opus in Rust on every client; microphones on desktop and in the browser |
 | [0032](0032-echo-is-taken-out-with-sonora.md) | The echo of a desktop's loudspeakers is taken out of what the microphone hears, with a port to Rust of what browsers use |
 | [0033](0033-streets-for-people-on-foot-go-from-wall-to-wall.md) | Streets for people on foot, such as the Third Street Promenade, are paved from wall to wall, with trees and benches |
@@ -45,8 +45,8 @@ and the runtime are in open-world's `docs/adr/`.
 | [0037](0037-lots-and-picnic-tables.md) | Bare ground near a building is painted as its lot, and parks have picnic tables |
 | [0038](0038-fences-between-gardens.md) | Most neighbouring houses have a made-up fence, hedge or wall between their back gardens |
 | [0039](0039-smoothing-where-the-processor-draws.md) | Where the processor draws, edges are smoothed in the finished picture and not with four samples a pixel |
-| [0040](0040-joints-in-both-physics-engines.md) | Joints in Rapier and Avian for bodies that fall limb by limb; what each engine needs to keep to the limits |
 | [0040](0040-steep-end-of-the-sea-floor.md) | The modelled sea floor falls away steeply where the detailed heights end, so that no shoal shows out at sea |
+| [0040](0040-joints-in-both-physics-engines.md) | Joints in Rapier and Avian for bodies that fall limb by limb; what each engine needs to keep to the limits |
 | [0041](0041-the-sea-mirrors-the-sky.md) | The sea mirrors the sky alone, and its waves come in groups with short crests |
 | [0042](0042-a-picture-waits-for-its-tiles.md) | A run that ends in a picture waits for its tiles, so that it is the same on every machine |
 | [0043](0043-the-world-has-the-colours-of-its-land.md) | The world has the colours of its land, from Natural Earth |
@@ -163,6 +163,10 @@ and the runtime are in open-world's `docs/adr/`.
 | [1520](1520-the-server-runs-experiments-on-several-cores.md) | The server runs experiments, each run on a core of its own |
 | [1540](1540-schools-hospitals-cemeteries-and-the-airport-are-furnished.md) | Schools, hospitals, cemeteries and the airport are furnished |
 | [1560](1560-trees-leave-walls-and-ways-free.md) | Trees leave walls and ways free |
+| [1570](1570-a-large-survey-is-kept-on-disk-and-used-part-by-part.md) | A large survey is kept on disk and used part by part; greater Los Angeles is as a laser measured it |
 | [1600](1600-soil-and-rock-are-those-of-the-park-service-map.md) | Soil and rock are those of the National Park Service's geologic map |
+| [1650](1650-courtyards-get-a-way-in.md) | Courtyards come from the map and most get a way in |
+| [1660](1660-the-practice-field-is-at-the-airport.md) | The practice field is at the airport |
+| [1670](1670-eelgrass-beds-are-named-by-hand.md) | The beds of eelgrass are named by hand |
 | [1690](1690-the-device-is-asked-once-what-it-can-do.md) | The graphics device is asked once what it can do |
 | [1691](1691-a-sound-is-read-where-it-lies.md) | A run of a sound is read where it lies |

@@ -1,0 +1,28 @@
+scenario what-if-car-fire
+title What if: a car catches fire in the street
+script
+// An engine begins to smoke, a few seconds in. Its driver pulls over and gets out, the fire
+// brigade closes the street off and puts it out.
+
+fn start() {
+    say("An ordinary street, and a driver who should have had that noise looked at.");
+}
+
+fn tick(seconds) {
+    if seconds >= 4 && seconds < 5 {
+        if burn_car() {
+            log("the car fire is asked for");
+        }
+    }
+}
+
+fn car_burning() {
+    seconds() > 20.0
+}
+
+fn finished() {
+    say("The fire brigade knows. Stay behind the tape.");
+}
+end script
+step script car_burning | Look out for smoke.
+step travel 20 | Get well away from the car.

@@ -436,6 +436,11 @@ play play-trail "riding" --play trail --rule traffic.density=0 --rule time.fixed
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
+# From the menu to the place to practise in, where the player has nothing of their own and drives
+# off in the car that stands there.
+play play-practice "driving" --play airport --weather clear --frame-seconds 0.1 --frames 330 \
+    --script '120:escape 125:6 130:2 200:+w 235:-w 236:+a 250:-a 253:e 260:+w'
+said play-practice 'play: a player begins "The practice field"' 'play: money is now \$0.00'
 # Somebody new chooses to step in and be shown how to play: they look around, drive the car
 # by the beach, get out, open the menu and the map, take a picture, walk, run and jump.
 rm -rf "$out/first-steps"
@@ -639,10 +644,11 @@ play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00
     --weather clear --frame-seconds 0.1 --frames 100
 said play-skunk 'play: a skunk is about [0-9]* m from a player' \
     'play: a skunk sprayed a player'
-# Pelicans fly in a line over the bay and fall on fish beside the pier.
-play play-pelicans "swimming" --play 34.00875,-118.49925,105 --time 2024-07-15T20:00Z \
+# Pelicans fly in a line over the bay and fall on fish beside the pier. In the picture four of them
+# are over the player.
+play play-pelicans "swimming" --play 34.00875,-118.49925,137 --time 2024-07-15T20:00Z \
     --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
-    --weather clear --frame-seconds 0.1 --frames 180
+    --weather clear --frame-seconds 0.1 --frames 98
 said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
@@ -1604,7 +1610,7 @@ step "events: a police car stops a player who drives off in a car"
 # The rules make taking the car enough for an officer to come. The player
 # drives on, pulls up, and looks back at the car behind them.
 play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
-    --frame-seconds 0.1 --frames 650 --rule law.take_car_heat=3 \
+    --frame-seconds 0.1 --frames 780 --rule law.take_car_heat=3 \
     --rule time.fixed_hour=15 \
     --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w 192:-w 192:+space 428:+left 443:-left'
 said play-police 'play: a police car set out [0-9]* m from a player' \
@@ -1797,6 +1803,16 @@ play play-cleaners "on foot" --play 34.015620,-118.497050,146 --weather clear \
     --script '60:p 62:+e 102:-e 102:+w 128:-w'
 said play-cleaners 'play: window cleaners are at work at '
 
+step "hills: up a flight of steps, through a passage into a courtyard, a house on stilts"
+# Forty metres of steps between two streets, climbed on foot. Then the way into the court of a block of
+# flats, which the building goes on over. Then a house that stands on posts.
+play play-steps "on foot" --play 34.009411,-118.494181,46 --weather clear --frame-seconds 0.1 \
+    --frames 260 --rule time.fixed_hour=12 --rule traffic.density=0 --script '100:+w'
+play play-courtyard "on foot" --play 34.005867,-118.489694,76 --weather clear --frame-seconds 0.1 \
+    --frames 160 --rule time.fixed_hour=12 --rule traffic.density=0 --script '100:+w 130:-w'
+play play-stilts "on foot" --play 34.044922,-118.543799,103 --weather clear --frame-seconds 0.1 \
+    --frames 120 --rule time.fixed_hour=12 --rule traffic.density=0
+
 step "events: a gym people walk into"
 # The door is open, somebody works at the desk, and an hour on the machines costs twelve dollars.
 play play-gym "on foot" --play 34.017887,-118.490265,-45 --weather clear --frame-seconds 0.1 \
@@ -1881,10 +1897,34 @@ said play-bars 'play: a player took hold of the bars'
 
 step "events: down a manhole and along the storm drain"
 # The player lifts the cover they stand by, climbs down and walks on toward the next.
-play play-drain "in a storm drain" --play 34.0156479,-118.4942988,-43 --weather clear \
+play play-drain "in a storm drain" --play 34.0067275,-118.4911278,138 --weather clear \
     --frame-seconds 0.1 --frames 190 --rule time.fixed_hour=12 \
     --rule traffic.parked_share=0 --script '100:e 150:+w'
 said play-drain 'play: a player climbed down into a storm drain at '
+
+step "events: down into a sewer"
+# The covers of the larger streets lead into the sewer, those of the small ones into a drain.
+play play-sewer "in a sewer" --play 34.019434,-118.488281,45 --weather clear \
+    --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=14 --script '30:e 75:+w'
+said play-sewer 'play: a player climbed down into a sewer at '
+
+step "events: yoga in Tongva Park"
+# One who leads and those who follow, on their mats, two hours after sunrise.
+play play-yoga "on foot" --play 34.01110,-118.49351,0 --weather clear \
+    --frame-seconds 0.1 --frames 70 --rule time.fixed_hour=8 --rule exercise.meets_share=1
+said play-yoga 'play: [0-9]* people do yoga on the grass at '
+
+step "events: diving over the eelgrass"
+# The bed lies some 11 m down on the sand off Las Tunas, beside the kelp.
+play play-eelgrass "diving" --play 34.0349,-118.5990,90 --weather clear \
+    --frame-seconds 0.1 --frames 130 --rule time.fixed_hour=12 --script '5:+c'
+
+step "events: a bridge gives way with a player on it"
+# The player walks out on the bridge of 4th Street and goes down with the part that falls.
+play play-bridge "on foot" --play 34.01228,-118.49035,300 --weather clear \
+    --frame-seconds 0.1 --frames 230 --rule time.fixed_hour=14 --script '5:+w 45:-w' \
+    --scenario-file scenarios/what-if-bridge-falls.scenario
+said play-bridge 'play: a part of a bridge gives way at ' 'play: a part of a bridge [0-9]* m long fell '
 
 step "events: a tent on the beach"
 # The player takes the tent out of the bag and puts it up.
@@ -2100,6 +2140,13 @@ play play-gas "on foot" --play 34.015460,-118.496450,224 --frame-seconds 0.1 \
     --frames 200 --weather clear --rule time.fixed_hour=11 \
     --scenario-file scenarios/what-if-gas-leak.scenario
 said play-gas 'play: a gas main leaks at' 'play: the gas out of a main has caught fire'
+
+step "events: what if a car caught fire"
+play play-car-fire "on foot" --play 34.015460,-118.496450,224 --frame-seconds 0.1 \
+    --frames 950 --weather clear --rule time.fixed_hour=11 \
+    --scenario-file scenarios/what-if-car-fire.scenario
+said play-car-fire 'play: a car begins to smoke at' 'play: a crew closes off' \
+    'play: a fire crew put out a car'
 
 step "events: what if gas had gathered under the road before it was lit"
 # The frame is taken a moment after it goes off, with the cloud over it.

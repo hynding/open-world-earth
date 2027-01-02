@@ -1,0 +1,28 @@
+scenario try-it-out
+title The practice field
+start 34.018800 -118.447220 225
+practice 3000
+lend bat
+lend slingshot
+lend rubber-balls 30
+lend line-launcher
+lend grappling-line
+lend parachute 9
+lend jetpack
+lend binoculars
+lend skateboard
+lend wrench
+lend torch
+place car 34.018711 -118.447251 225
+place motorcycle 34.018692 -118.447212 225
+place dirt-bike 34.018673 -118.447189 225
+place aeroplane 34.018647 -118.447435 225
+place helicopter 34.018845 -118.447396 225
+step tasks | Try what you like: nothing here counts. Leave by the menu, under Things to do.
+task ride car 300 | Drive the car for 300 metres.
+task ride motorcycle 300 | Ride the motorcycle for 300 metres.
+task ride helicopter 500 | Fly the helicopter for 500 metres.
+task ride aeroplane 1500 | Fly the aeroplane for 1500 metres, off the end of the runway.
+task try bat | Take the bat from your bag in hand, and swing it.
+task try slingshot | Take the slingshot from your bag in hand, and shoot.
+task jump 3 | Jump three times.
