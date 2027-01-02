@@ -34,6 +34,7 @@ pub const SHIPPED: &[(&str, &str)] = &[
         "storm-run",
         include_str!("../../../../scenarios/storm-run-wasm.scenario"),
     ),
+    ("try-it-out", PRACTICE),
     shipped!("scenarios", "what-if-bridge-falls"),
     shipped!("scenarios", "what-if-car-fire"),
     shipped!("scenarios", "what-if-dark-quarter"),
@@ -58,6 +59,27 @@ pub fn shipped_scenario(name: &str) -> Option<Scenario> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_scenario_and_mission_of_the_folders_ships() {
+        for (folder, shipped) in [
+            ("scenarios", SHIPPED),
+            ("missions", crate::missions::MISSIONS),
+        ] {
+            let path = format!("{}/../../../{folder}", env!("CARGO_MANIFEST_DIR"));
+            for file in std::fs::read_dir(path).unwrap() {
+                let name = file.unwrap().file_name().into_string().unwrap();
+                // The one in WebAssembly ships as the storm run itself.
+                let Some(name) = name
+                    .strip_suffix(".scenario")
+                    .map(|it| it.trim_end_matches("-wasm"))
+                else {
+                    continue;
+                };
+                assert!(shipped.iter().any(|(known, _)| *known == name), "{name}");
+            }
+        }
+    }
     use ow_scenario::Medal;
 
     #[test]
