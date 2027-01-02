@@ -176,44 +176,99 @@ struct Manner {
     by: Run<f64>,
 }
 
-/// A curve through four samples, between the middle two: the one Kira draws,
-/// the third of Olli Niemitalo's "Polynomial Interpolators for High-Quality
-/// Resampling of Oversampled Audio".
-fn curve<S>([before, here, next, after]: [S; 4]) -> [S; 4]
+/// What is heard between the middle two of four samples, so far along from the one to the
+/// other: on the curve that Kira draws, the third of Olli Niemitalo's
+/// "Polynomial Interpolators for High-Quality Resampling of Oversampled Audio".
+fn between<S>([before, here, next, after]: [S; 4], along: f32) -> Frame
 where
     S: Copy + Add<Output = S> + Sub<Output = S> + Mul<f32, Output = S>,
+    S: Into<Both>,
 {
-    [
-        here,
-        (next - before) * 0.5,
-        before - here * 2.5 + next * 2.0 - after * 0.5,
-        (after - before) * 0.5 + (here - next) * 1.5,
-    ]
+    let c1 = (next - before) * 0.5;
+    let c2 = before - here * 2.5 + next * 2.0 - after * 0.5;
+    let c3 = (after - before) * 0.5 + (here - next) * 1.5;
+    let Both(heard) = (((c3 * along + c2) * along + c1) * along + here).into();
+    heard
 }
 
+/// How many parts of a sample [`fill`] counts in.
+const PARTS: f64 = 4_294_967_296.0;
+
+/// In how many samples a sound may change sides evenly.
+const FEW: usize = 8;
+
+/// Fills `out` with a sound and goes on in it by as much.
 fn fill<S>(out: &mut [Frame], samples: &[S], place: &mut Place, manner: &Manner)
 where
     S: Copy + Default + Add<Output = S> + Sub<Output = S> + Mul<f32, Output = S>,
     S: Into<Both>,
 {
-    let length = out.len() as f64;
-    let steady_sides = manner.side.steady().map(sides);
-    let mut share = manner.share;
-    let mut drawn = curve(place.around(samples));
-    for (nth, frame) in out.iter_mut().enumerate() {
-        let [c0, c1, c2, c3] = drawn;
-        let along = place.along as f32;
-        let Both(heard) = (((c3 * along + c2) * along + c1) * along + c0).into();
-        let passed = (nth + 1) as f64 / length;
-        let sides = steady_sides.unwrap_or_else(|| {
-            sides(manner.side.from + (manner.side.to - manner.side.from) * passed as f32)
-        });
-        share *= manner.times;
-        *frame = Frame::new(heard.left * sides.left, heard.right * sides.right) * share;
-        let by = manner.by.from + (manner.by.to - manner.by.from) * passed;
-        if place.go(by, samples.len()) {
-            drawn = curve(place.around(samples));
+    let each = 1.0 / out.len() as f64;
+    let more = (manner.by.to - manner.by.from) * each;
+    let mut by = manner.by.from;
+    // Nearly always the whole run lies inside the sound. Then each sample can
+    // be read where it is, with no look at where the sound begins and ends.
+    let farthest = out.len() as f64 * manner.by.from.max(manner.by.to);
+    let inside = place.at.checked_sub(1).and_then(|begins| {
+        let ends = begins.saturating_add(farthest as usize).saturating_add(6);
+        samples.get(begins..ends)
+    });
+    if let Some(inside) = inside {
+        // Whole numbers of a small part of a sample are quicker to take apart
+        // than fractions are.
+        let mut at = (place.along * PARTS) as u64;
+        let mut by = (by * PARTS) as i64;
+        let more = (more * PARTS) as i64;
+        for frame in &mut *out {
+            let nth = (at >> 32) as usize;
+            if let Some(&[a, b, c, d]) = inside.get(nth..nth.wrapping_add(4)) {
+                let along = (at as u32) as f32 * (1.0 / PARTS as f32);
+                *frame = between([a, b, c, d], along);
+            }
+            by = by.wrapping_add(more);
+            at = at.wrapping_add_signed(by);
         }
+        place.along = 0.0;
+        place.go(at as f64 / PARTS, samples.len());
+    } else {
+        for frame in &mut *out {
+            *frame = between(place.around(samples), place.along as f32);
+            by += more;
+            place.go(by, samples.len());
+        }
+    }
+    // In a few samples it goes from one side to the other evenly.
+    let more = (manner.side.to - manner.side.from) * each as f32;
+    let mut louder = [1.0; FEW];
+    let mut times = 1.0;
+    for louder in &mut louder {
+        times *= manner.times;
+        *louder = times;
+    }
+    let steady = manner.side.steady().is_some();
+    let (mut side, mut share) = (manner.side.from, manner.share);
+    let mut now = sides(side);
+    let (runs, rest) = out.as_chunks_mut::<FEW>();
+    for run in runs {
+        let mut step = Frame::ZERO;
+        if !steady {
+            side += more * FEW as f32;
+            step = (sides(side) - now) / FEW as f32;
+        }
+        for nth in 0..FEW {
+            let share = share * louder[nth];
+            let passed = (nth + 1) as f32;
+            run[nth].left *= (now.left + step.left * passed) * share;
+            run[nth].right *= (now.right + step.right * passed) * share;
+        }
+        now += step * FEW as f32;
+        share *= times;
+    }
+    for (frame, louder) in rest.iter_mut().zip(louder) {
+        side += more;
+        let sides = sides(side);
+        frame.left *= sides.left * share * louder;
+        frame.right *= sides.right * share * louder;
     }
 }
 

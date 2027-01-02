@@ -170,5 +170,8 @@ and the runtime are in open-world's `docs/adr/`.
 | [1670](1670-eelgrass-beds-are-named-by-hand.md) | The beds of eelgrass are named by hand |
 | [1680](1680-finishes-are-worked-out-in-one-shader.md) | Finishes are worked out in one shader |
 | [1681](1681-leaves-let-light-through.md) | Leaves let light through, and foam is froth |
+| [1690](1690-the-device-is-asked-once-what-it-can-do.md) | The graphics device is asked once what it can do |
+| [1691](1691-a-sound-is-read-where-it-lies.md) | A run of a sound is read where it lies |
 | [1700](1700-what-a-telephone-needs-of-the-page.md) | What a telephone needs of the page |
 | [1701](1701-shade-in-corners-keeps-within-half-numbers.md) | Shade in corners keeps within half numbers |
+| [1840](1840-rooms-and-streets-are-worked-out-in-shaders.md) | Rooms and streets are worked out in shaders |
