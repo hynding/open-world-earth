@@ -1326,10 +1326,10 @@ passing_in_a_street() {
         --challenges "$out/passed-on" --play 34.0195,-118.5005,38 --frame-seconds 0.1 \
         --rule traffic.density=0 --frames "$2" --script "$3" > "$out/challenge-$1.log" 2>&1
 }
-passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@1230,480 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
+passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@291,285 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
 grep -q 'places: my-place.mod is in ' "$out/challenge-mover.log" \
     && grep -q '^without tree ' "$out/passed-on/my-place.mod" \
-    && grep -q '^tree red-flowering-gum ' "$out/passed-on/my-place.mod" \
+    && grep -q '^tree Italian-cypress ' "$out/passed-on/my-place.mod" \
     && grep -q '^without building ' "$out/passed-on/my-place.mod" ||
     { echo "a player could not change what the map has and share it" >&2; exit 1; }
 passing_in_a_street visitor 100 '60:escape 64:9 68:7 72:2'
