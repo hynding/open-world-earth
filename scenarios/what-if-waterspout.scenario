@@ -1,0 +1,34 @@
+scenario what-if-waterspout
+title What if: a waterspout
+script
+// A storm comes over the bay, and a few seconds in a waterspout comes down over the sea off the
+// beach and wanders in. The server raises it; this only asks for it and watches.
+
+fn start() {
+    set_weather("a storm");
+    say("A storm is coming in over the bay. Watch the sea.");
+}
+
+fn tick(seconds) {
+    if seconds >= 4 && seconds < 5 {
+        if waterspout(900.0) {
+            log("the waterspout is asked for");
+        }
+    }
+}
+
+fn it_is_there() {
+    waterspouts() > 0
+}
+
+fn it_is_gone() {
+    waterspouts() < 1
+}
+
+fn finished() {
+    set_weather("");
+    say("The waterspout has come apart.");
+}
+end script
+step script it_is_there | Wait.
+step script it_is_gone | A waterspout is over the bay. Stay off the water and away from the beach until it has gone.

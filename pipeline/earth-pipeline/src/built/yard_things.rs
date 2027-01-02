@@ -28,11 +28,14 @@ impl City<'_> {
                     .all(|tree| apart_m(tree.point, thing.point) > reach_m)
         });
         let position = |at: GeoPoint| -> Position { (at.longitude_deg, at.latitude_deg) };
-        for thing in yard_things(tile) {
-            let heights = thing.corners.map(|corner| self.ground_m(position(corner)));
+        let is_level = |corners: &[GeoPoint; 4]| {
+            let heights = corners.map(|corner| self.ground_m(position(corner)));
             let low_m = heights.iter().copied().fold(f32::INFINITY, f32::min);
             let high_m = heights.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-            if high_m - low_m <= LEVEL_WITHIN_M {
+            high_m - low_m <= LEVEL_WITHIN_M
+        };
+        for thing in yard_things(tile, &is_level) {
+            if is_level(&thing.corners) {
                 tile.standing.push(Standing {
                     kind: FittingKind::Outdoor(thing.kind),
                     point: thing.point,

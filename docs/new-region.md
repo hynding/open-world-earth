@@ -43,6 +43,7 @@ comments.
 | `bounds WEST SOUTH EAST NORTH` | The area, in degrees |
 | `elevation KIND TILE...` | Ground heights: `usgs-3dep-13` or `copernicus-30m`, and the one-degree tiles. `n35w119@2024-02-07` is a tile as it was published on that day; without a day it is the newest, which changes |
 | `sea-floor usgs-coned MODEL DATE PIXEL_M PREFIX TILE...` | The measured sea floor: a model that NOAA has on AWS, the day of its last survey, how fine a copy is read, and its files |
+| `geology nps-gri DATASET FILE DATE` | The map of what rock and soil lies below the surface: a geologic map of the National Park Service for a park, its name on data.gov, the archive in it with the map for globes, and its day. Without one the ground is earth all the way down |
 | `imagery sentinel-2-l2a PATH DATE` | A picture of the ground. One for each that is needed |
 | `snapshot-before DATE` | Pictures, the map, and heights and sea floors with a day have to be from before that day |
 | `house-styles [WEST SOUTH EAST NORTH] STYLE SHARE ...` | How often houses are in each style, there or everywhere. The first line that holds counts |

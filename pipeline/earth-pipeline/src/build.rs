@@ -9,6 +9,7 @@ use crate::built::yards::{Lie, Yards};
 use crate::plan::{FIRST_DETAILED_LEVEL, SAMPLES};
 use crate::relief::{ground_color, shade};
 use crate::seafloor::SeaFloor;
+use crate::sources::geology::GeologicMap;
 use crate::sources::land_cover::LandCover;
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::terrarium::{self, Terrarium};
@@ -64,6 +65,8 @@ pub struct Sources {
     pub creeks: Vec<Creek>,
     /// The ground round its buildings.
     pub yards: Yards,
+    /// What lies below the surface, where the region file names a map of it.
+    pub geology: Option<GeologicMap>,
 }
 
 /// The colour of the paving round a pool, as red, green and blue from 0 to 255.
@@ -302,12 +305,17 @@ impl Sources {
         let bores = self.tunnels.iter().filter_map(|tunnel| tunnel.in_tile(id));
         let (caves, crags) = self.rocks.in_tile(id);
         let streams = self.creeks.iter().flat_map(|creek| creek.in_tile(id));
+        // Nobody digs in the tiles that are only seen from afar.
+        let formations = (self.geology.as_ref())
+            .filter(|_| id.level >= FIRST_DETAILED_LEVEL)
+            .map_or_else(Vec::new, |map| map.in_tile(&id.bounds()));
         TerrainTile::new(id, SAMPLES, self.heights(id), imagery)
-            .map(|tile| {
+            .and_then(|tile| {
                 tile.with_basins(basins.collect())
                     .with_streams(streams.collect())
                     .with_bores(bores.collect())
                     .with_rocks(caves, crags)
+                    .with_formations(formations)
             })
             .map_err(|error| format!("{id:?}: {error}"))
     }
