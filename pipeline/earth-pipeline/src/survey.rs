@@ -2,9 +2,15 @@
 //! high the highest thing in it is, how high the ground is, and what the laser met there.
 
 use crate::sources::lidar::{Point, PointKind};
+use on_disk::OnDisk;
 use ow_geo::GeoRect;
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::Arc;
+pub use window::Window;
+
+mod on_disk;
+mod window;
 
 /// How wide a square is, in metres.
 pub const SQUARE_M: f64 = 1.5;
@@ -13,6 +19,10 @@ const METRES_PER_DEGREE: f64 = 111_320.0;
 /// Heights are kept in steps of this many metres, from this low on.
 const STEP_M: f32 = 0.02;
 const LOWEST_M: f32 = -50.0;
+/// From this high on the steps are longer, so that mountains fit in two bytes too.
+const HIGH_FROM_M: f32 = 1_000.0;
+const HIGH_FROM: u16 = ((HIGH_FROM_M - LOWEST_M) / STEP_M) as u16;
+const HIGH_STEP_M: f32 = 0.2;
 /// What a height that nobody measured is kept as.
 const NOT_MEASURED: u16 = 0;
 /// What is kept of the points in a square besides their heights: how many there were and how
@@ -22,7 +32,7 @@ const SOFT_SHIFT: u8 = 3;
 const WATER: u8 = 1 << 6;
 const BRIDGE: u8 = 1 << 7;
 /// What a file of a survey begins with.
-const MARK: &[u8; 8] = b"OWSURV01";
+const MARK: &[u8; 8] = b"OWSURV02";
 
 /// What was measured in one square.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,6 +51,9 @@ pub struct Square {
 }
 
 /// What was measured over a region.
+///
+/// A survey of a whole city does not fit in memory. It is on disk, and answers for a square here
+/// and there all the same; whoever goes through all of it does so with [`Survey::each_part`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Survey {
     west_deg: f64,
@@ -50,22 +63,35 @@ pub struct Survey {
     north_step: f64,
     columns: usize,
     rows: usize,
+    /// The squares that are in memory: none if they are on disk.
+    held: Window,
     tops: Vec<u16>,
     grounds: Vec<u16>,
     marks: Vec<u8>,
+    on_disk: Option<Arc<OnDisk>>,
 }
 
-fn kept(height_m: f32) -> u16 {
-    let steps = ((height_m - LOWEST_M) / STEP_M).round();
-    steps.clamp(1.0, f32::from(u16::MAX)) as u16
+/// How a height is kept. `None` if it is higher than there is room for, some 3,600 m.
+fn kept(height_m: f32) -> Option<u16> {
+    let steps = if height_m < HIGH_FROM_M {
+        ((height_m - LOWEST_M) / STEP_M).round().max(1.0)
+    } else {
+        f32::from(HIGH_FROM) + ((height_m - HIGH_FROM_M) / HIGH_STEP_M).round()
+    };
+    (steps <= f32::from(u16::MAX)).then_some(steps as u16)
 }
 
 fn height_m(kept: u16) -> Option<f32> {
-    (kept != NOT_MEASURED).then(|| f32::from(kept) * STEP_M + LOWEST_M)
+    let low_m = f32::from(kept) * STEP_M + LOWEST_M;
+    let high_m = kept
+        .checked_sub(HIGH_FROM)
+        .map(|steps| f32::from(steps) * HIGH_STEP_M + HIGH_FROM_M);
+    (kept != NOT_MEASURED).then(|| high_m.unwrap_or(low_m))
 }
 
 impl Survey {
-    fn empty(area: &GeoRect) -> Self {
+    /// A survey of an area with no square in memory.
+    fn over(area: &GeoRect) -> Self {
         let middle = (area.south_rad + area.north_rad) / 2.0;
         let east_step = SQUARE_M / (METRES_PER_DEGREE * middle.cos());
         let north_step = SQUARE_M / METRES_PER_DEGREE;
@@ -79,10 +105,45 @@ impl Survey {
             north_step,
             columns,
             rows,
-            tops: vec![NOT_MEASURED; columns * rows],
-            grounds: vec![NOT_MEASURED; columns * rows],
-            marks: vec![0; columns * rows],
+            held: Window {
+                from: (0, 0),
+                size: (0, 0),
+            },
+            tops: Vec::new(),
+            grounds: Vec::new(),
+            marks: Vec::new(),
+            on_disk: None,
         }
+    }
+
+    fn empty(area: &GeoRect) -> Self {
+        let survey = Self::over(area);
+        survey.holding(survey.whole())
+    }
+
+    /// One of the same squares with these in memory, in which nothing was measured yet.
+    fn holding(&self, held: Window) -> Self {
+        Self {
+            held,
+            tops: vec![NOT_MEASURED; held.count()],
+            grounds: vec![NOT_MEASURED; held.count()],
+            marks: vec![0; held.count()],
+            on_disk: None,
+            ..*self
+        }
+    }
+
+    /// All of its squares.
+    fn whole(&self) -> Window {
+        Window {
+            from: (0, 0),
+            size: self.size(),
+        }
+    }
+
+    /// The squares that are in memory.
+    pub fn held(&self) -> Window {
+        self.held
     }
 
     /// How many squares there are from west to east and from south to north.
@@ -112,22 +173,33 @@ impl Survey {
         )
     }
 
-    fn place(&self, (column, row): (i64, i64)) -> Option<usize> {
-        let (columns, rows) = self.size();
-        ((0..columns).contains(&column) && (0..rows).contains(&row))
-            .then(|| row as usize * self.columns + column as usize)
+    /// What is kept at a place of those in memory.
+    fn kept_at(&self, place: usize) -> Option<(u16, u16, u8)> {
+        Some((
+            *self.tops.get(place)?,
+            *self.grounds.get(place)?,
+            *self.marks.get(place)?,
+        ))
     }
 
-    /// What was measured in a square. `None` where no point fell.
+    /// What is kept of a square.
+    fn kept(&self, square: (i64, i64)) -> Option<(u16, u16, u8)> {
+        match &self.on_disk {
+            Some(on_disk) if self.whole().contains(square) => on_disk.at(square),
+            Some(_) => None,
+            None => self.kept_at(self.held.place(square)?),
+        }
+    }
+
+    /// What was measured in a square. `None` where no point fell, and off the part of a survey.
     pub fn at(&self, square: (i64, i64)) -> Option<Square> {
-        let place = self.place(square)?;
-        let top_m = height_m(*self.tops.get(place)?)?;
-        let marks = *self.marks.get(place)?;
+        let (top, ground, marks) = self.kept(square)?;
+        let top_m = height_m(top)?;
         let points = (marks & MOST_COUNTED).max(1);
         let soft = (marks >> SOFT_SHIFT) & MOST_COUNTED;
         Some(Square {
             top_m,
-            ground_m: self.grounds.get(place).copied().and_then(height_m),
+            ground_m: height_m(ground),
             soft: f32::from(soft) / f32::from(points),
             is_water: marks & WATER != 0,
             is_bridge: marks & BRIDGE != 0,
@@ -139,7 +211,7 @@ impl Survey {
     pub fn ground_near_m(&self, at: (i64, i64), reach: i64) -> Option<f32> {
         let mut found: Vec<u16> = (-reach..=reach)
             .flat_map(|up| (-reach..=reach).map(move |right| (at.0 + right, at.1 + up)))
-            .filter_map(|square| self.grounds.get(self.place(square)?).copied())
+            .filter_map(|square| Some(self.kept(square)?.1))
             .filter(|ground| *ground != NOT_MEASURED)
             .collect();
         let middle = found.len() / 2;
@@ -194,23 +266,34 @@ impl Survey {
 }
 
 /// Makes a [`Survey`] of points, in any order.
+///
+/// It comes out the same in whatever order the points are added.
 #[derive(Debug)]
-pub struct SurveyBuilder(Survey);
+pub struct SurveyBuilder(
+    Survey,
+    /// How many points fell in each square, and how many of them are soft.
+    Vec<(u16, u16)>,
+);
 
 impl SurveyBuilder {
     /// Begins one of an area.
     pub fn new(area: &GeoRect) -> Self {
-        Self(Survey::empty(area))
+        Self::of(Survey::empty(area))
+    }
+
+    /// Begins one of the squares that a survey holds.
+    fn of(survey: Survey) -> Self {
+        let counts = vec![(0, 0); survey.held.count()];
+        Self(survey, counts)
     }
 
     /// Takes in a point. One off the area is left out.
     pub fn add(&mut self, point: &Point) {
         let survey = &mut self.0;
         let square = survey.square_of((point.longitude_deg, point.latitude_deg));
-        let Some(place) = survey.place(square) else {
+        let (Some(place), Some(height)) = (survey.held.place(square), kept(point.height_m)) else {
             return;
         };
-        let height = kept(point.height_m);
         if let Some(top) = survey.tops.get_mut(place) {
             *top = height.max(*top);
         }
@@ -220,16 +303,13 @@ impl SurveyBuilder {
         {
             *ground = height;
         }
+        if let Some((points, soft)) = self.1.get_mut(place)
+            && *points < u16::MAX
+        {
+            *points += 1;
+            *soft += u16::from(point.is_soft);
+        }
         if let Some(marks) = survey.marks.get_mut(place) {
-            let points = *marks & MOST_COUNTED;
-            let soft = (*marks >> SOFT_SHIFT) & MOST_COUNTED;
-            // The share of the first seven stands for all.
-            if points < MOST_COUNTED {
-                *marks += 1;
-                if point.is_soft && soft < MOST_COUNTED {
-                    *marks += 1 << SOFT_SHIFT;
-                }
-            }
             match point.kind {
                 PointKind::Water => *marks |= WATER,
                 PointKind::Bridge => *marks |= BRIDGE,
@@ -240,7 +320,19 @@ impl SurveyBuilder {
 
     /// The survey.
     pub fn finish(self) -> Survey {
-        self.0
+        let Self(mut survey, counts) = self;
+        for (marks, (points, soft)) in survey.marks.iter_mut().zip(counts) {
+            // There is room for a share in sevenths.
+            let most = u32::from(MOST_COUNTED);
+            let (points, soft) = (u32::from(points), u32::from(soft));
+            let (points, soft) = if points > most {
+                (most, (soft * most + points / 2) / points)
+            } else {
+                (points, soft)
+            };
+            *marks |= (points | soft << SOFT_SHIFT) as u8;
+        }
+        survey
     }
 }
 
@@ -310,6 +402,44 @@ mod tests {
 
     fn area() -> GeoRect {
         GeoRect::from_degrees(-118.5, 34.0, -118.499, 34.001)
+    }
+
+    #[test]
+    fn a_mountain_is_kept_as_high_as_it_is() {
+        for (height_m, within_m) in [
+            (-3.0, 0.011),
+            (999.99, 0.02),
+            (1_000.0, 0.0),
+            (3_067.3, 0.11),
+        ] {
+            let back = height_m_of(height_m).unwrap();
+            assert!((back - height_m).abs() <= within_m, "{height_m} is {back}");
+        }
+        assert_eq!(height_m_of(5_000.0), None);
+    }
+
+    fn height_m_of(height_m: f32) -> Option<f32> {
+        kept(height_m).and_then(super::height_m)
+    }
+
+    #[test]
+    fn what_is_soft_does_not_hang_on_the_order_of_the_points() {
+        let made = |order: &mut dyn Iterator<Item = u32>| {
+            let mut builder = SurveyBuilder::new(&area());
+            for number in order {
+                let kind = PointKind::Other;
+                builder.add(&point(4.0, 7.0, 9.0, kind, number < 10));
+            }
+            builder.finish()
+        };
+        let (one, other) = (made(&mut (0..20)), made(&mut (0..20).rev()));
+        assert_eq!(one, other);
+        let square = one.square_of((
+            point(4.0, 7.0, 0.0, PointKind::Other, false).longitude_deg,
+            34.0,
+        ));
+        let soft = one.at((square.0, 4)).unwrap().soft;
+        assert!((soft - 0.5).abs() < 0.1, "{soft}");
     }
 
     #[test]

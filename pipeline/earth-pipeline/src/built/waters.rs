@@ -1,7 +1,7 @@
 //! Pools, fountains, ponds and reservoirs, which are openings in the ground.
 
 use super::{Metric, Position, Row, Shape, centre, inside, primary_name, shape, tag, text};
-use crate::plan::FIRST_DETAILED_LEVEL;
+use crate::plan::{FINEST_LEVEL, FIRST_DETAILED_LEVEL};
 use crate::sources::overture::{Box2, row_box};
 use ow_geo::{GeoRect, TileId};
 use ow_terrain::{Basin, BasinCorner, BasinKind};
@@ -41,6 +41,9 @@ const LARGE_FROM_M2: f64 = 2_000.0;
 /// Water less wide than this share of a tile is left out of it: nobody sees it from as
 /// far as such a tile is drawn. Tiles without the region's detailed heights have none.
 const SEEN_SHARE: f64 = 0.0025;
+/// The same for swimming pools but in the finest tiles: a city has tens of thousands, and those of
+/// whole districts would take half of a browser's memory for the ground.
+const POOL_SEEN_SHARE: f64 = 0.01;
 /// How wide the squares are in which waters near a building are looked up, in degrees.
 const NEAR_DEG: f64 = 0.001;
 
@@ -324,7 +327,12 @@ impl Water {
             north: south + high + beside,
         };
         let across = (extent.north - extent.south).max(extent.east - extent.west);
-        if id.level < FIRST_DETAILED_LEVEL || !extent.touches(&tile) || across < high * SEEN_SHARE {
+        let seen_share = if self.kind == BasinKind::Pool && id.level < FINEST_LEVEL {
+            POOL_SEEN_SHARE
+        } else {
+            SEEN_SHARE
+        };
+        if id.level < FIRST_DETAILED_LEVEL || !extent.touches(&tile) || across < high * seen_share {
             return None;
         }
         let corners = self.ring.iter().zip(&self.ground_m);

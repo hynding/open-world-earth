@@ -70,6 +70,7 @@ impl City<'_> {
                 bridges: Vec::new(),
                 round: None,
                 trains: ow_built::Trains::default(),
+                steps: false,
             };
             let on_deck = BTreeSet::from([meeting(top)]);
             if let Some(parts) = self.led_onto_deck(&steps, &on_deck) {

@@ -422,7 +422,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
             let mut city = City::new(region.bounds, &ground, &scene);
             if let Some(survey) = &survey {
                 say("looking for trees in the survey");
-                let trees = treetops(survey, &ground, &|_| true);
+                let trees = treetops(survey, &ground, &|_| true)?;
                 say(&format!("{} trees measured", trees.len()));
                 let date = chosen.survey.as_ref().map_or("", |it| it.date.as_str());
                 city.measured_by((survey, date), trees, region.most_trees);
@@ -451,7 +451,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
                     sea: &sea_floor,
                 };
                 let (compared, _) =
-                    compare(&finest_tiles(&out)?, survey, (&elevation, &bed), &scene);
+                    compare(&finest_tiles(&out)?, survey, (&elevation, &bed), &scene)?;
                 compared.lines().iter().for_each(|line| say(line));
                 found.extend(limits::out(&compared));
             }
@@ -813,7 +813,7 @@ fn build_city(
     // Roads are read whole: a road's name goes on its longest stretch, which
     // can only be chosen with every stretch in hand.
     let segments = overture.rows(collections::SEGMENTS, &area, SEGMENT_COLUMNS)?;
-    city.add_forgotten(&segments);
+    city.add_forgotten(&segments)?;
     city.add_helipads();
     city.add_car_parks(&rows);
     say("reading sports grounds");
@@ -826,6 +826,7 @@ fn build_city(
     say("reading roads");
     city.add_segments(&segments);
     drop(segments);
+    city.open_courts();
     city.add_platforms();
     city.add_crossing_gates();
     city.add_picnic_tables(&land_use);
@@ -926,6 +927,10 @@ fn build_city(
         summary.places_in_source,
         summary.halls
     ));
+    say(&format!(
+        "{} courtyards open to the sky and {} that fit no building, {} ways into them, {} of these our own guess",
+        summary.courts, summary.courts_left_out, summary.ways_into_courts, summary.passages_guessed
+    ));
     Ok(summary)
 }
 
@@ -988,6 +993,7 @@ fn check_built(out: &Path) -> Result<(), String> {
     let index = TilesetIndex::parse(&text).map_err(|error| error.to_string())?;
     let finest = index.max_level().unwrap_or(0);
     let (mut tiles, mut buildings, mut roads, mut trees, mut labels) = (0, 0, 0, 0, 0);
+    let (mut raised, mut steps) = (0, 0);
     let mut problems = Vec::new();
     for id in listed_in(&index) {
         let path = tile_path(out, &index.layer, &index.state, id);
@@ -1005,6 +1011,8 @@ fn check_built(out: &Path) -> Result<(), String> {
                     roads += tile.roads.len();
                     trees += tile.trees.len();
                     labels += tile.labels.len();
+                    raised += (tile.buildings.iter().filter(|it| it.stilts.is_some())).count();
+                    steps += tile.roads.iter().filter(|it| it.steps).count();
                 }
                 if let Some(children) = id.children() {
                     let present = children.iter().filter(|c| index.contains(**c)).count();
@@ -1018,7 +1026,7 @@ fn check_built(out: &Path) -> Result<(), String> {
     }
     say(&format!(
         "built layer: {tiles} tiles read back; the finest level holds {buildings} buildings, \
-         {roads} road pieces, {trees} trees and {labels} names; {} problems",
+         {raised} of them on stilts, {roads} road pieces, {steps} of them steps, {trees} trees and {labels} names; {} problems",
         problems.len()
     ));
     if buildings == 0 || roads == 0 {
@@ -1134,7 +1142,7 @@ fn compare_tiles(options: &HashMap<String, String>) -> Result<(), String> {
         Scene::load_part(path, &region.bounds)
     })?;
     let tiles = finest_tiles(&out)?;
-    let (comparison, findings) = compare(&tiles, &survey, (&elevation, &bed), &scene);
+    let (comparison, findings) = compare(&tiles, &survey, (&elevation, &bed), &scene)?;
     comparison.lines().iter().for_each(|line| say(line));
     if let Some(area) = options.get("around") {
         let [west, south, east, north] = numbers(area, "around", 4)?[..] else {

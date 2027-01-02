@@ -1486,6 +1486,7 @@ With `may disasters`:
 | --- | --- |
 | `light_fire(metres)` | sets fire to the nearest standing tree within that many metres of the player; false if there is none |
 | `quake(magnitude)` | starts an earthquake under the player; false if one is going on or they are switched off |
+| `break_bridge(metres)` | brings down the nearest part of a bridge no farther than that, and 300 at most, from the first player; false if the rules allow none |
 | `landslide()` | brings a steep bank by a road near the players down; false if the rules have none |
 | `surge(metres)` | starts a storm surge that rises that far; false if one is under way or they are switched off |
 | `waterspout(metres)` | starts a waterspout over the sea that far from a player; false if there are as many as there may be or they are switched off |
@@ -1496,6 +1497,7 @@ With `may disasters`:
 | `burst_main()` | bursts a water main under the road near the player; false if the rules have none |
 | `leak_gas()` | has a gas main leak under the road near by; false if none may |
 | `light_gas()` | has gas that leaks catch fire; false if none does |
+| `burn_car()` | has a car near the players catch fire; false if the rules have none |
 
 A script has no files, no network and no clock. A call may take 5,000 steps
 and call 256 of the functions above; lists hold 100 things and text 4,096

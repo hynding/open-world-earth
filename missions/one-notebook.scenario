@@ -1,0 +1,38 @@
+scenario one-notebook
+title One notebook
+start 34.02226 -118.50771 317
+cast greta 34.02232 -118.50777 137 | Greta Halvorsen
+cast amos 34.02094 -118.50615 317 later | Amos Birdsong
+cast dell 34.02187 -118.50725 317 later | Dell
+cast rourke 34.02150 -118.50681 317 later | Rourke
+hail Excuse me! Would you walk with me? Not far, only to the gate.
+step talk greta | Talk to Greta.
+say I keep the books at a paint works. It is all in here: what
+say they poured down the storm drain at night, and on which days.
+say A reporter waits by the gate. So do two men from the works.
+answer Stay beside me.
+do come amos
+do follow greta
+do come dell
+do menace dell greta
+do come rourke
+do menace rourke greta
+answer I have somewhere to be.
+then leave
+stage way
+step escort greta 34.02098 -118.50621 6 | Bring Greta to the reporter by the gate. Keep the two men off her.
+way frightened disheartened greta
+stage gate
+step talk amos | Talk to Amos.
+say So that is the notebook. She is shaking, but she is here.
+say I can print it on Sunday, or ask the works about it first.
+answer Print it. They had their chance.
+do thank greta
+do pay 3000
+then printed
+answer Ask them first. They may clean it up.
+do pay 3000
+then asked
+end printed | On Sunday it is on the front page. Greta buys six copies.
+end asked | The works cleans the drain before anybody prints a word. Greta keeps her desk.
+end frightened | Greta runs back up the park, and the notebook with her.

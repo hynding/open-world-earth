@@ -2,7 +2,7 @@
 //! rows of reflectors, boards with messages, and where the road parts, a sign and barrels of sand.
 
 use super::picnics::Plan;
-use super::{City, Way, chance, inside, seed_of};
+use super::{City, Way, chance, seed_of};
 use ow_built::{FittingKind, OutdoorKind, RoadKind};
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -167,7 +167,7 @@ impl City<'_> {
             && (self.taken_in(round).iter()).all(|(other, theirs_m)| {
                 (other.0 - at.0).hypot(other.1 - at.1) > theirs_m + reach_m + 1.0
             })
-            && !self.waters.iter().any(|water| inside(water, place))
+            && !self.is_on_water(place)
     }
 }
 

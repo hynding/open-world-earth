@@ -46,6 +46,10 @@ comments.
 | `geology nps-gri DATASET FILE DATE` | The map of what rock and soil lies below the surface: a geologic map of the National Park Service for a park, its name on data.gov, the archive in it with the map for globes, and its day. Without one the ground is earth all the way down |
 | `imagery sentinel-2-l2a PATH DATE` | A picture of the ground. One for each that is needed |
 | `snapshot-before DATE` | Pictures, the map, and heights and sea floors with a day have to be from before that day |
+| `survey usgs-lidar NAME DATE LEVELS` | A laser survey: what the USGS calls it, the day of the last flight that is taken, and how many levels of its tree of files are read (10 is a point for every 1.5 m). It gives heights, roofs and trees. A town needs some hundred megabytes of disk, a whole city tens of gigabytes: greater Los Angeles has 80 GB to fetch and keeps about 14 |
+| `most-trees NUMBER` | How many of the measured trees are planted on a hectare at the most: a browser takes about 40 |
+| `slender-trees SPECIES` | What a measured tree is that is as thin as a mast |
+| `at-most NAME SHARE` | The build fails if more than this share of 1 is guessed or out; see the first region for the names |
 | `house-styles [WEST SOUTH EAST NORTH] STYLE SHARE ...` | How often houses are in each style, there or everywhere. The first line that holds counts |
 | `block-styles ...` | The same for larger buildings |
 | `trees-on STREET: SPECIES SHARE ...` | What stands along a street |

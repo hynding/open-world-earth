@@ -163,4 +163,8 @@ and the runtime are in open-world's `docs/adr/`.
 | [1520](1520-the-server-runs-experiments-on-several-cores.md) | The server runs experiments, each run on a core of its own |
 | [1540](1540-schools-hospitals-cemeteries-and-the-airport-are-furnished.md) | Schools, hospitals, cemeteries and the airport are furnished |
 | [1560](1560-trees-leave-walls-and-ways-free.md) | Trees leave walls and ways free |
+| [1570](1570-a-large-survey-is-kept-on-disk-and-used-part-by-part.md) | A large survey is kept on disk and used part by part; greater Los Angeles is as a laser measured it |
 | [1600](1600-soil-and-rock-are-those-of-the-park-service-map.md) | Soil and rock are those of the National Park Service's geologic map |
+| [1650](1650-courtyards-get-a-way-in.md) | Courtyards come from the map and most get a way in |
+| [1660](1660-the-practice-field-is-at-the-airport.md) | The practice field is at the airport |
+| [1670](1670-eelgrass-beds-are-named-by-hand.md) | The beds of eelgrass are named by hand |
