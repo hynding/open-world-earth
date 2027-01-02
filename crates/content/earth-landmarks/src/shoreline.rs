@@ -424,7 +424,7 @@ pub(crate) fn liner() -> LandmarkModel {
                         [at - long * 0.38, at + long * 0.38],
                         glass,
                     );
-                    let is_lit = (index * 5 + pane * 3 + row as u8) % 4 != 0;
+                    let is_lit = !(index * 5 + pane * 3 + row as u8).is_multiple_of(4);
                     for it in one.into_pieces() {
                         kit.add(if is_lit { it.glowing(warm) } else { it });
                     }
