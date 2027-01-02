@@ -6,6 +6,7 @@ use crate::capture::{Wanted, keep_frame};
 use crate::composing::{PageMaterial, Unchanged};
 use crate::corners;
 use crate::film::undeveloped;
+use crate::finish::{self, Finished, FinishedMaterial};
 use crate::grain::{GroundGrain, GroundMaterial};
 use crate::host::SharedResource;
 use crate::nearer::{Laid, LaidMaterial, nearer, share};
@@ -100,6 +101,8 @@ enum Surface {
     Wall(Handle<WallMaterial>),
     /// The same, lying on something else.
     Laid(Handle<LaidMaterial>),
+    /// The same, of cloth, skin, hair, paint or glass.
+    Finished(Handle<FinishedMaterial>),
     /// In just the colours it was given.
     Sky(Handle<SkyMaterial>),
 }
@@ -186,6 +189,7 @@ impl Surface {
             Self::Laid(_) => 5,
             Self::Sky(_) => 6,
             Self::InPage(_) => 7,
+            Self::Finished(_) => 8,
         }
     }
 }
@@ -602,6 +606,12 @@ pub(crate) fn show_next_kind(
 /// The materials whose shaders a page's helpers put together, which are there only in a page.
 type PageMaterials<'w> = Option<ResMut<'w, Assets<PageMaterial>>>;
 
+/// The materials of the sky and of what is skin, cloth, hair, paint or glass.
+type SkiesAndFinished<'w> = (
+    ResMut<'w, Assets<SkyMaterial>>,
+    ResMut<'w, Assets<FinishedMaterial>>,
+);
+
 /// Applies every render call the core made this frame.
 #[expect(
     clippy::too_many_arguments,
@@ -620,8 +630,8 @@ pub(crate) fn apply_commands(
     mut walls: ResMut<Assets<WallMaterial>>,
     mut laids: ResMut<Assets<LaidMaterial>>,
     // Bevy takes no more than sixteen of these, so some come as one.
-    (mut skies, mut in_page, mut at_rest): (
-        ResMut<Assets<SkyMaterial>>,
+    ((mut skies, mut finished), mut in_page, mut at_rest): (
+        SkiesAndFinished<'_>,
         PageMaterials<'_>,
         ResMut<Assets<SkinnedMeshInverseBindposes>>,
     ),
@@ -692,6 +702,11 @@ pub(crate) fn apply_commands(
                         base: material,
                         extension: WallRelief::new(relief, nearer(&desc)),
                     }))
+                } else if let Some(finish) = desc.finish {
+                    Surface::Finished(finished.add(FinishedMaterial {
+                        base: finish::under(finish, material),
+                        extension: Finished::new(finish, nearer(&desc), mirror.up()),
+                    }))
                 } else if is_as_given(&desc) {
                     Surface::Sky(skies.add(SkyMaterial {
                         base: material,
@@ -760,6 +775,11 @@ pub(crate) fn apply_commands(
                             look(&mut one.base);
                         }
                     }
+                    Some(Surface::Finished(id)) => {
+                        if let Some(mut one) = finished.get_mut(id) {
+                            look(&mut one.base);
+                        }
+                    }
                     Some(Surface::Sky(id)) => {
                         if let Some(mut one) = skies.get_mut(id) {
                             look(&mut one.base);
@@ -791,6 +811,9 @@ pub(crate) fn apply_commands(
                 }
                 Some(Surface::Laid(material)) => {
                     laids.remove(&material);
+                }
+                Some(Surface::Finished(material)) => {
+                    finished.remove(&material);
                 }
                 Some(Surface::Sky(material)) => {
                     skies.remove(&material);
@@ -829,6 +852,7 @@ pub(crate) fn apply_commands(
                     Surface::Leaf(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Wall(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Laid(material) => entity.insert(MeshMaterial3d(material.clone())),
+                    Surface::Finished(material) => entity.insert(MeshMaterial3d(material.clone())),
                     Surface::Sky(material) => entity.insert(MeshMaterial3d(material.clone())),
                 };
                 if !casts_shadows {
@@ -971,6 +995,7 @@ pub(crate) fn apply_commands(
                             | Surface::Ground(_)
                             | Surface::Wall(_)
                             | Surface::Laid(_)
+                            | Surface::Finished(_)
                             | Surface::Sky(_) => {}
                             Surface::Water(water) => {
                                 if let Some(mut water) = waters.get_mut(water) {
@@ -992,10 +1017,18 @@ pub(crate) fn apply_commands(
                 replace_all(&mut commands, &mirror);
                 let up = mirror.up();
                 for surface in mirror.materials.values() {
-                    if let Surface::Leaf(leaf) = surface
-                        && let Some(mut leaf) = leaves.get_mut(leaf)
-                    {
-                        leaf.extension.stand(up);
+                    match surface {
+                        Surface::Leaf(leaf) => {
+                            if let Some(mut leaf) = leaves.get_mut(leaf) {
+                                leaf.extension.stand(up);
+                            }
+                        }
+                        Surface::Finished(one) => {
+                            if let Some(mut one) = finished.get_mut(one) {
+                                one.extension.stand(up);
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }
