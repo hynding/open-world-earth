@@ -6,7 +6,7 @@
 
 use super::picnics::Plan;
 use super::shore_things::reach_m;
-use super::{City, Position, Row, Shape, chance, seed_of, shape};
+use super::{City, Position, Row, Shape, chance, seed_of, shape, to_stretch};
 use crate::sources::overture::column;
 use earth_table_parquet::Value;
 use ow_built::{FittingKind, OutdoorKind};
@@ -267,12 +267,14 @@ const STARRED_APART_M: f64 = 70.0;
 /// The most large signs of one kind are this far apart at least, in metres.
 const SAME_APART_M: f64 = 220.0;
 /// How far from the place its things are looked for, in metres, how many places are tried, and
-/// how far beyond the edge of a street its front is at most.
+/// how far beyond the edge of a street its front is at most. Further in is a garden.
 const WITHIN_M: f64 = 38.0;
 const TRIES: u64 = 90;
-const BY_THE_STREET_M: f64 = 16.0;
+const BY_THE_STREET_M: f64 = 6.0;
 /// How far from a wall they keep, and from the edges of paths and of streets, in metres.
 const OFF_M: (f64, f64, f64) = (0.6, 2.6, 0.5);
+/// And from a fence, in metres.
+const FENCES_M: f64 = 0.2;
 
 fn category(row: &Row) -> Option<&str> {
     column(row, "categories")
@@ -327,6 +329,7 @@ impl City<'_> {
         let wide = ((here.0 - far, here.0 + far), (here.1 - far, here.1 + far));
         let there = self.in_the_way(wide);
         let taken = self.taken_in(wide);
+        let fences = self.barriers_in(wide);
         let reach = reach_m(FittingKind::Outdoor(kind));
         let spot = (0..TRIES).find_map(|attempt| {
             let draw = |salt: u64| chance(seed, (number * TRIES + attempt) * 2 + salt + 3);
@@ -335,7 +338,9 @@ impl City<'_> {
             let at = (here.0 + sin * out_m, here.1 + cos * out_m);
             let (edge_m, foot) = there.nearest_street(at)?;
             let place = self.metric.position(at);
-            let is_free = edge_m < BY_THE_STREET_M
+            let is_free = edge_m < reach + BY_THE_STREET_M
+                && there.is_in_sight(at, foot)
+                && (fences.iter()).all(|(a, b)| to_stretch(at, *a, *b).0 > reach + FENCES_M)
                 && self.within(place)
                 && (taken.iter()).all(|(other, m)| far_m(*other, at) > reach + m + 0.4)
                 && there.is_clear(at, reach, OFF_M)

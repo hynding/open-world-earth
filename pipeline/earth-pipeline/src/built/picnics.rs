@@ -190,6 +190,19 @@ impl InTheWay {
             .min_by(|a, b| a.0.total_cmp(&b.0))
     }
 
+    /// Whether no building stands between two places.
+    pub(super) fn is_in_sight(&self, at: Plan, from: Plan) -> bool {
+        let steps = (at.0 - from.0).hypot(at.1 - from.1).ceil().max(1.0) as usize;
+        (0..=steps).all(|step| {
+            let share = step as f64 / steps as f64;
+            let here = (
+                at.0 + (from.0 - at.0) * share,
+                at.1 + (from.1 - at.1) * share,
+            );
+            !self.walls.iter().any(|walls| inside(walls, here))
+        })
+    }
+
     /// Whether there is no building there.
     pub(super) fn is_wild(&self) -> bool {
         self.walls.is_empty()

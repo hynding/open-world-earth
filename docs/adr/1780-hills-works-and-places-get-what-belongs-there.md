@@ -16,6 +16,7 @@ any such thing is. It does have the shape of the ground, the roads, the classes 
   grid of 95 m, 45 m from any wall. What is on a slope stands on the lowest ground under it.
 - **Signs before places.** What a place is says what it shows: a doughnut, a bowling pin, a motel's tall
   sign, a surfer; lanterns and lions, stars in the pavement before cinemas. Two of a kind are 220 m apart.
+  Each stands within 6 m of the edge of its street, in sight of it and off the fences.
 - **Land.** Works, building sites, waste land, land where plants are grown, golf courses, gardens and the
   ground of churches have lists of their own, as schools have. Each piece of land begins its list with
   another thing. Signals, old rails and huts stand beside railways every 140 m.
