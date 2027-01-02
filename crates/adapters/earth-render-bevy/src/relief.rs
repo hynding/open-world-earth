@@ -28,6 +28,13 @@ struct ReliefUniform {
     /// How far from the camera places start to be drawn without being moved aside, and from
     /// where on none is; and the same for light as if the surface were flat, in metres.
     fades: Vec4,
+    /// How many cells the picture is wide and high, how deep the room behind each is, in
+    /// metres, or 0 where there are none, and the share of windows whose light differs from
+    /// building to building.
+    rooms: Vec4,
+    /// How far from the camera rooms start to be drawn flat, and from where on all are, in
+    /// metres.
+    room_fades: Vec4,
 }
 
 /// What is added to Bevy's lit material.
@@ -42,10 +49,19 @@ pub(crate) struct WallRelief {
 impl WallRelief {
     pub(crate) fn new(relief: &Relief, nearer: Vec4) -> Self {
         let ([moves, still], [from, to]) = (relief.moves_m, relief.fades_m);
+        let rooms = relief.rooms;
         Self {
             relief: ReliefUniform {
                 depth: Vec4::new(relief.deep_m, relief.level, 0.0, 0.0),
                 fades: Vec4::new(moves, still, from, to),
+                rooms: rooms.map_or(Vec4::ZERO, |rooms| {
+                    let [across, down] = rooms.cells;
+                    Vec4::new(across, down, rooms.deep_m, rooms.varies)
+                }),
+                room_fades: rooms.map_or(Vec4::new(0.0, 1.0, 0.0, 0.0), |rooms| {
+                    let [from, to] = rooms.fades_m;
+                    Vec4::new(from, to, 0.0, 0.0)
+                }),
             },
             nearer,
         }

@@ -119,6 +119,92 @@ fn patches(at: vec2<f32>, size: vec2<f32>, pixel: f32) -> f32 {
     return (mix(foot, top, share.y) * 2.0 - 1.0) * seen;
 }
 
+// Asphalt: how large its stones are, in metres, and how much they differ in tone.
+const STONES: vec2<f32> = vec2<f32>(0.011, 0.028);
+const STONES_TONE: f32 = 0.34;
+// Cracks and the lines of tar over older ones: how far they wind, in metres, half their width, and
+// how much of the colour is left in them.
+const CRACKS: vec3<f32> = vec3<f32>(0.9, 0.0035, 0.4);
+const TARRED: vec3<f32> = vec3<f32>(7.5, 0.022, 0.42);
+// Stains of oil: how far apart they may be, in metres, the share that is there, and what is left.
+const OIL: vec3<f32> = vec3<f32>(2.9, 0.34, 0.66);
+// Spots trodden into slabs: the same.
+const SPOTS: vec3<f32> = vec3<f32>(0.42, 0.3, 0.62);
+// From how light a colour on is paint on asphalt and not the asphalt, and how much is worn off.
+const PAINTED: vec2<f32> = vec2<f32>(0.56, 0.64);
+const WORN: f32 = 0.5;
+
+// How much of a pixel, `pixel` metres wide, lies in winding lines: `lines` has how far they wind
+// and half their width, in metres.
+fn winding(at: vec2<f32>, lines: vec2<f32>, pixel: f32) -> f32 {
+    let seen = min(2.0 * lines.y / max(pixel, 0.0001), 1.0);
+    if seen < 0.06 {
+        return 0.0;
+    }
+    let size = vec2<f32>(lines.x);
+    let step = lines.x * 0.02;
+    // The finer bends of it.
+    let bent = at + 0.06 * lines.x * vec2<f32>(
+        patches(at + 31.0, size * 0.21, 0.0), patches(at + 57.0, size * 0.19, 0.0));
+    let here = patches(bent, size, 0.0);
+    let slope = vec2<f32>(patches(bent + vec2<f32>(step, 0.0), size, 0.0),
+        patches(bent + vec2<f32>(0.0, step), size, 0.0)) - here;
+    let off = abs(here) * step / max(length(slope), 0.004);
+    let half = max(pixel * 0.5, 0.0008);
+    return clamp((lines.y + half - off) / (2.0 * half), 0.0, 1.0) * seen;
+}
+
+// How much of a pixel lies in round spots, one at most in each square of `every` metres, a share
+// `there` of which have one, with a radius from `small` to `large` metres.
+fn spotted(at: vec2<f32>, every: f32, there: f32, small: f32, large: f32, pixel: f32) -> f32 {
+    let square = floor(at / every);
+    if chance(square + 211.0) > there {
+        return 0.0;
+    }
+    let radius = mix(small, large, chance(square + 97.0));
+    let room = every - 2.0 * large;
+    let middle = square * every + large
+        + room * vec2<f32>(chance(square + 11.0), chance(square + 53.0));
+    let ragged = 1.0 + 0.35 * patches(at + 71.0, vec2<f32>(radius * 0.8), pixel);
+    let soft = max(radius * 0.3, pixel);
+    return 1.0 - smoothstep(radius - soft, radius + soft, distance(at, middle) * ragged);
+}
+
+// What is left of the colour of asphalt, or of what is painted on it, and in y how much of it is
+// tar, which is smooth.
+fn asphalt(at: vec2<f32>, own: vec3<f32>, pixel: f32) -> vec2<f32> {
+    let paint = smoothstep(PAINTED.x, PAINTED.y, max(own.r, own.g));
+    let fine = patches(at, vec2<f32>(STONES.x), pixel);
+    let coarse = patches(at + 3.0, vec2<f32>(STONES.y), pixel);
+    let old = patches(at + 300.0, vec2<f32>(23.0, 19.0), pixel);
+    var left = 1.0 + STONES_TONE * (0.5 * fine + 0.5 * coarse) * (1.0 - 0.7 * paint)
+        + 0.1 * old + 0.09 * patches(at, vec2<f32>(2.3, 2.9), pixel);
+    let oil = spotted(at, OIL.x, OIL.y, 0.09, 0.42, pixel) * (1.0 - paint);
+    left *= mix(1.0, OIL.z, oil);
+    // Older streets have cracks, and tar over the long ones.
+    let cracked = smoothstep(0.05, 0.5, old + 0.5 * patches(at + 90.0, vec2<f32>(4.1), pixel));
+    left *= mix(1.0, CRACKS.z, cracked * winding(at, CRACKS.xy, pixel));
+    let long = smoothstep(-0.35, 0.05, patches(at + 500.0, vec2<f32>(13.0, 17.0), pixel));
+    let tar = long * winding(at + 41.0, TARRED.xy, pixel);
+    left *= mix(1.0, mix(TARRED.z, 0.2, paint), tar);
+    // Paint goes where the stones stand out, and in patches.
+    let gone = smoothstep(0.1, 0.55, 0.5 * coarse + 0.35 * fine
+        + 0.55 * patches(at + 9.0, vec2<f32>(0.31, 0.27), pixel));
+    left *= mix(1.0, 1.0 - WORN, gone * paint);
+    return vec2<f32>(left, tar);
+}
+
+// What is left of the colour of a slab where it is cracked or has spots.
+fn trodden(at: vec2<f32>, number: f32, pixel: f32) -> f32 {
+    var left = 1.0 - (1.0 - SPOTS.z) * spotted(at, SPOTS.x, SPOTS.y, 0.006, 0.017, pixel);
+    left *= 1.0 + 0.09 * patches(at, vec2<f32>(0.5, 0.7), pixel)
+        + 0.12 * patches(at, vec2<f32>(0.006), pixel);
+    if chance(vec2<f32>(number, 29.0)) < 0.13 {
+        left *= mix(1.0, CRACKS.z, winding(at, vec2<f32>(1.7, 0.003), pixel));
+    }
+    return left;
+}
+
 // What is left of the colour of a slab at a place `along` metres along a
 // pavement, whose slabs are `long` metres and differ by `tones`, where one pixel
 // covers `pixel`.
@@ -285,11 +371,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         along = in.uv.x - grain.depth.z;
         if grain.depth.y > 0.0 && along >= 0.0 {
             var laid = slab(along, grain.depth.y, SLAB_TONE, wide);
+            if along < grain.depth.z {
+                laid *= trodden(vec2<f32>(along, at.y), floor(along / grain.depth.y), wide);
+            }
             if along >= grain.depth.z {
                 laid = slab(along - grain.depth.z, grain.depth.w, BOARD_TONE, wide);
             }
             pbr_input.material.base_color =
                 vec4<f32>(pbr_input.material.base_color.rgb * mix(1.0, laid, near), 1.0);
+        }
+        if grain.depth.y > 0.0 && at.x < 0.0 {
+            let laid = asphalt(at, own, wide);
+            pbr_input.material.base_color = vec4<f32>(own * mix(1.0, laid.x, near), 1.0);
+            pbr_input.material.perceptual_roughness *= mix(1.0, 0.7, laid.y * near);
         }
     }
     @if(VERTEX_UVS_A)
