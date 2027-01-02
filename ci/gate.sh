@@ -1954,6 +1954,13 @@ play play-mission "on foot" --scenario ring-in-the-sand --play 34.012628,-118.49
     --script '110:e 118:1'
 said play-mission 'play: a player takes on the mission "The ring in the sand"'
 
+step "events: the phone rings about what came of an earlier mission"
+# In the park on the bluff Marisol rings up. The player answers and promises to go after Dex.
+play play-call "on foot" --scenario who-cut-the-rope --play 34.01405,-118.49838,315 \
+    --weather clear --frame-seconds 0.1 --frames 150 --rule time.fixed_hour=15 \
+    --script '110:n 118:1'
+said play-call 'play: a player takes on the mission "Who cut the rope?"'
+
 step "events: a house is bought and a window of it broken"
 # At the front door of a house the player buys it, steps back, and fires a slingshot at a
 # window beside the door, a little higher each time.

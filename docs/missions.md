@@ -30,6 +30,13 @@ mission from here". The mission begins where you stand.
 - **Several things at once** is a scene that lists things to do in any order.
   Friends in one group share them out: each sees the nearest one that nobody
   else is at, and can choose another under "Jobs" on the phone.
+- **Comes after**, on the sheet "Name, start and sharing", says which of your other
+  missions has to be over first, and how it has to have gone. Whoever has the same
+  name in both is the same person. What a line, an answer or another way on is there
+  for can be "An earlier mission went so", or that it did not.
+- **On the phone** makes a talk a call: the phone rings wherever the player is. A
+  mission whose first scene is a call is offered by ringing up. Somebody can also
+  write to the player, as something that happens.
 - **Two teams** play against each other. Points are given for what is done, and
   the last scene asks who is ahead.
 - **Try it**, from the beginning or from any scene. Once you have come to one of
@@ -115,6 +122,61 @@ end level | Nobody wins.
 fail late | The square is as it was.
 ```
 
+## A story of several missions
+
+A mission can come after another, and go by how that went. Ours is the story of the
+Petrel: six missions, of which a player sees five, as
+[`who-cut-the-rope`](../missions/who-cut-the-rope.scenario) leads on in two ways.
+This one follows from the parcel above:
+
+```text
+scenario the-tower
+title What was in the parcel
+start 34.01413 -118.49999 315
+story the-parcel
+after the-parcel
+cast ann 34.01500 -118.50100 135 later | Ann
+step call ann | Answer your phone.
+say It is Ann. I have opened the parcel.
+need done the-parcel/returned
+say It is Ann. I know that you have my parcel.
+need done the-parcel/kept
+answer I am coming.
+do come ann
+do message ann I am by the lifeguard tower.
+answer I cannot hear you.
+then leave
+step talk ann | Go to Ann by the lifeguard tower.
+say Well?
+answer What was in it?
+need done the-parcel/returned
+then told
+answer Here it is, after all.
+need done the-parcel/kept
+then late
+answer Never mind.
+then leave
+end told | It was a cake. There is one piece left, and it is yours.
+end late | It was a cake. It has been a while.
+```
+
+| Line | What it is |
+| --- | --- |
+| `story NAME` | The story it belongs to. Whoever has the same `cast` name in two missions of a story is the same person: they look the same and think of the player as they did. The name of the first mission will do, where that has no `story` line |
+| `after FACT...` | It is offered once one of these holds. Of several such lines, each has to |
+| `supposing FACT...` | Facts taken to hold while it is tried alone |
+| `step call WHO \| Text` | A talk on the phone. Who rings is not met, and need not be anywhere near. As the first step it is how the mission is offered: some time after the last one is over, the phone rings |
+| `do message WHO TEXT` | They write to the player's phone |
+| `need done FACT`, `need not-done FACT` | After a `say` or an `answer`, in a `way` or a `when`: only where that holds, or does not |
+
+A fact is the name of a mission, which has been done; or that and `/` and the name of an
+ending or of something noted with `do mark`, such as `the-parcel/kept`. What counts is how the
+mission went the last time. At most 12 facts stand in the `after` and `supposing` lines of one.
+
+Whoever lets it ring is rung up again later, and can ring back under "People I know" on the
+phone. "What came of the others", under "Jobs", tells how each mission ended. Friends on a mission
+together go by what whoever took it on did before.
+
 **What is in it**
 
 | Line | What it is |
@@ -163,6 +225,7 @@ fail late | The square is as it was.
 | `score POINTS` | The player's team gets so many |
 | `mark WORD` | It is noted. `need mark WORD`, `need no WORD`, `need money CENTS` and `need item ITEM COUNT` ask for it |
 | `tell TEXT` | The player reads it |
+| `message WHO TEXT` | Somebody writes it to the player's phone |
 | `weather KIND`, `weather any` | The weather, in the words the game has for it: `a storm`, `fog`, `partly cloudy`. `any` lets go of it |
 | `hour HOUR` | The hour of the day, 0 to 24 |
 | `event KIND [SIZE]` | One of the events below, near the player |
@@ -195,11 +258,14 @@ it could lend them anything.
 What players share is kept with `--challenges FILE`. A mission from a player has
 at most 12 people, 12 things, 12 sights, 12 objects,
 4 teams, 6 vehicles, 12 tasks to a scene, 40 scenes, 24 `when` lines and 6
-endings, and no script or rules of its own.
+endings, and no script or rules of its own. A mod can bring missions too: see
+[modding](modding.md).
 
 | Rule | |
 | --- | --- |
 | `missions.made_events` | Whose missions may change the weather, the hour and the ground: 0 nobody's, 1 those of moderators and of whoever hosts (to begin with), 2 everybody's |
+| `missions.rings_after_s`, `missions.rings_for_s` | How long after the last mission somebody rings up about the next, 45 seconds, and for how long it rings, 25 |
+| `missions.rings_again_s`, `missions.rings_back_s` | How long until they try again where nobody answered: 240 seconds about a new mission, 12 in the middle of one |
 | `missions.made_pays` | 1 lets them pay and hand things over for good; 0 to begin with |
 
 What a mission hands a player on the way is lent, and goes back when it is over.

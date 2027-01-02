@@ -2510,6 +2510,13 @@ mod tests {
     }
 
     #[test]
+    fn somebody_rings_up_about_what_came_of_an_earlier_mission_on_avian() {
+        use ow_runtime::play::check::check_calls;
+        let report = check_calls(|| Box::new(AvianPhysics::new())).unwrap();
+        assert_ne!(report.endings[0], report.endings[1], "{report:?}");
+    }
+
+    #[test]
     fn somebody_is_brought_home_or_is_frightened_away_on_avian() {
         use ow_runtime::play::check::{MISSION_ESCORT, check_mission_escort};
         for ending in MISSION_ESCORT {
