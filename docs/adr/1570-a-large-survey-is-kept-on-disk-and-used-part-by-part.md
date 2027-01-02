@@ -29,14 +29,15 @@ each of them went through all of the city's roads and buildings, which are milli
   of the map.
 - Greater Los Angeles is built from the survey, with limits of its own.
 - Swimming pools narrower than 1 in 100 of a tile are left out of all but the finest tiles, and a
-  coarse tile holds 1,500, 900 or 600 buildings at the most, those that are seen best. Los Angeles
+  coarse tile holds 2,200, 1,200, 900 or 600 buildings at the most, those that are seen best. Los Angeles
   has tens of thousands of pools and its blocks are dense: in Hollywood, Koreatown and Beverly Hills
   a browser tab was to hold 316 to 345 MB of tiles, and may hold 288.
 
 ## Consequences
 
-- Greater Los Angeles has @A. Of the buildings the survey saw, 1.6 in 100 have tops more than 2 m out,
-  and @G in 100 of the ground is.
+- Greater Los Angeles has 3.6 million buildings, 2.7 million of them measured, and 15.6 million
+  trees, nearly all where they stand. Of the buildings the survey saw, 1.6 in 100 have tops more
+  than 2 m out, and 2.4 in 100 of the ground is.
 - The survey ends at the line of Los Angeles County. In Orange County and the edges of Ventura and
   San Bernardino Counties, heights, roofs and trees are still the map's or guessed. The only laser
   survey of Orange County in the same archive is of 2011.
@@ -45,7 +46,7 @@ each of them went through all of the city's roads and buildings, which are milli
   at the most. The tiles take 2 GB.
 - Every region's survey is fetched again once, and terrain and built tiles are made again, for
   the pools, the houses far off and the order of trees. No format of tiles changed.
-- A tab holds 249 to 263 of its 288 MB in the busiest places tried (Hollywood, Koreatown, Long Beach,
-  Beverly Hills).
+- A tab holds 250 to 284 of its 288 MB in the nine places tried, among them those with the most
+  buildings of the whole region, in South Los Angeles.
 - What is added to the town and must keep clear of something, or stand near it, asks `near()` or
   `Whereabouts`. Going through all of it works in Santa Monica and never ends in Los Angeles.

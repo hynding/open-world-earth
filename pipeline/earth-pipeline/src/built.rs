@@ -129,6 +129,8 @@ const PIER_THICK_M: f32 = 1.1;
 const PIER_PILES_M: f32 = 15.0;
 /// From how many levels up a pier's piles are too small to see.
 const PILES_LOST_AFTER_LEVELS: u8 = 1;
+/// How high a building is, in metres, that counts from afar as much as one of twice its ground.
+const TALL_M: f32 = 12.0;
 /// How many levels over the finest runways and taxiways are left out.
 const STRIPS_LOST_AFTER_LEVELS: u8 = 3;
 
@@ -3297,8 +3299,9 @@ impl<'a> City<'a> {
         // Buildings: every one near by, only the large or tall from afar,
         // and without roof shapes once they are too small to see.
         let (smallest_m2, or_taller_m, most) = match steps_up {
-            0 | 1 => (0.0, 0.0, usize::MAX),
-            2 => (150.0, 12.0, 1_500),
+            0 => (0.0, 0.0, usize::MAX),
+            1 => (0.0, 0.0, 2_200),
+            2 => (150.0, 12.0, 1_200),
             3 => (600.0, 25.0, 900),
             _ => (2_500.0, 50.0, 600),
         };
@@ -3311,17 +3314,13 @@ impl<'a> City<'a> {
             for (number, sited) in self.buildings.iter().enumerate() {
                 let id = tile_of(sited.centre);
                 if is_seen(sited) && tiles.contains_key(&id) {
-                    let higher = 1.0 + f64::from(sited.building.height_m / or_taller_m);
+                    let higher = 1.0 + f64::from(sited.building.height_m / or_taller_m.max(TALL_M));
                     let list = in_tile.entry(id).or_default();
                     list.push((sited.area_m2 * higher, number));
                 }
             }
         }
-        let mut left_out: HashSet<usize> = HashSet::new();
-        for mut list in in_tile.into_values().filter(|list| list.len() > most) {
-            list.sort_by(|a, b| b.0.total_cmp(&a.0));
-            left_out.extend(list.iter().skip(most).map(|(_, number)| number));
-        }
+        let left_out = too_many(in_tile.into_values(), most);
         // Where each building went, for the places in them.
         let mut placed: BTreeMap<usize, (TileId, u32)> = BTreeMap::new();
         for (number, sited) in self.buildings.iter().enumerate() {
@@ -3661,6 +3660,17 @@ fn bridges_of(piece: &[LaidPoint]) -> Vec<(u16, u16)> {
     bridges
 }
 
+/// The numbers of the buildings that are left out, when each list, a tile's, keeps `most` of its
+/// buildings at the most: those with the largest first value.
+fn too_many(lists: impl Iterator<Item = Vec<(f64, usize)>>, most: usize) -> HashSet<usize> {
+    let mut left_out = HashSet::new();
+    for mut list in lists.filter(|list| list.len() > most) {
+        list.sort_by(|a, b| b.0.total_cmp(&a.0));
+        left_out.extend(list.iter().skip(most).map(|(_, number)| number));
+    }
+    left_out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3692,6 +3702,14 @@ mod tests {
                 assert!(deep == 1 || deep * columns <= BAND_TILES);
             }
         }
+    }
+
+    #[test]
+    fn a_tile_with_too_many_buildings_keeps_those_that_are_seen_best() {
+        let dense = vec![(20.0, 0), (300.0, 1), (15.0, 2), (120.0, 3)];
+        let sparse = vec![(1.0, 4), (2.0, 5)];
+        let left_out = too_many([dense, sparse].into_iter(), 2);
+        assert_eq!(left_out, HashSet::from([0, 2]));
     }
 
     #[test]
