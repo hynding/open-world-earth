@@ -650,6 +650,18 @@ play play-pelicans "swimming" --play 34.00875,-118.49925,137 --time 2024-07-15T2
     --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
     --weather clear --frame-seconds 0.1 --frames 98
 said play-pelicans 'play: a pelican plunges for a fish at'
+# A shoal of fish comes up off the beach, a dark patch that splashes under a wheel of birds, and
+# gulls and pelicans come to it from farther off.
+play play-shoal "swimming" --play 34.0053,-118.5029,225 --time 2024-07-15T20:00Z \
+    --rule time.fixed_hour=14 --weather clear --frame-seconds 0.25 --frames 980
+said play-shoal 'play: [a-z ]*s come to a shoal of fish [0-9]* m from a player'
+# Clouds heap up over the land of a summer afternoon.
+play play-heaped-clouds "on foot" --play 34.0137,-118.4975,45 --time 2024-07-15T20:00Z \
+    --rule time.fixed_hour=14 --weather partly-cloudy --frame-seconds 0.1 --frames 220 \
+    --script '100:+up 112:-up'
+# Hail comes down in a thunderstorm, bounces and lies about the player.
+play play-hail "on foot" --play 34.01637,-118.49694,315 --time 2024-02-04T20:00Z \
+    --rule time.fixed_hour=14 --weather storm --frame-seconds 0.25 --frames 470
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
 # The picture is taken while one still lies there.
