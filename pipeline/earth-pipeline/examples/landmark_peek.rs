@@ -100,7 +100,7 @@ fn peek(place: &str) -> Result<String, String> {
             building.base_m, building.height_m
         ));
     }
-    for (index, building) in tile.buildings.iter().enumerate() {
+    for building in &tile.buildings {
         let corners = around(&here, &building.footprint);
         let near = |within_m: f64| corners.iter().any(|(x, y)| x.hypot(*y) < within_m);
         if !within_m.is_some_and(near) {

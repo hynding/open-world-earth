@@ -921,6 +921,7 @@ pub fn dedicated_test_scene() -> Simulation {
 mod tests {
     use super::*;
     use ow_null::{MemoryStorage, NullPlatform, NullRender, NullTelemetry};
+    use ow_runtime::earth::CameraPose;
     use ow_tile_store::TileStore;
 
     #[test]
@@ -1070,7 +1071,10 @@ mod tests {
             server_telemetry: Box::new(NullTelemetry::new()),
             script: Box::new(ow_null::NullScript::new()),
         };
-        let mut simulation = single_player_earth(adapters, &EarthOptions::default());
+        // Over the open sea, farther out than any landmark is shown from.
+        let mut options = EarthOptions::default();
+        options.view = CameraPose::from_degrees(33.9, -118.7, 6_000.0, 0.0, -22.0);
+        let mut simulation = single_player_earth(adapters, &options);
         for _ in 0..30 {
             simulation.advance(1.0 / TICK_RATE_HZ);
         }
