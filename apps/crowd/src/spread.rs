@@ -64,6 +64,7 @@ fn world(players: usize, first_token: u64) -> SaveGame {
             health: 1.0,
             look: None,
             fit: CarFit::default(),
+            boot: Vec::new(),
         });
     }
     world

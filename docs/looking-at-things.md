@@ -26,7 +26,7 @@ Lines are about the thing that is held on to, or about the world:
 | `fell`, `burn`, `douse`, `mend`, `collapse` | for trees and buildings |
 | `hour 18`, `weather rain`, `weather free`, `travel 34.01 -118.49` | for the world |
 | `money 50`, `give water 2`, `items rope` | for your pockets |
-| `quake 6`, `surge 2`, `tsunami 5`, `blackout 60`, `landslide`, `main`, `gas`, `fire` | have something happen |
+| `quake 6`, `surge 2`, `tsunami 5`, `blackout 60`, `landslide`, `bridge`, `sewer`, `main`, `gas`, `fire` | have something happen |
 | `rules traffic`, `rule traffic.density 2` | find a rule, and change it while the world runs; hyphens do for underscores |
 | `hold`, `step 30`, `run`, `pace 0.25` | stop a world of your own, have it go on a little, and set how fast it goes |
 | `count`, `ports`, `budget`, `budget tiles 200`, `budget shadows 100`, `budget frames 30` | count what there is, name the libraries in use, and tell or change what may be used up |

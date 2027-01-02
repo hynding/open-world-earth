@@ -385,6 +385,7 @@ mod tests {
                 trains: ow_built::Trains::None,
                 one_way,
                 bridges: Vec::new(),
+                steps: false,
             });
         };
         if let Some(north_m) = track_m {

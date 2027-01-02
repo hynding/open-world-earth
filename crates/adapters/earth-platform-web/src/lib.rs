@@ -132,6 +132,13 @@ pub(crate) fn has_gesture() -> bool {
     }
 }
 
+/// Keeps the screen of a phone or a tablet lit while somebody plays, and for a few minutes after
+/// they last touched it. Does nothing outside a browser.
+pub fn keep_awake() {
+    #[cfg(target_arch = "wasm32")]
+    browser::keep_awake();
+}
+
 /// Whether the page holds the player's pointer just now. Always false outside a browser.
 pub(crate) fn holds_pointer() -> bool {
     #[cfg(target_arch = "wasm32")]

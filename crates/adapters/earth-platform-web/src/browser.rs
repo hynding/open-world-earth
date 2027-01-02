@@ -20,6 +20,13 @@ use web_sys::{XmlHttpRequest, XmlHttpRequestResponseType};
 /// The number of bytes in a gibibyte, the unit browsers report memory in.
 const BYTES_PER_GIBIBYTE: f64 = 1_073_741_824.0;
 
+/// What a phone is taken to have that does not say how much memory it has: as much as the
+/// smallest ones whose Safari has WebGPU. A page that takes too much there is thrown away.
+const PHONE_MEMORY_BYTES: u64 = 4 * 1_073_741_824;
+/// How many threads Safari says a device has that has eight or more, as tablets with much
+/// memory do and no phone does. It says four of every other.
+const TABLET_THREADS: u32 = 8;
+
 /// Reads a property of a JavaScript object, or `None` when it is absent.
 fn property(object: &JsValue, name: &str) -> Option<JsValue> {
     let value = js_sys::Reflect::get(object, &JsValue::from_str(name)).ok()?;
@@ -45,6 +52,9 @@ pub(crate) fn probe() -> PlatformCapabilities {
         .and_then(|value| value.as_f64())
         .filter(|gibibytes| gibibytes.is_finite() && *gibibytes > 0.0)
         .map(|gibibytes| (gibibytes * BYTES_PER_GIBIBYTE) as u64);
+    let in_the_hand = page_matches("(hover: none) and (pointer: coarse)");
+    let memory_bytes = memory_bytes
+        .or_else(|| (in_the_hand && worker_threads < TABLET_THREADS).then_some(PHONE_MEMORY_BYTES));
     let touch = navigator
         .as_ref()
         .is_some_and(|navigator| navigator.max_touch_points() > 0);
@@ -123,6 +133,13 @@ pub(crate) fn when_it_panics(act: Box<dyn Fn(&str) + Send + Sync>) {
         web_sys::console::error_1(&JsValue::from_str(&what));
         act(&what);
     }));
+}
+
+#[wasm_bindgen(module = "/src/awake.js")]
+extern "C" {
+    /// Keeps the screen lit while somebody plays.
+    #[wasm_bindgen(js_name = keepAwake)]
+    pub(crate) fn keep_awake();
 }
 
 #[wasm_bindgen(module = "/src/battery.js")]

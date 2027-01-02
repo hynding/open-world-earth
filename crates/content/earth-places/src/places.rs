@@ -4,7 +4,7 @@ use ow_assembly::WheelShape;
 use ow_geo::{Geodetic, LocalFrame};
 use ow_math::DVec3;
 use ow_runtime::PlacedWheel;
-use ow_runtime::earth::{CameraPose, Newcomers, Outing, ShowSite, Tour, TourStop};
+use ow_runtime::earth::{CameraPose, EelgrassBed, Newcomers, Outing, ShowSite, Tour, TourStop};
 use ow_runtime::play::sound::FixedSound;
 use ow_runtime::play::{
     COURT_KEPT_CLEAR_M, CabStop, PlacedChessTable, PlacedCourt, PlacedRings, PlacedTelescope,
@@ -278,6 +278,27 @@ pub fn beach_kept_clear() -> Vec<(Geodetic, f64)> {
     courts
         .map(|court| (court.middle, COURT_KEPT_CLEAR_M))
         .collect()
+}
+
+/// The beds of eelgrass off Las Tunas Beach, in degrees north and east, and how far each reaches,
+/// in metres. Surveys of the bay find it in small beds that come and go off its north-western
+/// shore, ten to twelve metres down, and none between Topanga and Santa Monica. That it grows
+/// off Las Tunas is known from blades on the beach; where just is a guess.
+const EELGRASS_DEG: [(f64, f64, f64); 3] = [
+    (34.034_9, -118.599_0, 28.0),
+    (34.034_8, -118.593_8, 32.0),
+    (34.034_4, -118.592_2, 24.0),
+];
+
+/// Where eelgrass grows on the floor of the sea.
+pub fn eelgrass() -> Vec<EelgrassBed> {
+    let beds = EELGRASS_DEG.iter();
+    beds.map(|(latitude_deg, longitude_deg, reach_m)| EelgrassBed {
+        latitude_deg: *latitude_deg,
+        longitude_deg: *longitude_deg,
+        reach_m: *reach_m,
+    })
+    .collect()
 }
 
 /// Where the barge lies that fireworks are let off from, in degrees north and east: off the
@@ -937,7 +958,7 @@ const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 ///
 /// Of those that are called the same only the nearest is offered, so the far parts of the city
 /// have their own aeroplanes, beaches and trains, and home has no longer list for it.
-const OUTINGS_DEG: [(&str, f64, f64); 38] = [
+const OUTINGS_DEG: [(&str, f64, f64); 39] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -975,6 +996,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 38] = [
         "Juno, who has two teams clean the beach",
         34.011_210,
         -118.499_940,
+    ),
+    (
+        "Greta, who does not want to walk alone",
+        34.022_320,
+        -118.507_770,
     ),
     ("Bram, on a dark corner", 34.016_180, -118.498_880),
     (
@@ -1108,6 +1134,7 @@ pub fn newcomers() -> Newcomers {
             .chain(stations(TRAIN, crate::transit::train_stations()))
             .chain(stations(TRAM, crate::transit::tram_stations()))
             .collect(),
+        practice: Some(crate::scenarios::PRACTICE.to_owned()),
     }
 }
 

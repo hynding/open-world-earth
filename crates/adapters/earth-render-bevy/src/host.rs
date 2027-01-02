@@ -6,6 +6,7 @@ use crate::capture::{CaptureState, capture_frame};
 use crate::composing::{Beside, ComposingPlugin};
 use crate::config::BevyHostConfig;
 use crate::corners::CornersPlugin;
+use crate::finish::FinishPlugin;
 use crate::grain::GrainPlugin;
 use crate::input::collect_input;
 use crate::lettering::LetteringPlugin;
@@ -288,6 +289,7 @@ impl HostPort for BevyHost {
             .add_plugins(GrainPlugin)
             .add_plugins(WindPlugin)
             .add_plugins(ReliefPlugin)
+            .add_plugins(FinishPlugin)
             .add_plugins(SkyPlugin)
             .add_plugins(ShimmerPlugin)
             .add_plugins(CornersPlugin);

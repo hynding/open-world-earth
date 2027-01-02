@@ -569,6 +569,84 @@ picture does, and have their front away from the wall:
   `window-cleaners-arm`, `window-seat`, `wine-wall`, `wooden-toy-animals`,
   `wrapped-pallet`, `wrapped-sandwiches`, `yard-sale-sign`, `yard-sale-table`,
   `yard-school-bell`, `yoga-corner`
+- From the ninth library, by letter: `adding-machine`,
+  `air-outlet-in-the-ceiling`, `aisle-of-cereal`, `aisle-of-crisps`,
+  `aisle-of-lamps`, `aisle-of-paper`, `aisle-of-pipes`, `aisle-of-screws`,
+  `aisle-of-tins`, `baby-food-jars`, `bag-of-frozen-peas`, `bag-of-pet-food`,
+  `bags-on-blocks`, `ball-on-a-long-wire`, `balloons-at-the-ceiling`,
+  `balls-of-wool`, `band-in-the-garage`, `banners-by-the-altar`,
+  `bare-bulb-on-a-cord`, `bars-to-climb`, `basket-of-rolls`,
+  `basket-of-soft-toys`, `bath-of-plants`, `beanbags-in-a-ring`,
+  `bed-like-a-car`, `bells-to-ring-by-hand`, `belts-in-rolls`,
+  `bench-with-a-board`, `bicycle-on-a-step`, `bicycle-with-a-great-wheel`,
+  `big-tin-shade`, `bikes-on-a-rack`, `bins-of-socks`, `bishops-chair`,
+  `board-of-coloured-notes`, `bowl-of-sweets`, `box-for-offerings`,
+  `box-for-sewing`, `box-of-chocolates`, `boxes-for-the-holidays`,
+  `bucket-and-floor-sign`, `bunch-of-radishes`, `buttoned-bench`,
+  `cabinet-of-curiosities`, `cage-of-balls`, `cake-on-a-stand`,
+  `calendar-on-a-desk`, `camping-things-on-a-shelf`, `can-to-water-with`,
+  `candles-and-scents`, `candles-by-a-blanket`, `cart-in-the-drain`,
+  `cash-box-and-receipts`, `cat-of-bronze`, `ceiling-fan-with-a-lamp`,
+  `chair-heaped-with-clothes`, `chair-like-an-egg`, `chair-with-a-reading-lamp`,
+  `chairs-under-hoods`, `chest-at-the-foot-of-a-bed`, `cinnamon-rolls`,
+  `climbing-wall-for-a-room`, `coffee-to-go-and-a-bun`, `coloured-glass-lamp`,
+  `combs-and-scissors-on-a-wall`, `corner-for-a-record-player`,
+  `corner-for-music`, `corner-with-coffee`, `crew-recliners`,
+  `crystal-chandelier`, `cups-of-noodles`, `deep-freezer-with-things-on-top`,
+  `desk-for-forms`, `drinks-on-a-pallet`, `drum-of-cloth`, `energy-drinks`,
+  `files-in-a-tray`, `fire-hose-in-a-case`, `first-computers`,
+  `fish-painted-on-the-wall`, `floor-of-small-stones`, `flowers-in-a-low-bowl`,
+  `flowers-on-a-pillar`, `folding-table-with-a-machine`,
+  `gallery-of-small-plates`, `gherkins-in-a-jar`, `goggles-and-cap`,
+  `grill-on-show`, `gym-bench-with-towels`, `hair-and-skin-care`,
+  `half-a-melon`, `half-eaten-pizza`, `half-mended-motorbike`,
+  `hall-board-with-notes`, `hall-table-and-mirror`, `hand-gel-stand`,
+  `hats-on-a-tree`, `helmets-and-pads-on-hooks`, `high-backed-pair`,
+  `hose-on-a-wheel`, `house-of-blankets`, `house-of-cards`,
+  `iron-ring-of-candles`, `island-freezer`, `island-of-cheese`,
+  `island-of-fruit`, `island-of-toys`, `island-of-vegetables`, `jar-of-marbles`,
+  `jewellery-island`, `kayak-on-a-wall`, `kit-of-bricks`, `kitchen-cart`,
+  `knitting-in-a-basket`, `ladder-of-growing`, `ladder-on-hooks`,
+  `ladder-with-towels`, `lamp-like-a-moon`, `lamp-with-three-globes`,
+  `lantern-on-a-chain`, `long-tube-lamp`, `lost-and-found-box`,
+  `love-seat-in-velvet`, `magnifier-and-stamps`, `maker-of-ice`,
+  `map-with-small-lamps`, `masks-and-hoses-on-a-wall`, `mats-and-rollers`,
+  `mirror-with-bulbs`, `model-of-a-spine`, `mower-and-its-can`,
+  `mushrooms-in-a-box`, `mushrooms-in-the-damp`, `name-on-the-wall`,
+  `nest-of-great-eggs`, `newspapers-on-sticks`, `number-plates-on-a-wall`,
+  `old-things-under-a-sheet`, `pack-of-nappies`, `padlocks-on-a-card`,
+  `painting-by-the-window`, `paper-stars-on-threads`, `parcels-by-the-wall`,
+  `peanut-butter`, `petals-of-paper`, `phones-to-try`, `pillow-in-a-bag`,
+  `pipe-with-a-wheel`, `plants-on-a-table`, `player-with-a-great-horn`,
+  `pot-of-melted-cheese`, `pot-of-soup-with-a-ladle`, `pots-and-pans-island`,
+  `power-tools-on-show`, `pram-by-the-wall`, `pyramid-of-paint`,
+  `racket-island`, `rats-nest-in-a-pipe`, `records-in-bins`, `red-tool-cabinet`,
+  `remote-and-glasses`, `ring-of-dresses`, `rolls-of-tape`, `roots-from-above`,
+  `ropes-and-chains`, `round-air-pipe`, `round-lamp-on-the-ceiling`,
+  `row-of-house-bins`, `row-of-joined-seats`, `row-of-small-shades`,
+  `row-of-spotlights`, `salt-pepper-and-napkins`, `scales-and-parcels`,
+  `school-backpack`, `seeds-and-pots`, `shelf-of-paint-and-oil`,
+  `shelf-of-small-dolls`, `shoes-on-steps`, `sign-on-two-wires`,
+  `skateboard-somebody-lost`, `small-desk-with-crayons`, `small-fan-on-a-desk`,
+  `small-plant-in-a-mug`, `small-volcano`, `smoke-alarm-and-sprinkler`,
+  `soap-and-sponges`, `sofa-for-a-dog`, `souvenirs-on-an-island`,
+  `square-of-light`, `stack-of-tortillas`, `stack-of-towels`,
+  `stapler-and-clips`, `star-of-bulbs`, `steel-shelves-of-boxes`,
+  `stones-that-glow`, `stools-at-a-tall-desk`, `surf-island`,
+  `surfboards-on-a-wall`, `sushi-on-a-board`, `table-for-a-puzzle`,
+  `table-of-jeans`, `table-of-new-books`, `table-of-sweaters`,
+  `table-of-warm-bread`, `talking-speaker`, `tall-cupboard-of-books`,
+  `tall-plant-for-a-hall`, `telephone-with-a-cord`, `tent-for-reading`,
+  `tent-on-show`, `three-on-a-step`, `tin-of-biscuits`, `tools-for-the-garden`,
+  `tools-for-the-yard-on-hooks`, `tower-of-files`, `tower-of-hotel-towels`,
+  `tower-of-tyres`, `toys-for-a-dog`, `toys-for-those-who-wait`,
+  `trainers-on-an-island`, `trolley-of-colours`, `two-tubes-in-a-cage`,
+  `two-way-radios`, `umbrellas-in-a-pot`, `wall-of-drawings`,
+  `wall-of-keys-and-letters`, `wall-of-letter-boxes`, `wall-of-living-plants`,
+  `wall-of-masks`, `wall-of-mirrors-with-a-bar`, `wall-of-screens-to-watch`,
+  `washed-up-rubbish`, `washer-dryer-and-baskets`, `water-flasks`,
+  `weights-on-a-stand`, `wheel-for-spinning`, `wicker-lamp`,
+  `wine-and-glasses-on-a-wall`, `wine-in-open-crates`, `workshop-shop-vacuum`
 
 The sizes are in `models.md` of the reference pages that `earth-mod reference`
 writes, and the items of the game, which are written the same way, in `items.md`.
@@ -847,6 +925,39 @@ one carries is `hand-lantern` here.
 |  | By the pool | `rolled-pool-towels`, `pool-net-on-hooks`, `inflatable-flamingo`, `ring-and-noodles`, `pool-rules-board`, `outdoor-daybed`, `side-table-with-drinks` |
 |  | Small things for sale | `box-of-crayons`, `sunscreen-and-balm`, `paint-by-numbers-set`, `pack-of-batteries`, `phone-cases-row`, `wooden-toy-animals`, `stack-of-postcards`, `scented-candles`, `snorkel-set-in-a-box` |
 |  | Food ready to eat | `wrapped-sandwiches`, `soup-in-a-cup`, `fruit-cup`, `fish-and-chips`, `bowl-of-noodle-soup`, `stack-of-doughnut-boxes`, `rotisserie-box`, `cups-of-gelato`, `tray-of-canapes` |
+| In the middle of shops | Clothes on islands | `table-of-jeans`, `table-of-sweaters`, `ring-of-dresses`, `three-on-a-step`, `hats-on-a-tree`, `shoes-on-steps`, `bags-on-blocks`, `jewellery-island`, `bins-of-socks` |
+|  | Food on islands | `island-of-fruit`, `island-of-vegetables`, `aisle-of-crisps`, `aisle-of-tins`, `aisle-of-cereal`, `drinks-on-a-pallet`, `island-of-cheese`, `island-freezer` |
+|  | For sport, on islands | `cage-of-balls`, `racket-island`, `weights-on-a-stand`, `bicycle-on-a-step`, `surf-island`, `tent-on-show`, `trainers-on-an-island`, `mats-and-rollers` |
+|  | For the house and the yard, on islands | `pyramid-of-paint`, `aisle-of-screws`, `power-tools-on-show`, `tools-for-the-garden`, `aisle-of-lamps`, `aisle-of-pipes`, `ropes-and-chains`, `grill-on-show`, `seeds-and-pots` |
+|  | Everything else, on islands | `island-of-toys`, `table-of-new-books`, `phones-to-try`, `candles-and-scents`, `pots-and-pans-island`, `aisle-of-paper`, `souvenirs-on-an-island`, `plants-on-a-table`, `records-in-bins` |
+|  | Bread, wine and care, on islands | `wine-in-open-crates`, `table-of-warm-bread`, `hair-and-skin-care` |
+| Garages, halls and ceilings | Along the back of a garage | `bench-with-a-board`, `steel-shelves-of-boxes`, `bikes-on-a-rack`, `deep-freezer-with-things-on-top`, `row-of-house-bins`, `tower-of-tyres`, `boxes-for-the-holidays`, `mower-and-its-can`, `red-tool-cabinet` |
+|  | More in a garage | `washer-dryer-and-baskets`, `half-mended-motorbike`, `camping-things-on-a-shelf`, `band-in-the-garage`, `workshop-shop-vacuum`, `old-things-under-a-sheet` |
+|  | On the walls of a garage | `surfboards-on-a-wall`, `tools-for-the-yard-on-hooks`, `ladder-on-hooks`, `hose-on-a-wheel`, `helmets-and-pads-on-hooks`, `shelf-of-paint-and-oil`, `number-plates-on-a-wall`, `kayak-on-a-wall` |
+|  | In the halls of flats | `wall-of-letter-boxes`, `hall-board-with-notes`, `parcels-by-the-wall`, `pram-by-the-wall`, `hall-table-and-mirror`, `umbrellas-in-a-pot`, `tall-plant-for-a-hall`, `bucket-and-floor-sign`, `fire-hose-in-a-case` |
+|  | Lamps from the ceiling | `round-lamp-on-the-ceiling`, `lamp-with-three-globes`, `ceiling-fan-with-a-lamp`, `long-tube-lamp`, `two-tubes-in-a-cage`, `crystal-chandelier`, `iron-ring-of-candles`, `big-tin-shade`, `row-of-small-shades` |
+|  | More from the ceiling | `wicker-lamp`, `coloured-glass-lamp`, `row-of-spotlights`, `square-of-light`, `star-of-bulbs`, `lantern-on-a-chain`, `drum-of-cloth`, `bare-bulb-on-a-cord`, `petals-of-paper` |
+|  | Else on a ceiling | `round-air-pipe`, `air-outlet-in-the-ceiling`, `smoke-alarm-and-sprinkler`, `sign-on-two-wires`, `paper-stars-on-threads`, `balloons-at-the-ceiling` |
+| Under the street and on tables | Down in the drains | `washed-up-rubbish`, `cart-in-the-drain`, `candles-by-a-blanket`, `roots-from-above` |
+|  | Signs of life in the drains | `fish-painted-on-the-wall`, `name-on-the-wall`, `pipe-with-a-wheel`, `rats-nest-in-a-pipe`, `mushrooms-in-the-damp`, `skateboard-somebody-lost` |
+|  | On desks and counters | `files-in-a-tray`, `calendar-on-a-desk`, `adding-machine`, `stapler-and-clips`, `small-fan-on-a-desk`, `coffee-to-go-and-a-bun`, `bowl-of-sweets` |
+|  | More on desks | `small-plant-in-a-mug`, `tower-of-files`, `magnifier-and-stamps`, `telephone-with-a-cord`, `cash-box-and-receipts` |
+|  | On tables | `salt-pepper-and-napkins`, `cake-on-a-stand`, `basket-of-rolls`, `pot-of-melted-cheese`, `sushi-on-a-board`, `pot-of-soup-with-a-ladle`, `flowers-in-a-low-bowl` |
+|  | For a long evening | `half-eaten-pizza`, `house-of-cards`, `knitting-in-a-basket`, `remote-and-glasses` |
+| Still more for halls | To sit on in halls | `row-of-joined-seats`, `buttoned-bench`, `chair-like-an-egg`, `chair-with-a-reading-lamp`, `high-backed-pair` |
+|  | More to sit on in halls | `beanbags-in-a-ring`, `bishops-chair`, `gym-bench-with-towels`, `love-seat-in-velvet`, `chairs-under-hoods`, `crew-recliners`, `stools-at-a-tall-desk` |
+|  | In clinics, schools and churches | `model-of-a-spine`, `hand-gel-stand`, `toys-for-those-who-wait`, `small-volcano`, `lost-and-found-box`, `corner-for-music`, `flowers-on-a-pillar`, `banners-by-the-altar`, `box-for-offerings` |
+|  | Where people work and wait | `board-of-coloured-notes`, `corner-with-coffee`, `wall-of-screens-to-watch`, `scales-and-parcels`, `maker-of-ice`, `trolley-of-colours`, `mirror-with-bulbs`, `bars-to-climb`, `masks-and-hoses-on-a-wall` |
+|  | In museums and galleries | `bicycle-with-a-great-wheel`, `first-computers`, `cat-of-bronze`, `wall-of-masks`, `floor-of-small-stones`, `wheel-for-spinning`, `player-with-a-great-horn`, `stones-that-glow`, `nest-of-great-eggs` |
+|  | More for halls of every kind | `wall-of-keys-and-letters`, `tent-for-reading`, `newspapers-on-sticks`, `desk-for-forms`, `map-with-small-lamps`, `wall-of-mirrors-with-a-bar` |
+|  | Large things for halls | `bells-to-ring-by-hand`, `ball-on-a-long-wire`, `wall-of-living-plants`, `combs-and-scissors-on-a-wall`, `tower-of-hotel-towels` |
+| More on shelves and at home | Food for shelves | `gherkins-in-a-jar`, `baby-food-jars`, `bag-of-frozen-peas`, `tin-of-biscuits`, `peanut-butter`, `stack-of-tortillas`, `cups-of-noodles`, `box-of-chocolates`, `mushrooms-in-a-box` |
+|  | More food for shelves | `half-a-melon`, `cinnamon-rolls`, `bag-of-pet-food`, `bunch-of-radishes`, `energy-drinks` |
+|  | Small goods for shelves | `soap-and-sponges`, `pack-of-nappies`, `rolls-of-tape`, `padlocks-on-a-card`, `goggles-and-cap`, `water-flasks`, `balls-of-wool`, `box-for-sewing`, `stack-of-towels` |
+|  | More small goods | `belts-in-rolls`, `school-backpack`, `kit-of-bricks`, `jar-of-marbles`, `two-way-radios`, `talking-speaker`, `toys-for-a-dog`, `can-to-water-with`, `pillow-in-a-bag` |
+|  | In the rooms of children | `bed-like-a-car`, `house-of-blankets`, `small-desk-with-crayons`, `shelf-of-small-dolls`, `ladder-of-growing`, `basket-of-soft-toys`, `lamp-like-a-moon`, `wall-of-drawings`, `climbing-wall-for-a-room` |
+|  | About the house | `chest-at-the-foot-of-a-bed`, `tall-cupboard-of-books`, `corner-for-a-record-player`, `table-for-a-puzzle`, `chair-heaped-with-clothes`, `cabinet-of-curiosities`, `folding-table-with-a-machine` |
+|  | More about the house | `bath-of-plants`, `kitchen-cart`, `sofa-for-a-dog`, `ladder-with-towels`, `gallery-of-small-plates`, `painting-by-the-window`, `wine-and-glasses-on-a-wall` |
 
 ### What the map has
 
@@ -1375,6 +1486,7 @@ With `may disasters`:
 | --- | --- |
 | `light_fire(metres)` | sets fire to the nearest standing tree within that many metres of the player; false if there is none |
 | `quake(magnitude)` | starts an earthquake under the player; false if one is going on or they are switched off |
+| `break_bridge(metres)` | brings down the nearest part of a bridge no farther than that, and 300 at most, from the first player; false if the rules allow none |
 | `landslide()` | brings a steep bank by a road near the players down; false if the rules have none |
 | `surge(metres)` | starts a storm surge that rises that far; false if one is under way or they are switched off |
 | `waterspout(metres)` | starts a waterspout over the sea that far from a player; false if there are as many as there may be or they are switched off |
@@ -1385,6 +1497,7 @@ With `may disasters`:
 | `burst_main()` | bursts a water main under the road near the player; false if the rules have none |
 | `leak_gas()` | has a gas main leak under the road near by; false if none may |
 | `light_gas()` | has gas that leaks catch fire; false if none does |
+| `burn_car()` | has a car near the players catch fire; false if the rules have none |
 
 A script has no files, no network and no clock. A call may take 5,000 steps
 and call 256 of the functions above; lists hold 100 things and text 4,096

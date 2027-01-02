@@ -165,5 +165,12 @@ and the runtime are in open-world's `docs/adr/`.
 | [1560](1560-trees-leave-walls-and-ways-free.md) | Trees leave walls and ways free |
 | [1570](1570-a-large-survey-is-kept-on-disk-and-used-part-by-part.md) | A large survey is kept on disk and used part by part; greater Los Angeles is as a laser measured it |
 | [1600](1600-soil-and-rock-are-those-of-the-park-service-map.md) | Soil and rock are those of the National Park Service's geologic map |
+| [1650](1650-courtyards-get-a-way-in.md) | Courtyards come from the map and most get a way in |
+| [1660](1660-the-practice-field-is-at-the-airport.md) | The practice field is at the airport |
+| [1670](1670-eelgrass-beds-are-named-by-hand.md) | The beds of eelgrass are named by hand |
+| [1680](1680-finishes-are-worked-out-in-one-shader.md) | Finishes are worked out in one shader |
+| [1681](1681-leaves-let-light-through.md) | Leaves let light through, and foam is froth |
+| [1700](1700-what-a-telephone-needs-of-the-page.md) | What a telephone needs of the page |
+| [1701](1701-shade-in-corners-keeps-within-half-numbers.md) | Shade in corners keeps within half numbers |
 | [1730](1730-what-passes-under-a-bridge-has-room.md) | What passes under a bridge has room |
 | [1731](1731-the-far-parts-of-the-city-have-what-home-has.md) | The far parts of the city have what home has |
