@@ -137,9 +137,10 @@ story the-parcel
 after the-parcel
 cast ann 34.01500 -118.50100 135 later | Ann
 step call ann | Answer your phone.
-say It is Ann. I have opened the parcel.
+say It is Ann.
+say I have opened the parcel.
 need done the-parcel/returned
-say It is Ann. I know that you have my parcel.
+say I know that you have my parcel.
 need done the-parcel/kept
 answer I am coming.
 do come ann
@@ -167,7 +168,7 @@ end late | It was a cake. It has been a while.
 | `supposing FACT...` | Facts taken to hold while it is tried alone |
 | `step call WHO \| Text` | A talk on the phone. Who rings is not met, and need not be anywhere near. As the first step it is how the mission is offered: some time after the last one is over, the phone rings |
 | `do message WHO TEXT` | They write to the player's phone |
-| `need done FACT`, `need not-done FACT` | After a `say` or an `answer`, in a `way` or a `when`: only where that holds, or does not |
+| `need done FACT`, `need not-done FACT` | After a `say` or an `answer`, in a `way` or a `when`: only where that holds, or does not. Every talk needs one `say` and one `answer` without a `need` |
 
 A fact is the name of a mission, which has been done; or that and `/` and the name of an
 ending or of something noted with `do mark`, such as `the-parcel/kept`. What counts is how the
