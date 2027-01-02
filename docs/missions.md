@@ -27,6 +27,11 @@ mission from here". The mission begins where you stand.
   What was noted can be asked for by later answers and events.
 - **Other ways on** lead out of a scene without doing what it asks: coming too
   near to somebody, losing them, or taking too long.
+- **Several things at once** is a scene that lists things to do in any order.
+  Friends in one group share them out: each sees the nearest one that nobody
+  else is at, and can choose another under "Jobs" on the phone.
+- **Two teams** play against each other. Points are given for what is done, and
+  the last scene asks who is ahead.
 - **Try it**, from the beginning or from any scene. Once you have come to one of
   its endings you can share it, with everybody on a server or as a file.
 
@@ -74,12 +79,51 @@ end kept | You kept it.
 fail late | Somebody else took it.
 ```
 
+One with things to do side by side, something to mend, something to take a
+picture of, and two teams:
+
+```text
+scenario the-square
+title The square
+start 34.01413 -118.49999 315
+cast ann 34.01420 -118.50008 135 | Ann
+sight arch 34.01500 -118.50100 9 6 | the old arch
+object pump pool-pump 34.01450 -118.50050 90 broken needs wrench | the pump
+team red | Red
+team blue | Blue
+step talk ann | Talk to Ann.
+say The pump is broken, and nobody has a picture of the arch.
+answer We will see to both.
+do give wrench 1
+answer Not today.
+then leave
+step tasks | See to the square.
+task photo arch | Take a picture of the arch.
+do score 1
+task repair pump | Mend the pump.
+do score 2
+task direct 34.01480 -118.50120 8 | Direct the traffic.
+do score 2
+way late wait 600
+step leads red | Ann counts.
+then red-won
+way blue-won leads blue
+way level wait 3
+end red-won | Red wins.
+end blue-won | Blue wins.
+end level | Nobody wins.
+fail late | The square is as it was.
+```
+
 **What is in it**
 
 | Line | What it is |
 | --- | --- |
 | `cast NAME LATITUDE LONGITUDE HEADING [on HEIGHT] [later] \| Name` | Somebody. `later` is not there until `do come` |
 | `thing NAME LATITUDE LONGITUDE [on HEIGHT] [like ITEM] \| the name` | Something to find. Like an item, it is that item in the hand |
+| `sight NAME LATITUDE LONGITUDE UP SIZE \| the name` | Something of the map to take a picture of: how high its middle is above the ground, and how large it is, in metres |
+| `object NAME MODEL LATITUDE LONGITUDE HEADING [broken] [needs ITEM] [on HEIGHT] \| the name` | A model of the library that can be mended, broken or kept whole. It may take a tool to mend |
+| `team NAME \| Name` | A side that scores. Players are shared out among the teams, and can go over to another |
 | `place VEHICLE LATITUDE LONGITUDE HEADING` | A vehicle that stands ready |
 | `stage NAME` | Names the step after it, and is a place to go on from when it goes wrong |
 | `end NAME \| Text`, `fail NAME \| Text` | How it ends, and how it goes wrong |
@@ -92,6 +136,13 @@ fail late | Somebody else took it.
 | `reach LATITUDE LONGITUDE METRES` (`stand` on foot alone), `arrive WHO LATITUDE LONGITUDE METRES` | or somebody who is with them comes there |
 | `near WHO METRES SECONDS`, `far WHO METRES` | keeps near somebody, or is so far away |
 | `take THING`, `have ITEM COUNT` | picks it up, or has so many |
+| `seen WHO SECONDS` | has been in somebody's sight for so long. They see ahead of them, less far in the dark and past somebody who crouches, and look round now and then |
+| `photo WHAT` | takes a picture with the phone that shows a sight, an object or somebody, near and free enough to be known |
+| `repair OBJECT` | mends it by staying at it with Use |
+| `defend OBJECT SECONDS`, `ruined OBJECT` | has it whole for so long; or it is broken |
+| `direct LATITUDE LONGITUDE CARS` | stands in the middle of a junction until so many cars went by |
+| `tasks [COUNT]` | has done all the `task GOAL \| Text` lines after the step, or so many of them |
+| `score POINTS`, `leads TEAM` | has so many points in their team; or that team is ahead of all others |
 | `harm WHO` | hurts somebody |
 | `wait SECONDS` | has let so much time go by: in a `when`, since the mission was taken on |
 | `stunt KIND SIZE` | does one: `wheelie`, `stoppie`, `jump`, `drift`, `base-jump` or `skim` for so many metres, or so many `flips` |
@@ -104,6 +155,9 @@ fail late | Somebody else took it.
 | `pay CENTS`, `give ITEM COUNT`, `take ITEM COUNT` | Less than nothing is paid by the player |
 | `follow`, `stay`, `come`, `go`, `dance` with `WHO`; `send WHO LATITUDE LONGITUDE` | Somebody does so |
 | `thank WHO`, `wrong WHO` | They think better or worse of the player |
+| `raid WHO OBJECT` | Somebody goes to break it, until they are knocked down |
+| `break OBJECT` | It breaks |
+| `score POINTS` | The player's team gets so many |
 | `mark WORD` | It is noted. `need mark WORD`, `need no WORD`, `need money CENTS` and `need item ITEM COUNT` ask for it |
 | `tell TEXT` | The player reads it |
 | `weather KIND`, `weather any` | The weather, in the words the game has for it: `a storm`, `fog`, `partly cloudy`. `any` lets go of it |
@@ -120,7 +174,8 @@ fail late | Somebody else took it.
 ## On a server
 
 What players share is kept with `--challenges FILE`. A mission from a player has
-at most 12 people, 12 things, 6 vehicles, 40 scenes, 24 `when` lines and 6
+at most 12 people, 12 things, 12 sights, 12 objects,
+4 teams, 6 vehicles, 12 tasks to a scene, 40 scenes, 24 `when` lines and 6
 endings, and no script or rules of its own.
 
 | Rule | |

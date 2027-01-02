@@ -350,6 +350,17 @@ play play-saved-games "on foot" --play street --frame-seconds 0.1 --frames 260 \
     --script '110:escape 115:9 117:4 120:1 125:+w 160:-w 165:escape 168:9 171:4 174:2 177:1'
 said play-saved-games 'saves: play: Kept apart'
 said play-saved-games 'saves: play: You are back in the game as it was saved'
+# Things in play are looked at and changed by lines, and the recording of it plays back alike.
+play_unseen play-inspect --play street --frame-seconds 0.1 --frames 420 \
+    --record "$out/inspect.owrp" \
+    --script '90:backquote 100:backquote 104:7 110:n 112:e 114:a 116:r 118:enter
+        150:m 152:o 154:n 156:e 158:y 160:space 162:1 164:0 166:0 168:enter
+        200:h 202:o 204:l 206:d 208:enter
+        260:r 262:u 264:n 266:enter'
+said play-inspect 'inspect: answered: 1: ' 'inspect: answered: You have \$' \
+    'the console, given by .*: money 100' 'inspect: answered: The world stands still' 'inspect: answered: The world goes on'
+target/debug/earth-server --replay "$out/inspect.owrp" --tiles "$tiles" > "$out/inspect-replay.log" 2>&1 \
+    || { cat "$out/inspect-replay.log" >&2; exit 1; }
 # A steering wheel with pedals that rest at one end is shown to the game in the
 # settings, and then drives the car.
 play play-steering-wheel "driving" --play street --frame-seconds 0.1 --frames 200 \
@@ -392,8 +403,8 @@ play play-boat "boating" --play beach --frame-seconds 0.1 --frames 620 \
     --script '100:+w 100:+shift 300:e 330:e 360:e 390:e 420:e 450:e 480:e 510:e 540:e'
 went_through play-boat "on foot" swimming
 # Up out of the water onto its deck, which goes up and down on the swell.
-play play-deck "on foot" --play beach --frame-seconds 0.1 --frames 440 \
-    --script '100:+w 100:+shift 340:+space 360:-space 360:-w'
+play play-deck "on foot" --play beach --frame-seconds 0.1 --frames 550 \
+    --script '100:+w 100:+shift 450:+space 470:-space 470:-w'
 went_through play-deck swimming climbing
 # The dinghy is moored beside the boat: the player starts in the water, swims
 # to it, hauls in the sail and turns it off the beach.
@@ -456,6 +467,16 @@ play play-load "flying a helicopter" --play 34.014893,-118.451205,180 --weather 
     --rule time.fixed_hour=10 --rule traffic.density=0 --frame-seconds 0.1 --frames 590 \
     --script '91:+w 124:-w 131:e 141:+space 201:-space 222:+space 297:-space 313:+w 325:-w 351:+w 357:-w 371:+c 403:-c 422:+c 446:-c 452:+s 458:-s 495:g 510:+space 530:-space 570:g'
 said play-load 'play: a helicopter hooks up something of' 'play: a helicopter lets its load go'
+# A tower crane over a building site takes up a pallet of bricks and swings it round.
+play play-tower-crane "working a machine" --play 34.040776,-118.442416,301 --weather clear \
+    --rule time.fixed_hour=13 --rule traffic.density=0 --frame-seconds 0.1 --frames 420 \
+    --script '110:e 118:+c 326:-c 330:g 336:+space 400:-space 370:+d 410:-d'
+said play-tower-crane 'play: a machine takes up something of 900 kg'
+# The car carrier at the City Yards winches up the car behind it and drives off with it.
+play play-car-carrier "driving" --play 34.025866,-118.472101,135 --weather clear \
+    --rule time.fixed_hour=13 --rule traffic.density=0 --frame-seconds 0.1 --frames 330 \
+    --script '110:+w 150:-w 154:e 162:1 290:+w'
+said play-car-carrier 'play: a player: The car goes up onto the bed.'
 # The big wheel on the pier: the player starts on the deck, not in the
 # water under it, walks to the foot of the wheel and is carried round.
 play play-wheel "riding the big wheel" --play wheel --frame-seconds 0.2 --frames 235 \
@@ -675,6 +696,19 @@ said play-meter 'play: a player paid $2.00 at a parking meter'
 play play-orange "on foot" --play 34.024054,-118.491088,0 --time 2024-01-20T19:00Z \
     --frame-seconds 0.1 --frames 118 --weather clear --script '100:e 110:e'
 said play-orange 'play: a player picked an orange'
+# They dig a bed in the same garden, sow beans in it, and plant a lemon tree.
+play play-bed "on foot" --play 34.024054,-118.491088,180 --frame-seconds 0.1 --frames 130 \
+    --rule time.fixed_hour=12 --weather clear --rule economy.starter_gear=0 \
+    --carry bean-seeds --script '100:r'
+said play-bed 'play: a player in a garden was told: You sow it. Keep the soil moist'
+play play-young-tree "on foot" --play 34.024054,-118.491088,180 --frame-seconds 0.1 --frames 130 \
+    --rule time.fixed_hour=12 --weather clear --rule economy.starter_gear=0 \
+    --carry young-lemon-tree --script '100:r'
+said play-young-tree 'play: a player in a garden was told: You plant it. It grows over the years'
+# A storm tears a limb off a tree in the street.
+play play-gale "on foot" --play 34.024054,-118.491088,0 --frame-seconds 0.1 --frames 300 \
+    --rule time.fixed_hour=12 --weather storm --rule growth.storms_from_m_s=1
+said play-gale 'play: the wind tore a limb off a'
 # After days of a storm a bank in the canyon comes down, and mud runs over the road.
 play play-mud "on foot" --play 34.031969,-118.517424,159 --frame-seconds 0.1 --frames 420 \
     --rule time.fixed_hour=12 --weather storm --rule slide.an_hour=5000
@@ -2081,6 +2115,13 @@ if ! awk -v l="$lit" -v d="$dark" 'BEGIN { exit !(l > d * 1.3) }'; then
     exit 1
 fi
 echo "  brightness $lit with the lights on, $dark in the power cut"
+
+step "events: a dark quarter beside one with its lights on"
+# The quarter ends 25 m ahead: its houses are dark, and those behind them lit.
+play play-quarter-dark "on foot" --play 34.039500,-118.498261,255 --frame-seconds 0.2 \
+    --frames 75 --time 2024-02-06T04:30Z --weather clear \
+    --scenario-file scenarios/what-if-dark-quarter.scenario
+said play-quarter-dark 'play: Power fails in a quarter'
 fi
 
 if wanted together; then
