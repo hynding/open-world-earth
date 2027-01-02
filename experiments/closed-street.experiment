@@ -1,0 +1,24 @@
+experiment closed-street
+title Traffic after Santa Monica Boulevard is closed for a block
+about The block between 4th and 5th Street is shut to vehicles. What becomes of the
+about traffic on the boulevard before and after it, and on the streets beside it?
+start 34.01665 -118.49462 225
+watch 34.018145 -118.496265
+watch 34.015450 -118.493150
+watch 34.014890 -118.497060
+watch 34.017960 -118.493280
+hour 17.5
+rule traffic.density 1.5
+settles 120
+lasts 480
+every 60
+runs 8
+do closing shut 34.01681 -118.49469 12 from -120
+vary do closing off on
+line closed_block vehicles 34.016752 -118.494622 34.016868 -118.494758
+line before_it vehicles 34.015987 -118.495567 34.016103 -118.495703
+line after_it vehicles 34.017517 -118.493681 34.017633 -118.493819
+line arizona vehicles 34.018086 -118.496198 34.018204 -118.496332
+line broadway vehicles 34.015390 -118.493086 34.015506 -118.493222
+area around vehicles 34.01681 -118.49469 200
+tally junctions_crossed

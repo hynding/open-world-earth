@@ -378,7 +378,7 @@ play play-own-buttons "driving" --play street --frame-seconds 0.1 --frames 200 \
 # with a finger on the button to go, and leans into a bend for a moment.
 play play-tilt "driving" --play street --frame-seconds 0.1 --frames 210 \
     --script '9:tilt=0 10:o 13:3 16:2 19:4 22:0 25:0 28:0 100:+w 100:+d 125:-w 125:-d 128:e
-        135:+finger1@1212,652 145:tilt=5 149:tilt=0'
+        135:+finger1@1212,606 145:tilt=5 149:tilt=0'
 said play-tilt 'play: still driving at .* m further on'
 # From the world as it is looked at from above into the street below, in one run.
 play play-step-in "on foot" --view 34.0145,-118.4965,900,45,-60 --frame-seconds 0.1 --frames 260 \
@@ -1326,10 +1326,10 @@ passing_in_a_street() {
         --challenges "$out/passed-on" --play 34.0195,-118.5005,38 --frame-seconds 0.1 \
         --rule traffic.density=0 --frames "$2" --script "$3" > "$out/challenge-$1.log" 2>&1
 }
-passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@1230,480 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
+passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@291,285 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
 grep -q 'places: my-place.mod is in ' "$out/challenge-mover.log" \
     && grep -q '^without tree ' "$out/passed-on/my-place.mod" \
-    && grep -q '^tree red-flowering-gum ' "$out/passed-on/my-place.mod" \
+    && grep -q '^tree Italian-cypress ' "$out/passed-on/my-place.mod" \
     && grep -q '^without building ' "$out/passed-on/my-place.mod" ||
     { echo "a player could not change what the map has and share it" >&2; exit 1; }
 passing_in_a_street visitor 100 '60:escape 64:9 68:7 72:2'
@@ -1452,7 +1452,7 @@ echo "  $(grep -o 'a car at .* brought down.*hydrant.*' "$out/native-play-hydran
 
 step "damage: a car driven into a wall is the worse for it"
 play play-crash "driving" --play street --frame-seconds 0.1 --frames 500 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 200:+a 215:-a 400:-w'
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 200:+a 228:-a 400:-w'
 said play-crash 'play: a car at [0-9]* m/s struck the wall of a building, which held'
 said play-crash 'play: a car going [0-9]* m/s lost [0-9]* m/s in a crash and has [0-9]*% of its strength left'
 grep -o 'a car going .*' "$out/native-play-crash.log" | sed 's/^/  /'
@@ -2071,8 +2071,9 @@ said play-waterspout 'play: a waterspout comes down at' 'sky: a waterspout is in
 # One nearer by throws whoever rides a jet ski into it off.
 sed 's/seconds >= 4 && seconds < 5/seconds >= 17 \&\& seconds < 18/; s/waterspout(900.0)/waterspout(140.0)/' \
     scenarios/what-if-waterspout.scenario > "$out/near-waterspout.scenario"
-play play-waterspout-ski "on a jet ski" --play 34.00962,-118.50085,325 --frame-seconds 0.1 \
+play play-waterspout-ski "diving" --play 34.00922,-118.50125,325 --frame-seconds 0.1 \
     --frames 420 --scenario-file "$out/near-waterspout.scenario" --script '3:+w 155:e 185:+a'
+went_through play-waterspout-ski 'on a jet ski' falling
 said play-waterspout-ski 'play: a waterspout threw a rider off a craft'
 
 step "events: what if there were a tsunami"

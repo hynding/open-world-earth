@@ -7,10 +7,12 @@
 //! - [`MapTiles`]: PMTiles, a web map in one file, whose buildings are
 //!   footprints with a height.
 //! - [`GltfFiles`]: models that are glTF or VRM already.
+//! - [`file_in_zip`]: one file out of a zip archive, for the pipeline's maps.
 //!
 //! None of them is part of the game: the tools use them to make a mod of such
 //! a file. No type of a library appears in this crate's interface.
 
+mod archive;
 mod city;
 mod citygml;
 mod cityjson;
@@ -21,6 +23,7 @@ mod mvt;
 mod pmtiles;
 mod tile_sets;
 
+pub use archive::file_in_zip;
 pub use city::CityModels;
 pub use gltf_files::GltfFiles;
 pub use map_tiles::MapTiles;
