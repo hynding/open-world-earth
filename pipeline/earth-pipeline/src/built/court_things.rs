@@ -4,7 +4,7 @@
 
 use super::{City, chance, inside, point, to_stretch};
 use crate::region::Planted;
-use ow_built::{FittingKind, PavedKind, Standing, Tree};
+use ow_built::{FittingKind, OutdoorKind, PavedKind, Standing, Tree};
 use std::f64::consts::TAU;
 
 type Plan = (f64, f64);
@@ -21,6 +21,39 @@ const APART_M: f64 = 2.3;
 const TREE_M: (f64, f64) = (7.5, 2.4);
 /// A way that begins farther from a court than this does not reach it, in metres.
 const WAY_WITHIN_M: f64 = 400.0;
+
+/// What may stand in a court in the place of a flower box, of one bench and of another. A court
+/// has one of them less often than the plain thing.
+const IN_THE_MIDST: [OutdoorKind; 6] = [
+    OutdoorKind::TiledStarFountain,
+    OutdoorKind::FountainOfStackedSlate,
+    OutdoorKind::WellWithAWheel,
+    OutdoorKind::GreatOilJar,
+    OutdoorKind::LemonInABluePot,
+    OutdoorKind::PlanterInThreeRounds,
+];
+const TO_SIT_ON: [OutdoorKind; 4] = [
+    OutdoorKind::TiledBench,
+    OutdoorKind::CafePair,
+    OutdoorKind::PairOfRockers,
+    OutdoorKind::HangingChairOnAFrame,
+];
+const BY_A_WAY: [OutdoorKind; 6] = [
+    OutdoorKind::IronCandleTree,
+    OutdoorKind::FlowerPotsOnStairs,
+    OutdoorKind::CalmStoneFace,
+    OutdoorKind::WallOfRunningWater,
+    OutdoorKind::BallsOfMoss,
+    OutdoorKind::TableWithAFlame,
+];
+/// The share of courts that have one of these.
+const RARER: f64 = 0.7;
+
+/// One of the kinds by a draw from 0 to 1, or none past the share of them.
+fn one_of(kinds: &[OutdoorKind], drawn: f64) -> Option<FittingKind> {
+    let at = (drawn / RARER * kinds.len() as f64) as usize;
+    kinds.get(at).map(|kind| FittingKind::Outdoor(*kind))
+}
 
 impl City<'_> {
     /// Lays slabs in the courts that are open to the sky, and sets a tree, benches and a flower
@@ -99,8 +132,9 @@ impl City<'_> {
                     });
                     continue;
                 }
-                2 => FittingKind::Planter,
-                _ => FittingKind::Bench,
+                2 => one_of(&IN_THE_MIDST, chance(seed, 55)).unwrap_or(FittingKind::Planter),
+                1 => one_of(&TO_SIT_ON, chance(seed, 56)).unwrap_or(FittingKind::Bench),
+                _ => one_of(&BY_A_WAY, chance(seed, 57)).unwrap_or(FittingKind::Bench),
             };
             self.standing.push(Standing {
                 kind,

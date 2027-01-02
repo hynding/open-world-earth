@@ -79,6 +79,13 @@ const BY_THE_PATH: Shares = &[
     (0.015, OutdoorKind::StepPosts),
     (0.01, OutdoorKind::OutdoorRower),
     (0.01, OutdoorKind::StretchPost),
+    (0.03, OutdoorKind::BoardsAndAChalkSign),
+    (0.025, OutdoorKind::WaterBikeOnItsTrailer),
+    (0.02, OutdoorKind::GroundThatSprays),
+    (0.02, OutdoorKind::StallOfPaperStars),
+    (0.015, OutdoorKind::GiantSurfer),
+    (0.02, OutdoorKind::SmallWindmillHole),
+    (0.02, OutdoorKind::WallOfPaintedBirds),
 ];
 
 /// On the dry sand.
@@ -97,6 +104,10 @@ const ON_THE_SAND: Shares = &[
     (0.04, OutdoorKind::BeachGoal),
     (0.03, OutdoorKind::RingToss),
     (0.11, OutdoorKind::DuneGrass),
+    (0.05, OutdoorKind::KiteAndItsBoard),
+    (0.04, OutdoorKind::QuadOfTheLifeguards),
+    (0.04, OutdoorKind::HutOfDriftwood),
+    (0.03, OutdoorKind::FinderOfLostCoins),
 ];
 
 /// Near the water.
@@ -107,6 +118,9 @@ const BY_THE_SEA: Shares = &[
     (0.14, OutdoorKind::RescueBoard),
     (0.14, OutdoorKind::LowBeachChair),
     (0.1, OutdoorKind::BounceNet),
+    (0.12, OutdoorKind::HeapOfSeaweed),
+    (0.1, OutdoorKind::MermaidOfSand),
+    (0.04, OutdoorKind::QuadOfTheLifeguards),
 ];
 
 /// Kinds that are set out in a row, side by side: how many at least and at most.
@@ -142,9 +156,13 @@ const ON_QUAYS: Shares = &[
     (0.01, OutdoorKind::HarborBell),
     (0.01, OutdoorKind::FishermanStatue),
     (0.01, OutdoorKind::BoatHoist),
+    (0.06, OutdoorKind::RopesAsThickAsArms),
+    (0.03, OutdoorKind::MooringHandsHut),
+    (0.02, OutdoorKind::CubesOfLiquid),
+    (0.02, OutdoorKind::WaterBikeOnItsTrailer),
 ];
 
-fn pick(shares: Shares, share: f64) -> Option<OutdoorKind> {
+pub(super) fn pick(shares: Shares, share: f64) -> Option<OutdoorKind> {
     let all: f64 = shares.iter().map(|(share, _)| share).sum();
     let mut left = share * all;
     let found = shares.iter().find(|(share, _)| {

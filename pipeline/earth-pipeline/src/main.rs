@@ -855,6 +855,9 @@ fn build_city(
     city.add_ground_things();
     city.add_freeway_things();
     city.add_road_signs(&land_use);
+    say("putting signs before places and things in the hills");
+    city.add_place_signs(&places);
+    city.add_hill_things();
     say("planting trees");
     city.plant_trees();
     city.finish();
