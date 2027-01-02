@@ -2413,6 +2413,13 @@ mod tests {
     }
 
     #[test]
+    fn a_waterspout_throws_a_helicopter_about_on_avian() {
+        let physics = Box::new(AvianPhysics::new());
+        let thrown = ow_runtime::play::check::check_waterspout_helicopter(physics).unwrap();
+        assert!(thrown.fastest_m_s > 11.0, "{thrown:?}");
+    }
+
+    #[test]
     fn a_dust_devil_throws_things_on_avian() {
         let report = ow_runtime::play::check::check_whirls(Box::new(AvianPhysics::new())).unwrap();
         assert!(report.threw_up_m > 0.1, "{report:?}");

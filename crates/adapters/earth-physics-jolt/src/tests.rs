@@ -1674,8 +1674,15 @@ fn balloons_lift_a_car_and_a_thruster_pushes_it_on_rapier() {
 }
 
 #[test]
-fn a_waterspout_throws_and_dies_on_land_on_rapier() {
+fn a_waterspout_throws_and_dies_on_land_on_jolt() {
     let report =
         ow_runtime::play::check::check_waterspouts(Box::new(JoltPhysics::new().unwrap())).unwrap();
     assert!(report.threw_up_m > 1.5, "{report:?}");
+}
+
+#[test]
+fn a_waterspout_throws_a_helicopter_about_on_jolt() {
+    let physics = Box::new(JoltPhysics::new().unwrap());
+    let thrown = ow_runtime::play::check::check_waterspout_helicopter(physics).unwrap();
+    assert!(thrown.fastest_m_s > 11.0, "{thrown:?}");
 }
