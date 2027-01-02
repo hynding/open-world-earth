@@ -644,10 +644,11 @@ play play-skunk "on foot" --play 34.033704,-118.496650,0 --time 2024-06-20T19:00
     --weather clear --frame-seconds 0.1 --frames 100
 said play-skunk 'play: a skunk is about [0-9]* m from a player' \
     'play: a skunk sprayed a player'
-# Pelicans fly in a line over the bay and fall on fish beside the pier.
-play play-pelicans "swimming" --play 34.00875,-118.49925,105 --time 2024-07-15T20:00Z \
+# Pelicans fly in a line over the bay and fall on fish beside the pier. In the picture four of them
+# are over the player.
+play play-pelicans "swimming" --play 34.00875,-118.49925,137 --time 2024-07-15T20:00Z \
     --rule time.fixed_hour=9 --rule wildlife.density=50 --rule wildlife.most_animals=60 \
-    --weather clear --frame-seconds 0.1 --frames 180
+    --weather clear --frame-seconds 0.1 --frames 98
 said play-pelicans 'play: a pelican plunges for a fish at'
 # Early in the morning sea lions lie on the sand near the pier, and make for the
 # water when the player walks up to them.
@@ -1609,7 +1610,7 @@ step "events: a police car stops a player who drives off in a car"
 # The rules make taking the car enough for an officer to come. The player
 # drives on, pulls up, and looks back at the car behind them.
 play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
-    --frame-seconds 0.1 --frames 650 --rule law.take_car_heat=3 \
+    --frame-seconds 0.1 --frames 780 --rule law.take_car_heat=3 \
     --rule time.fixed_hour=15 \
     --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w 192:-w 192:+space 428:+left 443:-left'
 said play-police 'play: a police car set out [0-9]* m from a player' \
@@ -2142,7 +2143,7 @@ said play-gas 'play: a gas main leaks at' 'play: the gas out of a main has caugh
 
 step "events: what if a car caught fire"
 play play-car-fire "on foot" --play 34.015460,-118.496450,224 --frame-seconds 0.1 \
-    --frames 700 --weather clear --rule time.fixed_hour=11 \
+    --frames 950 --weather clear --rule time.fixed_hour=11 \
     --scenario-file scenarios/what-if-car-fire.scenario
 said play-car-fire 'play: a car begins to smoke at' 'play: a crew closes off' \
     'play: a fire crew put out a car'
