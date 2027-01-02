@@ -176,9 +176,7 @@ fn a_stranger_is_let_in_only_with_the_cookie_sent_to_its_address() {
     let mut server = UdpServer::listen("127.0.0.1:0", Weather::CLEAR).unwrap();
     let to = server.address().unwrap();
     let stranger = UdpSocket::bind("127.0.0.1:0").unwrap();
-    stranger
-        .set_read_timeout(Some(SOON))
-        .unwrap();
+    stranger.set_read_timeout(Some(SOON)).unwrap();
     // Guesses, scraps and a datagram of an unknown connection.
     for datagram in [
         greeting(PROOF, &[1, 2]),

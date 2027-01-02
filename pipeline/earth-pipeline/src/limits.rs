@@ -178,7 +178,10 @@ mod tests {
         let mut found = guessed(&Summary::default(), 0.0);
         found.extend(out(&Comparison::default()));
         let names: Vec<&str> = found.iter().map(|(name, _)| *name).collect();
-        assert!(names.iter().eq(KNOWN.iter().map(|(name, _)| name)), "{names:?}");
+        assert!(
+            names.iter().eq(KNOWN.iter().map(|(name, _)| name)),
+            "{names:?}"
+        );
     }
 
     #[test]
