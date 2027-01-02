@@ -54,7 +54,7 @@ comments.
 | `block-styles ...` | The same for larger buildings |
 | `trees-on STREET: SPECIES SHARE ...` | What stands along a street |
 | `street-trees`, `median-trees`, `garden-trees` | The same for the other streets, between the halves of wide ones, and for gardens and parks |
-| `no-track WORDS`, `trains-on WORDS: passengers` | Which railways are not there, and what runs on the others: `passengers`, `freight` or `none` |
+| `no-track [WEST SOUTH EAST NORTH] WORDS`, `trains-on WORDS: passengers` | Which railways are not there, or are under the ground within an area, and what runs on the others: `passengers`, `freight` or `none` |
 | `public-name WORDS` | Buildings with these words in their name are shown with it |
 | `fire-station NUMBER LATITUDE LONGITUDE` | A station whose building gets doors for its engines |
 | `pier-steps`, `cave`, `crag`, `sea-arch`, `sea-cave`, `tide-pools`, `rocks-by-trails` | What no map has the shape of |

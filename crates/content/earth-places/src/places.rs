@@ -743,7 +743,37 @@ pub fn fixed_sounds() -> Vec<FixedSound> {
     }]
 }
 
-/// Where cabs go: what each place is called, its latitude and longitude in
+/// What the far parts of the city have, as text: see its first lines.
+const FAR_PLACES: &str = include_str!("far_places.txt");
+
+/// A place in the far parts of the city: what it is called, where it is, in degrees north and
+/// east, and the compass direction somebody there faces, in degrees.
+type FarPlace = (&'static str, f64, f64, f64);
+
+/// What of a line of the far places is of a kind. `None` for another kind, and for a line that
+/// cannot be read.
+fn far_place(line: &'static str, kind: &str) -> Option<FarPlace> {
+    let rest = line.strip_prefix(kind)?.strip_prefix(' ')?;
+    let mut parts = rest.splitn(4, ' ');
+    let mut degrees = || parts.next()?.parse::<f64>().ok();
+    let (north, east, heading_deg) = (degrees()?, degrees()?, degrees()?);
+    Some((parts.next()?.trim(), north, east, heading_deg))
+}
+
+/// The far places of a kind, each called what `name` makes of the name it has.
+fn far_refuges(kind: &str, name: impl Fn(&str) -> String) -> Vec<Refuge> {
+    FAR_PLACES
+        .lines()
+        .filter_map(|line| far_place(line, kind))
+        .map(|(called, north, east, heading_deg)| Refuge {
+            name: name(called),
+            place: Geodetic::from_degrees(north, east, 0.0),
+            heading_rad: heading_deg.to_radians(),
+        })
+        .collect()
+}
+
+/// Where cabs go near home: what each place is called, its latitude and longitude in
 /// degrees, and the compass direction someone who gets out faces, in degrees.
 const CABS_GO_TO: [(&str, f64, f64, f64); 9] = [
     ("Santa Monica Pier", 34.011_60, -118.495_20, 225.0),
@@ -766,6 +796,18 @@ pub fn cab_stops() -> Vec<CabStop> {
             place: Geodetic::from_degrees(*latitude_deg, *longitude_deg, 0.0),
             heading_rad: heading_deg.to_radians(),
         })
+        .chain(far_refuges("cab", str::to_owned).into_iter().map(|stop| {
+            let Refuge {
+                name,
+                place,
+                heading_rad,
+            } = stop;
+            CabStop {
+                name,
+                place,
+                heading_rad,
+            }
+        }))
         .collect()
 }
 
@@ -835,12 +877,20 @@ fn refuges(list: &[(&str, f64, f64, f64)]) -> Vec<Refuge> {
 
 /// The hospitals players who are badly hurt are brought to.
 pub fn hospitals() -> Vec<Refuge> {
-    refuges(&HOSPITALS)
+    let mut all = refuges(&HOSPITALS);
+    all.extend(far_refuges("hospital", |place| {
+        format!("the hospital in {place}")
+    }));
+    all
 }
 
 /// The police stations players are taken to.
 pub fn police_stations() -> Vec<Refuge> {
-    refuges(&POLICE_STATIONS)
+    let mut all = refuges(&POLICE_STATIONS);
+    all.extend(far_refuges("police", |place| {
+        format!("the police station in {place}")
+    }));
+    all
 }
 
 /// The halls where films are given their prizes.
@@ -850,8 +900,10 @@ pub fn halls() -> Vec<Refuge> {
 
 /// Where fire engines, ambulances, rescue helicopters and rescue boats have their stations.
 pub fn rescue_stations() -> RescueStations {
+    let mut fire = refuges(&FIRE_STATIONS);
+    fire.extend(far_refuges("fire", str::to_owned));
     RescueStations {
-        fire: refuges(&FIRE_STATIONS),
+        fire,
         air: refuges(&AIR_BASES),
         boats: refuges(&BOAT_BASES),
     }
@@ -903,17 +955,16 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
+///
+/// Of those that are called the same only the nearest is offered, so the far parts of the city
+/// have their own aeroplanes, beaches and trains, and home has no longer list for it.
 const OUTINGS_DEG: &[(&str, f64, f64)] = &[
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
         -118.512_420,
     ),
-    (
-        "An aeroplane to fly at the airport",
-        34.018_035,
-        -118.447_015,
-    ),
+    (AEROPLANE, 34.018_035, -118.447_015),
     (
         "A jet and a heavy helicopter to fly",
         34.015_14,
@@ -924,7 +975,7 @@ const OUTINGS_DEG: &[(&str, f64, f64)] = &[
         34.056_96,
         -118.528_69,
     ),
-    ("Trams to ride or drive", 34.013_950, -118.491_480),
+    (TRAM, 34.013_950, -118.491_480),
     ("Tide pools and a sea cave", 34.039_720, -118.578_600),
     (
         "A lift up to flats with somebody in",
@@ -1006,11 +1057,45 @@ const OUTINGS_DEG: &[(&str, f64, f64)] = &[
     ("The rings of Muscle Beach", 34.008_954, -118.494_740),
     ("Telescopes that look out to sea", 34.015_724, -118.500_435),
     ("Telescopes that look out to sea", 34.007_597, -118.500_159),
+    // At Hawthorne, Torrance, Long Beach, Compton, Van Nuys, Whiteman, El Monte and Fullerton:
+    // on the aprons, where light aeroplanes stand.
+    (AEROPLANE, 33.922_42, -118.328_82),
+    (AEROPLANE, 33.795_02, -118.334_90),
+    (AEROPLANE, 33.815_13, -118.160_01),
+    (AEROPLANE, 33.889_20, -118.240_07),
+    (AEROPLANE, 34.206_54, -118.487_75),
+    (AEROPLANE, 34.259_97, -118.413_00),
+    (AEROPLANE, 34.092_29, -118.030_46),
+    (AEROPLANE, 33.872_45, -117.974_63),
+    // At Venice, Manhattan Beach, San Pedro and Long Beach.
+    (BEACH, 33.986_50, -118.475_80),
+    (BEACH, 33.884_60, -118.412_00),
+    (BEACH, 33.709_00, -118.280_00),
+    (BEACH, 33.762_00, -118.170_00),
+    (
+        "The whole city from the observatory",
+        34.118_20,
+        -118.300_30,
+    ),
 ];
+/// What the lists call an airfield with aeroplanes that anybody may take, a beach, and a
+/// station with trains.
+const AEROPLANE: &str = "An aeroplane to fly at the airport";
+const BEACH: &str = "The beach and the sea";
+const TRAIN: &str = "A train to ride or drive";
+const TRAM: &str = "Trams to ride or drive";
 
 /// Which of them are on the deck of the pier: they are given with its height, so that nobody is
 /// led to the sand under it.
 const ON_THE_PIER_DEG: [(f64, f64); 2] = [(34.009_237, -118.497_199), (34.007_597, -118.500_159)];
+
+/// Stations as something to do, each called `words`.
+fn stations(words: &str, all: Vec<(String, Geodetic)>) -> impl Iterator<Item = Outing> {
+    all.into_iter().map(move |(_, at)| Outing {
+        words: words.to_owned(),
+        at,
+    })
+}
 
 /// How somebody new is received: where they step in, where their first steps lead, and what
 /// there is to do.
@@ -1034,7 +1119,7 @@ pub fn newcomers() -> Newcomers {
             heading_deg.to_radians(),
         )),
         fairground: Some(on_the_pier(outing("Rides on the pier", RIDES_AT_DEG))),
-        shore: Some(outing("The beach and the sea", SHORE_AT_DEG)),
+        shore: Some(outing(BEACH, SHORE_AT_DEG)),
         shop: Some(outing("Shops on the Promenade", SHOP_AT_DEG)),
         outings: OUTINGS_DEG
             .iter()
@@ -1046,6 +1131,8 @@ pub fn newcomers() -> Newcomers {
                     outing
                 }
             })
+            .chain(stations(TRAIN, crate::transit::train_stations()))
+            .chain(stations(TRAM, crate::transit::tram_stations()))
             .collect(),
         practice: Some(crate::scenarios::PRACTICE.to_owned()),
     }
@@ -1307,6 +1394,29 @@ mod tests {
         }
         assert!(place(DEFAULT_PLACE).is_some());
         assert!(place("atlantis").is_none());
+    }
+
+    #[test]
+    fn every_line_of_the_far_places_is_read() {
+        let lines = FAR_PLACES
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'));
+        let found = hospitals().len() - HOSPITALS.len() + police_stations().len()
+            - POLICE_STATIONS.len()
+            + rescue_stations().fire.len()
+            - FIRE_STATIONS.len()
+            + cab_stops().len()
+            - CABS_GO_TO.len();
+        assert_eq!(found, lines.count());
+        let all = hospitals().into_iter().chain(police_stations());
+        for refuge in all.chain(rescue_stations().fire) {
+            let (north, east) = (
+                refuge.place.latitude_rad.to_degrees(),
+                refuge.place.longitude_rad.to_degrees(),
+            );
+            assert!((33.6..34.5).contains(&north), "{}", refuge.name);
+            assert!((-119.0..-117.6).contains(&east), "{}", refuge.name);
+        }
     }
 
     #[test]
