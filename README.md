@@ -298,6 +298,14 @@ which have it and what was tried in them. On Linux the desktop client
 needs the X11 or Wayland, ALSA and udev development packages and a Vulkan
 driver.
 
+### Experiments
+
+`earth-server --experiment NAME` lives through a stretch of the town many times with nothing drawn,
+changes one thing from one time to the next, and writes what it counted as tables: a street that is
+closed, a crowd on the pier, rush hour, dark signals, rain, an earthquake. `--list-experiments` names
+them, and [docs/experiments.md](docs/experiments.md) says how far each can be trusted and how to
+write one.
+
 ## Checks
 
 ```sh
