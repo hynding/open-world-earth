@@ -1,0 +1,40 @@
+scenario storm-run
+title Before the storm
+rule time.speed 60
+script
+// Runs on the server. The functions below are called by name: start once,
+// tick every tick, step_done as each step ends, finished at the end, and
+// the two the steps name. Everything else they call is the host's.
+
+fn start() {
+    set_hour(15.0);
+    say("A storm is coming. Walk up the street.");
+}
+
+fn tick(seconds) {
+    if seconds >= 12 && weather() != "a storm" {
+        set_weather("a storm");
+        log("the storm breaks");
+    }
+}
+
+fn on_the_move() {
+    speed() > 2.0
+}
+
+fn storm_seen() {
+    rain() > 5.0
+}
+
+fn step_done(number) {
+    give_money(1000);
+}
+
+fn finished() {
+    give("water");
+    say("Soaked, but you made it.");
+}
+end script
+step travel 10 | Walk up the street.
+step script on_the_move | Break into a run.
+step script storm_seen | Wait for the storm to break.

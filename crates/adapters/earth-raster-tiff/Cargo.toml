@@ -1,0 +1,14 @@
+[package]
+name = "earth-raster-tiff"
+description = "Reads georeferenced TIFF rasters (elevation models, satellite scenes) into plain grids for the data pipeline."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+tiff.workspace = true
+
+[lints]
+workspace = true

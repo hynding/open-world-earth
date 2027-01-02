@@ -1,0 +1,41 @@
+scenario hospital-flight
+title A flight to the hospital
+start 34.01050 -118.49850 90
+limit 560
+medal gold 282
+medal silver 350
+medal bronze 455
+script
+// Something that cannot wait has to get from the beach to a hospital in
+// Westwood, where there are two landing places on the roof.
+
+fn start() {
+    set_hour(16.5);
+    say("The hospital is waiting. Take the helicopter there and land on its roof.");
+}
+
+fn step_done(number) {
+    if number == 2 { say("Space climbs and C goes down. Keep well above the roofs."); }
+    if number == 3 { say("There is the H. Slow down, and set it down gently."); }
+}
+
+fn tick(seconds) {
+    if step() < 3 { return; }
+    if activity() == "on foot" {
+        let away = distance_to(34.06674, -118.44674);
+        if away > 100.0 { fail("They needed it on the roof."); }
+    }
+}
+
+fn finished() {
+    give_money(20000);
+    say("In time. They take it from here, and there is $200 for you.");
+}
+end script
+place helicopter 34.01054 -118.49805 45
+step reach 34.01054 -118.49805 5 | Go to the helicopter.
+step enter | Get in.
+step reach 34.06674 -118.44674 40 | Fly to the hospital in Westwood.
+step reach 34.06674 -118.44674 4 | Hover over the landing place.
+step exit | Land, and get out.
+step stand 34.06674 -118.44674 8 | Hand it over.

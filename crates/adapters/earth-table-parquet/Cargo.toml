@@ -1,0 +1,15 @@
+[package]
+name = "earth-table-parquet"
+description = "Reads Parquet tables, whole or by byte range, as plain rows."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+parquet.workspace = true
+bytes.workspace = true
+
+[lints]
+workspace = true

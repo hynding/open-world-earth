@@ -1,0 +1,33 @@
+scenario what-if-gas-leak
+title What if: a gas leak that catches fire
+script
+// A gas main leaks under the road, a few seconds in, and a little later a
+// spark lights it. The server finds a place for it by the kerb.
+
+fn start() {
+    say("An ordinary street, with pipes older than it is.");
+}
+
+fn tick(seconds) {
+    if seconds >= 4 && seconds < 5 {
+        if leak_gas() {
+            log("the gas leak is asked for");
+        }
+    }
+    if seconds >= 9 && seconds < 10 {
+        if light_gas() {
+            log("the spark is asked for");
+        }
+    }
+}
+
+fn gas_burning() {
+    seconds() > 11.0
+}
+
+fn finished() {
+    say("The fire brigade knows. Leave it to them.");
+}
+end script
+step script gas_burning | Wait. Do you smell that?
+step travel 20 | Get well away from the flame.

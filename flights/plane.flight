@@ -1,0 +1,8 @@
+# In the air over the town as a player, with the world living below.
+seconds 40
+from 8
+option play street
+option time 2024-09-21T20:00Z
+option fixed-detail
+option quality high
+script 300:f 330:+space 330:+w 600:-space 660:+space 720:-space 780:+space 840:-space 900:+space 960:-space 1020:+space 1500:-space 2340:-w

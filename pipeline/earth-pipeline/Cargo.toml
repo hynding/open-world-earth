@@ -1,0 +1,35 @@
+[package]
+name = "earth-pipeline"
+description = "Turns open map data into streamable terrain tiles for a region, with every source recorded."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-geo.workspace = true
+ow-terrain.workspace = true
+ow-viewer.workspace = true
+ow-world.workspace = true
+ow-null.workspace = true
+ow-port-codec.workspace = true
+earth-raster-tiff.workspace = true
+earth-table-parquet.workspace = true
+ow-built.workspace = true
+ow-economy.workspace = true
+earth-codec-image.workspace = true
+earth-geodata-pack.workspace = true
+earth-import-maps.workspace = true
+earth-import-points.workspace = true
+earth-import-usd.workspace = true
+earth-models-gltf.workspace = true
+ow-mod-maker.workspace = true
+ow-mods.workspace = true
+ow-port-import.workspace = true
+ow-port-models.workspace = true
+ow-port-render.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,23 @@
+[package]
+name = "earth-physics-avian"
+description = "The physics port implemented with Avian."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-math.workspace = true
+ow-port-physics.workspace = true
+avian3d.workspace = true
+# Avian is built on Bevy's entity store, so this adapter must name it too
+# (decision record 0012). Nothing of either leaves the crate.
+bevy.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-runtime.workspace = true
+
+[lints]
+workspace = true

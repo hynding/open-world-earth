@@ -1,0 +1,32 @@
+scenario what-if-storm-surge
+title What if: a storm surge
+script
+// The sea rises three metres over the beach, a few seconds in. The
+// server raises the sea; this only asks for it and watches.
+
+fn start() {
+    say("A calm day at the beach. Walk down to the water.");
+}
+
+fn tick(seconds) {
+    if seconds >= 5 && seconds < 6 {
+        if surge(3.0) {
+            log("the storm surge is asked for");
+        }
+    }
+}
+
+fn sea_rising() {
+    flood() > 0.2
+}
+
+fn sea_at_its_height() {
+    flood() > 2.9
+}
+
+fn finished() {
+    say("The sea stands three metres over the beach.");
+}
+end script
+step script sea_rising | Wait.
+step script sea_at_its_height | The sea is coming up the beach. Stay afloat or get to higher ground.

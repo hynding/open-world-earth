@@ -1,0 +1,33 @@
+scenario what-if-tsunami
+title What if: a tsunami
+script
+// An advisory, a few seconds in, and a minute later the sea draws back and
+// comes up over the beach three times, each time lower. The server moves the
+// sea; this only asks for it and watches.
+
+fn start() {
+    say("A calm day at the beach.");
+}
+
+fn tick(seconds) {
+    if seconds >= 5 && seconds < 6 {
+        if tsunami(3.0) {
+            log("the tsunami is asked for");
+        }
+    }
+}
+
+fn sea_drawn_back() {
+    flood() < -0.5
+}
+
+fn sea_up() {
+    flood() > 2.5
+}
+
+fn finished() {
+    say("You are above it. Two more come after it, each of them lower.");
+}
+end script
+step script sea_drawn_back | Leave the beach and get to higher ground.
+step script sea_up | The sea has drawn back. It will come up again higher than it was.

@@ -1,0 +1,93 @@
+# The second region: Downtown Los Angeles, California.
+#
+# One fact per line. The pipeline needs nothing else to build the region.
+# It exists to show that a region is configuration and not code: nothing
+# in the pipeline or the clients names this place.
+
+name downtown-los-angeles
+title Downtown Los Angeles
+
+# The area built at full detail: west, south, east, north, in degrees.
+# From the Harbor Freeway to the river, Exposition Park's edge to Chinatown.
+bounds -118.290 34.020 -118.220 34.075
+
+# Dated like the first region, so the two show the same winter.
+snapshot-before 2025-01-01
+
+# Ground heights at about 10 m, from the USGS 3D Elevation Program.
+elevation usgs-3dep-13 n35w119@2024-02-07
+
+# Ground colour at 10 m, from one cloud-free Sentinel-2 scene.
+imagery sentinel-2-l2a 11/S/LT/2024/9/S2A_11SLT_20240904_0_L2A 2024-09-04
+
+# What stands on the ground, as the same program measured it with a laser from the air, here until
+# 4 December 2023. Of its tree of files 10 levels are read, a point for every 1.5 m or so.
+survey usgs-lidar CA_LosAngeles_1_B23 2023-12-04 10
+
+# How much may be guessed or out at the most, in shares of 1, a little over what the last build
+# had; see santa-monica-palisades.region.
+at-most heights-guessed 0.01
+at-most roofs-guessed 0.08
+at-most trees-guessed 0.02
+at-most tops-out 0.04
+at-most roofs-wrong 0.03
+at-most nothing-there 0.005
+at-most roofs-forgotten 0.006
+at-most cover-off 0.20
+at-most trees-low 0.25
+at-most ground-out 0.03
+at-most shore-out 0.005
+at-most colours-out 0.08
+
+# Heights for the rest of the globe and the surroundings.
+global-elevation terrarium
+
+# Buildings, roads and names from Overture Maps, the release of
+# 18 December 2024, read from the archive on Source Cooperative.
+built overture 2024-12-18-0
+
+# Which railways trains run on, by what the map has in their names; the first line that fits
+# counts. The map draws lines that are only planned, and those under the ground, as it does the
+# rest: those are left out. No train could be seen there in the winter this map shows.
+no-track California High Speed Rail
+no-track Southeast Gateway Line
+no-track Purple Line Extension
+no-track South Bay Metro C Line Extention
+no-track East San Fernando Valley Transit Corridor
+no-track Los Angeles Streetcar
+no-track Inglewood Transit Connector
+no-track Link Union Station
+no-track Lone Hill Avenue to White Avenue
+no-track Phase 2B to Montclair
+no-track Pomona to Montclair
+no-track Arts District Station
+no-track Metro B Line
+no-track Metro D Line
+# The trams go under the middle of the city and under Boyle Heights, and those of the K Line under
+# Crenshaw Boulevard. The map does not say so.
+no-track -118.2646 34.0430 -118.2382 34.0560 Metro A Line
+no-track -118.2646 34.0430 -118.2382 34.0560 Metro E Line
+no-track -118.2235 34.0350 -118.1995 34.0500 Metro E Line
+no-track -118.3365 33.9995 -118.3300 34.0225 Metro K Line
+# Metrolink and Amtrak share their lines with the freight railways. The Alameda Corridor and the
+# rest of the freight railways' own lines carry goods alone.
+trains-on Metrolink: passengers
+trains-on BNSF San Bernardino Subdivision: passengers
+trains-on UP Los Angeles Subdivision: passengers
+trains-on Alameda Corridor: freight
+trains-on Subdivision: freight
+
+# How often buildings are in each style; see santa-monica-palisades.region.
+house-styles spanish 26 ranch 24 craftsman 20 cottage 12 traditional 10 contemporary 8
+block-styles plain 40 deco 26 spanish 12 contemporary 12 mid-century 10
+
+# How many of the trees that were measured are planted on a hectare at the most; see
+# santa-monica-palisades.region.
+most-trees 40
+# Trees as thin as a mast.
+slender-trees mexican-fan-palm
+
+# Names and borders of the whole world, from release 5.1.2 of Natural Earth.
+world natural-earth v5.1.2
+# The colour of all land from afar.
+land-cover natural-earth

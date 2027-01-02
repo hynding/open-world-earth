@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Put on a phone's home screen, it opens without the bars of the browser. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Open World" />
+    <title>Open World Earth</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b1016; overflow: hidden; overscroll-behavior: none; }
+      /* A finger that rests on a button of the game picks out no text and opens no menu. */
+      #stage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      #stage { position: fixed; inset: 0; }
+      #world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+      #message {
+        position: fixed; inset: 0; margin: 0; display: grid; place-items: center;
+        padding: 2rem; text-align: center; color: #e8edf2;
+        font: 1.125rem/1.5 system-ui, sans-serif;
+      }
+      #message:has(+ #carry-on:not([hidden])) { background: rgb(11 16 22 / 0.88); padding-bottom: 7rem; }
+      #carry-on {
+        position: fixed; left: 50%; top: calc(50% + 2.5rem); transform: translateX(-50%);
+        min-height: 3rem; padding: 0 1.75rem; border: 0; border-radius: 0.5rem;
+        background: #e8edf2; color: #0b1016; font: 600 1.125rem system-ui, sans-serif; cursor: pointer;
+      }
+      #carry-on:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 3px; }
+      #message[hidden], #carry-on[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas id="world" tabindex="0" role="application" aria-label="Open World Earth, a game. Press O, then 6, to have it read aloud."></canvas></div>
+    <p id="message" role="alert">Loading Open World Earth…</p>
+    <button id="carry-on" type="button" hidden>Carry on</button>
+    <script type="module">
+      const message = document.getElementById("message");
+      const loading = message.textContent;
+      const carryOn = document.getElementById("carry-on");
+      // The program says in data-with what goes in the address, such as "continue".
+      carryOn.addEventListener("click", () => {
+        const address = new URL(location.href);
+        const wanted = carryOn.dataset.with;
+        if (wanted && !address.searchParams.has(wanted)) {
+          address.searchParams.set(wanted, "1");
+          location.replace(address);
+        } else {
+          location.reload();
+        }
+      });
+      // The program says so itself when it stops, unless it had no breath left for it,
+      // as when the browser gives it no more memory.
+      addEventListener("error", (event) => {
+        if (!(event.error instanceof WebAssembly.RuntimeError) || !message.hidden) return;
+        message.textContent = "Open World Earth stopped: " + event.error.message + ".";
+        message.hidden = carryOn.hidden = false;
+      });
+      // Why this browser has nothing to draw with, and what the player can do about it. It is
+      // said before the program is fetched, which is large and could do nothing here.
+      const whyNoGraphics = () => {
+        const names = navigator.userAgent;
+        const apple = /iPhone|iPad|iPod/.test(names) || (/Macintosh/.test(names) && navigator.maxTouchPoints > 1);
+        if (!isSecureContext) {
+          return "a browser lets a page draw a world only when the page comes over https or from this " +
+            "same computer. Open it at an address that begins with https.";
+        }
+        // Every browser on these draws with what the system brings.
+        if (apple) return "this device's system is too old for it. It needs iOS or iPadOS 26 or newer.";
+        if (/Firefox\//.test(names)) {
+          return /Windows|Macintosh/.test(names)
+            ? "this Firefox has no WebGPU, which it needs. A newer Firefox has it, as do Chrome and Edge."
+            : "WebGPU, which it needs, is turned off in this Firefox. Open about:config, set " +
+              "dom.webgpu.enabled and gfx.webgpu.ignore-blocklist to true and load this page again, or use Chrome.";
+        }
+        if (/Version\/.*Safari\//.test(names) && /Macintosh/.test(names)) {
+          return "this Safari has no WebGPU, which it needs. Safari 26 on macOS 26 has it, as do Chrome and Firefox.";
+        }
+        return "this browser has no WebGPU, which it needs. A current Chrome, Edge, Firefox or Safari has it.";
+      };
+      const findGraphics = async () => {
+        if (!navigator.gpu) throw whyNoGraphics();
+        if ((await navigator.gpu.requestAdapter()) === null) {
+          throw "the browser found no graphics card that it can use. Turning on hardware " +
+            "acceleration in its settings, or another browser, may help.";
+        }
+      };
+      findGraphics().then(async () => {
+        const program = await import("./earth_client_web.js");
+        await program.default();
+        // Safari throws away what a page kept once it was not opened for a week, saved games
+        // too, unless it lets the page keep it. Firefox would stop the player with a question,
+        // and throws nothing away by the calendar.
+        if (!/Firefox\//.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {});
+      }).then(() => {
+        // The program may have put something else there that is to be read.
+        if (message.textContent === loading) message.hidden = true;
+      }).catch((problem) => {
+        // Unless the program has said it better.
+        if (carryOn.hidden) message.textContent = "Open World Earth could not start: " + problem;
+        message.hidden = false;
+      });
+    </script>
+  </body>
+</html>

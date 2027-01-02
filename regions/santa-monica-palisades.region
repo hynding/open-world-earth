@@ -1,0 +1,209 @@
+# The first region: Santa Monica and Pacific Palisades, California.
+#
+# One fact per line. The pipeline needs nothing else to build the region.
+
+name santa-monica-palisades
+title Santa Monica and Pacific Palisades
+
+# The area built at full detail: west, south, east, north, in degrees.
+bounds -118.600 33.980 -118.440 34.130
+
+# The base world shows the area as it was before the January 2025 fire, so
+# every source that the fire changed must be dated before this day.
+snapshot-before 2025-01-01
+
+# Ground heights at about 10 m, from the USGS 3D Elevation Program, of the bare earth. Each tile
+# names the day its edition came out. The newest edition of the first has a survey in it that was
+# flown after the fire, and in the hills it is more than 2 m off the survey below in a quarter.
+elevation usgs-3dep-13 n35w119@2024-02-07 n34w119@2019-09-17
+
+# Ground colour at 10 m, from one cloud-free Sentinel-2 scene.
+imagery sentinel-2-l2a 11/S/LT/2024/9/S2A_11SLT_20240904_0_L2A 2024-09-04
+
+# The floor of the bay, from the Coastal National Elevation Database of the USGS, which NOAA
+# publishes: sonar and laser surveys laid together, the newest of them from 2014. Its copy with
+# pixels of 8 m is read, and these files of it reach over the bay from Malibu to Palos Verdes.
+sea-floor usgs-coned CA_Southern_CoNED_DEM_2016_8658 2014-12-31 8 Southern_California_Topobathy_DEM_1m_ B_08 B_09 B_10 C_08 C_09 C_10 D_08 D_09 D_10
+
+# What stands on the ground, as the same program measured it with a laser from the air: the
+# heights and the roofs of buildings, and the trees. This area was flown from 15 October to
+# 8 December 2023. Of its tree of files 10 levels are read, a point for every 1.5 m or so.
+survey usgs-lidar CA_LosAngeles_1_B23 2023-12-08 10
+
+# What lies below the surface: the geologic map of the Santa Monica Mountains and what is round
+# them, at 1:100,000, that the National Park Service adapted from the California Geological
+# Survey's. South of 34 degrees north it has nothing, and what lies there goes on from its edge.
+geology nps-gri digital-geologic-gis-map-of-santa-monica-mountains-national-recreation-area-and-vicinity-c 673620.zip 2022-07-12
+
+# How much may be guessed, and how far the town may be from what was measured and photographed,
+# as shares from 0 to 1. A build that is over one of these fails. Each is a little over what the
+# build of 1 January 2027 had.
+at-most heights-guessed 0.02
+at-most roofs-guessed 0.08
+at-most trees-guessed 0.02
+at-most tops-out 0.05
+at-most roofs-wrong 0.03
+at-most nothing-there 0.005
+at-most roofs-forgotten 0.003
+at-most cover-off 0.20
+at-most trees-low 0.25
+at-most ground-out 0.03
+at-most floor-guessed 0.01
+at-most shore-out 0.005
+at-most colours-out 0.20
+
+# Heights for the rest of the globe and the surroundings.
+global-elevation terrarium
+
+# Buildings, roads and names from Overture Maps. The release of 18 December
+# 2024 is the last before the fire. Overture itself keeps only recent
+# releases; this one is read from the archive on Source Cooperative.
+built overture 2024-12-18-0
+
+# How often houses and larger buildings are in each style: first where, as west, south, east
+# and north in degrees, and then each style with its share. The first line that holds counts,
+# and one without a place holds everywhere. The shares are our own estimates of what a walk
+# through each neighbourhood shows, not a survey.
+#
+# Pacific Palisades: the village and the streets round it, the Riviera, the hills behind.
+house-styles -118.537 34.043 -118.516 34.057 traditional 32 spanish 22 contemporary 18 ranch 14 craftsman 8 cottage 6
+house-styles -118.516 34.040 -118.490 34.062 spanish 40 traditional 26 contemporary 20 ranch 14
+house-styles -118.600 34.034 -118.537 34.130 ranch 30 spanish 28 contemporary 26 traditional 16
+house-styles -118.537 34.057 -118.490 34.130 ranch 34 contemporary 24 spanish 22 traditional 20
+# Santa Monica: Ocean Park and Venice, Sunset Park, the middle of the town, north of Montana.
+house-styles -118.500 33.980 -118.468 34.0125 cottage 34 craftsman 26 contemporary 24 spanish 12 ranch 4
+house-styles -118.468 33.980 -118.440 34.024 ranch 32 cottage 22 traditional 16 spanish 14 contemporary 12 craftsman 4
+house-styles -118.500 34.0125 -118.468 34.028 craftsman 26 spanish 24 cottage 20 contemporary 16 ranch 14
+house-styles -118.520 34.028 -118.468 34.052 spanish 34 traditional 30 contemporary 16 craftsman 10 ranch 10
+house-styles spanish 26 ranch 24 traditional 20 contemporary 16 cottage 8 craftsman 6
+
+# Flats and shops: downtown and the beach, Main Street, and elsewhere.
+block-styles -118.503 34.008 -118.484 34.024 deco 26 plain 26 spanish 20 contemporary 16 mid-century 12
+block-styles -118.500 33.985 -118.476 34.008 plain 26 mid-century 24 contemporary 22 spanish 16 deco 12
+block-styles mid-century 36 plain 24 spanish 20 contemporary 14 deco 6
+
+# How many of the trees that were measured are planted on a hectare at the most, the largest
+# first, without those along streets. There are more; this is what a browser's memory takes.
+most-trees 40
+# A tree of 12 m and more that is six times as high as its crown reaches is one of these here,
+# whatever grows around it.
+slender-trees mexican-fan-palm
+
+# Which trees stand where. Streets of their own, from the Urban Forest Master Plan of the City of
+# Santa Monica (2017) and, for Olympic Boulevard, PBS SoCal's guide to flowering trees.
+trees-on Ocean Avenue: mexican-fan-palm 45 canary-island-date-palm 35 canary-island-pine 20
+trees-on Wilshire Boulevard: mexican-fan-palm 1
+trees-on Montana Avenue: indian-laurel-fig 1
+trees-on 4th Street: indian-laurel-fig 1
+trees-on 2nd Street: indian-laurel-fig 1
+trees-on 11th Street: southern-magnolia 1
+trees-on La Mesa Drive: moreton-bay-fig 1
+trees-on Olympic Boulevard: purple-orchid-tree 1
+trees-on San Vicente Boulevard: coral-tree 1
+trees-on Northfield Street: jacaranda 1
+
+# Other streets: each has one species along it, drawn from these. What there is, and how much of
+# it, is near the count of Santa Monica's trees that the US Forest Service published in 2002
+# (cufr47); which street has which is our own draw, not a survey. First the streets by the beach,
+# then Pacific Palisades, whose trees the Palisadian-Post named, and then all others.
+street-trees -118.500 33.980 -118.478 34.0125 mexican-fan-palm 62 canary-island-date-palm 10 indian-laurel-fig 10 lemon-bottlebrush 10 yew-pine 8
+street-trees -118.600 34.030 -118.512 34.130 jacaranda 18 southern-magnolia 16 red-flowering-gum 12 sweetgum 14 western-sycamore 12 camphor-tree 12 canary-island-pine 8 mexican-fan-palm 8
+street-trees mexican-fan-palm 20 indian-laurel-fig 15 southern-magnolia 12 canary-island-date-palm 7 yew-pine 7 camphor-tree 7 jacaranda 9 canary-island-pine 5 deodar-cedar 5 red-flowering-gum 5 sweetgum 5 lemon-bottlebrush 4 queen-palm 3
+
+# Between the two halves of wide streets.
+median-trees coral-tree 1
+
+# Gardens and parks: first Palisades Park along the bluff, which has palms and eucalyptus, and
+# Rustic Canyon with its old forestry station, and then all others, which are our estimate.
+garden-trees -118.4995 34.0117 -118.4958 34.0142 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
+garden-trees -118.5040 34.0142 -118.4982 34.0183 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
+garden-trees -118.5085 34.0183 -118.5026 34.0225 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
+garden-trees -118.5160 34.0225 -118.5071 34.0285 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
+garden-trees -118.517 34.031 -118.504 34.052 blue-gum 45 western-sycamore 25 coast-live-oak 30
+garden-trees tree 18 orange-tree 12 lemon-tree 5 avocado-tree 3 fig-tree 2 peach-tree 2 pomegranate-tree 1 olive 8 coast-live-oak 9 italian-cypress 9 jacaranda 6 mexican-fan-palm 6 queen-palm 6 canary-island-pine 5 southern-magnolia 4 blue-gum 4 deodar-cedar 3 western-sycamore 2
+
+# Caves and rocks that lean over. No map has their shapes, so these are ours: named ones stand
+# where Overture's places have them, and where each cave opens is read from the slopes there.
+# Skull Rock and Tick Rock over Temescal Canyon, and Cathedral Rocks and Eagle Rock over Topanga,
+# the last with caves in its north side. A cave: where, half its width, its height, its depth,
+# and how high its mouth is over the ground. A crag: where, how far it reaches along and
+# across, its height, and the height of its edge.
+crag 34.070763 -118.542801 5.2 4.2 6.4 2.4
+crag 34.065781 -118.559601 4.4 3.4 5.2 2.3
+crag 34.106449 -118.557838 5.6 4.0 7.5 2.5
+crag 34.106330 -118.557650 3.6 3.0 5.0 2.2
+cave 34.107441 -118.571014 2.4 3.2 24 0
+cave 34.107800 -118.570500 5.0 3.2 7 1.3
+cave 34.068400 -118.545500 2.0 2.8 26 0
+# The rocks off Castle Rock Beach and the shore west of it: where the mouth is, which way it
+# goes in, half its width, its height over the sea, and its length.
+sea-arch 34.039925 -118.563400 10 2.8 3.0 22
+sea-cave 34.039277 -118.578800 0 3.0 2.8 34
+# Low rocks between the tides with pools in them, on the shore by both: the middle, how many, and how far
+# they lie from there.
+tide-pools 34.040500 -118.563000 14 45
+tide-pools 34.039400 -118.578700 12 45
+# As the sandstone of the hills is full of hollows, there is one beside a trail every so many
+# metres at the least, where the slope allows it. Where they are is our own draw.
+rocks-by-trails 600
+
+# Which railways trains run on, by what the map has in their names; the first line that fits
+# counts. The map draws lines that are only planned, and those under the ground, as it does the
+# rest: those are left out. No train could be seen there in the winter this map shows.
+no-track California High Speed Rail
+no-track Southeast Gateway Line
+no-track Purple Line Extension
+no-track South Bay Metro C Line Extention
+no-track East San Fernando Valley Transit Corridor
+no-track Los Angeles Streetcar
+no-track Inglewood Transit Connector
+no-track Link Union Station
+no-track Lone Hill Avenue to White Avenue
+no-track Phase 2B to Montclair
+no-track Pomona to Montclair
+no-track Arts District Station
+no-track Metro B Line
+no-track Metro D Line
+# Nothing but the trams of the E Line, which the map's stops tell of, runs in this region.
+
+# Buildings are shown with their name only when the source says that they are for learning, for
+# worship or the town's, because it also names businesses and private homes. These are public
+# too: whatever has one of these in its name.
+public-name Museum
+public-name Getty
+public-name Skirball Cultural Center
+public-name Lifeguard Station
+public-name Santa Monica Airport
+public-name Barnum Hall
+public-name Bergamot Station
+public-name Annenberg Beach House
+public-name Will Rogers Home
+public-name Villa Aurora
+public-name Pacific Wheel
+public-name West Coaster
+public-name Pauley Pavilion
+public-name Ronald Reagan UCLA Medical Center
+
+# The fire stations, each with its number, latitude and longitude, as Overture's places of the
+# same release have them. The building there gets two bays for its engines. Their names and
+# kinds in the source are not always right, so they are written out here.
+fire-station 1 34.019282 -118.492851
+fire-station 2 34.006636 -118.483774
+fire-station 3 34.028942 -118.482462
+fire-station 5 34.014469 -118.456741
+fire-station 19 34.058370 -118.479451
+fire-station 23 34.042251 -118.554317
+fire-station 37 34.059729 -118.449080
+fire-station 59 34.036687 -118.444473
+fire-station 63 33.991203 -118.459323
+fire-station 69 34.044921 -118.522589
+
+# Names and borders of the whole world, from release 5.1.2 of Natural Earth.
+world natural-earth v5.1.2
+# The colour of all land from afar.
+land-cover natural-earth
+
+# Steps from the deck of Santa Monica Pier down to the beach, north of it by the games and south
+# of it by Muscle Beach: where they begin on the deck, and where they come down.
+pier-steps 34.00952 -118.49725 34.00963 -118.49740
+pier-steps 34.00872 -118.49696 34.00879 -118.49666

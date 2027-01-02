@@ -1,0 +1,6 @@
+earth-server on native linux x86_64 with 4 threads, 60 ticks a second
+tick 60 entities 3 time 1.00 s
+tick 121 entities 3 time 2.02 s
+tick 181 entities 3 time 3.02 s
+tick 242 entities 3 time 4.03 s
+tick 300 entities 3 time 5.00 s

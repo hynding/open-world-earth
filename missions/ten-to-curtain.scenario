@@ -1,0 +1,52 @@
+scenario ten-to-curtain
+title Ten minutes to curtain
+start 34.01686 -118.49558 45
+place car 34.017084 -118.495866 225
+cast milo 34.01714 -118.49588 225 | Milo Farrant
+cast ines 34.02038 -118.49966 225 later | Ines Bellweather
+cast cleo 34.01412 -118.49236 225 later | Cleo Farrant
+hail Can you drive? Please say that you can drive!
+step talk milo | Talk to Milo.
+say They hear me for the part at California Avenue in minutes.
+say And at Colorado my sister Cleo leaves on the train, for a year.
+say I cannot be in both places. The red car is a friend's.
+answer Get in. I will drive.
+do come ines
+do come cleo
+do follow milo
+answer Not now.
+then leave
+step enter | Get into the car. Milo comes along.
+stage drive
+step arrive milo 34.020308 -118.499685 22 | Take Milo up Fourth Street to his part, or down it to Cleo.
+way platform arrive milo 34.01408 -118.492465 22
+way late wait 240
+stage door
+step exit | Stop and get out.
+step talk ines | Talk to Ines at the door.
+say He is the last one, and I was packing up.
+say Give me one reason to hear him.
+answer He let his sister go without a word for this.
+do go milo
+then part
+answer Let him go through it once, and then decide.
+do go milo
+then part
+answer You are right. Come, Milo, we can still make the train.
+then turn
+stage turn
+step enter | Get back into the car.
+step arrive milo 34.01408 -118.492465 22 | Take Milo down Fourth Street to Cleo.
+stage platform
+step exit | Stop and get out.
+step near cleo 5 1 | Walk over to Cleo with Milo.
+do thank cleo
+do stay milo
+then goodbye
+end part | You hear it through the door: he has the part.
+do pay 5000
+end goodbye | They hold on to each other until the bell. There will be other parts.
+do thank milo
+do pay 1000
+end late | The door is shut and the train has gone. Milo walks home.
+do go milo

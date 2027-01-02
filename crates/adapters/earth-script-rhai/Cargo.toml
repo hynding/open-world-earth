@@ -1,0 +1,21 @@
+[package]
+name = "earth-script-rhai"
+description = "The scripting port implemented with Rhai."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-script.workspace = true
+rhai.workspace = true
+scoped-tls-hkt.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-null.workspace = true
+ow-runtime.workspace = true
+
+[lints]
+workspace = true

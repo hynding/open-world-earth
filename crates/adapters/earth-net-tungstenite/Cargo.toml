@@ -1,0 +1,21 @@
+[package]
+name = "earth-net-tungstenite"
+description = "The network port over WebSocket, plain or encrypted, for the dedicated server and the desktop client."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-net.workspace = true
+tungstenite.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
+
+[dev-dependencies]
+ow-conformance.workspace = true
+earth-net-webtransport.workspace = true
+
+[lints]
+workspace = true

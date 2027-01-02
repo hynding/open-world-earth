@@ -1,0 +1,29 @@
+[package]
+name = "earth-platform-web"
+description = "The browser platform adapter: device probe, WebGPU check, fetched storage, console logs and error reporting to the page."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ow-port-net.workspace = true
+ow-port-platform.workspace = true
+ow-port-storage.workspace = true
+ow-port-task.workspace = true
+ow-port-telemetry.workspace = true
+ow-port-voice.workspace = true
+ow-speed.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["Window", "Navigator", "Document", "Element", "HtmlElement", "DomStringMap", "Event", "EventTarget", "VisibilityState", "Location", "console", "XmlHttpRequest", "XmlHttpRequestResponseType", "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Storage", "Performance", "MediaQueryList"] }
+
+[dev-dependencies]
+ow-conformance.workspace = true
+ow-null.workspace = true
+
+[lints]
+workspace = true

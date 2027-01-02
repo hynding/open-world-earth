@@ -1,0 +1,103 @@
+# The third region: the greater part of Los Angeles, California.
+#
+# One fact per line. The pipeline needs nothing else to build the region.
+# It takes in the first two regions and what lies between and around
+# them: Malibu to Pomona, Santa Clarita and the San Gabriel Mountains
+# to San Pedro, Long Beach and Anaheim.
+
+name greater-los-angeles
+title Greater Los Angeles
+
+# The area built at full detail: west, south, east, north, in degrees.
+bounds -118.950 33.700 -117.650 34.450
+
+# Dated like the first region, so all three show the same winter.
+snapshot-before 2025-01-01
+
+# Ground heights at about 10 m, from the USGS 3D Elevation Program.
+elevation usgs-3dep-13 n35w119@2024-02-07 n34w119@2019-09-17 n35w118@2022-10-19 n34w118@2019-09-17
+
+# The floor of the sea from the same model as in the first region, from its copy with a height for
+# every 16 m: San Pedro Bay, its harbours and the deep water off Palos Verdes.
+sea-floor usgs-coned CA_Southern_CoNED_DEM_2016_8658 2014-12-31 16 Southern_California_Topobathy_DEM_1m_ C_07 C_08 C_09 D_07 D_08 D_09 D_10 D_11 E_07 E_08 E_09 E_10 E_11 E_12
+
+# What was measured from the air with a laser, a year before the fire: how high each building is and
+# what its roof is like, and every tree. Nothing measured after this day is taken.
+survey usgs-lidar CA_LosAngeles_1_B23 2024-01-08 10
+
+# How much may be guessed or out at the most, in shares of 1, a little over what the last build
+# had; see santa-monica-palisades.region. Roofs are guessed where the survey ends, at the line of
+# Los Angeles County.
+at-most heights-guessed 0.03
+at-most roofs-guessed 0.25
+at-most trees-guessed 0.01
+at-most floor-guessed 0.12
+at-most tops-out 0.03
+at-most roofs-wrong 0.02
+at-most nothing-there 0.005
+at-most roofs-forgotten 0.005
+at-most cover-off 0.15
+at-most trees-low 0.15
+at-most ground-out 0.03
+at-most shore-out 0.01
+at-most colours-out 0.12
+
+# Ground colour at 10 m, from four cloud-free Sentinel-2 scenes taken on
+# one pass. Neighbouring scenes overlap and are blended where they do.
+imagery sentinel-2-l2a 11/S/LT/2024/9/S2A_11SLT_20240904_0_L2A 2024-09-04
+imagery sentinel-2-l2a 11/S/MT/2024/9/S2A_11SMT_20240904_0_L2A 2024-09-04
+imagery sentinel-2-l2a 11/S/LU/2024/9/S2A_11SLU_20240904_0_L2A 2024-09-04
+imagery sentinel-2-l2a 11/S/MU/2024/9/S2A_11SMU_20240904_0_L2A 2024-09-04
+
+# Heights for the rest of the globe and the surroundings.
+global-elevation terrarium
+
+# Buildings, roads and names from Overture Maps, the release of
+# 18 December 2024, read from the archive on Source Cooperative.
+built overture 2024-12-18-0
+
+# Which railways trains run on, by what the map has in their names; the first line that fits
+# counts. The map draws lines that are only planned, and those under the ground, as it does the
+# rest: those are left out. No train could be seen there in the winter this map shows.
+no-track California High Speed Rail
+no-track Southeast Gateway Line
+no-track Purple Line Extension
+no-track South Bay Metro C Line Extention
+no-track East San Fernando Valley Transit Corridor
+no-track Los Angeles Streetcar
+no-track Inglewood Transit Connector
+no-track Link Union Station
+no-track Lone Hill Avenue to White Avenue
+no-track Phase 2B to Montclair
+no-track Pomona to Montclair
+no-track Arts District Station
+no-track Metro B Line
+no-track Metro D Line
+# The trams go under the middle of the city and under Boyle Heights, and those of the K Line under
+# Crenshaw Boulevard. The map does not say so.
+no-track -118.2646 34.0430 -118.2382 34.0560 Metro A Line
+no-track -118.2646 34.0430 -118.2382 34.0560 Metro E Line
+no-track -118.2235 34.0350 -118.1995 34.0500 Metro E Line
+no-track -118.3365 33.9995 -118.3300 34.0225 Metro K Line
+# Metrolink and Amtrak share their lines with the freight railways. The Alameda Corridor and the
+# rest of the freight railways' own lines carry goods alone.
+trains-on Metrolink: passengers
+trains-on BNSF San Bernardino Subdivision: passengers
+trains-on UP Los Angeles Subdivision: passengers
+trains-on Alameda Corridor: freight
+trains-on Subdivision: freight
+
+# How many of the trees that were measured are planted on a hectare at the most; see
+# santa-monica-palisades.region.
+most-trees 40
+# Trees as thin as a mast.
+slender-trees mexican-fan-palm
+
+# Names and borders of the whole world, from release 5.1.2 of Natural Earth.
+# How often buildings are in each style; see santa-monica-palisades.region.
+house-styles spanish 26 ranch 24 craftsman 20 cottage 12 traditional 10 contemporary 8
+block-styles mid-century 34 plain 34 spanish 16 contemporary 8 deco 8
+
+world natural-earth v5.1.2
+# The colour of all land from afar.
+land-cover natural-earth
