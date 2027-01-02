@@ -1,0 +1,87 @@
+scenario high-water
+title High water
+start 34.02312 -118.51036 133
+story petrel
+after a-ride-for-dex an-empty-chair
+after low-in-the-water
+place car 34.02300 -118.51022 133
+place boat 34.01556 -118.50615 225
+place dinghy 34.01560 -118.50950 315
+cast marisol 34.01681 -118.50466 45 later | Marisol Quade
+cast dex 34.01678 -118.50476 45 later | Dex Quade
+cast ivo 34.01738 -118.50397 225 later | Ivo Strand
+cast tamsin 34.01732 -118.50386 225 later | Tamsin Roe
+when wait 20
+do weather a storm
+step call marisol | Answer your phone.
+say There is a storm coming, and the Petrel is still out there.
+say I cannot get Dex on the phone.
+need done an-empty-chair/gone
+say Dex is here. He is tying knots that nobody asked for.
+need not-done an-empty-chair/gone
+need not-done a-ride-for-dex/signed
+say Ivo Strand has the paper, and now he wants to see her sink.
+need done a-ride-for-dex/signed
+say There is a car on the coast road. Come quickly.
+answer I am on my way.
+do come marisol
+answer It is only a boat.
+then leave
+stage road
+step reach 34.02300 -118.51022 5 | Go to the car on the coast road, below the Palisades.
+step enter | Get in.
+step reach 34.01776 -118.50351 16 | Drive down the coast road to Marisol.
+step exit | Stop, and get out.
+do come ivo
+stage shore
+step talk marisol | Talk to Marisol on the beach.
+say There she is. One more hour of this, and she goes under.
+say And Ivo is up there by the road, to see that she does.
+answer I will bring her in.
+then sea
+answer Ring Tamsin. I will keep Ivo here.
+need not-done low-in-the-water/silent
+then hold
+stage hold
+step talk ivo | Talk to Ivo, and keep him here until Tamsin comes.
+say What a night for it. You are wet.
+answer Tell me how one sinks a boat.
+answer You dropped your hat.
+step near ivo 8 25 | Stay close to Ivo until Tamsin comes.
+do come tamsin
+then caught
+stage sea
+step reach 34.01556 -118.50615 5 | Wade out to the launch.
+step enter | Get in the launch.
+step reach 34.01560 -118.50950 16 | Take the launch through the waves to the Petrel.
+step call ivo | Answer your phone.
+say Five hundred dollars if you turn round now.
+say The sea does the rest. It always does.
+answer She is not for sinking.
+answer Five hundred?
+do wrong marisol
+then sunk
+stage home
+step reach 34.01572 -118.50596 22 | Tow the Petrel in to the beach.
+step exit | Get out where it is shallow, and wade ashore.
+step talk marisol | Go to Marisol.
+say You have got her! Look at her, she is hardly wet.
+answer All of us, pull!
+need not-done an-empty-chair/gone
+need not-done a-ride-for-dex/signed
+do come dex
+then together
+answer Pull!
+then two
+end together | Three people pull a boat up a beach in the rain. Nobody lets go first.
+do thank marisol
+do thank dex
+do message dex We kept a place for you at the table. It is the wobbly chair.
+end two | You pull her up, the two of you. Marisol leaves a lamp on in the shed all night.
+do thank marisol
+do message marisol She floats. Come and sail her whenever you like.
+end caught | Tamsin's people take Ivo up to the road. He asks for his hat.
+do pay 10000
+do message tamsin He kept a list of every boat. The Petrel was the next one.
+end sunk | You hear the mast go. Ivo pays at once, in new notes.
+do pay 50000

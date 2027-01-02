@@ -988,6 +988,11 @@ const OUTINGS_DEG: &[(&str, f64, f64)] = &[
         -118.492_850,
     ),
     (
+        "Marisol, whose boat has got loose",
+        34.012_350,
+        -118.500_850,
+    ),
+    (
         "Rhea, who needs eight after an earthquake",
         34.047_080,
         -118.525_570,

@@ -1,0 +1,70 @@
+scenario low-in-the-water
+title Low in the water
+start 34.01066 -118.49795 225
+story petrel
+after who-cut-the-rope
+place helicopter 34.01054 -118.49805 225
+place boat 34.01650 -118.51500 315
+cast tamsin 34.01076 -118.49790 225 later | Tamsin Roe
+cast ivo 34.01568 -118.50014 225 later | Ivo Strand
+step call tamsin | Answer your phone.
+say Tamsin Roe here. I fly for the lifeguards.
+say Marisol gave me your number.
+say She showed me your picture of Ivo Strand.
+need done who-cut-the-rope/shown
+say Three boats of his went down this year, all of them insured.
+say The Halcyon went out today, and she does not answer.
+say My eyes are full of drops. Can you fly for me?
+answer I can fly.
+do come tamsin
+answer Not today.
+then leave
+stage start
+step reach 34.01054 -118.49805 5 | Go to the helicopter on the beach by the pier.
+step enter | Get in.
+stage search
+step reach 34.01650 -118.51500 60 | Fly out over the bay, and look for a boat that lies low.
+step call ivo | Answer your phone.
+say We have not met. I can hear you from the bluff.
+say You see nothing down there, and I see two hundred dollars.
+answer I do see nothing.
+do mark bought
+do pay 20000
+answer I see you very well, Mr. Strand.
+step call tamsin | Answer your phone.
+say What do you see?
+answer The Halcyon, with her deck under. Two men on the roof.
+then found-her
+answer Nothing but water.
+then saw-nothing
+stage found-her
+step reach 34.01054 -118.49805 25 | Fly back to the beach.
+step exit | Land, and get out.
+step talk tamsin | Talk to Tamsin.
+say They are out of the water, cold and very talkative.
+say Somebody had opened her valves.
+answer I know who. He rang me up.
+then found
+answer And I took two hundred dollars from him.
+need mark bought
+do pay -20000
+then found
+stage saw-nothing
+step reach 34.01054 -118.49805 25 | Fly back to the beach.
+step exit | Land, and get out.
+step talk tamsin | Talk to Tamsin.
+say Nothing at all? Well. It is a large bay.
+say Two men were on her. I know one of them.
+answer I am sorry.
+then silent
+answer There was a boat. I do not know why I said that.
+need no bought
+then owned-up
+answer There was a boat. Here is what he paid me.
+need mark bought
+do pay -20000
+then owned-up
+end found | They tow the Halcyon in with her pumps running. Her valves stand open.
+do pay 5000
+end silent | In the morning there is oil on the water, and two men are missing.
+end owned-up | Tamsin is in the air before you have finished. She is just in time.

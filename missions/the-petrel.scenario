@@ -1,0 +1,48 @@
+scenario the-petrel
+title The Petrel
+start 34.01243 -118.50074 225
+story petrel
+place boat 34.01120 -118.50245 225
+place dinghy 34.01180 -118.50600 315
+cast marisol 34.01235 -118.50085 45 | Marisol Quade
+hail You there! Can you steer a boat?
+step talk marisol | Talk to Marisol.
+say See the small white boat, far out? That is the Petrel.
+say My father built her. Last night she got loose.
+say My launch is down by the water, and my shoulder is no good.
+answer I will go out to her.
+answer Not today.
+then leave
+stage launch
+step reach 34.01120 -118.50245 5 | Wade out to the launch.
+step enter | Get in the launch.
+stage out
+step reach 34.01180 -118.50600 16 | Take the launch out to the Petrel.
+step call marisol | Answer your phone.
+say Have you got her? Look at the end of her rope for me.
+answer It is cut. One clean cut.
+do mark cut
+answer It has worn through.
+do mark hushed
+stage back
+step reach 34.01135 -118.50215 25 | Take the launch back to the beach.
+step exit | Get out where it is shallow, and wade ashore.
+step talk marisol | Tell Marisol how it went.
+say My brother Dex will tow her in. You have wet shoes.
+say Cut! Who cuts a boat loose at night?
+need mark cut
+say Worn through. I greased that rope myself.
+need mark hushed
+answer Here is the end of it. Keep it.
+need mark cut
+do thank marisol
+then rope
+answer I was glad to help.
+do thank marisol
+then friend
+answer The sea is cold. Sixty dollars.
+then paid
+end rope | She hangs the cut end over the door of her shed, for all to see.
+end friend | She writes your number on the wall of her shed, under her father's.
+end paid | She counts out sixty dollars, most of it in ones.
+do pay 6000

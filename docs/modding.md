@@ -1477,6 +1477,39 @@ with `""` is not shown. Every panel has the title of the mod over it.
 `show_board("3 of 5 found")` keeps a line in sight until `show_board("")`, where the
 tasks of missions stand.
 
+### Missions
+
+A mod can bring missions, at most 24. Each stands in a block whose lines are those of a mission
+file after its first line:
+
+```text
+mission lost-kite
+title The lost kite
+start 34.01413 -118.49999 315
+cast bea 34.01420 -118.50008 135 | Bea
+thing kite 34.01500 -118.50100 | the kite
+step talk bea | Talk to Bea.
+say My kite came down by the lifeguard tower.
+answer I will fetch it.
+answer Let it fly.
+then leave
+step take kite | Find the kite.
+step talk bea | Take it to Bea.
+say You have it!
+answer Here it is.
+then flown
+end flown | It is up again before you have turned round.
+do pay 500
+end mission
+```
+
+[Making a mission](missions.md) tells what there is, also how one follows from another and how
+people ring up. What a mission of a mod can hold is what one that a player shares can. It follows
+from missions of the game or of other mods where its `after` line names one, and one with the name
+of a mission that is there already stands in its place. A mission that pays, gives or takes needs
+`may players`, one that changes the weather or the hour `may weather`, and one with an `event`
+`may disasters`.
+
 ### The script
 
 Between `script` and `end script` stands a script in
