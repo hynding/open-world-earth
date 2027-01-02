@@ -287,7 +287,10 @@ fn packer() -> ShapePacker {
             postcard::to_allocvec(mesh).ok()
         },
         unpack: |bytes| {
-            let mesh: TriMesh = postcard::from_bytes(bytes).ok()?;
+            let read: TriMesh = postcard::from_bytes(bytes).ok()?;
+            // What is read grows by doubling, and a mesh is kept for as long as its tile is. A
+            // copy takes no more room than it needs, which on a busy street is a third less.
+            let mesh = read.clone();
             Some(Shape::Ready(ReadyShape::new(SharedShape::new(mesh))))
         },
     }
@@ -2236,6 +2239,13 @@ mod tests {
         let report =
             ow_runtime::play::check::check_waterspouts(Box::new(RapierPhysics::new())).unwrap();
         assert!(report.threw_up_m > 1.5, "{report:?}");
+    }
+
+    #[test]
+    fn a_waterspout_throws_a_helicopter_about_on_rapier() {
+        let physics = Box::new(RapierPhysics::new());
+        let thrown = ow_runtime::play::check::check_waterspout_helicopter(physics).unwrap();
+        assert!(thrown.fastest_m_s > 11.0, "{thrown:?}");
     }
 
     #[test]
