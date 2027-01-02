@@ -882,7 +882,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 18] = [
+const OUTINGS_DEG: [(&str, f64, f64); 25] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -898,6 +898,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 18] = [
         34.015_14,
         -118.450_71,
     ),
+    (
+        "Dirt bikes for jumps and riding on one wheel",
+        34.056_96,
+        -118.528_69,
+    ),
     ("Trams to ride or drive", 34.013_950, -118.491_480),
     ("Tide pools and a sea cave", 34.039_450, -118.578_600),
     (
@@ -909,6 +914,27 @@ const OUTINGS_DEG: [(&str, f64, f64); 18] = [
         "A fire station with its engine inside",
         34.019_190,
         -118.492_850,
+    ),
+    (
+        "Rhea, who needs eight after an earthquake",
+        34.047_080,
+        -118.525_570,
+    ),
+    (
+        "Juno, who has two teams clean the beach",
+        34.011_210,
+        -118.499_940,
+    ),
+    ("Bram, on a dark corner", 34.016_180, -118.498_880),
+    (
+        "Pilar, who seeks whoever waters the trees",
+        34.046_680,
+        -118.526_067,
+    ),
+    (
+        "Edith, who wants six pictures of home",
+        34.017_610,
+        -118.502_310,
     ),
     (
         "Nell, whose friend is hurt on the trail",
@@ -944,6 +970,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 18] = [
         "Bars and a dome to climb by the beach",
         34.008_275,
         -118.494_185,
+    ),
+    (
+        "Bars with music, from five in the evening",
+        34.016_913,
+        -118.493_706,
     ),
     ("Chess tables by the beach", 34.009_515, -118.495_110),
     ("The rings of Muscle Beach", 34.008_954, -118.494_740),
@@ -997,8 +1028,8 @@ pub fn newcomers() -> Newcomers {
 /// the row in degrees north and east, the compass direction they face, in degrees, and how
 /// many there are. The dirt bikes stand where fire roads and trails begin, the golf carts by
 /// two clubhouses, and the kayaks lie off two beaches: their places are at the edge of the
-/// water.
-const YARDS: [(&str, YardKind, f64, f64, f64, u32); 9] = [
+/// water. The working machines stand in the yard of the city's works.
+const YARDS: [(&str, YardKind, f64, f64, f64, u32); 11] = [
     (
         "Sullivan Ridge",
         YardKind::DirtBikes,
@@ -1054,6 +1085,23 @@ const YARDS: [(&str, YardKind, f64, f64, f64, u32); 9] = [
         -118.535_61,
         200.0,
         3,
+    ),
+    // Where the city keeps its own machines, by the railway.
+    (
+        "City Yards",
+        YardKind::Machines,
+        34.025_534,
+        -118.472_231,
+        45.0,
+        3,
+    ),
+    (
+        "City Yards",
+        YardKind::CarCarriers,
+        34.025_750,
+        -118.472_015,
+        135.0,
+        1,
     ),
     // On the apron south of the runway, between two taxiways, where no light aeroplanes stand.
     (

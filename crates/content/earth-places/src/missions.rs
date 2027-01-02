@@ -4,7 +4,7 @@
 use ow_scenario::Scenario;
 
 /// The name of each mission that ships, with its text.
-pub const MISSIONS: [(&str, &str); 4] = [
+pub const MISSIONS: [(&str, &str); 9] = [
     (
         "ring-in-the-sand",
         include_str!("../../../../missions/ring-in-the-sand.scenario"),
@@ -20,6 +20,26 @@ pub const MISSIONS: [(&str, &str); 4] = [
     (
         "down-from-the-ridge",
         include_str!("../../../../missions/down-from-the-ridge.scenario"),
+    ),
+    (
+        "who-waters-the-trees",
+        include_str!("../../../../missions/who-waters-the-trees.scenario"),
+    ),
+    (
+        "six-postcards",
+        include_str!("../../../../missions/six-postcards.scenario"),
+    ),
+    (
+        "dark-corner",
+        include_str!("../../../../missions/dark-corner.scenario"),
+    ),
+    (
+        "after-the-shaking",
+        include_str!("../../../../missions/after-the-shaking.scenario"),
+    ),
+    (
+        "red-bags-blue-bags",
+        include_str!("../../../../missions/red-bags-blue-bags.scenario"),
     ),
 ];
 
