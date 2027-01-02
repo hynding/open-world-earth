@@ -966,12 +966,15 @@ impl EarthOptions {
     }
 }
 
+/// What the place to practise in is known by.
+const PRACTICE_ID: &str = "try-it-out";
+
 /// Puts what is known of the Earth into the settings of a session: its
 /// climate and lore, its bus lines, hospitals, stables and the like, and with `city` also what is left
 /// out with the buildings. Sessions and replays of them both get their places
 /// here, because a replay with other places drifts from what was recorded.
 pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
-    use crate::{missions, places, transit};
+    use crate::{missions, places, scenarios, transit};
     config.climate = earth_places::climate::climate();
     config.lore = earth_places::lore::lore();
     if city {
@@ -979,6 +982,7 @@ pub(crate) fn place_world(config: &mut PlayConfig, city: bool) {
         config.landmarks = earth_landmarks::landmarks();
         config.lifeguard_posts = places::lifeguard_posts();
         config.missions = missions::shipped_missions();
+        config.practice = scenarios::shipped_scenario(PRACTICE_ID);
     }
     config.courts = places::volleyball_courts();
     config.cab_stops = places::cab_stops();

@@ -1653,6 +1653,34 @@ fn anything_in_play_is_looked_at_and_changed() {
 }
 
 #[test]
+fn somebody_is_brought_home_or_is_frightened_away_on_jolt() {
+    use ow_runtime::play::check::{MISSION_ESCORT, check_mission_escort};
+    for ending in MISSION_ESCORT {
+        check_mission_escort(|| Box::new(JoltPhysics::new().unwrap()), ending).expect(ending);
+    }
+}
+
+#[test]
+fn nothing_counts_where_a_player_practises_on_jolt() {
+    use ow_runtime::play::check::check_practice;
+    let report = check_practice(Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(report.back_within_m < 3.0, "{report:?}");
+}
+
+#[test]
+fn what_is_not_theirs_is_taken_back_from_bag_and_boot_on_jolt() {
+    use ow_runtime::play::check::check_look_through;
+    let report = check_look_through(Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(report.penalty_cents > 18_000, "{report:?}");
+}
+
+#[test]
+fn the_badly_hurt_choose_how_they_go_on_on_jolt() {
+    use ow_runtime::play::check::check_ways_on;
+    check_ways_on(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
+}
+
+#[test]
 fn every_kind_of_goal_is_done_on_rapier() {
     use ow_runtime::play::check::{MISSION_DEEDS, check_mission_deeds};
     std::thread::scope(|threads| {

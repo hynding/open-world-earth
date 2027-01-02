@@ -135,6 +135,7 @@ fail late | The square is as it was.
 | `talk WHO` | has talked to somebody (steps alone) |
 | `reach LATITUDE LONGITUDE METRES` (`stand` on foot alone), `arrive WHO LATITUDE LONGITUDE METRES` | or somebody who is with them comes there |
 | `near WHO METRES SECONDS`, `far WHO METRES` | keeps near somebody, or is so far away |
+| `escort WHO LATITUDE LONGITUDE METRES`, `disheartened WHO` | brings somebody there who follows, and who loses heart when they are frightened, hurt or driven hard; or they have none left and go no farther |
 | `take THING`, `have ITEM COUNT` | picks it up, or has so many |
 | `seen WHO SECONDS` | has been in somebody's sight for so long. They see ahead of them, less far in the dark and past somebody who crouches, and look round now and then |
 | `photo WHAT` | takes a picture with the phone that shows a sight, an object or somebody, near and free enough to be known |
@@ -147,6 +148,7 @@ fail late | The square is as it was.
 | `wait SECONDS` | has let so much time go by: in a `when`, since the mission was taken on |
 | `stunt KIND SIZE` | does one: `wheelie`, `stoppie`, `jump`, `drift`, `base-jump` or `skim` for so many metres, or so many `flips` |
 | `enter`, `exit`, `travel METRES`, `sprint SECONDS`, `jump COUNT`, `swim METRES`, `drive METRES`, `speed KM_PER_HOUR` | does so |
+| `ride VEHICLE METRES`, `try ITEM` | goes so far in that kind of vehicle; uses that item in the hand |
 
 **What it does**, in `do` lines after a step, an answer, a `way`, a `when` or an `end`
 
@@ -156,6 +158,7 @@ fail late | The square is as it was.
 | `follow`, `stay`, `come`, `go`, `dance` with `WHO`; `send WHO LATITUDE LONGITUDE` | Somebody does so |
 | `thank WHO`, `wrong WHO` | They think better or worse of the player |
 | `raid WHO OBJECT` | Somebody goes to break it, until they are knocked down |
+| `menace WHO WHOM` | Somebody goes after another who is brought along, until they are knocked down. One who was `later` needs `do come` first |
 | `break OBJECT` | It breaks |
 | `score POINTS` | The player's team gets so many |
 | `mark WORD` | It is noted. `need mark WORD`, `need no WORD`, `need money CENTS` and `need item ITEM COUNT` ask for it |
@@ -170,6 +173,22 @@ fail late | The square is as it was.
 | `surge`, `tsunami` | 0.5 to 5 and 1 to 10 metres |
 | `power-cut` | 10 to 600 seconds |
 | `landslide`, `water-main`, `gas-leak`, `sinkhole`, `wrong-way`, `bees`, `lost-hiker`, `landing`, `ditching`, `waterspout` | |
+
+## A place to practise in
+
+A scenario that is no mission and has a `practice` line is a place where nothing counts. Ours is
+`scenarios/try-it-out.scenario`, at the airport. The menu leads there, under Things to do, and
+back again.
+
+| Line | What it is |
+| --- | --- |
+| `practice METRES` | How far from its start a player may go. Nobody who practises is harmed |
+| `lend ITEM [COUNT]` | What they carry there. Their own things wait for them |
+| `place VEHICLE LATITUDE LONGITUDE HEADING` | A vehicle that stands there. It never runs dry, and is put out again when it is wrecked or left far off |
+| `step tasks \| Text`, then `task GOAL \| Text` | What there is to try, in any order |
+
+To try another of your own: `earth-client --scenario-file FILE`. Players cannot pass one on, since
+it could lend them anything.
 
 ## On a server
 

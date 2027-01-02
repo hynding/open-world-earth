@@ -436,6 +436,11 @@ play play-trail "riding" --play trail --rule traffic.density=0 --rule time.fixed
 play play-fly "flying" --play airport --frame-seconds 0.1 --frames 700 \
     --script '100:+d 100:+shift 140:-d 140:-shift 145:e 150:+w 150:+space'
 went_through play-fly "on foot"
+# From the menu to the place to practise in, where the player has nothing of their own and drives
+# off in the car that stands there.
+play play-practice "driving" --play airport --weather clear --frame-seconds 0.1 --frames 330 \
+    --script '120:escape 125:6 130:2 200:+w 235:-w 236:+a 250:-a 253:e 260:+w'
+said play-practice 'play: a player begins "The practice field"' 'play: money is now \$0.00'
 # Somebody new chooses to step in and be shown how to play: they look around, drive the car
 # by the beach, get out, open the menu and the map, take a picture, walk, run and jump.
 rm -rf "$out/first-steps"

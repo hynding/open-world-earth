@@ -3,9 +3,12 @@
 
 use ow_scenario::Scenario;
 
+/// The place to practise in, at the airport: what somebody finds under the things to do.
+pub const PRACTICE: &str = include_str!("../../../../scenarios/try-it-out.scenario");
+
 /// The name of each scenario that ships, with its text: the files of the
 /// `scenarios` folder.
-pub const SHIPPED: [(&str, &str); 19] = [
+pub const SHIPPED: [(&str, &str); 20] = [
     (
         "beach-sprint",
         include_str!("../../../../scenarios/beach-sprint.scenario"),
@@ -44,6 +47,7 @@ pub const SHIPPED: [(&str, &str); 19] = [
         "storm-run",
         include_str!("../../../../scenarios/storm-run-wasm.scenario"),
     ),
+    ("try-it-out", PRACTICE),
     (
         "what-if-dark-quarter",
         include_str!("../../../../scenarios/what-if-dark-quarter.scenario"),
