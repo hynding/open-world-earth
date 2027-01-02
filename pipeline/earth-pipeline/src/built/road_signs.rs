@@ -1,7 +1,7 @@
 //! Signs beside the roads that warn of what is ahead, which the source does not have: a bend, a
 //! steep hill, a road that goes nowhere, a school, and the way to a hospital.
 
-use super::picnics::Plan;
+use super::picnics::{Plan, bound};
 use super::{City, Position, Row, Shape, chance, inside, point, seed_of, shape, text, to_stretch};
 use ow_built::{FittingKind, OutdoorKind, RoadKind, Standing};
 use std::collections::HashMap;
@@ -34,6 +34,9 @@ const WILD_RISE: f32 = 0.05;
 
 /// Land that signs are put up for, in metres.
 struct Meant {
+    /// From where to where it goes, in metres.
+    east: Plan,
+    north: Plan,
     outline: Vec<Plan>,
     is_school: bool,
 }
@@ -59,8 +62,12 @@ impl City<'_> {
             };
             if let Some(Shape::Areas(areas)) = shape(row) {
                 for ring in areas.iter().filter_map(|rings| rings.first()) {
+                    let outline: Vec<Plan> =
+                        ring.iter().map(|at| self.metric.metres(*at)).collect();
                     meant.push(Meant {
-                        outline: ring.iter().map(|at| self.metric.metres(*at)).collect(),
+                        east: bound(&outline, |at| at.0),
+                        north: bound(&outline, |at| at.1),
+                        outline,
                         is_school,
                     });
                 }
@@ -102,15 +109,24 @@ impl City<'_> {
                 self.signs_along(&back, half_m, (is_dead_end.1, &meant), &mut posts);
             }
         }
-        let mut kept: Vec<(Plan, f64)> = Vec::new();
+        // By where they are: what is so near is in the same square or in one beside it.
+        let mut kept: HashMap<(i64, i64), Vec<(Plan, f64)>> = HashMap::new();
         for (kind, at, heading_rad) in posts {
             // One on the other side of the road is for those who come the other way.
-            let is_apart = kept.iter().all(|(other, theirs_rad)| {
+            let (x, y) = (
+                (at.0 / APART_M).floor() as i64,
+                (at.1 / APART_M).floor() as i64,
+            );
+            let mut near = (x - 1..=x + 1)
+                .flat_map(|x| (y - 1..=y + 1).map(move |y| (x, y)))
+                .filter_map(|square| kept.get(&square))
+                .flatten();
+            let is_apart = near.all(|(other, theirs_rad)| {
                 (theirs_rad - heading_rad).cos() < 0.5
                     || (other.0 - at.0).hypot(other.1 - at.1) > APART_M * 0.5
             });
             if is_apart && self.has_room_for_a_post(at) {
-                kept.push((at, heading_rad));
+                kept.entry((x, y)).or_default().push((at, heading_rad));
                 let place = self.metric.position(at);
                 self.standing.push(Standing {
                     kind: FittingKind::Outdoor(kind),
@@ -132,6 +148,15 @@ impl City<'_> {
         (is_dead_end, meant): (bool, &[Meant]),
         posts: &mut Vec<Post>,
     ) {
+        // A city has thousands of schools, and a road is by one or two.
+        let (east, north) = (bound(line, |at| at.0), bound(line, |at| at.1));
+        let beside_m = BY_A_SCHOOL_M.max(BY_A_HOSPITAL_M);
+        let is_past =
+            |line: Plan, other: Plan| other.1 < line.0 - beside_m || other.0 > line.1 + beside_m;
+        let meant = meant
+            .iter()
+            .filter(|meant| !is_past(east, meant.east) && !is_past(north, meant.north));
+        let meant: Vec<&Meant> = meant.collect();
         // Places a step apart, and which way the road goes at each.
         let mut steps: Vec<(Plan, f64)> = Vec::new();
         let mut left_m = 0.0;
@@ -238,7 +263,7 @@ impl City<'_> {
                 .taken_in(((at.0, at.0), (at.1, at.1)))
                 .iter()
                 .all(|(other, theirs_m)| (other.0 - at.0).hypot(other.1 - at.1) > theirs_m + 0.8)
-            && !self.waters.iter().any(|water| inside(water, place))
+            && !self.is_on_water(place)
     }
 }
 

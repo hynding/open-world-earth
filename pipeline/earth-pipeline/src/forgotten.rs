@@ -3,7 +3,7 @@
 use crate::roofs::squares_in;
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Heights;
-use crate::survey::{SQUARE_M, Survey};
+use crate::survey::{SQUARE_M, Survey, Window};
 use crate::wkb::Position;
 use std::collections::{BTreeSet, HashMap};
 
@@ -41,37 +41,45 @@ const ROOF_LEAST: usize = 20;
 /// By how much the rectangle is turned from one try to the next, in degrees.
 const TURN_DEG: usize = 2;
 
+/// How far over its outline what covers the ground may reach, in squares: a wide road.
+const BEYOND_SQUARES: i64 = 24;
+
 /// A map of what of the town covers each square of the survey.
 pub struct Cover {
-    columns: i64,
-    rows: i64,
+    held: Window,
     marks: Vec<u8>,
 }
 
 impl Cover {
-    /// A map with nothing on it yet.
+    /// A map with nothing on it yet, of what is in memory of a survey.
     pub fn new(survey: &Survey) -> Self {
-        let (columns, rows) = survey.size();
+        let held = survey.held();
         Self {
-            columns,
-            rows,
-            marks: vec![0; (columns * rows) as usize],
+            held,
+            marks: vec![0; held.count()],
         }
+    }
+
+    /// Whether what is at these places may cover a square of the map.
+    pub fn reaches(&self, survey: &Survey, places: &[Position]) -> bool {
+        let squares = places.iter().map(|at| survey.square_of(*at));
+        let nothing = [(i64::MAX, i64::MAX), (i64::MIN, i64::MIN)];
+        let [low, high] = squares.fold(nothing, |[low, high], (x, y)| {
+            [(low.0.min(x), low.1.min(y)), (high.0.max(x), high.1.max(y))]
+        });
+        let Window { from, size } = self.held.wider(BEYOND_SQUARES);
+        low.0 < from.0 + size.0 && high.0 >= from.0 && low.1 < from.1 + size.1 && high.1 >= from.1
     }
 
     /// The marks of a square. Off the map all is covered.
-    pub fn get(&self, (x, y): (i64, i64)) -> u8 {
-        if !(0..self.columns).contains(&x) || !(0..self.rows).contains(&y) {
-            return ROOF | ROAD;
-        }
-        let place = (y * self.columns + x) as usize;
-        self.marks.get(place).copied().unwrap_or(0)
+    pub fn get(&self, square: (i64, i64)) -> u8 {
+        let marks = self.held.place(square).and_then(|it| self.marks.get(it));
+        marks.copied().unwrap_or(ROOF | ROAD)
     }
 
     /// Marks a square.
-    pub fn mark(&mut self, (x, y): (i64, i64), what: u8) {
-        if (0..self.columns).contains(&x)
-            && let Ok(place) = usize::try_from(y * self.columns + x)
+    pub fn mark(&mut self, square: (i64, i64), what: u8) {
+        if let Some(place) = self.held.place(square)
             && let Some(marks) = self.marks.get_mut(place)
         {
             *marks |= what;
@@ -121,7 +129,8 @@ fn greenness(scene: &Mosaic, at: Position) -> f32 {
     seen.map_or(0.0, |([red, green, blue], _)| green - (red + blue) / 2.0)
 }
 
-/// The smooth parts of roofs in the survey that no building of the town is under.
+/// The smooth parts of roofs in what is in memory of a survey that no building of the town is
+/// under.
 pub fn forgotten(
     survey: &Survey,
     cover: &Cover,
@@ -141,10 +150,9 @@ pub fn forgotten(
         let over = seen.top_m - ground.sample(at.1, at.0)?;
         HOUSE_M.contains(&over).then_some(seen.top_m)
     };
-    let (columns, rows) = survey.size();
     // What is smooth there: a square whose neighbours are roof too and go on in a line.
     let mut smooth: HashMap<(i64, i64), f32> = HashMap::new();
-    for square in (0..rows).flat_map(|y| (0..columns).map(move |x| (x, y))) {
+    for square in survey.held().squares() {
         let Some(top) = height(square) else { continue };
         let (x, y) = square;
         let line = |a, b| Some(((height(a)? + height(b)?) * 0.5 - top).abs() < 0.3);

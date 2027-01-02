@@ -150,12 +150,13 @@ impl City<'_> {
                 .then(b.area_m2.total_cmp(&a.area_m2))
         });
         let mut kept: Vec<Lot> = Vec::new();
+        let buildings = self.buildings_by_cell();
         for lot in found {
             let is_over = |other: &Lot| {
                 (other.kind != PavedKind::Fairway || lot.kind == PavedKind::Fairway)
                     && (inside(&other.outline, lot.middle) || inside(&lot.outline, other.middle))
             };
-            if !kept.iter().any(is_over) && !self.is_built_over(&lot) {
+            if !kept.iter().any(is_over) && !self.is_built_over(&lot, &buildings) {
                 kept.push(lot);
             }
         }

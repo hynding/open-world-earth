@@ -1,0 +1,23 @@
+scenario what-if-bridge-falls
+title What if: a bridge gives way
+script
+// A part of the nearest bridge falls, a few seconds in.
+// The server has it fall and has it mended in time; this only asks for it and watches.
+
+fn start() {
+    say("An ordinary day in town. Keep an eye on the bridge.");
+}
+
+fn tick(seconds) {
+    if seconds >= 6 && seconds < 7 {
+        if break_bridge(300.0) {
+            log("a part of a bridge is asked to fall");
+        }
+    }
+}
+
+fn finished() {
+    say("Traffic goes round until the bridge is mended.");
+}
+end script
+step travel 60 | A bridge gives way. Look what has come down, and stay clear of the edge.
