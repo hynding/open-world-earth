@@ -721,6 +721,16 @@ picture does, and have their front away from the wall:
   `well-head`, `well-with-a-wheel`, `wheel-of-an-old-wagon`,
   `wheels-of-a-wagon`, `white-road-posts`, `wild-buckwheat`,
   `wild-cucumber-vine`, `wild-mustard`, `wire-to-ride-on`, `wood-chipper`
+- From the eleventh library, by letter: `basket-of-luggage`,
+  `bicycles-behind-a-car`, `bicycles-on-a-roof`, `canoe-on-a-roof`,
+  `carpets-on-a-roof`, `cooler-over-a-cab`, `dirt-bike-in-a-bed`,
+  `driving-school-sign`, `fruit-in-a-bed`, `hay-in-a-bed`, `kayak-on-a-roof`,
+  `ladders-on-a-rack`, `lamps-and-a-spare-wheel`, `longboard-on-a-roof`,
+  `lumber-in-a-bed`, `mattress-on-a-roof`, `moving-house-in-a-bed`,
+  `mower-and-garden-tools`, `pipes-on-a-rack`, `pizza-sign-on-a-roof`,
+  `roof-box`, `soil-in-a-bed`, `spare-wheel-with-a-cover`,
+  `surfboards-on-a-rack`, `tent-on-a-roof`, `tool-chest-and-cones`,
+  `tray-behind-a-car`, `water-tank-in-a-bed`
 
 The sizes are in `models.md` of the reference pages that `earth-mod reference`
 writes, and the items of the game, which are written the same way, in `items.md`.
@@ -1060,6 +1070,10 @@ one carries is `hand-lantern` here.
 |  | The fair comes to town | `ring-the-bell-tower`, `cups-that-spin`, `small-carousel`, `boat-that-swings-high`, `mirror-that-bends-you`, `hut-with-striped-roof`, `ducks-to-hook`, `slide-round-a-tower`, `tent-of-a-fortune-teller` |
 |  | More for the beach | `mermaid-of-sand`, `quad-of-the-lifeguards`, `boards-and-a-chalk-sign`, `finder-of-lost-coins`, `hut-of-driftwood`, `water-bike-on-its-trailer`, `kite-and-its-board`, `heap-of-seaweed` |
 |  | On the golf course | `first-tee`, `sand-and-a-rake`, `mats-to-practise-on`, `net-to-drive-into`, `bag-on-its-legs`, `small-windmill-hole` |
+| Loads for cars and trucks | On a roof, for a trip | `surfboards-on-a-rack`, `longboard-on-a-roof`, `roof-box`, `kayak-on-a-roof`, `canoe-on-a-roof`, `bicycles-on-a-roof`, `basket-of-luggage`, `tent-on-a-roof`, `lamps-and-a-spare-wheel` |
+|  | On a roof, for work | `mattress-on-a-roof`, `carpets-on-a-roof`, `pizza-sign-on-a-roof`, `driving-school-sign`, `ladders-on-a-rack`, `pipes-on-a-rack`, `cooler-over-a-cab` |
+|  | Behind a car | `bicycles-behind-a-car`, `spare-wheel-with-a-cover`, `tray-behind-a-car` |
+|  | In the bed of a pickup | `mower-and-garden-tools`, `hay-in-a-bed`, `lumber-in-a-bed`, `moving-house-in-a-bed`, `tool-chest-and-cones`, `dirt-bike-in-a-bed`, `soil-in-a-bed`, `water-tank-in-a-bed`, `fruit-in-a-bed` |
 
 ### What the map has
 

@@ -8,7 +8,7 @@ use ow_assembly::{Assembly, Connection, Part, Piece, PieceShape};
 use ow_destruction::Material;
 use ow_math::{Quat, Vec3};
 use ow_runtime::{LandmarkModel, Room, RoomLight};
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// The light of a lit window, in candela per square metre: a warm room
 /// behind glass.
@@ -148,6 +148,54 @@ impl Kit {
         ));
     }
 
+    /// A roof of two slopes, or of four where `ridge` is under 1, over a space between two
+    /// values along each axis. Its ridge runs along the longer of its two sides.
+    pub(crate) fn roof(
+        &mut self,
+        x: [f32; 2],
+        y: [f32; 2],
+        z: [f32; 2],
+        ridge: f32,
+        color: [f32; 4],
+    ) {
+        let middle = Vec3::new(x[0] + x[1], y[0] + y[1], z[0] + z[1]) * 0.5;
+        let (wide, deep, high) = (x[1] - x[0], z[1] - z[0], y[1] - y[0]);
+        let shape = PieceShape::Gable { ridge };
+        self.add(if wide >= deep {
+            Piece::new(shape, middle, Vec3::new(wide, high, deep), color)
+        } else {
+            Piece::new(shape, middle, Vec3::new(deep, high, wide), color)
+                .turned(Quat::from_rotation_y(FRAC_PI_2))
+        });
+    }
+
+    /// Pieces put so many times round an upright line through `middle`. What is made looks
+    /// out along -Z from it.
+    pub(crate) fn around(&mut self, middle: Vec3, times: u16, mut make: impl FnMut(u16, &mut Kit)) {
+        for index in 0..times {
+            let mut one = Kit::default();
+            make(index, &mut one);
+            let turned = TAU * f32::from(index) / f32::from(times);
+            self.add_all(one.pieces, middle, Quat::from_rotation_y(turned));
+        }
+    }
+
+    /// A building of some storeys with its windows, a foot and a cornice.
+    pub(crate) fn storeys(&mut self, x: [f32; 2], y: [f32; 2], z: [f32; 2], look: &Storeys) {
+        self.slab(x, y, z, look.wall);
+        let storey = (y[1] - y[0] - look.foot) / f32::from(look.floors.max(1));
+        for wall in Wall::of_box(x, z) {
+            let long = wall.long;
+            let bays = (long / look.bay).round().max(1.0) as u16;
+            for floor in 0..look.floors {
+                let sill = y[0] + look.foot + (f32::from(floor) + 0.28) * storey;
+                wall.openings(self, [0.6, long - 0.6], sill, bays, &look.window);
+            }
+            let ends = [-0.25, long + 0.25];
+            wall.slab(self, ends, [y[1] - 0.5, y[1] + 0.5], [-0.4, 0.3], look.trim);
+        }
+    }
+
     /// Fills an outline between two heights, in strips a metre wide along
     /// X. The edges of the strips show, so walls go round it.
     pub(crate) fn fill(&mut self, outline: &[[f32; 2]], y: [f32; 2], color: [f32; 4]) {
@@ -205,6 +253,19 @@ impl Kit {
             ..self.finish(name)
         }
     }
+}
+
+/// How a building of [`Kit::storeys`] looks.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Storeys {
+    pub(crate) wall: [f32; 4],
+    pub(crate) trim: [f32; 4],
+    pub(crate) window: Opening,
+    pub(crate) floors: u8,
+    /// How high the wall is under its lowest storey, and how far apart its windows are, in
+    /// metres.
+    pub(crate) foot: f32,
+    pub(crate) bay: f32,
 }
 
 /// The space of a room between two values along each axis, in metres.
@@ -313,6 +374,36 @@ impl Wall {
         let mut one = Kit::default();
         one.shape(shape, along, up, [-out[1], -out[0]], color);
         kit.add_all(one.pieces, self.from, self.turned);
+    }
+
+    /// A wall of round arches that stand open, `bays` of them, each `wide` metres wide and `high`
+    /// to where its arch springs, between two heights.
+    pub(crate) fn arcade(
+        &self,
+        kit: &mut Kit,
+        up: [f32; 2],
+        thick: f32,
+        (bays, wide, high): (u16, f32, f32),
+        color: [f32; 4],
+    ) {
+        /// How many strips the wall over each arch is made of.
+        const STRIPS: u8 = 10;
+        let (step, half) = (self.long / f32::from(bays.max(1)), wide * 0.5);
+        let out = [-thick, 0.0];
+        for bay in 0..=bays {
+            let at = f32::from(bay) * step;
+            let pier = (step - wide) * 0.5;
+            let along = [(at - pier).max(0.0), (at + pier).min(self.long)];
+            self.slab(kit, along, up, out, color);
+        }
+        let strip = wide / f32::from(STRIPS);
+        for (bay, index) in (0..bays).flat_map(|bay| (0..STRIPS).map(move |index| (bay, index))) {
+            let from = f32::from(index) * strip - half;
+            let middle = from + strip * 0.5;
+            let arch = up[0] + high + (half * half - middle * middle).max(0.0).sqrt();
+            let along = (f32::from(bay) + 0.5) * step + from;
+            self.slab(kit, [along, along + strip], [arch, up[1]], out, color);
+        }
     }
 
     /// The wall itself, `thick` metres thick inward from the line, between

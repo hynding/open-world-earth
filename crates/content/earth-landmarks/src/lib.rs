@@ -8,16 +8,22 @@
 //!
 //! The world is as it was before the fire of January 2025.
 
+mod across;
 mod arcade;
 mod beach;
 mod carousel;
 mod civic;
 mod coaster;
 mod freeway;
+mod hilltop;
 mod kit;
 mod palisades;
 mod park;
 mod pier;
+mod shoreline;
+mod stadiums;
+mod stately;
+mod watts;
 
 use ow_geo::Geodetic;
 use ow_runtime::{Cleared, LandmarkModel, PlacedLandmark};
@@ -264,6 +270,7 @@ pub fn landmarks() -> Vec<PlacedLandmark> {
         });
     SITES
         .iter()
+        .chain(&across::SITES)
         .map(|site| PlacedLandmark {
             name: site.name.to_owned(),
             foot: Geodetic::from_degrees(site.foot.0, site.foot.1, site.foot.2),
@@ -313,7 +320,7 @@ mod tests {
                 .map(|piece| piece.center.y - piece.size.y * 0.5)
                 .fold(f32::MAX, f32::min);
             assert!(lowest <= 0.0, "{name} floats {lowest} m up");
-            assert!(landmark.foot.height_m > 0.0 && landmark.foot.height_m < 200.0);
+            assert!(landmark.foot.height_m > 0.0 && landmark.foot.height_m < 400.0);
         }
     }
 
@@ -334,6 +341,13 @@ mod tests {
         assert!((high("Will Rogers' stable") - 11.3).abs() < 0.5);
         assert!((high("Statue of Saint Monica") - 5.5).abs() < 0.6);
         assert!((high("Santa Monica Pier sign") - 6.4).abs() < 0.5);
+        assert!((high("Los Angeles City Hall") - 138.0).abs() < 3.0);
+        assert!((high("Union Station") - 39.0).abs() < 3.0);
+        assert!((high("Central Library") - 57.0).abs() < 2.0);
+        assert!((high("Theme Building") - 41.0).abs() < 2.0);
+        assert!((high("Watts Towers") - 30.3).abs() < 1.0);
+        assert!((high("Pasadena City Hall") - 62.0).abs() < 2.0);
+        assert!((high("Point Vicente Lighthouse") - 20.4).abs() < 1.0);
     }
 
     /// Fails if someone 1.8 m tall and 0.6 m across cannot go straight
