@@ -8,7 +8,7 @@ pub const PRACTICE: &str = include_str!("../../../../scenarios/try-it-out.scenar
 
 /// The name of each scenario that ships, with its text: the files of the
 /// `scenarios` folder.
-pub const SHIPPED: [(&str, &str); 20] = [
+pub const SHIPPED: [(&str, &str); 22] = [
     (
         "beach-sprint",
         include_str!("../../../../scenarios/beach-sprint.scenario"),
