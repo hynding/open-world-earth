@@ -334,7 +334,8 @@ takes and what memory is used.
 The framework is pinned to one commit of open-world in `Cargo.toml`. To change
 both together, check open-world out beside this folder and run
 `ci/use-local-core.sh`; undo it with `ci/use-local-core.sh off` before
-committing `Cargo.lock`.
+committing `Cargo.lock`. `ci/pin-core.sh COMMIT` pins another commit, and settles
+a merge in which both sides had changed the pin.
 
 ## Licence
 

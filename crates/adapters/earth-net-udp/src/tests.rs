@@ -177,7 +177,7 @@ fn a_stranger_is_let_in_only_with_the_cookie_sent_to_its_address() {
     let to = server.address().unwrap();
     let stranger = UdpSocket::bind("127.0.0.1:0").unwrap();
     stranger
-        .set_read_timeout(Some(Duration::from_secs(2)))
+        .set_read_timeout(Some(SOON))
         .unwrap();
     // Guesses, scraps and a datagram of an unknown connection.
     for datagram in [
@@ -202,8 +202,13 @@ fn a_stranger_is_let_in_only_with_the_cookie_sent_to_its_address() {
     let cookie = number_in(&answer[..length], 1).unwrap();
     let proof = greeting(PROOF, &[1, cookie]);
     stranger.send_to(&proof, &to).unwrap();
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(server.poll(), [NetEvent::Connected(PeerId(1))]);
+    let began = Instant::now();
+    let mut told = Vec::new();
+    while told.is_empty() && began.elapsed() < SOON {
+        std::thread::sleep(Duration::from_millis(5));
+        told = server.poll();
+    }
+    assert_eq!(told, [NetEvent::Connected(PeerId(1))]);
 
     // The same cookie is no use from anywhere else.
     let other = UdpSocket::bind("127.0.0.1:0").unwrap();

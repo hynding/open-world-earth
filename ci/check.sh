@@ -11,7 +11,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mode="${1:-full}"
-step() { printf '\n== %s\n' "$1"; }
+# Names a step, after how long the one before it took.
+began=$SECONDS
+step() {
+    if [ "$SECONDS" -gt "$began" ]; then printf '   %d s\n' "$((SECONDS - began))"; fi
+    began=$SECONDS
+    printf '\n== %s\n' "$1"
+}
 
 step "format"
 cargo fmt --all -- --check
@@ -19,11 +25,15 @@ cargo fmt --all -- --check
 step "adapter boundaries"
 ci/boundaries.sh
 
+step "decision records"
+ci/records.sh > /dev/null
+
 step "lints (warnings are errors)"
 cargo clippy --workspace --all-targets --quiet -- -D warnings
 
 step "tests"
-cargo test --workspace --quiet
+# One run tells of every failure, and not only of those in the first crate that has one.
+cargo test --workspace --quiet --no-fail-fast
 
 if [ "$mode" != "quick" ]; then
     step "documentation (warnings are errors)"
@@ -37,4 +47,4 @@ if [ "$mode" != "quick" ]; then
     ci/build-web.sh check
 fi
 
-printf '\nAll checks passed.\n'
+printf '   %d s\n\nAll checks passed in %d minutes.\n' "$((SECONDS - began))" "$((SECONDS / 60))"
