@@ -1664,3 +1664,18 @@ fn eight_see_to_an_emergency_together_on_rapier() {
     let report = ow_runtime::play::check::check_mission_for_eight(physics).unwrap();
     assert!(report.tasks >= 8, "{report:?}");
 }
+
+#[test]
+fn balloons_lift_a_car_and_a_thruster_pushes_it_on_rapier() {
+    let report = ow_runtime::play::check::check_lifters(Box::new(JoltPhysics::new().unwrap()))
+        .unwrap()
+        .unwrap();
+    assert!(report.lifted_m > 5.0 && report.pushed_m > 5.0, "{report:?}");
+}
+
+#[test]
+fn a_waterspout_throws_and_dies_on_land_on_rapier() {
+    let report =
+        ow_runtime::play::check::check_waterspouts(Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(report.threw_up_m > 1.5, "{report:?}");
+}
