@@ -65,7 +65,7 @@ mod tests {
     fn every_word_of_a_mission_is_in_every_book() {
         let books = books();
         let practice = ("practice", crate::scenarios::PRACTICE);
-        for (name, text) in crate::missions::MISSIONS.into_iter().chain([practice]) {
+        for (name, text) in crate::missions::MISSIONS.iter().chain([&practice]) {
             let words = text.lines().filter_map(|line| {
                 let plain = ["title ", "hail ", "say ", "answer ", "do tell "];
                 let plain = plain.iter().find_map(|word| line.strip_prefix(word));

@@ -32,6 +32,12 @@ skip or weaken a failing test.
 ## Conventions
 
 - Commit `Cargo.lock` only with `ci/use-local-core.sh off`.
+- Change the pinned framework with `ci/pin-core.sh COMMIT`, in a merge too.
+- A list that grows is a slice with one entry on each line, never an array with
+  its length in the type. A scenario is one line in `SHIPPED`.
+- A new check of play goes into open-world's `play/check/on_engines.rs` and
+  nowhere here. Checks wait for what they wait for, never for a fixed time.
+- Decision records have no table: `ci/records.sh` lists them and finds doubles.
 - The Palisades is shown as it was before January 2025. The fire scenario is
   built only on Steve's explicit request.
 - Tunable values live in rule sets or named constants with units.

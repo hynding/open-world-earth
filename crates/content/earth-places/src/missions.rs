@@ -1,50 +1,21 @@
 //! The missions that people on the streets offer: the files of the `missions`
 //! folder, built in so that a browser tab has them too.
 
+use crate::scenarios::shipped;
 use ow_scenario::Scenario;
 
 /// The name of each mission that ships, with its text.
-pub const MISSIONS: [(&str, &str); 10] = [
-    (
-        "ring-in-the-sand",
-        include_str!("../../../../missions/ring-in-the-sand.scenario"),
-    ),
-    (
-        "where-theo-goes",
-        include_str!("../../../../missions/where-theo-goes.scenario"),
-    ),
-    (
-        "ten-to-curtain",
-        include_str!("../../../../missions/ten-to-curtain.scenario"),
-    ),
-    (
-        "down-from-the-ridge",
-        include_str!("../../../../missions/down-from-the-ridge.scenario"),
-    ),
-    (
-        "who-waters-the-trees",
-        include_str!("../../../../missions/who-waters-the-trees.scenario"),
-    ),
-    (
-        "six-postcards",
-        include_str!("../../../../missions/six-postcards.scenario"),
-    ),
-    (
-        "dark-corner",
-        include_str!("../../../../missions/dark-corner.scenario"),
-    ),
-    (
-        "after-the-shaking",
-        include_str!("../../../../missions/after-the-shaking.scenario"),
-    ),
-    (
-        "red-bags-blue-bags",
-        include_str!("../../../../missions/red-bags-blue-bags.scenario"),
-    ),
-    (
-        "one-notebook",
-        include_str!("../../../../missions/one-notebook.scenario"),
-    ),
+pub const MISSIONS: &[(&str, &str)] = &[
+    shipped!("missions", "ring-in-the-sand"),
+    shipped!("missions", "where-theo-goes"),
+    shipped!("missions", "ten-to-curtain"),
+    shipped!("missions", "down-from-the-ridge"),
+    shipped!("missions", "who-waters-the-trees"),
+    shipped!("missions", "six-postcards"),
+    shipped!("missions", "dark-corner"),
+    shipped!("missions", "after-the-shaking"),
+    shipped!("missions", "red-bags-blue-bags"),
+    shipped!("missions", "one-notebook"),
 ];
 
 /// The missions that ship, in the order the phone lists them.
@@ -66,7 +37,7 @@ mod tests {
     fn every_mission_reads_and_can_end_in_every_way_it_says() {
         for (name, text) in MISSIONS {
             let mission = Scenario::parse(text).unwrap();
-            assert_eq!(mission.id, name);
+            assert_eq!(mission.id, *name);
             assert!(mission.is_mission() && mission.start.is_some(), "{name}");
             let endings = mission.plot.endings.len();
             assert!(endings >= 3, "{name} has only {endings} endings");
