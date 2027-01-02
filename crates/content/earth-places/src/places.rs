@@ -890,8 +890,8 @@ const OUTINGS_DEG: [(&str, f64, f64); 25] = [
     ),
     (
         "An aeroplane to fly at the airport",
-        34.019_010,
-        -118.446_970,
+        34.018_035,
+        -118.447_015,
     ),
     (
         "A jet and a heavy helicopter to fly",
@@ -904,7 +904,7 @@ const OUTINGS_DEG: [(&str, f64, f64); 25] = [
         -118.528_69,
     ),
     ("Trams to ride or drive", 34.013_950, -118.491_480),
-    ("Tide pools and a sea cave", 34.039_450, -118.578_600),
+    ("Tide pools and a sea cave", 34.039_720, -118.578_600),
     (
         "A lift up to flats with somebody in",
         34.015_061,

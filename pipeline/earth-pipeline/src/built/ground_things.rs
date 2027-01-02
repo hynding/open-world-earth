@@ -48,8 +48,6 @@ const CARTS_FROM_M2: f64 = 2_500.0;
 /// How much of a car park there is to each lamp, in square metres, and the most of them.
 const TO_A_LOT_LAMP_M2: f64 = 900.0;
 const MOST_LOT_LAMPS: usize = 6;
-/// The share of gas stations that wash cars.
-const CAR_WASH_SHARE: f64 = 0.4;
 /// How far apart what lies and grows along a trail is, in metres, and how far from the edge of it,
 /// from and to.
 const ALONG_TRAIL_M: f64 = 70.0;
@@ -217,9 +215,9 @@ fn round_about(kind: PavedKind, area_m2: f64, turn: f64) -> Vec<OutdoorKind> {
         PavedKind::CarPark => by_a_car_park(area_m2, turn),
         PavedKind::Forecourt => {
             let few = from(&BY_PUMPS, 4);
-            let wash = (turn < CAR_WASH_SHARE).then_some(Kind::CarWashArch);
+            // A car wash needs a way through it, and is put up with the things of yards.
             let first = [Kind::FuelPriceSign, Kind::AirAndWaterPost];
-            first.into_iter().chain(few).chain(wash).collect()
+            first.into_iter().chain(few).collect()
         }
         PavedKind::Apron => {
             let count = (area_m2 / TO_AN_APRON_THING_M2).ceil() as usize;

@@ -1,0 +1,14 @@
+experiment pier-crowd
+title The crowd on Santa Monica Pier
+about More and more people are out on the pier. How many get past its middle in an hour,
+about and how fast do they walk?
+start 34.00878 -118.49790 245 on 7.5
+hour 14
+rule street.crowding 1
+settles 60
+lasts 180
+every 60
+runs 5
+vary rule street.people 1 20 60 120 200
+line middle people 34.009243 -118.497633 34.008453 -118.497415 on 7.5
+area deck people 34.00878 -118.49750 60 on 7.5

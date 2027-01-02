@@ -378,7 +378,7 @@ play play-own-buttons "driving" --play street --frame-seconds 0.1 --frames 200 \
 # with a finger on the button to go, and leans into a bend for a moment.
 play play-tilt "driving" --play street --frame-seconds 0.1 --frames 210 \
     --script '9:tilt=0 10:o 13:3 16:2 19:4 22:0 25:0 28:0 100:+w 100:+d 125:-w 125:-d 128:e
-        135:+finger1@1212,652 145:tilt=5 149:tilt=0'
+        135:+finger1@1212,606 145:tilt=5 149:tilt=0'
 said play-tilt 'play: still driving at .* m further on'
 # From the world as it is looked at from above into the street below, in one run.
 play play-step-in "on foot" --view 34.0145,-118.4965,900,45,-60 --frame-seconds 0.1 --frames 260 \
@@ -1326,10 +1326,10 @@ passing_in_a_street() {
         --challenges "$out/passed-on" --play 34.0195,-118.5005,38 --frame-seconds 0.1 \
         --rule traffic.density=0 --frames "$2" --script "$3" > "$out/challenge-$1.log" 2>&1
 }
-passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@1230,480 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
+passing_in_a_street mover 150 '60:escape 64:9 68:7 72:1 76:0 84:click@291,285 90:click@380,480 96:click@1000,185 100:backspace 104:z 108:y 114:escape 118:8 122:2'
 grep -q 'places: my-place.mod is in ' "$out/challenge-mover.log" \
     && grep -q '^without tree ' "$out/passed-on/my-place.mod" \
-    && grep -q '^tree red-flowering-gum ' "$out/passed-on/my-place.mod" \
+    && grep -q '^tree Italian-cypress ' "$out/passed-on/my-place.mod" \
     && grep -q '^without building ' "$out/passed-on/my-place.mod" ||
     { echo "a player could not change what the map has and share it" >&2; exit 1; }
 passing_in_a_street visitor 100 '60:escape 64:9 68:7 72:2'
@@ -1452,7 +1452,7 @@ echo "  $(grep -o 'a car at .* brought down.*hydrant.*' "$out/native-play-hydran
 
 step "damage: a car driven into a wall is the worse for it"
 play play-crash "driving" --play street --frame-seconds 0.1 --frames 500 \
-    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 200:+a 215:-a 400:-w'
+    --script '100:+w 100:+d 125:-w 125:-d 128:e 135:+w 200:+a 228:-a 400:-w'
 said play-crash 'play: a car at [0-9]* m/s struck the wall of a building, which held'
 said play-crash 'play: a car going [0-9]* m/s lost [0-9]* m/s in a crash and has [0-9]*% of its strength left'
 grep -o 'a car going .*' "$out/native-play-crash.log" | sed 's/^/  /'
@@ -1825,6 +1825,14 @@ alone="--weather clear --rule economy.starter_gear=0 --rule time.fixed_hour=14 -
 play play-line "on foot" --play street $alone --carry line-launcher --frames 175 \
     --script '80:+right 83:-right 84:+up 85:-up 87:r 90:+right 92:-right 98:+up 101:-up 110:r 120:q 124:+a 142:-a'
 said play-line 'play: a player shot a line of [0-9]* m between two things'
+# Three balloons on the same car, as strong as they go: they carry it off over the street.
+play play-balloons "on foot" --play street $alone --carry line-launcher --frames 126 \
+    --script '60:+c 63:q 65:-c 67:7 69:3 71:3 73:0 80:+right 83:-right 84:+up 85:-up 87:r 91:r 95:r 99:q 116:+left 119:-left 119:+up 121:-up'
+said play-balloons 'play: a player hung a balloon on something of [0-9]* kg'
+# And three thrusters, which are pointed along the street and send it away.
+play play-thrusters "on foot" --play street $alone --carry line-launcher --frames 112 \
+    --script '60:+c 63:q 65:-c 67:7 69:7 71:4 73:4 75:0 80:+right 83:-right 84:+up 85:-up 87:r 91:r 95:r 97:+c 99:q 100:-c 102:6 104:2 106:0'
+said play-thrusters 'play: a player hung a thruster on something of [0-9]* kg'
 # A dozen blows bring a street tree down.
 play play-axe "on foot" --play 34.031381,-118.497752,241 $alone --carry axe --frames 215 \
     --script '30:+w 40:-w 70:r 79:r 88:r 97:r 106:r 115:r 124:r 133:r 142:r 151:r 160:r 169:r 178:r 187:r 196:r'
@@ -2054,6 +2062,19 @@ play play-surge "swimming" --play beach --frame-seconds 0.1 --frames 400 \
     --script '100:+w 100:+shift 240:-w 240:-shift'
 said play-surge 'play: a storm surge began: the sea rises 3.0 m over 20 s'
 echo "  $(grep -o 'a storm surge began.*' "$out/native-play-surge.log")"
+
+step "events: what if there were a waterspout"
+# It comes down 900 m off over the bay, in a storm, and is seen from the beach.
+play play-waterspout "on foot" --play beach --frame-seconds 0.1 --frames 335 \
+    --scenario-file scenarios/what-if-waterspout.scenario --script '310:+up 313:-up 315:+left 316:-left'
+said play-waterspout 'play: a waterspout comes down at' 'sky: a waterspout is in sight'
+# One nearer by throws whoever rides a jet ski into it off.
+sed 's/seconds >= 4 && seconds < 5/seconds >= 17 \&\& seconds < 18/; s/waterspout(900.0)/waterspout(140.0)/' \
+    scenarios/what-if-waterspout.scenario > "$out/near-waterspout.scenario"
+play play-waterspout-ski "diving" --play 34.00922,-118.50125,325 --frame-seconds 0.1 \
+    --frames 420 --scenario-file "$out/near-waterspout.scenario" --script '3:+w 155:e 185:+a'
+went_through play-waterspout-ski 'on a jet ski' falling
+said play-waterspout-ski 'play: a waterspout threw a rider off a craft'
 
 step "events: what if there were a tsunami"
 # The sea draws back and comes up to 3 m over its level, sooner here than it

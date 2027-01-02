@@ -934,21 +934,22 @@ mod tests {
         CROWD, check_along, check_animals, check_apart, check_asking, check_bench, check_berth,
         check_blackout, check_blast, check_block, check_boat_deck, check_body_lead, check_breach,
         check_breakdown, check_bridge, check_brigade, check_broken_landmark, check_bucket,
-        check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel,
-        check_carpentry, check_caves, check_changes, check_charging, check_climb, check_collapse,
-        check_collection, check_collide, check_company, check_concert, check_craft_lead,
-        check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily, check_damage,
-        check_day, check_death, check_deck, check_detector, check_dig, check_dock,
-        check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_far_rescue,
-        check_fares, check_felling, check_fence, check_fence_by_hand, check_fetch, check_film,
-        check_finds_together, check_fire, check_fishing, check_fixtures, check_flats,
-        check_flats_together, check_flowers, check_followed_in, check_garage, check_garden_wall,
-        check_gas, check_gear, check_golf, check_groups, check_halls, check_handover, check_haul,
-        check_haulout, check_heavy_helicopter, check_helicopter, check_hitch, check_home,
-        check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_inspect,
-        check_jet, check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock,
-        check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps,
-        check_large_collapse, check_law, check_lift, check_lines, check_low, check_machine_workers,
+        check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds, check_car_wash,
+        check_carousel, check_carpentry, check_caves, check_changes, check_charging, check_climb,
+        check_collapse, check_collection, check_collide, check_company, check_concert,
+        check_craft_lead, check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily,
+        check_damage, check_day, check_death, check_deck, check_detector, check_dig, check_diving,
+        check_dock, check_drive_lead, check_drop_tower, check_equipment, check_escalator,
+        check_far_rescue, check_fares, check_felling, check_fence, check_fence_by_hand,
+        check_fetch, check_film, check_finds_together, check_fire, check_fishing, check_fitting,
+        check_fixtures, check_flats, check_flats_together, check_flowers, check_followed_in,
+        check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_ground_below,
+        check_groups, check_halls, check_handover, check_haul, check_haulout,
+        check_heavy_helicopter, check_helicopter, check_hitch, check_home, check_horse, check_hurt,
+        check_hydrant, check_ice_cream, check_indoors, check_inspect, check_jet, check_jet_ski,
+        check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
+        check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law,
+        check_left_at_work, check_lift, check_lines, check_low, check_machine_workers,
         check_machines, check_mail, check_manners, check_market, check_medics, check_meters,
         check_missions, check_nature, check_occasions, check_off_road, check_onlookers,
         check_orchard, check_paddleboard, check_parking, check_parts, check_pass, check_patrol,
@@ -1670,6 +1671,24 @@ mod tests {
     }
 
     #[test]
+    fn a_board_throws_a_player_into_the_pool() {
+        let report = check_diving(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.highest_m > 0.8 && report.points > 3.0, "{report:?}");
+    }
+
+    #[test]
+    fn hair_is_cut_and_clothes_are_tried_on() {
+        let report = check_fitting(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.cut_cents > report.top_cents, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_is_driven_through_a_car_wash() {
+        let report = check_car_wash(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.cost_cents > 0, "{report:?}");
+    }
+
+    #[test]
     fn a_playground_is_played_on() {
         let report = check_playground(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.slid_s > 0.5, "{report:?}");
@@ -1706,6 +1725,12 @@ mod tests {
     }
 
     #[test]
+    fn sand_is_dug_sooner_than_clay_and_rock_stops_a_spade_on_avian() {
+        let report = check_ground_below(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.sand > report.clay, "{report:?}");
+    }
+
+    #[test]
     fn holes_are_dug_and_the_sea_fills_them_on_avian() {
         check_dig(|| Box::new(AvianPhysics::new())).unwrap();
     }
@@ -1734,6 +1759,12 @@ mod tests {
             report.lifted >= 3 && report.lifted - report.set_down <= 1,
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn whoever_leaves_in_the_middle_of_work_can_go_on_with_it() {
+        let report = check_left_at_work(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.lifted && report.boxes > 0, "{report:?}");
     }
 
     #[test]
@@ -2395,6 +2426,21 @@ mod tests {
     fn an_officer_holds_a_player_on_avian() {
         let report = ow_runtime::play::check::check_held(Box::new(AvianPhysics::new())).unwrap();
         assert!(report.got_m < 0.6, "{report:?}");
+    }
+
+    #[test]
+    fn balloons_lift_a_car_and_a_thruster_pushes_it_on_avian() {
+        let report = ow_runtime::play::check::check_lifters(Box::new(AvianPhysics::new()))
+            .unwrap()
+            .unwrap();
+        assert!(report.lifted_m > 5.0 && report.pushed_m > 5.0, "{report:?}");
+    }
+
+    #[test]
+    fn a_waterspout_throws_and_dies_on_land_on_avian() {
+        let report =
+            ow_runtime::play::check::check_waterspouts(Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.threw_up_m > 1.5, "{report:?}");
     }
 
     #[test]

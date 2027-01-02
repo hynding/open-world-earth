@@ -9,7 +9,11 @@
 //!
 //! `earth-server --day START` lets a day pass around one player standing
 //! at a start and writes what each hour held.
+//!
+//! `earth-server --experiment NAME` lives through a part of the town many
+//! times over, as fast as it will go, and writes tables of what it counted.
 
+mod experiment;
 mod kept;
 
 use earth_composition::mods::{every_rule, tell_of_mod};
@@ -80,6 +84,8 @@ usage: earth-server [--frames N]
        earth-server --replay FILE [--tiles FOLDER] [--physics rapier|avian|jolt]
        earth-server --attempt SCENARIO [--ending NAME] [--record FILE]
                     [--tiles FOLDER] [--play START] [--physics rapier|avian|jolt]
+       earth-server --experiment NAME|FILE [--out FOLDER] [--cores N] ...
+       earth-server --list-experiments
        earth-server --check-mod FILE
        earth-server --list-rules
        earth-server --day START [--speed N] [--tiles FOLDER] [--rules FILE]
@@ -194,6 +200,8 @@ enum Mode {
         /// The engine to play it on, if not the one it was recorded with.
         physics: Option<PhysicsChoice>,
     },
+    /// Say which experiments ship.
+    ListExperiments,
     /// Write every rule there is.
     ListRules,
     /// Say what a mod holds and what is wrong with it.
@@ -673,6 +681,7 @@ fn mode(arguments: &[String]) -> Result<Mode, String> {
                     .filter(|speed| (1.0..=3_600.0).contains(speed))
                     .ok_or_else(|| format!("--speed: {text} is not between 1 and 3600"))?;
             }
+            "--list-experiments" => return Ok(Mode::ListExperiments),
             "--list-rules" => return Ok(Mode::ListRules),
             "--check-mod" => {
                 return Ok(Mode::CheckMod {
@@ -1303,9 +1312,29 @@ fn host(
     ended.map_err(|problem| problem.to_string())
 }
 
+/// Runs the experiment that is asked for, or says how to ask for one.
+fn experiment_or_usage(arguments: &[String]) -> ExitCode {
+    let (problem, code) = match experiment::asked(arguments) {
+        Ok(asked) => match experiment::run(&asked) {
+            Ok(()) => return ExitCode::SUCCESS,
+            Err(problem) => (problem, 1),
+        },
+        Err(problem) => (format!("{problem}\n{}", experiment::USAGE), 2),
+    };
+    let _ = writeln!(std::io::stderr(), "{problem}");
+    ExitCode::from(code)
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if arguments.iter().any(|argument| argument == "--experiment") {
+        return experiment_or_usage(&arguments);
+    }
     let done = match mode(&arguments) {
+        Ok(Mode::ListExperiments) => {
+            experiment::list();
+            Ok(())
+        }
         Ok(Mode::Scene { frames }) => scene(frames),
         Ok(Mode::Replay {
             file,
