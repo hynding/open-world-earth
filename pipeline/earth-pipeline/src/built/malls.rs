@@ -52,7 +52,7 @@ const PALM_SHARE: f64 = 0.35;
 
 /// The share of the places between the trees that have a bench, and what is at the others.
 const BENCH_SHARE: f64 = 0.35;
-const BETWEEN_TREES: [OutdoorKind; 51] = [
+const BETWEEN_TREES: &[OutdoorKind] = &[
     OutdoorKind::FruitCart,
     OutdoorKind::FruitStand,
     OutdoorKind::PottedOlive,

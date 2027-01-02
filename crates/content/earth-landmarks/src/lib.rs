@@ -46,7 +46,7 @@ struct Site {
 }
 
 /// Every landmark there is one of.
-const SITES: [Site; 18] = [
+const SITES: &[Site] = &[
     Site {
         name: "Santa Monica Pier sign",
         foot: (34.011_270, -118.495_118, 18.1),

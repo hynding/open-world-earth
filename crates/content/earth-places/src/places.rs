@@ -68,7 +68,7 @@ pub struct Start {
 }
 
 /// The named starts.
-pub const STARTS: [Start; 19] = [
+pub const STARTS: &[Start] = &[
     Start {
         name: "street",
         description: "Wilshire Boulevard in Santa Monica, facing inland along it",
@@ -903,7 +903,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 26] = [
+const OUTINGS_DEG: &[(&str, f64, f64)] = &[
     (
         "Horses to ride at Will Rogers park",
         34.056_560,

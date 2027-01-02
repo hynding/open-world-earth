@@ -6,102 +6,52 @@ use ow_scenario::Scenario;
 /// The place to practise in, at the airport: what somebody finds under the things to do.
 pub const PRACTICE: &str = include_str!("../../../../scenarios/try-it-out.scenario");
 
+/// The name of a scenario file in a folder of this repository, with its text.
+macro_rules! shipped {
+    ($folder:literal, $name:literal) => {
+        (
+            $name,
+            include_str!(concat!("../../../../", $folder, "/", $name, ".scenario")),
+        )
+    };
+}
+pub(crate) use shipped;
+
 /// The name of each scenario that ships, with its text: the files of the
-/// `scenarios` folder.
-pub const SHIPPED: [(&str, &str); 22] = [
-    (
-        "beach-sprint",
-        include_str!("../../../../scenarios/beach-sprint.scenario"),
-    ),
-    (
-        "pier-triathlon",
-        include_str!("../../../../scenarios/pier-triathlon.scenario"),
-    ),
-    (
-        "pier-slalom",
-        include_str!("../../../../scenarios/pier-slalom.scenario"),
-    ),
-    (
-        "sand-landing",
-        include_str!("../../../../scenarios/sand-landing.scenario"),
-    ),
-    (
-        "coast-drive",
-        include_str!("../../../../scenarios/coast-drive.scenario"),
-    ),
-    (
-        "gift-run",
-        include_str!("../../../../scenarios/gift-run.scenario"),
-    ),
-    (
-        "higher-ground",
-        include_str!("../../../../scenarios/higher-ground.scenario"),
-    ),
-    (
-        "hospital-flight",
-        include_str!("../../../../scenarios/hospital-flight.scenario"),
-    ),
-    // The storm run with its script in WebAssembly text; the folder has
-    // the same one in Rhai.
+/// `scenarios` folder. A new one goes beside those it is like rather than at the end: two
+/// branches that each add one then seldom meet.
+pub const SHIPPED: &[(&str, &str)] = &[
+    shipped!("scenarios", "beach-sprint"),
+    shipped!("scenarios", "pier-triathlon"),
+    shipped!("scenarios", "pier-slalom"),
+    shipped!("scenarios", "sand-landing"),
+    shipped!("scenarios", "coast-drive"),
+    shipped!("scenarios", "gift-run"),
+    shipped!("scenarios", "higher-ground"),
+    shipped!("scenarios", "hospital-flight"),
+    // The storm run with its script in WebAssembly text; the folder has the same one in Rhai.
     (
         "storm-run",
         include_str!("../../../../scenarios/storm-run-wasm.scenario"),
     ),
-    ("try-it-out", PRACTICE),
-    (
-        "what-if-bridge-falls",
-        include_str!("../../../../scenarios/what-if-bridge-falls.scenario"),
-    ),
-    (
-        "what-if-car-fire",
-        include_str!("../../../../scenarios/what-if-car-fire.scenario"),
-    ),
-    (
-        "what-if-dark-quarter",
-        include_str!("../../../../scenarios/what-if-dark-quarter.scenario"),
-    ),
-    (
-        "what-if-earthquake",
-        include_str!("../../../../scenarios/what-if-earthquake.scenario"),
-    ),
-    (
-        "what-if-gas-explosion",
-        include_str!("../../../../scenarios/what-if-gas-explosion.scenario"),
-    ),
-    (
-        "what-if-gas-leak",
-        include_str!("../../../../scenarios/what-if-gas-leak.scenario"),
-    ),
-    (
-        "what-if-power-cut",
-        include_str!("../../../../scenarios/what-if-power-cut.scenario"),
-    ),
-    (
-        "what-if-storm-surge",
-        include_str!("../../../../scenarios/what-if-storm-surge.scenario"),
-    ),
-    (
-        "what-if-tree-fire",
-        include_str!("../../../../scenarios/what-if-tree-fire.scenario"),
-    ),
-    (
-        "what-if-tsunami",
-        include_str!("../../../../scenarios/what-if-tsunami.scenario"),
-    ),
-    (
-        "what-if-water-main",
-        include_str!("../../../../scenarios/what-if-water-main.scenario"),
-    ),
-    (
-        "what-if-waterspout",
-        include_str!("../../../../scenarios/what-if-waterspout.scenario"),
-    ),
+    shipped!("scenarios", "what-if-bridge-falls"),
+    shipped!("scenarios", "what-if-car-fire"),
+    shipped!("scenarios", "what-if-dark-quarter"),
+    shipped!("scenarios", "what-if-earthquake"),
+    shipped!("scenarios", "what-if-gas-explosion"),
+    shipped!("scenarios", "what-if-gas-leak"),
+    shipped!("scenarios", "what-if-power-cut"),
+    shipped!("scenarios", "what-if-storm-surge"),
+    shipped!("scenarios", "what-if-tree-fire"),
+    shipped!("scenarios", "what-if-tsunami"),
+    shipped!("scenarios", "what-if-water-main"),
+    shipped!("scenarios", "what-if-waterspout"),
 ];
 
 /// The scenario or the mission that ships under a name, if there is one.
 pub fn shipped_scenario(name: &str) -> Option<Scenario> {
     let (_, text) =
-        (SHIPPED.iter().chain(&crate::missions::MISSIONS)).find(|(shipped, _)| *shipped == name)?;
+        (SHIPPED.iter().chain(crate::missions::MISSIONS)).find(|(shipped, _)| *shipped == name)?;
     Scenario::parse(text).ok()
 }
 
