@@ -4,7 +4,7 @@
 import bevy_pbr::render::{
     forward_io::{FragmentOutput, Vertex, VertexOutput, decompress_vertex},
     mesh_functions,
-    mesh_view_bindings::{globals, view},
+    mesh_view_bindings::{globals, lights, view},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
     view_transformations::position_world_to_clip,
@@ -143,6 +143,22 @@ fn bark(at: vec3<f32>) -> f32 {
     return 0.7 * smoothstep(0.0, 0.3, abs(broad - 0.5)) + 0.3 * fine;
 }
 
+// Leaves: how large the clumps are that have a green of their own and the twigs within them, in
+// metres, how much lighter or darker each makes them, and how much yellower the lighter clumps
+// are. Twigs are lost where a pixel on them is as wide as the two last, in metres.
+const CLUMP_M: f32 = 0.55;
+// How much paler leaves are than the colour they were given, and what of the light on their other
+// side comes through them: it is yellower than what they throw back.
+const LEAF_PALER: f32 = 0.1;
+const THROUGH: vec3<f32> = vec3<f32>(0.95, 0.92, 0.5);
+// How much more of the sky's light a leaf shows for having two sides to take it in with.
+const SKY_THROUGH: f32 = 0.7;
+const TWIG_M: f32 = 0.09;
+const CLUMP_BY: f32 = 0.5;
+const TWIG_BY: f32 = 0.55;
+const CLUMP_YELLOWS: f32 = 0.22;
+const TWIG_LOST: vec2<f32> = vec2<f32>(0.03, 0.12);
+
 @fragment
 fn fragment(in: VertexOutput) -> FragmentOutput {
     // Wood is all one place of the picture of leaves, and no greener than it is red. What goes from
@@ -184,6 +200,37 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
         pbr_input.material.alpha_cutoff,
         pbr_input.material.base_color,
     );
+    var is_leaf = 0.0;
+    @if(VERTEX_COLORS)
+    is_leaf = smoothstep(0.02, 0.12, (in.color.g - in.color.r) / max(in.color.g, 0.001));
+    if is_leaf > 0.0 {
+        var foot = vec3<f32>(0.0);
+        @if(VERTEX_OUTPUT_INSTANCE_INDEX)
+        foot = mesh_functions::get_world_from_local(in.instance_index)[3].xyz;
+        let off = in.world_position.xyz - foot;
+        let clump = lumps(off / CLUMP_M) - 0.5;
+        let fine = 1.0 - smoothstep(TWIG_LOST.x, TWIG_LOST.y, wide);
+        var twig = 0.0;
+        if fine > 0.0 {
+            twig = (lumps(off / TWIG_M) - 0.5) * fine;
+        }
+        let light = 1.0 + is_leaf * (LEAF_PALER + CLUMP_BY * clump + TWIG_BY * twig);
+        let yellow = is_leaf * CLUMP_YELLOWS * (clump + twig);
+        var green = vec3<f32>(1.0 + yellow, 1.0, 1.0 - yellow);
+        // A leaf with the sun behind it is lit as its other side is, by what comes through. That
+        // asks for the shadow once, where Bevy's own way asks twice.
+        if lights.n_directional_lights > 0u
+            && dot(pbr_input.N, lights.directional_lights[0].direction_to_light) < 0.0 {
+            pbr_input.N = -pbr_input.N;
+            pbr_input.world_normal = -pbr_input.world_normal;
+            green *= mix(vec3<f32>(1.0), THROUGH, is_leaf);
+        }
+        pbr_input.diffuse_occlusion *= 1.0 + SKY_THROUGH * is_leaf;
+        pbr_input.material.base_color = vec4<f32>(
+            pbr_input.material.base_color.rgb * light * green,
+            pbr_input.material.base_color.a,
+        );
+    }
     if is_wood > 0.0 {
         let dark = 1.0 - BARK_DARK * (1.0 - stands) * is_wood;
         // Plates are paler than the wood was without them, so that a tree is as light as before.

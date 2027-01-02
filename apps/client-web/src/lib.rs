@@ -77,7 +77,7 @@ mod start {
     use earth_platform_web::{
         ConsoleTelemetry, FetchStorage, KeptFiles, KeptStorage, TabTasks, WebDevice, WebFiles,
         WebMicrophone, WebNarrator, WebRumble, WebSocketNet, WebTransportNet, device_token,
-        escaped, is_in_a_page, keep_stop_report, page_fragment, page_is_to_be_calm,
+        escaped, is_in_a_page, keep_awake, keep_stop_report, page_fragment, page_is_to_be_calm,
         page_is_to_stand_out, page_language, page_link, probe, query_parameter,
         report_fault_to_console, report_panics_to_console, require_webgpu, show_message,
         show_way_on, when_it_panics, when_the_page_leaves,
@@ -199,6 +199,9 @@ mod start {
         }
         let browser = probe();
         let cores = browser.worker_threads;
+        if browser.touch {
+            keep_awake();
+        }
         let mut config = BevyHostConfig::new("Open World Earth", browser);
         config.canvas_selector = Some(CANVAS_SELECTOR.to_owned());
         let (mut host, render, platform, ui) = bevy_adapters(config);

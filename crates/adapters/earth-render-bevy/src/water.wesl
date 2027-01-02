@@ -46,6 +46,10 @@ const CREST_HIDES: f32 = 0.85;
 const SHALLOW: vec2<f32> = vec2<f32>(0.5, 2.8);
 const LACE: f32 = 0.19;
 const LACE_HIDES: f32 = 0.5;
+// How many of the finest bubbles go along one of the small ones, a whole number so that they
+// repeat with them, and how much of the foam is open between them.
+const FROTH: f32 = 6.0;
+const FROTH_OPEN: f32 = 0.85;
 // The surf as it is seen from afar, where nobody draws each breaker: how deep it is where waves
 // break and where they are all foam, in metres, how many of them there are over the first metre
 // of depth, the most of a line that is white, and how far off it starts to show and is whole.
@@ -212,17 +216,25 @@ fn foam_of(at: array<f32, 8>, seen: array<f32, 8>, uv: vec2<f32>, deep: f32) -> 
         );
         let patchy = 0.5 + 0.3 * sin(trains[1] * TURN) * sin(trains[2] * TURN + 1.0)
             + 0.2 * sin(trains[3] * TURN + 2.0);
-        let small = off_rim(uv * waves.bubbles.zw + 0.7 * swung, waves.bubbles.zw);
-        // The small ones bend and tear the rims of the large.
-        let torn = vec2<f32>(small - 0.3, 0.3 - small) * 0.45;
+        // Water under it goes in eddies, which bend its lines.
+        let eddies = uv * waves.bubbles.zw + 0.7 * swung;
+        let bent = vec2<f32>(
+            patches(eddies * 2.0, waves.bubbles.zw * 2.0),
+            patches(eddies * 2.0 + 17.0, waves.bubbles.zw * 2.0),
+        ) - 0.5;
+        let small = off_rim(eddies + 0.9 * bent, waves.bubbles.zw);
+        let torn = bent * 0.5;
         let large = off_rim(uv * waves.bubbles.xy + 0.3 * swung + torn, waves.bubbles.xy);
         let clump = off_rim(uv * waves.bubbles.xy * 0.25 + 0.1 * swung + 0.4 * torn, waves.bubbles.xy * 0.25);
         let thick = max(2.6 * patchy - 0.9, 0.0) * (1.25 - 1.6 * clump);
         let width = LACE * much * max(thick, 0.02);
-        let lines = max(
-            1.0 - smoothstep(width * 0.3, width * 1.3, large + 0.25 * small),
-            1.0 - smoothstep(0.0, width * 0.9, small + 0.7 * large),
+        let whole = max(
+            1.0 - smoothstep(0.0, width * 1.7, large + 0.25 * small),
+            0.7 * (1.0 - smoothstep(0.0, width * 1.2, small + 0.7 * large)),
         );
+        // From close by it is froth: bubbles on bubbles, with water between them at its edges.
+        let fine = off_rim(uv * waves.bubbles.zw * FROTH + 1.6 * swung, waves.bubbles.zw * FROTH);
+        let lines = whole * mix(1.0, 1.0 - smoothstep(0.0, 0.55, fine - 0.5 * whole), FROTH_OPEN);
         foam = max(foam, mix(width, lines, shown[5]) * LACE_HIDES * smoothstep(0.0, 0.3, much));
     }
     return foam * sea.z;
