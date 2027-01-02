@@ -1381,6 +1381,7 @@ mod tests {
             health: 1.0,
             look: None,
             fit: Default::default(),
+            boot: Vec::new(),
         };
         let left = SaveGame {
             car: Some(near),
