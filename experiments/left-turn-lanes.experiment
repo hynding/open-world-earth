@@ -1,0 +1,21 @@
+experiment left-turn-lanes
+title What lanes for turning left and lights in step are worth downtown
+about Four streets with a lane for turning left and a green arrow meet at two junctions
+about side by side. How much more gets through with those lanes, and how much with lights
+about that turn green one after another along the main streets?
+start 34.01815 -118.49626 225
+watch 34.018521 -118.495786
+watch 34.017768 -118.496736
+hour 17.5
+rule traffic.density 2
+settles 120
+lasts 300
+every 60
+runs 6
+vary rule traffic.left_lanes 0 1
+vary rule traffic.lights_in_step 0 1
+area around vehicles 34.01815 -118.49626 200
+tally junctions_crossed
+tally queued_through
+tally green_to_queues_s
+tally arrived
