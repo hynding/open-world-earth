@@ -165,3 +165,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1560](1560-trees-leave-walls-and-ways-free.md) | Trees leave walls and ways free |
 | [1570](1570-a-large-survey-is-kept-on-disk-and-used-part-by-part.md) | A large survey is kept on disk and used part by part; greater Los Angeles is as a laser measured it |
 | [1600](1600-soil-and-rock-are-those-of-the-park-service-map.md) | Soil and rock are those of the National Park Service's geologic map |
+| [1730](1730-what-passes-under-a-bridge-has-room.md) | What passes under a bridge has room |
+| [1731](1731-the-far-parts-of-the-city-have-what-home-has.md) | The far parts of the city have what home has |

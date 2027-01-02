@@ -135,6 +135,7 @@ impl City<'_> {
                         last,
                         from_m: 0.0,
                         to_m: 0.0,
+                        level: 1,
                     });
                 }
             }

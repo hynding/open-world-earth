@@ -8,6 +8,8 @@ the police station on Olympic Drive = مركز الشرطة في أولمبيك 
 the hospital on 16th Street = المستشفى في الشارع السادس عشر
 the hospital on Santa Monica Boulevard = المستشفى في جادة سانتا مونيكا
 the hospital in Westwood = المستشفى في ويستوود
+the hospital in {} = المستشفى في {}
+the police station in {} = مركز الشرطة في {}
 
 ## Tasks
 A flight to the hospital = رحلة إلى المستشفى
@@ -210,6 +212,8 @@ Chess tables by the beach = طاولات شطرنج قرب الشاطئ
 The rings of Muscle Beach = حلقات ماسل بيتش
 Shops on the Promenade = متاجر البرومناد
 Horses to ride at Will Rogers park = خيول للركوب في متنزه ويل روجرز
+The whole city from the observatory = المدينة كلها من المرصد
+A train to ride or drive = قطار لركوبه أو قيادته
 An aeroplane to fly at the airport = طائرة تقودها في المطار
 A jet and a heavy helicopter to fly = طائرة نفاثة ومروحية ثقيلة تقودهما
 Telescopes that look out to sea = مناظير تطل على البحر
