@@ -937,11 +937,11 @@ mod tests {
         check_bucket, check_bus, check_bus_line, check_buskers, check_cab, check_car_fire,
         check_car_kinds, check_car_ramps, check_car_wash, check_carousel, check_carpentry,
         check_caves, check_changes, check_charging, check_climb, check_collapse, check_collection,
-        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
-        check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_death,
-        check_deck, check_detector, check_dig, check_diving, check_dock, check_drive_lead,
-        check_drop_tower, check_equipment, check_escalator, check_far_rescue, check_fares,
-        check_felling, check_fence, check_fence_by_hand, check_fetch, check_film,
+        check_collide, check_company, check_concert, check_craft_fire, check_craft_lead,
+        check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily, check_damage,
+        check_day, check_death, check_deck, check_detector, check_dig, check_diving, check_dock,
+        check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_far_rescue,
+        check_fares, check_felling, check_fence, check_fence_by_hand, check_fetch, check_film,
         check_finds_together, check_fire, check_fishing, check_fitting, check_fixtures,
         check_flats, check_flats_together, check_flowers, check_followed_in, check_garage,
         check_garden_wall, check_gas, check_gear, check_golf, check_ground_below, check_groups,
@@ -959,18 +959,18 @@ mod tests {
         check_ragdoll, check_railway, check_rebuilding, check_refresh, check_refuel, check_rejoin,
         check_rescue, check_rescuers, check_rewind, check_riders, check_rides_together, check_rip,
         check_roadside, check_rope_crew, check_rough_street, check_round, check_roundabout,
-        check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
-        check_shared, check_shove, check_shutters, check_skateboard, check_skunks, check_slide,
-        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
-        check_stands, check_station_bays, check_stations, check_street_life, check_street_things,
-        check_street_trouble, check_strike, check_struck_neighbour, check_stuck, check_stuck_lift,
-        check_stunts, check_sub, check_surf, check_surge, check_surprises, check_swim_lead,
-        check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in,
-        check_town, check_train, check_tram, check_tram_driver, check_tram_riders, check_treetops,
-        check_truck, check_tunnel, check_turnover, check_visits, check_voice, check_voice_across,
-        check_volley, check_walls, check_warmth, check_water_main, check_waves, check_wheel,
-        check_window_shot, check_windsurfer, check_wishes, check_works, check_yard_sale,
-        check_yards,
+        check_sail, check_sandcastle, check_scenes, check_scooter, check_seaplane, check_search,
+        check_session, check_shared, check_shove, check_shutters, check_skateboard, check_skunks,
+        check_slide, check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic,
+        check_sport, check_stands, check_station_bays, check_stations, check_street_life,
+        check_street_things, check_street_trouble, check_strike, check_struck_neighbour,
+        check_stuck, check_stuck_lift, check_stunts, check_sub, check_surf, check_surge,
+        check_surprises, check_swim_lead, check_theft, check_thicket, check_tide, check_together,
+        check_tow, check_tow_in, check_town, check_train, check_tram, check_tram_driver,
+        check_tram_riders, check_treetops, check_truck, check_tunnel, check_turnover, check_visits,
+        check_voice, check_voice_across, check_volley, check_walls, check_warmth, check_water_main,
+        check_waves, check_wheel, check_window_shot, check_windsurfer, check_wishes, check_works,
+        check_yard_sale, check_yards,
     };
 
     #[test]
@@ -2205,6 +2205,18 @@ mod tests {
     fn a_part_of_a_bridge_falls_with_who_is_on_it() {
         let report = check_broken_bridge(|| Box::new(AvianPhysics::new())).unwrap();
         assert!(report.rode_down_m.is_some_and(|m| m > 1.0), "{report:?}");
+    }
+
+    #[test]
+    fn motorcycles_boats_and_aircraft_burn_too() {
+        let report = check_craft_fire(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.mended_cents > 0, "{report:?}");
+    }
+
+    #[test]
+    fn police_and_an_ambulance_crew_put_up_tape() {
+        let report = check_scenes(|| Box::new(AvianPhysics::new())).unwrap();
+        assert!(report.police_lengths > 0, "{report:?}");
     }
 
     #[test]
