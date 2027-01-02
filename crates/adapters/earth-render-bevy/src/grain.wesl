@@ -72,6 +72,12 @@ const RING: array<vec3<f32>, 8> = array<vec3<f32>, 8>(
     vec3<f32>(66.0, 17.0, 0.03),
 );
 const RINGS_REPEAT: f32 = 32.0;
+// Straight waves that cross make a lattice of light. So each is bent here and there, no two alike:
+// how many large and small bends go into the same metres, by how many turns they bend, and how much
+// of their steepness comes and goes with them.
+const RING_BENDS: vec2<f32> = vec2<f32>(7.0, 16.0);
+const RING_BENT: vec2<f32> = vec2<f32>(2.2, 1.3);
+const RING_COMES: f32 = 0.75;
 const GRAVITY: f32 = 9.81;
 // How far water bends light for each unit of slope, and how deep it is, in metres, where the
 // light comes together: at the most, and how soon.
@@ -127,6 +133,21 @@ fn slab(along: f32, long: f32, tones: f32, pixel: f32) -> f32 {
     return tone * mix(1.0, IN_JOINT, share);
 }
 
+// A number from -0.5 to 0.5 for each place on the floor of the sea that changes smoothly over one
+// of `many` bends, and is the same again where the waves are.
+fn bend_at(at: vec2<f32>, many: f32, salt: f32) -> f32 {
+    let place = at * many / RINGS_REPEAT;
+    let cell = floor(place);
+    let within = place - cell;
+    let share = within * within * (3.0 - 2.0 * within);
+    let here = cell - many * floor(cell / many);
+    let next = (here + 1.0) * step(here + 1.5, vec2<f32>(many));
+    let off = salt * many;
+    let foot = mix(chance(here + off), chance(vec2<f32>(next.x, here.y) + off), share.x);
+    let top = mix(chance(vec2<f32>(here.x, next.y) + off), chance(next + off), share.x);
+    return mix(foot, top, share.y) - 0.5;
+}
+
 // How much brighter than most a place on the floor of the sea is, `at` metres east and south
 // under `deep` metres of water, where one pixel covers `pixel` metres. A ray that comes in at a
 // wave is bent by its slope, and where the waves bend many to one place it is bright.
@@ -135,6 +156,8 @@ fn dappled(at: vec2<f32>, deep: f32, pixel: f32) -> f32 {
     var turns: array<f32, 8>;
     var aside = vec2<f32>(0.0);
     var ring = RING;
+    let bends = RING_BENT
+        * vec2<f32>(bend_at(at, RING_BENDS.x, 1.0), bend_at(at, RING_BENDS.y, 2.0));
     for (var index = 0u; index < RINGS; index++) {
         let way = ring[index].xy / RINGS_REPEAT;
         let long = length(way);
@@ -142,6 +165,12 @@ fn dappled(at: vec2<f32>, deep: f32, pixel: f32) -> f32 {
         // number of times in that.
         let rate = round(sqrt(GRAVITY * long / TURN) * 3600.0) / 3600.0;
         turns[index] = dot(way, at) + 0.37 * f32(index * index) - fract(globals.time * rate);
+        let bend = dot(bends, vec2<f32>(
+            1.0 - 2.0 * f32(index % 2u),
+            f32((index * 2u) % 3u) - 1.0,
+        ));
+        turns[index] += bend;
+        ring[index].z *= 1.0 + RING_COMES * bend;
         ring[index].z *= 1.0 - smoothstep(0.15, 0.5, pixel * long);
         aside += ring[index].z * cos(turns[index] * TURN) * way / long;
     }
