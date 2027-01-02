@@ -177,6 +177,32 @@ impl InTheWay {
         away.fold(f64::INFINITY, f64::min)
     }
 
+    /// How far beyond the edge of the nearest road that is no path a place is, in metres, and the
+    /// place on its middle that is nearest.
+    pub(super) fn nearest_street(&self, at: Plan) -> Option<(f64, Plan)> {
+        let streets = self.ways.iter().filter(|(.., is_path)| !is_path);
+        streets
+            .map(|(a, b, half_m, _)| {
+                let (off_m, share) = to_stretch(at, *a, *b);
+                let foot = (a.0 + (b.0 - a.0) * share, a.1 + (b.1 - a.1) * share);
+                (off_m - half_m, foot)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+    }
+
+    /// Whether no building stands between two places.
+    pub(super) fn is_in_sight(&self, at: Plan, from: Plan) -> bool {
+        let steps = (at.0 - from.0).hypot(at.1 - from.1).ceil().max(1.0) as usize;
+        (0..=steps).all(|step| {
+            let share = step as f64 / steps as f64;
+            let here = (
+                at.0 + (from.0 - at.0) * share,
+                at.1 + (from.1 - at.1) * share,
+            );
+            !self.walls.iter().any(|walls| inside(walls, here))
+        })
+    }
+
     /// Whether there is no building there.
     pub(super) fn is_wild(&self) -> bool {
         self.walls.is_empty()

@@ -26,6 +26,10 @@ const JUMP_OFF_EDGE_M: f64 = 4.0;
 const JUMPS_APART_M: f64 = 9.0;
 /// The share of tees that have a washer for balls.
 const WASHER_SHARE: f64 = 0.4;
+/// Those up to here, past the former, have a map of the hole, and those up to the next a bag that
+/// somebody has put down.
+const SIGN_SHARE: f64 = 0.7;
+const BAG_SHARE: f64 = 0.85;
 
 /// A path from here on is long enough to be a trail, in metres.
 const TRAIL_FROM_M: f64 = 350.0;
@@ -53,8 +57,25 @@ const MOST_LOT_LAMPS: usize = 6;
 const ALONG_TRAIL_M: f64 = 70.0;
 const BESIDE_TRAIL_M: (f64, f64) = (1.0, 7.0);
 
+/// How far apart things stand along a railway, in metres, and how far from the edge of its bed,
+/// from and to.
+const ALONG_RAILS_M: f64 = 140.0;
+const BESIDE_RAILS_M: (f64, f64) = (3.1, 9.0);
+/// What stands and lies beside railways.
+const BY_RAILS: [OutdoorKind; 9] = [
+    OutdoorKind::SignalOfARailway,
+    OutdoorKind::SleepersInAStack,
+    OutdoorKind::RailsInAStack,
+    OutdoorKind::LeverOfASwitch,
+    OutdoorKind::SignalOfARailway,
+    OutdoorKind::HutOfASignalman,
+    OutdoorKind::WheelsOfAWagon,
+    OutdoorKind::CartWithAPumpHandle,
+    OutdoorKind::EndOfTheLine,
+];
+
 /// What lies, grows and lives beside trails.
-const WILD: [OutdoorKind; 13] = [
+const WILD: [OutdoorKind; 31] = [
     OutdoorKind::HollowLog,
     OutdoorKind::ThistlePatch,
     OutdoorKind::EucalyptusBark,
@@ -68,6 +89,24 @@ const WILD: [OutdoorKind; 13] = [
     OutdoorKind::MushroomLog,
     OutdoorKind::FallenPalmFronds,
     OutdoorKind::WaspNest,
+    OutdoorKind::WildMustard,
+    OutdoorKind::BlueLupins,
+    OutdoorKind::StickyMonkeyFlowers,
+    OutdoorKind::ToyonWithBerries,
+    OutdoorKind::WildBuckwheat,
+    OutdoorKind::CoyoteBrush,
+    OutdoorKind::TallDryGrass,
+    OutdoorKind::WildCucumberVine,
+    OutdoorKind::OakSeedlingInATube,
+    OutdoorKind::CoyoteDen,
+    OutdoorKind::BleachedSkull,
+    OutdoorKind::BurntTree,
+    OutdoorKind::FallenOakOverAStream,
+    OutdoorKind::SnakeWarningSign,
+    OutdoorKind::StoneWithGrindingHoles,
+    OutdoorKind::BoulderAndGrasses,
+    OutdoorKind::RestingStones,
+    OutdoorKind::UphillStepsOfLogs,
 ];
 /// What a gas station has besides the prices, and air and water.
 const BY_PUMPS: [OutdoorKind; 6] = [
@@ -99,7 +138,7 @@ const BY_AN_APRON: [OutdoorKind; 15] = [
 /// How much of an apron there is to each of its things, in square metres, and the most of them.
 const TO_AN_APRON_THING_M2: f64 = 1_500.0;
 const MOST_BY_AN_APRON: usize = 14;
-const PLAYTHINGS: [OutdoorKind; 9] = [
+const PLAYTHINGS: [OutdoorKind; 18] = [
     OutdoorKind::SpinningRoundabout,
     OutdoorKind::MonkeyBars,
     OutdoorKind::CrawlTunnel,
@@ -109,8 +148,17 @@ const PLAYTHINGS: [OutdoorKind; 9] = [
     OutdoorKind::SandDigger,
     OutdoorKind::RopePyramid,
     OutdoorKind::HangingTire,
+    OutdoorKind::ShipToClimb,
+    OutdoorKind::BasketSwing,
+    OutdoorKind::MushroomsToHopOn,
+    OutdoorKind::RocketToClimb,
+    OutdoorKind::PipesThatSing,
+    OutdoorKind::TortoiseToClimb,
+    OutdoorKind::SailsOverTheSand,
+    OutdoorKind::PumpAndWaterRun,
+    OutdoorKind::TubeToTalkThrough,
 ];
-const BY_AN_ARENA: [OutdoorKind; 13] = [
+const BY_AN_ARENA: [OutdoorKind; 16] = [
     OutdoorKind::WaterTrough,
     OutdoorKind::HitchingRail,
     OutdoorKind::HayRack,
@@ -124,8 +172,11 @@ const BY_AN_ARENA: [OutdoorKind; 13] = [
     OutdoorKind::FarmToolRack,
     OutdoorKind::FarmWindmill,
     OutdoorKind::MilkChurns,
+    OutdoorKind::StallForAPony,
+    OutdoorKind::HitchedDogCart,
+    OutdoorKind::PenWithGoats,
 ];
-const BY_A_TRAIL: [OutdoorKind; 16] = [
+const BY_A_TRAIL: [OutdoorKind; 28] = [
     OutdoorKind::BearProofBin,
     OutdoorKind::FoodStorageLocker,
     OutdoorKind::FallenLogSeat,
@@ -142,6 +193,18 @@ const BY_A_TRAIL: [OutdoorKind; 16] = [
     OutdoorKind::HotCoalBin,
     OutdoorKind::SageBrush,
     OutdoorKind::PackedTentSite,
+    OutdoorKind::SnakeWarningSign,
+    OutdoorKind::BigCatSign,
+    OutdoorKind::CanyonGate,
+    OutdoorKind::BoxWithAVisitorsBook,
+    OutdoorKind::RestingStones,
+    OutdoorKind::LookerForACoin,
+    OutdoorKind::StepsOfRoughStone,
+    OutdoorKind::HeapOfCutBrush,
+    OutdoorKind::BoulderWithChalkMarks,
+    OutdoorKind::JumpForMountainBikes,
+    OutdoorKind::BridgeOfLogs,
+    OutdoorKind::WayOutInAFireSign,
 ];
 
 /// What stands by a car park of so many square metres: more by a larger one.
@@ -235,6 +298,8 @@ fn round_about(kind: PavedKind, area_m2: f64, turn: f64) -> Vec<OutdoorKind> {
         ],
         PavedKind::Taxiway => vec![Kind::TaxiwaySign],
         PavedKind::Tee if turn < WASHER_SHARE => vec![Kind::BallWasher],
+        PavedKind::Tee if turn < SIGN_SHARE => vec![Kind::FirstTee],
+        PavedKind::Tee if turn < BAG_SHARE => vec![Kind::BagOnItsLegs],
         _ => Vec::new(),
     }
 }
@@ -268,6 +333,7 @@ impl City<'_> {
         }
         self.furnish_trails();
         self.strew_trails();
+        self.furnish_railways();
     }
 
     /// Puts a thing beyond the edge of a ground, with its front to it.
@@ -425,16 +491,17 @@ impl City<'_> {
         }
     }
 
-    /// Puts logs, stones, nests and thistles along long paths through wild land.
-    fn strew_trails(&mut self) {
+    /// Places so far apart along every way of a kind, each with the direction the way goes in
+    /// there and half how wide it is, all in metres.
+    fn along(&self, kind: RoadKind, step_m: f64) -> Vec<(Plan, Plan, f64)> {
         let mut places: Vec<(Plan, Plan, f64)> = Vec::new();
-        for way in self.ways.iter().filter(|way| way.kind == RoadKind::Path) {
+        for way in self.ways.iter().filter(|way| way.kind == kind) {
             let line: Vec<Plan> = way
                 .points
                 .iter()
                 .map(|at| self.metric.metres(*at))
                 .collect();
-            let mut left_m = ALONG_TRAIL_M * 0.5;
+            let mut left_m = step_m * 0.5;
             for pair in line.windows(2) {
                 let [a, b] = pair else { continue };
                 let long_m = (b.0 - a.0).hypot(b.1 - a.1);
@@ -442,11 +509,44 @@ impl City<'_> {
                 while left_m < long_m {
                     let at = (a.0 + along.0 * left_m, a.1 + along.1 * left_m);
                     places.push((at, along, f64::from(way.width_m) * 0.5));
-                    left_m += ALONG_TRAIL_M;
+                    left_m += step_m;
                 }
                 left_m -= long_m;
             }
         }
+        places
+    }
+
+    /// Puts signals, old rails and sleepers beside the railways, where there is room.
+    fn furnish_railways(&mut self) {
+        for (at, along, half_m) in self.along(RoadKind::Rail, ALONG_RAILS_M) {
+            let far = BESIDE_RAILS_M.1 + half_m + 12.0;
+            let wide = ((at.0 - far, at.0 + far), (at.1 - far, at.1 + far));
+            let (there, taken) = (self.in_the_way(wide), self.taken_in(wide));
+            let seed = seed_of(self.metric.position(at)).rotate_left(7);
+            let place = (0..TRIES).find_map(|attempt| {
+                let draw = |salt: u64| chance(seed, attempt * 3 + salt);
+                let kind = *BY_RAILS.get((draw(0) * BY_RAILS.len() as f64) as usize)?;
+                let reach_m = super::shore_things::reach_m(FittingKind::Outdoor(kind));
+                let (near, far) = BESIDE_RAILS_M;
+                let out_m = half_m + reach_m + near + (far - near) * draw(1);
+                let side = if draw(2) < 0.5 { 1.0 } else { -1.0 };
+                let out = (along.1 * side, -along.0 * side);
+                let there_at = (at.0 + out.0 * out_m, at.1 + out.1 * out_m);
+                // A signal is read by who comes along the track, all else lies along it.
+                let way_rad = along.0.atan2(along.1);
+                self.can_stand(&there, taken.iter(), kind, there_at)
+                    .then_some((kind, there_at, way_rad))
+            });
+            if let Some((kind, at, way_rad)) = place {
+                self.stand(kind, at, way_rad);
+            }
+        }
+    }
+
+    /// Puts logs, stones, nests and thistles along long paths through wild land.
+    fn strew_trails(&mut self) {
+        let places = self.along(RoadKind::Path, ALONG_TRAIL_M);
         for (at, along, half_m) in places {
             let round = |far: f64| ((at.0 - far, at.0 + far), (at.1 - far, at.1 + far));
             let there = self.in_the_way(round(WILD_M));

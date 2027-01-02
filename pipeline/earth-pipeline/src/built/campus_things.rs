@@ -1,6 +1,7 @@
-//! What stands in the yards of schools, round hospitals and among the graves of cemeteries, which
-//! the source does not have: long tables for lunch, a bell, a tank of oxygen, chairs on wheels,
-//! tombs as large as a hut.
+//! What stands in the yards of schools and of works, round hospitals, among the graves of
+//! cemeteries, beside railways, on golf courses and where something is built or grown, which the
+//! source does not have: long tables for lunch, a tank of oxygen, tombs as large as a hut, pipes
+//! on a rack, old rails, tunnels of film.
 
 use super::picnics::{InTheWay, Plan, bound};
 use super::shore_things::reach_m;
@@ -73,8 +74,129 @@ const AMONG_GRAVES: [OutdoorKind; 12] = [
     OutdoorKind::GraveWithFlowers,
 ];
 
-/// What a piece of land of a class and so many square metres has, and where.
-fn belongs_to(class: &str, wide_m2: f64) -> Option<(Where, Vec<OutdoorKind>)> {
+/// What the yards of works have, those first that every one has.
+const IN_WORKS: [OutdoorKind; 20] = [
+    OutdoorKind::RackOfPipes,
+    OutdoorKind::CubesOfLiquid,
+    OutdoorKind::TowerOfContainers,
+    OutdoorKind::TwoTallSilos,
+    OutdoorKind::PalletOfBoxes,
+    OutdoorKind::RollsOfSteel,
+    OutdoorKind::ChimneyOfBrick,
+    OutdoorKind::HeapOfScrap,
+    OutdoorKind::BundlesOfPlanks,
+    OutdoorKind::RoundTankWithStairs,
+    OutdoorKind::ContainerOnWheels,
+    OutdoorKind::CarsPressedFlat,
+    OutdoorKind::WelderAndBottles,
+    OutdoorKind::BeltAndHeap,
+    OutdoorKind::MooringHandsHut,
+    OutdoorKind::HopperForGrain,
+    OutdoorKind::SpreaderInItsStand,
+    OutdoorKind::TruckThatLiftsContainers,
+    OutdoorKind::LampMastOfAPort,
+    OutdoorKind::StackOfPallets,
+];
+/// What stands where something is built.
+const WHERE_IT_IS_BUILT: [OutdoorKind; 12] = [
+    OutdoorKind::PumpForConcrete,
+    OutdoorKind::ShuttersForConcrete,
+    OutdoorKind::CageOfSteelBars,
+    OutdoorKind::BoxThatHoldsATrench,
+    OutdoorKind::WallHalfBuilt,
+    OutdoorKind::BundlesOfPlanks,
+    OutdoorKind::GlassThatMeasures,
+    OutdoorKind::BridgeOfPlanks,
+    OutdoorKind::WelderAndBottles,
+    OutdoorKind::BeltAndHeap,
+    OutdoorKind::DoorsAndWindowsWaiting,
+    OutdoorKind::SiteCabin,
+];
+/// What stands where plants are grown.
+const WHERE_IT_IS_GROWN: [OutdoorKind; 12] = [
+    OutdoorKind::TunnelOfFilm,
+    OutdoorKind::PottedTreesInRows,
+    OutdoorKind::TablesOfSeedlings,
+    OutdoorKind::HouseOfShadeCloth,
+    OutdoorKind::BaysOfMulch,
+    OutdoorKind::CartWithPlants,
+    OutdoorKind::ReelOfWaterHose,
+    OutdoorKind::CratesOfOranges,
+    OutdoorKind::BerriesUnderANet,
+    OutdoorKind::SieveAndScreenedSoil,
+    OutdoorKind::BarrelThatTurnsCompost,
+    OutdoorKind::HeapOfClayPots,
+];
+/// What stands on a golf course.
+const ON_A_COURSE: [OutdoorKind; 7] = [
+    OutdoorKind::SandAndARake,
+    OutdoorKind::MatsToPractiseOn,
+    OutdoorKind::SandAndARake,
+    OutdoorKind::NetToDriveInto,
+    OutdoorKind::BagOnItsLegs,
+    OutdoorKind::SandAndARake,
+    OutdoorKind::FirstTee,
+];
+/// What is left on land that nobody uses.
+const ON_WASTE_LAND: [OutdoorKind; 11] = [
+    OutdoorKind::HeapOfScrap,
+    OutdoorKind::CarsPressedFlat,
+    OutdoorKind::WellHead,
+    OutdoorKind::OilPump,
+    OutdoorKind::HeapOfCutBrush,
+    OutdoorKind::SleepersInAStack,
+    OutdoorKind::WildMustard,
+    OutdoorKind::TallDryGrass,
+    OutdoorKind::WagonForGoods,
+    OutdoorKind::WheelsOfAWagon,
+    OutdoorKind::RailsInAStack,
+];
+/// What stands in gardens that are open to all, and by churches.
+const IN_A_GARDEN: [OutdoorKind; 18] = [
+    OutdoorKind::TiledStarFountain,
+    OutdoorKind::BenchRoundATree,
+    OutdoorKind::ArchOfPaperFlowers,
+    OutdoorKind::TiledBench,
+    OutdoorKind::IronCandleTree,
+    OutdoorKind::GreatOilJar,
+    OutdoorKind::LemonInABluePot,
+    OutdoorKind::BedOfCactusAndGravel,
+    OutdoorKind::WellWithAWheel,
+    OutdoorKind::CurtainOfWillow,
+    OutdoorKind::FountainOfStackedSlate,
+    OutdoorKind::PondWithFrogs,
+    OutdoorKind::PlanterInThreeRounds,
+    OutdoorKind::BoulderAndGrasses,
+    OutdoorKind::RosesInALittleFence,
+    OutdoorKind::CalmStoneFace,
+    OutdoorKind::HouseOfBirds,
+    OutdoorKind::BridgeLikeABow,
+];
+/// What stands where the smallest children play.
+const WHERE_THE_SMALLEST_PLAY: [OutdoorKind; 7] = [
+    OutdoorKind::PlayhouseWithAPorch,
+    OutdoorKind::KitchenForMud,
+    OutdoorKind::MushroomsToHopOn,
+    OutdoorKind::TableForWaterPlay,
+    OutdoorKind::TortoiseToClimb,
+    OutdoorKind::CastleOfBoards,
+    OutdoorKind::TentOfBeans,
+];
+/// How many square metres of the land of a class there are to each of its things, and the most of
+/// them.
+const TO_A_WORKS_THING_M2: f64 = 900.0;
+const MOST_IN_WORKS: usize = 24;
+const TO_A_BUILT_THING_M2: f64 = 800.0;
+const TO_A_GROWN_THING_M2: f64 = 350.0;
+const TO_A_GARDEN_THING_M2: f64 = 450.0;
+const MOST_IN_A_GARDEN: usize = 6;
+const TO_A_COURSE_THING_M2: f64 = 16_000.0;
+const TO_A_WASTE_THING_M2: f64 = 600.0;
+const MOST_IN_ROWS: usize = 16;
+
+/// What a piece of land of a class and so many square metres has, and where. Apart from schools,
+/// hospitals and cemeteries, each begins with another of them, by `turn` from 0 to 1.
+fn belongs_to(class: &str, wide_m2: f64, turn: f64) -> Option<(Where, Vec<OutdoorKind>)> {
     let (at, kinds, to_a_thing_m2, most): (Where, &[OutdoorKind], f64, usize) = match class {
         "school" => (
             Where::ByAWall,
@@ -89,10 +211,66 @@ fn belongs_to(class: &str, wide_m2: f64) -> Option<(Where, Vec<OutdoorKind>)> {
             MOST_BY_WALLS,
         ),
         "cemetery" => (Where::InRows, &AMONG_GRAVES, TO_A_TOMB_M2, MOST_TOMBS),
+        "industrial" | "works" | "port" | "landfill" | "depot" => (
+            Where::ByAWall,
+            &IN_WORKS,
+            TO_A_WORKS_THING_M2,
+            MOST_IN_WORKS,
+        ),
+        "construction" => (
+            Where::InRows,
+            &WHERE_IT_IS_BUILT,
+            TO_A_BUILT_THING_M2,
+            MOST_IN_ROWS,
+        ),
+        "plant_nursery"
+        | "greenhouse_horticulture"
+        | "allotments"
+        | "orchard"
+        | "farmland"
+        | "farmyard"
+        | "vineyard"
+        | "garden_centre" => (
+            Where::InRows,
+            &WHERE_IT_IS_GROWN,
+            TO_A_GROWN_THING_M2,
+            MOST_IN_ROWS,
+        ),
+        "garden" | "religious" | "resort" => (
+            Where::InRows,
+            &IN_A_GARDEN,
+            TO_A_GARDEN_THING_M2,
+            MOST_IN_A_GARDEN,
+        ),
+        "kindergarten" => (
+            Where::InRows,
+            &WHERE_THE_SMALLEST_PLAY,
+            TO_A_GARDEN_THING_M2,
+            MOST_IN_A_GARDEN,
+        ),
+        "golf_course" | "driving_range" => (
+            Where::InRows,
+            &ON_A_COURSE,
+            TO_A_COURSE_THING_M2,
+            MOST_IN_ROWS,
+        ),
+        "brownfield" | "greenfield" | "quarry" => (
+            Where::InRows,
+            &ON_WASTE_LAND,
+            TO_A_WASTE_THING_M2,
+            MOST_IN_ROWS,
+        ),
         _ => return None,
     };
     let count = ((wide_m2 / to_a_thing_m2) as usize).min(most);
-    Some((at, kinds.iter().cycle().take(count).copied().collect()))
+    let is_alike = matches!(class, "school" | "hospital" | "cemetery");
+    let first = if is_alike {
+        0
+    } else {
+        (turn * kinds.len() as f64) as usize
+    };
+    let kinds = kinds.iter().cycle().skip(first).take(count);
+    Some((at, kinds.copied().collect()))
 }
 
 impl City<'_> {
@@ -108,7 +286,8 @@ impl City<'_> {
             };
             for land in areas.iter().filter_map(|rings| rings.first()) {
                 let wide_m2 = area_m2(&self.metric, land).abs();
-                let Some((place, kinds)) = belongs_to(class, wide_m2) else {
+                let turn = land.first().map_or(0.0, |at| chance(seed_of(*at), 3));
+                let Some((place, kinds)) = belongs_to(class, wide_m2, turn) else {
                     break;
                 };
                 if !kinds.is_empty() {
@@ -221,11 +400,15 @@ mod tests {
 
     #[test]
     fn a_school_has_its_things_by_its_buildings_and_a_shop_has_none() {
-        assert!(belongs_to("retail", 90_000.0).is_none());
-        let (place, kinds) = belongs_to("school", 6_000.0).expect("a school has things");
+        assert!(belongs_to("retail", 90_000.0, 0.0).is_none());
+        let (place, kinds) = belongs_to("school", 6_000.0, 0.9).expect("a school has things");
         assert_eq!((place, kinds.len()), (Where::ByAWall, 4));
-        let (_, kinds) = belongs_to("hospital", 900_000.0).expect("so has a hospital");
+        let (_, kinds) = belongs_to("hospital", 900_000.0, 0.5).expect("so has a hospital");
         assert_eq!(kinds.len(), MOST_BY_WALLS);
+        // Two works do not begin with the same.
+        let of_works = |turn: f64| belongs_to("industrial", 5_000.0, turn);
+        assert!(of_works(0.1).is_some_and(|(at, kinds)| at == Where::ByAWall && kinds.len() == 5));
+        assert_ne!(of_works(0.1), of_works(0.6));
         // A school with no building has nothing to stand by.
         let bounds = GeoRect::from_degrees(-118.52, 34.04, -118.48, 34.06);
         let scene = Mosaic::new(Vec::new());
