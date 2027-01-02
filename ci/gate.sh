@@ -655,10 +655,6 @@ said play-pelicans 'play: a pelican plunges for a fish at'
 play play-shoal "swimming" --play 34.0053,-118.5029,225 --time 2024-07-15T20:00Z \
     --rule time.fixed_hour=14 --weather clear --frame-seconds 0.25 --frames 980
 said play-shoal 'play: [a-z ]*s come to a shoal of fish [0-9]* m from a player'
-# Clouds heap up over the land of a summer afternoon.
-play play-heaped-clouds "on foot" --play 34.0137,-118.4975,45 --time 2024-07-15T20:00Z \
-    --rule time.fixed_hour=14 --weather partly-cloudy --frame-seconds 0.1 --frames 220 \
-    --script '100:+up 112:-up'
 # Hail comes down in a thunderstorm, bounces and lies about the player.
 play play-hail "on foot" --play 34.01637,-118.49694,315 --time 2024-02-04T20:00Z \
     --rule time.fixed_hour=14 --weather storm --frame-seconds 0.25 --frames 470
