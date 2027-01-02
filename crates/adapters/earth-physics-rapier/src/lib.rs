@@ -727,33 +727,33 @@ mod tests {
         CROWD, check_along, check_animals, check_apart, check_asking, check_bench, check_berth,
         check_blackout, check_blast, check_block, check_boat_deck, check_body_lead, check_breach,
         check_breakdown, check_bridge, check_brigade, check_broken_landmark, check_bucket,
-        check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds, check_carousel,
-        check_carpentry, check_caves, check_changes, check_charging, check_climb, check_collapse,
-        check_collection, check_collide, check_company, check_concert, check_craft_lead,
-        check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily, check_damage,
-        check_day, check_death, check_deck, check_detector, check_dig, check_dock,
-        check_drive_lead, check_drop_tower, check_equipment, check_escalator, check_far_rescue,
-        check_fares, check_felling, check_fence, check_fence_by_hand, check_fetch, check_film,
-        check_finds_together, check_fire, check_fishing, check_fixtures, check_flats,
-        check_flats_together, check_flowers, check_followed_in, check_garage, check_garden_wall,
-        check_gas, check_gear, check_golf, check_groups, check_halls, check_handover, check_haul,
-        check_haulout, check_heavy_helicopter, check_helicopter, check_hitch, check_home,
-        check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_jet,
-        check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock,
-        check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps,
-        check_large_collapse, check_law, check_lift, check_lines, check_low, check_mail,
-        check_manners, check_market, check_medics, check_meters, check_missions, check_nature,
-        check_occasions, check_off_road, check_onlookers, check_orchard, check_paddleboard,
-        check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets, check_phone,
-        check_pile, check_play, check_playground, check_pool, check_poor_lines, check_power_pole,
-        check_pursuit, check_quake, check_race, check_ragdoll, check_railway, check_rebuilding,
-        check_refresh, check_refuel, check_rejoin, check_rescue, check_rescuers, check_rewind,
-        check_riders, check_rides_together, check_rip, check_roadside, check_rope_crew,
-        check_rough_street, check_round, check_roundabout, check_sail, check_sandcastle,
-        check_scooter, check_seaplane, check_search, check_session, check_shared, check_shove,
-        check_shutters, check_skateboard, check_skunks, check_slide, check_snakes, check_solid,
-        check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
-        check_station_bays, check_stations, check_street_life, check_street_things,
+        check_bus, check_bus_line, check_buskers, check_cab, check_car_fire, check_car_kinds,
+        check_car_ramps, check_carousel, check_carpentry, check_caves, check_changes,
+        check_charging, check_climb, check_collapse, check_collection, check_collide,
+        check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_death,
+        check_deck, check_detector, check_dig, check_dock, check_drive_lead, check_drop_tower,
+        check_equipment, check_escalator, check_far_rescue, check_fares, check_felling,
+        check_fence, check_fence_by_hand, check_fetch, check_film, check_finds_together,
+        check_fire, check_fishing, check_fixtures, check_flats, check_flats_together,
+        check_flowers, check_followed_in, check_garage, check_garden_wall, check_gas, check_gear,
+        check_golf, check_groups, check_halls, check_handover, check_haul, check_haulout,
+        check_heavy_helicopter, check_helicopter, check_hitch, check_home, check_horse, check_hurt,
+        check_hydrant, check_ice_cream, check_indoors, check_jet, check_jet_ski, check_jobs,
+        check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
+        check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law, check_lift,
+        check_lines, check_low, check_mail, check_manners, check_market, check_medics,
+        check_meters, check_missions, check_nature, check_occasions, check_off_road,
+        check_onlookers, check_orchard, check_paddleboard, check_parking, check_parts, check_pass,
+        check_patrol, check_pet, check_pets, check_phone, check_pile, check_play, check_playground,
+        check_pool, check_poor_lines, check_power_pole, check_pursuit, check_quake, check_race,
+        check_ragdoll, check_railway, check_rebuilding, check_refresh, check_refuel, check_rejoin,
+        check_rescue, check_rescuers, check_rewind, check_riders, check_rides_together, check_rip,
+        check_roadside, check_rope_crew, check_rough_street, check_round, check_roundabout,
+        check_sail, check_sandcastle, check_scooter, check_seaplane, check_search, check_session,
+        check_shared, check_shove, check_shutters, check_skateboard, check_skunks, check_slide,
+        check_snakes, check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport,
+        check_stands, check_station_bays, check_stations, check_street_life, check_street_things,
         check_street_trouble, check_strike, check_struck_neighbour, check_stuck, check_stuck_lift,
         check_stunts, check_sub, check_surf, check_surge, check_surprises, check_swim_lead,
         check_theft, check_thicket, check_tide, check_together, check_tow, check_tow_in,
@@ -1925,6 +1925,18 @@ mod tests {
     fn a_car_brings_a_street_light_down_on_rapier() {
         let report = check_lamp(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.went_on_at_m_s > 1.0, "{report:?}");
+    }
+
+    #[test]
+    fn cars_burn_and_a_crew_closes_the_street_and_puts_one_out() {
+        let report = check_car_fire(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.lengths >= 8, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_goes_up_a_garage_and_the_wall_holds_it() {
+        let report = check_car_ramps(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.driven.is_some(), "{report:?}");
     }
 
     #[test]
