@@ -14,20 +14,20 @@ use ow_runtime::play::check::{
     check_fence_by_hand, check_fetch, check_film, check_finds_together, check_fire, check_fishing,
     check_fitting, check_fixtures, check_flats, check_flats_together, check_flowers,
     check_followed_in, check_garage, check_garden_wall, check_gas, check_gear, check_golf,
-    check_ground_below, check_groups, check_halls, check_handover, check_haul, check_haulout,
-    check_heavy_helicopter, check_helicopter, check_hillside, check_hitch, check_home, check_horse,
-    check_hurt, check_hydrant, check_ice_cream, check_indoors, check_inspect, check_jet,
-    check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder,
-    check_lamp, check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law,
-    check_left_at_work, check_lift, check_lines, check_low, check_machine_workers, check_machines,
-    check_mail, check_manners, check_market, check_medics, check_meters, check_missions,
-    check_nature, check_occasions, check_off_road, check_onlookers, check_orchard,
-    check_paddleboard, check_parking, check_parts, check_pass, check_patrol, check_pet, check_pets,
-    check_phone, check_pile, check_play, check_playground, check_pool, check_poor_lines,
-    check_power_pole, check_pursuit, check_quake, check_quarters, check_race, check_ragdoll,
-    check_railway, check_rebuilding, check_refresh, check_refuel, check_rejoin, check_rescue,
-    check_rescuers, check_rewind, check_riders, check_rides_together, check_rip, check_roadside,
-    check_rope_crew, check_rough_street, check_round, check_roundabout, check_sail,
+    check_goods, check_ground_below, check_groups, check_halls, check_handover, check_haul,
+    check_haulout, check_heavy_helicopter, check_helicopter, check_hillside, check_hitch,
+    check_home, check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors,
+    check_inspect, check_jet, check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb,
+    check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps,
+    check_large_collapse, check_law, check_left_at_work, check_lift, check_lines, check_low,
+    check_machine_workers, check_machines, check_mail, check_manners, check_market, check_medics,
+    check_meters, check_missions, check_nature, check_occasions, check_off_road, check_onlookers,
+    check_orchard, check_paddleboard, check_parking, check_parts, check_pass, check_patrol,
+    check_pet, check_pets, check_phone, check_pile, check_play, check_playground, check_pool,
+    check_poor_lines, check_power_pole, check_pursuit, check_quake, check_quarters, check_race,
+    check_ragdoll, check_railway, check_rebuilding, check_refresh, check_refuel, check_rejoin,
+    check_rescue, check_rescuers, check_rewind, check_riders, check_rides_together, check_rip,
+    check_roadside, check_rope_crew, check_rough_street, check_round, check_roundabout, check_sail,
     check_sandcastle, check_scooter, check_seaplane, check_search, check_session, check_shared,
     check_shove, check_shutters, check_skateboard, check_skunks, check_slide, check_snakes,
     check_solid, check_sound, check_spikes, check_spikes_in_traffic, check_sport, check_stands,
@@ -443,6 +443,15 @@ fn whoever_loses_the_connection_comes_back_by_themselves() {
 fn people_in_a_clinic_answer_what_they_are_asked() {
     let report = check_asking(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
     assert!(report.typed == 5 && report.answered > 12, "{report:?}");
+}
+
+#[test]
+fn goods_are_taken_paid_for_stolen_and_broken() {
+    let report = check_goods(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(
+        report.paid_cents > 0 && report.hall.toppled > 0 && report.blows > 0,
+        "{report:?}"
+    );
 }
 
 #[test]
