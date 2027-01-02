@@ -23,6 +23,9 @@ const NEARLY_M: f64 = 0.7;
 /// How steeply at the most what was lifted climbs, as metres up for each along: a freeway, other
 /// streets, and ways for people on foot.
 const CLIMBS: (f64, f64, f64) = (0.05, 0.07, 0.12);
+/// How steeply at the most a footbridge comes down to a street it ends at, as metres down for each
+/// along: as `easing` leaves it, which fills what is steeper. The street stays where it is.
+const COMES_DOWN: f64 = 0.155;
 /// How far beyond the edge of the road below a deck is still as high as it is over its middle, in
 /// metres.
 const LEVEL_BEYOND_M: f64 = 4.0;
@@ -60,6 +63,8 @@ struct Low {
 struct Lifter {
     low: Low,
     climbs: f64,
+    /// Whether it is a footbridge that is lifted.
+    on_foot: bool,
     away_m: Vec<(f64, f64)>,
 }
 
@@ -81,6 +86,15 @@ impl Lifter {
         let share = (1.0 - (away_m - self.low.level_m) / ramp_m).clamp(0.0, 1.0);
         self.low.lift_m * share * share * (3.0 - 2.0 * share)
     }
+}
+
+/// Where a footway comes to what is not lifted for it, in metres: how far along the footway, how
+/// high that is, and how far from its middle it is level.
+#[derive(Debug, Clone, Copy)]
+struct Stays {
+    along_m: f64,
+    height_m: f64,
+    level_m: f64,
 }
 
 /// The ways that have a point at each place, each with the number of the point.
@@ -336,12 +350,30 @@ impl City<'_> {
             let Some(way) = self.ways.get(low.way) else {
                 continue;
             };
-            let climbs = climbs(way.kind);
+            let (climbs, on_foot) = (climbs(way.kind), way.kind == RoadKind::Path);
+            let mut low = *low;
+            if on_foot && let Some(alongs) = alongs.get(&low.way) {
+                // No higher than it can come down again, or every round would lift it further.
+                let stays = self.stays_on(way, alongs, &joined);
+                let room_m = self.room_to_climb_m(way, alongs, &stays, low.along_m);
+                low.lift_m = low.lift_m.min(room_m);
+                if low.lift_m < LEAST_M {
+                    continue;
+                }
+            }
+            let low = &low;
             let away = self.away_from(low, Lifter::reach_m(low, climbs), (&joined, &alongs));
             let mut by: BTreeMap<usize, Vec<(f64, f64)>> = BTreeMap::new();
             by.entry(low.way).or_default().push((low.along_m, 0.0));
             for (at, away_m) in away {
+                // Nor is the way beyond what stays lifted from there.
+                if on_foot && self.stays(at, &joined).is_some() {
+                    continue;
+                }
                 for (index, number) in joined.get(&at).into_iter().flatten() {
+                    if on_foot && !self.is_path(*index) {
+                        continue;
+                    }
                     let along_m = alongs.get(index).and_then(|alongs| alongs.get(*number));
                     if let Some(along_m) = along_m {
                         by.entry(*index).or_default().push((*along_m, away_m));
@@ -352,6 +384,7 @@ impl City<'_> {
                 lifters.entry(index).or_default().push(Lifter {
                     low: *low,
                     climbs,
+                    on_foot,
                     away_m,
                 });
             }
@@ -373,7 +406,11 @@ impl City<'_> {
             .filter_map(|(index, lifters)| {
                 let way = self.ways.get(index)?;
                 let alongs = alongs.get(&index)?;
-                Some((index, self.climbing(way, alongs, &lifters, &highest)))
+                let stays = self.stays_on(way, alongs, &joined);
+                Some((
+                    index,
+                    self.climbing((way, alongs), &lifters, &highest, &stays),
+                ))
             })
             .collect();
         for (index, way) in lifted {
@@ -401,6 +438,7 @@ impl City<'_> {
             }
         };
         let own = self.ways.get(low.way).zip(alongs.get(&low.way));
+        let on_foot = self.is_path(low.way);
         if let Some((way, own)) = own {
             // Only the points at both ends of its stretch: the others are reached from there.
             let next = own.partition_point(|at_m| *at_m < low.along_m);
@@ -412,10 +450,18 @@ impl City<'_> {
         }
         while let Some(Reverse((gone, at))) = open.pop() {
             let gone_m = gone as f64 / 1000.0;
+            // What lies beyond a street stays on the ground too.
+            if on_foot && self.stays(at, joined).is_some() {
+                continue;
+            }
             for (index, number) in joined.get(&at).into_iter().flatten() {
                 let (Some(way), Some(alongs)) = (self.ways.get(*index), alongs.get(index)) else {
                     continue;
                 };
+                // No street is lifted for a footbridge that ends at it.
+                if on_foot && way.kind != RoadKind::Path {
+                    continue;
+                }
                 for next in [number.checked_sub(1), Some(number + 1)]
                     .into_iter()
                     .flatten()
@@ -432,19 +478,87 @@ impl City<'_> {
         away
     }
 
-    /// A way that climbs to the decks that were lifted.
+    /// Whether a way is for people on foot.
+    fn is_path(&self, index: usize) -> bool {
+        (self.ways.get(index)).is_some_and(|way| way.kind == RoadKind::Path)
+    }
+
+    /// Whether a place is not lifted for a footbridge: a street is there, or footways part on the
+    /// ground. Says how far from there it is level, in metres: half the width of the street.
+    fn stays(&self, at: Meeting, joined: &Joined) -> Option<f64> {
+        let there = joined.get(&at).map_or(&[][..], Vec::as_slice);
+        let (mut arms, mut level_m) = (0, None);
+        for (index, number) in there {
+            let Some(way) = self.ways.get(*index) else {
+                continue;
+            };
+            if way.kind != RoadKind::Path {
+                let half_m = f64::from(way.width_m) * 0.5;
+                level_m = Some(half_m.max(level_m.unwrap_or(0.0)));
+                continue;
+            }
+            if (way.bridges.iter()).any(|span| span.first < *number && *number < span.last) {
+                return level_m;
+            }
+            arms += usize::from(*number > 0) + usize::from(number + 1 < way.points.len());
+        }
+        level_m.or((arms > 2).then_some(0.0))
+    }
+
+    /// Where a footway comes to what stays as it is. Nothing for a street.
+    fn stays_on(&self, way: &Way, alongs: &[f64], joined: &Joined) -> Vec<Stays> {
+        if way.kind != RoadKind::Path {
+            return Vec::new();
+        }
+        let points = way.points.iter().zip(alongs).enumerate();
+        points
+            .filter_map(|(number, (at, along_m))| {
+                let level_m = self.stays(meeting(*at), joined)?;
+                Some(Stays {
+                    along_m: *along_m,
+                    height_m: self.point_height_m(way, alongs, number),
+                    level_m,
+                })
+            })
+            .collect()
+    }
+
+    /// How much higher a footway may become at a place along it and still come down to what stays
+    /// as it is, in metres.
+    fn room_to_climb_m(&self, way: &Way, alongs: &[f64], stays: &[Stays], at_m: f64) -> f64 {
+        let next = alongs.partition_point(|along_m| *along_m <= at_m);
+        let stretch = next.clamp(1, alongs.len().saturating_sub(1).max(1)) - 1;
+        let own_m = self.way_height_m(way, alongs, stretch, at_m);
+        let highest_m = (stays.iter())
+            .map(|one| {
+                let away_m = (at_m - one.along_m).abs() - one.level_m;
+                one.height_m + away_m.max(0.0) * COMES_DOWN
+            })
+            .fold(f64::INFINITY, f64::min);
+        (highest_m - own_m).max(0.0)
+    }
+
+    /// A way that climbs to the decks that were lifted. `stays` is where a footway comes
+    /// to what is not lifted for it.
     fn climbing(
         &self,
-        way: &Way,
-        alongs: &[f64],
+        (way, alongs): (&Way, &[f64]),
         lifters: &[Lifter],
         highest: &BTreeMap<Meeting, f64>,
+        stays: &[Stays],
     ) -> Way {
-        let lift_m = |at_m: f64| {
-            lifters
-                .iter()
+        let most = |at_m: f64, on_foot: bool| {
+            (lifters.iter())
+                .filter(|lifter| lifter.on_foot == on_foot)
                 .map(|lifter| lifter.lift_m(at_m))
                 .fold(0.0, f64::max)
+        };
+        let lift_m = |at_m: f64| {
+            let (with_streets_m, mut on_foot_m) = (most(at_m, false), most(at_m, true));
+            if on_foot_m > with_streets_m {
+                on_foot_m = on_foot_m.min(self.room_to_climb_m(way, alongs, stays, at_m));
+            }
+            with_streets_m.max(on_foot_m)
         };
         // What is added at both ends of a stretch to meet the others there.
         let meets_m = |number: usize, stretch: usize| {
@@ -691,5 +805,30 @@ pub(super) mod tests {
             ((0.0, -200.0), (0.0, 200.0), &[]),
         ]);
         assert!((height_at(&found[0], 100.0) - 30.0).abs() < 0.3);
+    }
+
+    #[test]
+    fn a_footbridge_comes_down_to_a_street_and_does_not_lift_it() {
+        // It crosses a street, ends 45 m on at the lane of a car park, and a path goes on.
+        let found = laid(&[
+            footway((400.0, 0.0), (545.0, 0.0), &[(0.62, 0.8)]),
+            footway((545.0, 0.0), (700.0, 0.0), &[]),
+            road((545.0, -150.0), (545.0, 0.0), &[]),
+            road((545.0, 0.0), (545.0, 150.0), &[]),
+            road((500.0, -200.0), (500.0, 200.0), &[]),
+        ]);
+        for flat in &found[1..] {
+            assert!(
+                flat.iter().all(|(_, high_m)| (high_m - 30.0).abs() < 0.1),
+                "{flat:?}"
+            );
+        }
+        let bridge = &found[0];
+        assert!((bridge.last().unwrap().1 - 30.0).abs() < 0.1, "{bridge:?}");
+        assert!(height_at(bridge, 100.0) > 34.5, "{bridge:?}");
+        for pair in bridge.windows(2) {
+            let steep = (pair[1].1 - pair[0].1).abs() / (pair[1].0 - pair[0].0).max(0.01);
+            assert!(steep < COMES_DOWN + 0.02, "{steep} at {} m", pair[0].0);
+        }
     }
 }

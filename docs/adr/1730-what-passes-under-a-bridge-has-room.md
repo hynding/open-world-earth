@@ -19,6 +19,9 @@ After the bridges have the heights of their ends, and the railways are lifted:
   in the map (`level_rules`). It is level over what it crosses and comes down along every road that
   leads there, at 5% on a freeway, 7% on a street and 12% on a footway. A road that is lifted
   off the ground for it goes on a deck there.
+  **No street is lifted for a footbridge**, nor a place on the ground where footways part: the
+  footbridge comes down to it at 15.5%, or stays lower where there is no room for that. Lanes of
+  a car park by the beach stood on ramps with railings before that rule.
 - **Where roads part they are one surface** (`built/forks.rs`): the narrower is as high as the wider
   for as long as they lie over each other. The middle of a crossing of streets on a deck is level.
 - **What is left of steps is filled** (`built/easing.rs`), to 16%, or as steep as a street up a
