@@ -365,6 +365,7 @@ impl City<'_> {
                         trains: ow_built::Trains::None,
                         one_way: false,
                         bridges: Vec::new(),
+                        steps: false,
                     });
                 }
                 if wide_m > PLANTED_FROM_M {

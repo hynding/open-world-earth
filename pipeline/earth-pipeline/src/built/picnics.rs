@@ -339,21 +339,28 @@ impl City<'_> {
             (west - PATH_WITHIN_M..=east + PATH_WITHIN_M).contains(&at.0)
                 && (south - PATH_WITHIN_M..=north + PATH_WITHIN_M).contains(&at.1)
         };
-        let ways = self.ways.iter().flat_map(|way| {
+        let near = self.near();
+        let low = self
+            .metric
+            .position((west - PATH_WITHIN_M, south - PATH_WITHIN_M));
+        let high = self
+            .metric
+            .position((east + PATH_WITHIN_M, north + PATH_WITHIN_M));
+        let (stretches, buildings) = near.within([low, high]);
+        let ways = stretches.into_iter().filter_map(|(way, stretch)| {
+            let way = self.ways.get(way)?;
+            let [a, b] = [stretch, stretch + 1].map(|end| way.points.get(end));
+            let (a, b) = (self.metric.metres(*a?), self.metric.metres(*b?));
+            let is_past = |a: f64, b: f64, low: f64, high: f64| {
+                a.min(b) < high + PATH_WITHIN_M && a.max(b) > low - PATH_WITHIN_M
+            };
+            let is_meant = is_past(a.0, b.0, west, east) && is_past(a.1, b.1, south, north);
             let half_m = f64::from(way.width_m) * 0.5;
-            way.points.windows(2).filter_map(move |pair| {
-                let [a, b] = pair else { return None };
-                let (a, b) = (self.metric.metres(*a), self.metric.metres(*b));
-                let is_past = |a: f64, b: f64, low: f64, high: f64| {
-                    a.min(b) < high + PATH_WITHIN_M && a.max(b) > low - PATH_WITHIN_M
-                };
-                let is_meant = is_past(a.0, b.0, west, east) && is_past(a.1, b.1, south, north);
-                is_meant.then_some((a, b, half_m, way.kind == RoadKind::Path))
-            })
+            is_meant.then_some((a, b, half_m, way.kind == RoadKind::Path))
         });
-        let walls = self
-            .buildings
-            .iter()
+        let walls = buildings
+            .into_iter()
+            .filter_map(|building| self.buildings.get(building))
             .map(|sited| {
                 let corners = sited.building.footprint.iter();
                 corners
@@ -395,8 +402,8 @@ impl City<'_> {
                 })
         };
         path_m < PATH_WITHIN_M
-            && !self.car_parks.iter().any(|lot| inside(&lot.outline, place))
-            && !self.waters.iter().any(|water| inside(water, place))
+            && !self.is_on_a_ground(place)
+            && !self.is_on_water(place)
             && there.walls.iter().all(|walls| {
                 let mut ends = walls.iter().zip(walls.iter().cycle().skip(1));
                 // Rings of metres are tested as those of degrees are.

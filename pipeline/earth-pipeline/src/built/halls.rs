@@ -491,6 +491,7 @@ mod tests {
             bridges: Vec::new(),
             trains: ow_built::Trains::default(),
             round: None,
+            steps: false,
         };
         city.ways.push(way(RoadKind::Path, -20.0));
         city.ways.push(way(RoadKind::Residential, -34.0));

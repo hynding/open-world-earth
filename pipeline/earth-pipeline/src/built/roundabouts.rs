@@ -310,6 +310,7 @@ impl City<'_> {
                     bridges: Vec::new(),
                     trains: ow_built::Trains::None,
                     round: Some(round),
+                    steps: false,
                 }
             })
             .collect()
@@ -409,6 +410,7 @@ mod tests {
             trains: ow_built::Trains::None,
             one_way,
             bridges: Vec::new(),
+            steps: false,
         };
         let metric = &city.metric;
         let corner = |number: u32, away_m: f64| {

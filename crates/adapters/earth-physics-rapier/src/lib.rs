@@ -729,19 +729,20 @@ mod tests {
     use ow_runtime::play::check::{
         CROWD, check_along, check_animals, check_apart, check_asking, check_bench, check_berth,
         check_blackout, check_blast, check_block, check_boat_deck, check_body_lead, check_breach,
-        check_breakdown, check_bridge, check_brigade, check_broken_landmark, check_bucket,
-        check_bus, check_bus_line, check_buskers, check_cab, check_car_kinds, check_car_wash,
-        check_carousel, check_carpentry, check_caves, check_changes, check_charging, check_climb,
-        check_collapse, check_collection, check_collide, check_company, check_concert,
-        check_craft_lead, check_crash, check_crossing, check_crowd_timed, check_cycle, check_daily,
-        check_damage, check_day, check_death, check_deck, check_detector, check_dig, check_diving,
-        check_dock, check_drive_lead, check_drop_tower, check_equipment, check_escalator,
-        check_far_rescue, check_fares, check_felling, check_fence, check_fence_by_hand,
-        check_fetch, check_film, check_finds_together, check_fire, check_fishing, check_fitting,
-        check_fixtures, check_flats, check_flats_together, check_flowers, check_followed_in,
-        check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_ground_below,
-        check_groups, check_halls, check_handover, check_haul, check_haulout,
-        check_heavy_helicopter, check_helicopter, check_hitch, check_home, check_horse, check_hurt,
+        check_breakdown, check_bridge, check_brigade, check_broken_bridge, check_broken_landmark,
+        check_bucket, check_bus, check_bus_line, check_buskers, check_cab, check_car_fire,
+        check_car_kinds, check_car_ramps, check_car_wash, check_carousel, check_carpentry,
+        check_caves, check_changes, check_charging, check_climb, check_collapse, check_collection,
+        check_collide, check_company, check_concert, check_craft_lead, check_crash, check_crossing,
+        check_crowd_timed, check_cycle, check_daily, check_damage, check_day, check_death,
+        check_deck, check_detector, check_dig, check_diving, check_dock, check_drive_lead,
+        check_drop_tower, check_equipment, check_escalator, check_far_rescue, check_fares,
+        check_felling, check_fence, check_fence_by_hand, check_fetch, check_film,
+        check_finds_together, check_fire, check_fishing, check_fitting, check_fixtures,
+        check_flats, check_flats_together, check_flowers, check_followed_in, check_garage,
+        check_garden_wall, check_gas, check_gear, check_golf, check_ground_below, check_groups,
+        check_halls, check_handover, check_haul, check_haulout, check_heavy_helicopter,
+        check_helicopter, check_hillside, check_hitch, check_home, check_horse, check_hurt,
         check_hydrant, check_ice_cream, check_indoors, check_inspect, check_jet, check_jet_ski,
         check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp,
         check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law,
@@ -929,6 +930,13 @@ mod tests {
     #[test]
     fn a_fence_is_cut_and_mended_by_hand_on_rapier() {
         check_fence_by_hand(|| Box::new(RapierPhysics::new())).unwrap();
+    }
+
+    #[test]
+    fn a_player_climbs_outdoor_steps_to_a_courtyard_and_walks_under_a_house_on_stilts_on_rapier() {
+        let report = check_hillside(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!((4.0..6.0).contains(&report.climbed_m), "{report:?}");
+        assert!(report.climbed_s < 15.0, "{report:?}");
     }
 
     #[test]
@@ -1992,6 +2000,24 @@ mod tests {
     }
 
     #[test]
+    fn a_part_of_a_bridge_falls_with_who_is_on_it() {
+        let report = check_broken_bridge(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.rode_down_m.is_some_and(|m| m > 1.0), "{report:?}");
+    }
+
+    #[test]
+    fn cars_burn_and_a_crew_closes_the_street_and_puts_one_out() {
+        let report = check_car_fire(|| Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.lengths >= 8, "{report:?}");
+    }
+
+    #[test]
+    fn a_car_goes_up_a_garage_and_the_wall_holds_it() {
+        let report = check_car_ramps(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.driven.is_some(), "{report:?}");
+    }
+
+    #[test]
     fn a_car_and_traffic_go_over_a_bridge_and_under_it() {
         let report = check_bridge(|| Box::new(RapierPhysics::new())).unwrap();
         assert!(report.driven_at_m.is_some(), "{report:?}");
@@ -2210,6 +2236,19 @@ mod tests {
     }
 
     #[test]
+    fn a_player_clears_a_blocked_sewer_on_rapier() {
+        let report = ow_runtime::play::check::check_sewers(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.rats > 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_player_joins_in_the_yoga_on_rapier() {
+        let report =
+            ow_runtime::play::check::check_exercise(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.moves >= 5, "{report:?}");
+    }
+
+    #[test]
     fn a_player_sleeps_in_a_tent_on_rapier() {
         ow_runtime::play::check::check_camp(Box::new(RapierPhysics::new())).unwrap();
     }
@@ -2266,6 +2305,34 @@ mod tests {
         let physics = || -> Box<dyn PhysicsPort> { Box::new(RapierPhysics::new()) };
         let report = ow_runtime::play::check::check_mission_together(physics).unwrap();
         assert_eq!(report.paid_cents, [2_000; 2], "{report:?}");
+    }
+
+    #[test]
+    fn somebody_is_brought_home_or_is_frightened_away_on_rapier() {
+        use ow_runtime::play::check::{MISSION_ESCORT, check_mission_escort};
+        for ending in MISSION_ESCORT {
+            check_mission_escort(|| Box::new(RapierPhysics::new()), ending).expect(ending);
+        }
+    }
+
+    #[test]
+    fn nothing_counts_where_a_player_practises_on_rapier() {
+        use ow_runtime::play::check::check_practice;
+        let report = check_practice(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.back_within_m < 3.0, "{report:?}");
+    }
+
+    #[test]
+    fn what_is_not_theirs_is_taken_back_from_bag_and_boot_on_rapier() {
+        use ow_runtime::play::check::check_look_through;
+        let report = check_look_through(Box::new(RapierPhysics::new())).unwrap();
+        assert!(report.penalty_cents > 18_000, "{report:?}");
+    }
+
+    #[test]
+    fn the_badly_hurt_choose_how_they_go_on_on_rapier() {
+        use ow_runtime::play::check::check_ways_on;
+        check_ways_on(|| Box::new(RapierPhysics::new())).unwrap();
     }
 
     #[test]

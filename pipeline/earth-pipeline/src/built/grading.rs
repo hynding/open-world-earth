@@ -28,8 +28,13 @@ const FADE_M: f64 = 10.0;
 const EVEN_M: f64 = 1.0;
 
 /// A place among the heights of the finest tiles: columns from the
-/// antimeridian and rows from the south pole.
-type Step = (i64, i64);
+/// antimeridian and rows from the south pole. A city has tens of millions.
+type Step = (u32, u32);
+
+/// The place of a column and a row, if there is one.
+fn step_of(column: i64, row: i64) -> Option<Step> {
+    Some((u32::try_from(column).ok()?, u32::try_from(row).ok()?))
+}
 
 /// The heights that roads have changed.
 #[derive(Debug, Default)]
@@ -59,7 +64,7 @@ impl Grading {
     pub fn at_m(&self, level: u8, column: i64, row: i64) -> Option<f32> {
         let finer = FINEST_LEVEL.checked_sub(level)?;
         self.heights_m
-            .get(&(column << finer, row << finer))
+            .get(&step_of(column << finer, row << finer)?)
             .copied()
     }
 }
@@ -175,7 +180,10 @@ impl City<'_> {
                         let tilt = tilt_a + (tilt_b - tilt_a) * t;
                         let tilted_m = tilt * left_m.clamp(-half_m - EDGE_M, half_m + EDGE_M);
                         let weight = f64::from(way.width_m) / (beside_m + EVEN_M).powi(4);
-                        let of = asked.entry((column, row)).or_insert(Asked {
+                        let Some(place) = step_of(column, row) else {
+                            continue;
+                        };
+                        let of = asked.entry(place).or_insert(Asked {
                             weight: 0.0,
                             weighted_m: 0.0,
                             beside_m,
@@ -191,7 +199,10 @@ impl City<'_> {
         let heights_m = asked
             .into_iter()
             .filter_map(|((column, row), of)| {
-                let at = (column as f64 * step - 180.0, row as f64 * step - 90.0);
+                let at = (
+                    f64::from(column) * step - 180.0,
+                    f64::from(row) * step - 90.0,
+                );
                 let own_m = self.elevation.sample(at.1, at.0)?;
                 // The sea is not filled in for the road beside it.
                 if own_m <= SEA_AT_OR_BELOW_M {
@@ -235,7 +246,7 @@ mod tests {
         // One height in the middle of the tile is graded.
         let graded = (first.0 + 30, first.1 + 30);
         let grading = Grading {
-            heights_m: HashMap::from([(graded, 11.0)]),
+            heights_m: HashMap::from([(step_of(graded.0, graded.1).unwrap(), 11.0)]),
         };
         let mut heights = Vec::new();
         for row in first.1 - 1..=first.1 + cells + 1 {

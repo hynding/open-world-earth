@@ -81,9 +81,13 @@ impl City<'_> {
     fn pole_for(&self, place: Position) -> Option<Position> {
         let here = self.metric.metres(place);
         let near = |at: &Position| self.metric.distance_m(*at, place) < NEAR_M;
-        let roads: Vec<(Plan, Plan, f64, bool)> = self
-            .ways
-            .iter()
+        let by = |far: f64| self.metric.position((here.0 + far, here.1 + far));
+        let (stretches, buildings) = self.near().within([by(-NEAR_M), by(NEAR_M)]);
+        let mut ways: Vec<usize> = stretches.into_iter().map(|(way, _)| way).collect();
+        ways.dedup();
+        let roads: Vec<(Plan, Plan, f64, bool)> = ways
+            .into_iter()
+            .filter_map(|way| self.ways.get(way))
             .filter(|way| way.points.iter().any(near))
             .flat_map(|way| {
                 let is_street = matches!(
@@ -116,9 +120,9 @@ impl City<'_> {
         let along_m = along_m.clamp(0.0, long_m);
         let is_left = way.0 * (here.1 - from.1) - way.1 * (here.0 - from.0) > 0.0;
         let side = if is_left { 1.0 } else { -1.0 };
-        let walls: Vec<Vec<Position>> = self
-            .buildings
-            .iter()
+        let walls: Vec<Vec<Position>> = buildings
+            .into_iter()
+            .filter_map(|building| self.buildings.get(building))
             .filter(|sited| self.metric.distance_m(sited.centre, place) < NEAR_M)
             .map(|sited: &Sited| {
                 let corners = sited.building.footprint.iter();

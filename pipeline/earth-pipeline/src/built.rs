@@ -10,6 +10,8 @@ mod barriers;
 mod camber;
 mod campus_things;
 mod car_parks;
+mod court_things;
+mod courts;
 pub mod creeks;
 mod crossroads;
 mod dips;
@@ -29,6 +31,7 @@ mod named;
 mod onto_piers;
 mod open_roofs;
 mod picnics;
+mod places;
 mod platforms;
 mod purposes;
 mod road_signs;
@@ -50,13 +53,14 @@ use crate::region::Planted;
 use crate::sources::overture::{Row, column};
 use crate::sources::sentinel2::Mosaic;
 use crate::sources::usgs::Heights;
-use crate::survey::Survey;
+use crate::survey::{Survey, Window};
 use crate::wkb::{self, Position, Shape};
 use earth_table_parquet::Value;
 use measured::Found;
 use ow_built::{
     Building, BuiltTile, Crossroads, DOOR_HEIGHT_M, FittingKind, GeoPoint, Hall, LEANS_MOST, Label,
     LabelKind, Place, Road, RoadKind, RoadPoint, Roof, Standing, Tree, room_places, signed_area_m2,
+    stand_on_stilts,
 };
 use ow_economy::ShopKind;
 use ow_geo::{GeoRect, TileId};
@@ -130,6 +134,8 @@ const PIER_THICK_M: f32 = 1.1;
 const PIER_PILES_M: f32 = 15.0;
 /// From how many levels up a pier's piles are too small to see.
 const PILES_LOST_AFTER_LEVELS: u8 = 1;
+/// How high a building is, in metres, that counts from afar as much as one of twice its ground.
+const TALL_M: f32 = 12.0;
 /// How many levels over the finest runways and taxiways are left out.
 const STRIPS_LOST_AFTER_LEVELS: u8 = 3;
 
@@ -729,6 +735,8 @@ struct Sited {
     centre: Position,
     /// Whether its roof was measured.
     is_measured: bool,
+    /// The courts that the map has in it.
+    round: courts::Round,
 }
 
 /// A road with the class it came with.
@@ -747,6 +755,8 @@ struct Way {
     trains: ow_built::Trains,
     /// The roundabout it is part of, if it is.
     round: Option<ow_built::Round>,
+    /// Whether it goes up in steps.
+    steps: bool,
 }
 
 /// A part of a way that is on a bridge.
@@ -1003,6 +1013,14 @@ pub struct Summary {
     pub places_in_source: usize,
     /// How many buildings people walk into that are no shops.
     pub halls: usize,
+    /// Courtyards that buildings stand round.
+    pub courts: usize,
+    /// Those of the map that do not fit their building.
+    pub courts_left_out: usize,
+    /// The ways into courtyards under the buildings.
+    pub ways_into_courts: usize,
+    /// Those of these ways that the map does not have.
+    pub passages_guessed: usize,
     /// Places given a door in a building.
     pub places: usize,
     /// Piers given a deck.
@@ -1070,6 +1088,9 @@ pub struct City<'a> {
     /// What a tree far higher than it is wide is, if the region says so.
     slender_trees: Option<ow_built::TreeSpecies>,
     buildings: Vec<Sited>,
+    /// The roads and the buildings by where they are.
+    last_near: barriers::LastNear,
+    whereabouts: places::Whereabouts,
     ways: Vec<Way>,
     piers: Vec<Vec<Position>>,
     /// Where each stretch of railway that is on a bridge begins and ends.
@@ -1104,7 +1125,13 @@ pub struct City<'a> {
     median_trees: Vec<Tree>,
     /// The lines of streets for people on foot, until they are laid from wall to wall.
     malls: Vec<Vec<Position>>,
-    /// The trees in them.
+    /// The ways for people and the drives that the map has in tunnels, until the courts are
+    /// open, and which of the ways those are that led into one.
+    passages: Vec<Way>,
+    led_under: BTreeMap<usize, usize>,
+    /// The outlines of the courts that buildings stand round.
+    open_to_the_sky: Vec<Vec<Position>>,
+    /// The trees in the streets that only people on foot use.
     mall_trees: Vec<Tree>,
     standing: Vec<Standing>,
     /// The middles of the helipads, until the buildings are in.
@@ -1153,6 +1180,8 @@ impl<'a> City<'a> {
             street_sizes: HashMap::new(),
             most_trees: 0,
             buildings: Vec::new(),
+            last_near: barriers::LastNear::default(),
+            whereabouts: places::Whereabouts::default(),
             ways: Vec::new(),
             piers: Vec::new(),
             rail_bridges: Vec::new(),
@@ -1173,6 +1202,9 @@ impl<'a> City<'a> {
             meetings: camber::Meetings::default(),
             median_trees: Vec::new(),
             malls: Vec::new(),
+            passages: Vec::new(),
+            led_under: BTreeMap::new(),
+            open_to_the_sky: Vec::new(),
             mall_trees: Vec::new(),
             standing: Vec::new(),
             helipads: Vec::new(),
@@ -1323,7 +1355,10 @@ impl<'a> City<'a> {
                     purpose: ow_built::Purpose::Other,
                     style: ow_built::Style::Plain,
                     ground_m: Vec::new(),
+                    courts: Vec::new(),
+                    stilts: None,
                 },
+                round: courts::Round::default(),
             });
             self.piers.push(ring);
             self.summary.piers += 1;
@@ -1352,22 +1387,29 @@ impl<'a> City<'a> {
                 }
                 self.summary.buildings_in_source += 1;
                 let ring = simplify(&self.metric, &ring, OUTLINE_TOLERANCE_M);
-                let area = area_m2(&self.metric, &ring);
+                let (round, courts_m2) = self.courts_in(rings.get(1..).unwrap_or_default());
+                let area = area_m2(&self.metric, &ring) - courts_m2;
                 if ring.len() < 3 || area < SMALLEST_BUILDING_M2 {
                     continue;
                 }
-                self.put_building(row, ring, area);
+                self.put_building(row, (ring, round), area);
             }
         }
         self.summary.buildings = self.buildings.len() - self.summary.piers;
     }
 
     /// Puts up what a row tells of, over an outline of so many square metres.
-    fn put_building(&mut self, row: &Row, ring: Vec<Position>, area: f64) {
-        let Some(mut sited) = self.building(row, ring, area) else {
+    fn put_building(
+        &mut self,
+        row: &Row,
+        (ring, round): (Vec<Position>, courts::Round),
+        area: f64,
+    ) {
+        let Some(mut sited) = self.building(row, ring, &round, area) else {
             self.summary.buildings_absent += 1;
             return;
         };
+        sited.round = round;
         let roof_m = match sited.building.roof {
             Roof::Flat => 0.0,
             _ => sited.building.roof_height_m,
@@ -1388,50 +1430,95 @@ impl<'a> City<'a> {
 
     /// Puts up the plain buildings that were measured where the map has none, clear of the
     /// roads in the rows of the segments.
-    pub fn add_forgotten(&mut self, segments: &[Row]) {
-        let Some(survey) = self.survey else { return };
+    pub fn add_forgotten(&mut self, segments: &[Row]) -> Result<(), String> {
+        let Some(survey) = self.survey else {
+            return Ok(());
+        };
+        let is_wide = |row: &&Row| {
+            let class = text(row, "class").unwrap_or("");
+            !matches!(class, "footway" | "path" | "steps" | "pedestrian")
+        };
+        let shapes = segments.iter().filter(is_wide).filter_map(shape);
+        let roads: Vec<Vec<Position>> = shapes
+            .filter_map(|shape| match shape {
+                Shape::Lines(lines) => Some(lines),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let mut found: Vec<Vec<Position>> = Vec::new();
+        survey.each_part(&mut |part, own| self.find_forgotten(part, own, &roads, &mut found))?;
+        // In the same order however the survey is cut into parts.
+        found.sort_by(|a, b| {
+            let (a, b) = (centre(a), centre(b));
+            a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0))
+        });
+        for ring in found {
+            let area = area_m2(&self.metric, &ring);
+            if self.within(centre(&ring)) {
+                self.summary.buildings_added += 1;
+                self.put_building(&Row::new(), (ring, courts::Round::default()), area);
+            }
+        }
+        self.summary.buildings = self.buildings.len() - self.summary.piers;
+        Ok(())
+    }
+
+    /// Finds them in the part of the survey that is in memory, on its `own` squares.
+    fn find_forgotten(
+        &self,
+        survey: &Survey,
+        own: &Window,
+        roads: &[Vec<Position>],
+        found: &mut Vec<Vec<Position>>,
+    ) {
         let mut cover = Cover::new(survey);
         for sited in &self.buildings {
             let corners = sited.building.footprint.iter();
             let ring: Vec<Position> = corners
                 .map(|at| (at.longitude_deg, at.latitude_deg))
                 .collect();
-            cover.add_roof(survey, &ring);
-        }
-        for row in segments {
-            let class = text(row, "class").unwrap_or("");
-            if let Some(Shape::Lines(lines)) = shape(row)
-                && !matches!(class, "footway" | "path" | "steps" | "pedestrian")
-            {
-                for line in &lines {
-                    cover.add_road(survey, line, ROAD_HALF_M);
-                }
+            if cover.reaches(survey, &ring) {
+                cover.add_roof(survey, &ring);
             }
         }
-        for patch in forgotten(survey, &cover, self.elevation, self.scene) {
-            let Some(ring) = outline(survey, &cover, self.elevation, &patch) else {
+        for ring in found.iter() {
+            if cover.reaches(survey, ring) {
+                cover.add_roof(survey, ring);
+            }
+        }
+        for line in roads {
+            if cover.reaches(survey, line) {
+                cover.add_road(survey, line, ROAD_HALF_M);
+            }
+        }
+        let patches = forgotten(survey, &cover, self.elevation, self.scene);
+        let is_own = |patch: &&Vec<(i64, i64)>| patch.first().is_some_and(|it| own.contains(*it));
+        for patch in patches.iter().filter(is_own) {
+            let Some(ring) = outline(survey, &cover, self.elevation, patch) else {
                 continue;
             };
             // Several smooth parts may be of one roof.
             cover.add_roof(survey, &ring);
-            let area = area_m2(&self.metric, &ring);
-            if self.within(centre(&ring)) {
-                self.summary.buildings_added += 1;
-                self.put_building(&Row::new(), ring, area);
-            }
+            found.push(ring);
         }
-        self.summary.buildings = self.buildings.len() - self.summary.piers;
     }
 
     /// The building with an outline. `None` if the survey shows that nothing stands there.
-    fn building(&mut self, row: &Row, ring: Vec<Position>, area: f64) -> Option<Sited> {
+    fn building(
+        &mut self,
+        row: &Row,
+        ring: Vec<Position>,
+        round: &courts::Round,
+        area: f64,
+    ) -> Option<Sited> {
         let middle = centre(&ring);
         let seed = seed_of(middle);
         let stands: Vec<f32> = ring.iter().map(|p| self.standing_m(*p)).collect();
         let lowest = stands.iter().copied().fold(f32::INFINITY, f32::min);
         let highest = stands.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let given = number(row, "height").filter(|height| *height > 1.0);
-        let measured = match self.measured(&ring, area, highest, given) {
+        let measured = match self.measured((&ring, round), area, highest, given) {
             Found::Nothing if !self.is_newer_than_survey(row) => return None,
             Found::Nothing | Found::Unknown => None,
             Found::Roof(measured) => Some(measured),
@@ -1605,10 +1692,13 @@ impl<'a> City<'a> {
                 } else {
                     Vec::new()
                 },
+                courts: Vec::new(),
+                stilts: None,
             },
             area_m2: area,
             centre: middle,
             is_measured: measured.is_some(),
+            round: courts::Round::default(),
         })
     }
 
@@ -1688,6 +1778,9 @@ impl<'a> City<'a> {
                     continue;
                 }
                 self.summary.roads_in_source += 1;
+                if !tunnels.is_empty() && self.is_kept_for_courts(kind, row, &line) {
+                    continue;
+                }
                 if !tunnels.is_empty() && !tunnels::may_be_bored(kind) {
                     self.summary.roads_left_out += 1;
                     continue;
@@ -1756,6 +1849,7 @@ impl<'a> City<'a> {
                     bridges,
                     trains,
                     round: None,
+                    steps: class == "steps",
                 };
                 if tunnels.is_empty() {
                     if is_mall && !way.on_pier && way.bridges.is_empty() {
@@ -2720,7 +2814,9 @@ impl<'a> City<'a> {
                 let Some((first, last)) = along_of(wall_m) else {
                     continue;
                 };
-                if wall_m < SHORTEST_DOOR_WALL_M {
+                // Nobody looks for the door of a shop in a courtyard.
+                let looks_out = self.buildings[index].building.looks_out(edge);
+                if wall_m < SHORTEST_DOOR_WALL_M || !looks_out {
                     continue;
                 }
                 let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
@@ -3253,17 +3349,34 @@ impl<'a> City<'a> {
 
         // Buildings: every one near by, only the large or tall from afar,
         // and without roof shapes once they are too small to see.
-        let (smallest_m2, or_taller_m) = match steps_up {
-            0 | 1 => (0.0, 0.0),
-            2 => (150.0, 12.0),
-            3 => (600.0, 25.0),
-            _ => (2_500.0, 50.0),
+        let (smallest_m2, or_taller_m, most) = match steps_up {
+            0 => (0.0, 0.0, usize::MAX),
+            1 => (0.0, 0.0, 2_200),
+            2 => (150.0, 12.0, 1_200),
+            3 => (600.0, 25.0, 900),
+            _ => (2_500.0, 50.0, 600),
         };
+        let is_seen =
+            |sited: &Sited| sited.area_m2 >= smallest_m2 || sited.building.height_m >= or_taller_m;
+        // Where a city is dense even those are too many for a browser: the rest of a tile's stay
+        // away until they are near.
+        let mut in_tile: HashMap<TileId, Vec<(f64, usize)>> = HashMap::new();
+        if most < usize::MAX {
+            for (number, sited) in self.buildings.iter().enumerate() {
+                let id = tile_of(sited.centre);
+                if is_seen(sited) && tiles.contains_key(&id) {
+                    let higher = 1.0 + f64::from(sited.building.height_m / or_taller_m.max(TALL_M));
+                    let list = in_tile.entry(id).or_default();
+                    list.push((sited.area_m2 * higher, number));
+                }
+            }
+        }
+        let left_out = too_many(in_tile.into_values(), most);
         // Where each building went, for the places in them.
         let mut placed: BTreeMap<usize, (TileId, u32)> = BTreeMap::new();
         for (number, sited) in self.buildings.iter().enumerate() {
             let building = &sited.building;
-            if sited.area_m2 < smallest_m2 && building.height_m < or_taller_m {
+            if !is_seen(sited) || left_out.contains(&number) {
                 continue;
             }
             let Some(tile) = tiles.get_mut(&tile_of(sited.centre)) else {
@@ -3287,6 +3400,14 @@ impl<'a> City<'a> {
                     .iter()
                     .map(|p| (p.longitude_deg, p.latitude_deg))
                     .collect();
+                let filled = sited.round.filled(steps_up);
+                if filled.is_none() && !building.courts.is_empty() {
+                    // Its courts are to be seen from here. They are cut into the outline as it is.
+                    tile.buildings.push(building);
+                    continue;
+                }
+                building.courts.clear();
+                let ring = filled.map_or(ring, <[Position]>::to_vec);
                 let simpler = simplify(&self.metric, &ring, 2.0 * f64::from(steps_up));
                 if simpler.len() >= 3 {
                     building.footprint = simpler.iter().map(|p| point(*p)).collect();
@@ -3374,10 +3495,12 @@ impl<'a> City<'a> {
                     Vec::new()
                 };
                 tile.roads.push(Road {
+                    columns: None,
                     points,
                     leans,
                     crowns,
                     round: way.round,
+                    steps: way.steps,
                     width_m: way.width_m,
                     kind: way.kind,
                     one_way: way.one_way,
@@ -3456,7 +3579,14 @@ impl<'a> City<'a> {
                 tile.labels.push(label.clone());
             }
         }
-        tiles.into_values().collect()
+        let mut tiles: Vec<BuiltTile> = tiles.into_values().collect();
+        if steps_up == 0 {
+            // Which takes all that is round each house.
+            for tile in &mut tiles {
+                stand_on_stilts(tile);
+            }
+        }
+        tiles
     }
 
     /// Counts the names, for the summary. Call when everything is added.
@@ -3603,6 +3733,17 @@ fn bridges_of(piece: &[LaidPoint]) -> Vec<(u16, u16)> {
     bridges
 }
 
+/// The numbers of the buildings that are left out, when each list, a tile's, keeps `most` of its
+/// buildings at the most: those with the largest first value.
+fn too_many(lists: impl Iterator<Item = Vec<(f64, usize)>>, most: usize) -> HashSet<usize> {
+    let mut left_out = HashSet::new();
+    for mut list in lists.filter(|list| list.len() > most) {
+        list.sort_by(|a, b| b.0.total_cmp(&a.0));
+        left_out.extend(list.iter().skip(most).map(|(_, number)| number));
+    }
+    left_out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3637,6 +3778,14 @@ mod tests {
     }
 
     #[test]
+    fn a_tile_with_too_many_buildings_keeps_those_that_are_seen_best() {
+        let dense = vec![(20.0, 0), (300.0, 1), (15.0, 2), (120.0, 3)];
+        let sparse = vec![(1.0, 4), (2.0, 5)];
+        let left_out = too_many([dense, sparse].into_iter(), 2);
+        assert_eq!(left_out, HashSet::from([0, 2]));
+    }
+
+    #[test]
     fn a_road_reaches_the_rows_it_crosses_and_no_far_ones() {
         let way = Way {
             round: None,
@@ -3648,6 +3797,7 @@ mod tests {
             trains: ow_built::Trains::None,
             one_way: false,
             bridges: Vec::new(),
+            steps: false,
         };
         let level = FINEST_LEVEL;
         let row = |latitude_deg: f64| TileId::containing(level, latitude_deg.to_radians(), 0.0).y;
@@ -3879,6 +4029,8 @@ mod tests {
                 purpose: ow_built::Purpose::Other,
                 style: ow_built::Style::Plain,
                 ground_m: Vec::new(),
+                courts: Vec::new(),
+                stilts: None,
             };
             let door = corner(10.0, 0.0);
             city.shop_floor_m(&shop, wall, (door.longitude_deg, door.latitude_deg))
@@ -4130,6 +4282,7 @@ mod tests {
                 trains: ow_built::Trains::None,
                 one_way: true,
                 bridges: vec![span(0, 30.0, 38.0), span(1, 38.0, 30.0)],
+                steps: false,
             }
         };
         let (near, far) = (track(0.0, 300.0), track(5.0, 400.0));

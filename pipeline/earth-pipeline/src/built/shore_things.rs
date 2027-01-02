@@ -334,21 +334,6 @@ impl City<'_> {
         })
     }
 
-    /// What stands between these places already: its middle and how far it reaches, in metres.
-    pub(super) fn taken_in(
-        &self,
-        ((west, east), (south, north)): (Plan, Plan),
-    ) -> Vec<(Plan, f64)> {
-        let things = self.standing.iter().filter_map(|thing| {
-            let at = (thing.point.longitude_deg, thing.point.latitude_deg);
-            let at = self.metric.metres(at);
-            let is_near = (west - 10.0..east + 10.0).contains(&at.0)
-                && (south - 10.0..north + 10.0).contains(&at.1);
-            is_near.then(|| (at, reach_m(thing.kind)))
-        });
-        things.collect()
-    }
-
     /// The compass direction the ground falls in at a place, in radians, unless it is too steep
     /// for anything to stand there.
     fn downhill(&self, at: Plan) -> Option<f64> {
@@ -379,8 +364,8 @@ impl City<'_> {
             })
             && there.is_clear(at, reach_m, (OFF_PATHS_M, OFF_ROADS_M, OFF_WALLS_M))
             && !self.on_pier(place)
-            && !self.car_parks.iter().any(|lot| inside(&lot.outline, place))
-            && !self.waters.iter().any(|water| inside(water, place))
+            && !self.is_on_a_ground(place)
+            && !self.is_on_water(place)
     }
 }
 
