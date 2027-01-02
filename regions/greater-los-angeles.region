@@ -73,6 +73,12 @@ no-track Pomona to Montclair
 no-track Arts District Station
 no-track Metro B Line
 no-track Metro D Line
+# The trams go under the middle of the city and under Boyle Heights, and those of the K Line under
+# Crenshaw Boulevard. The map does not say so.
+no-track -118.2646 34.0430 -118.2382 34.0560 Metro A Line
+no-track -118.2646 34.0430 -118.2382 34.0560 Metro E Line
+no-track -118.2235 34.0350 -118.1995 34.0500 Metro E Line
+no-track -118.3365 33.9995 -118.3300 34.0225 Metro K Line
 # Metrolink and Amtrak share their lines with the freight railways. The Alameda Corridor and the
 # rest of the freight railways' own lines carry goods alone.
 trains-on Metrolink: passengers

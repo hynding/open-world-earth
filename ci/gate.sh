@@ -715,8 +715,9 @@ said play-young-tree 'play: a player in a garden was told: You plant it. It grow
 play play-gale "on foot" --play 34.024054,-118.491088,0 --frame-seconds 0.1 --frames 300 \
     --rule time.fixed_hour=12 --weather storm --rule growth.storms_from_m_s=1
 said play-gale 'play: the wind tore a limb off a'
-# After days of a storm a bank in the canyon comes down, and mud runs over the road.
-play play-mud "on foot" --play 34.031969,-118.517424,159 --frame-seconds 0.1 --frames 420 \
+# After days of a storm a bank in the canyon comes down, and mud runs over the road. It is a
+# soft one: the banks of firm rock farther down the road mostly hold.
+play play-mud "on foot" --play 34.0325,-118.5180,159 --frame-seconds 0.1 --frames 420 \
     --rule time.fixed_hour=12 --weather storm --rule slide.an_hour=5000
 said play-mud 'play: mud runs out over the road at'
 # The player builds a sandcastle on the beach, a bucketful at a time, and looks at it.
@@ -1953,6 +1954,13 @@ play play-mission "on foot" --scenario ring-in-the-sand --play 34.012628,-118.49
     --weather clear --frame-seconds 0.1 --frames 150 --rule time.fixed_hour=12 \
     --script '110:e 118:1'
 said play-mission 'play: a player takes on the mission "The ring in the sand"'
+
+step "events: the phone rings about what came of an earlier mission"
+# In the park on the bluff Marisol rings up. The player answers and promises to go after Dex.
+play play-call "on foot" --scenario who-cut-the-rope --play 34.01405,-118.49838,315 \
+    --weather clear --frame-seconds 0.1 --frames 150 --rule time.fixed_hour=15 \
+    --script '110:n 118:1'
+said play-call 'play: a player takes on the mission "Who cut the rope?"'
 
 step "events: a house is bought and a window of it broken"
 # At the front door of a house the player buys it, steps back, and fires a slingshot at a

@@ -647,6 +647,80 @@ picture does, and have their front away from the wall:
   `washed-up-rubbish`, `washer-dryer-and-baskets`, `water-flasks`,
   `weights-on-a-stand`, `wheel-for-spinning`, `wicker-lamp`,
   `wine-and-glasses-on-a-wall`, `wine-in-open-crates`, `workshop-shop-vacuum`
+- From the tenth library, by letter: `arch-of-paper-flowers`,
+  `arrow-and-bowling-pin`, `bag-on-its-legs`, `ball-of-blue-glass`,
+  `balls-of-moss`, `bamboo-that-tips`, `barrel-that-turns-compost`,
+  `barrow-of-soil`, `basket-swing`, `bath-full-of-flowers`, `bays-of-mulch`,
+  `bear-cut-with-a-saw`, `bed-of-cactus-and-gravel`, `bed-that-swings`,
+  `bell-on-a-bent-post`, `belt-and-heap`, `bench-round-a-tree`,
+  `berries-under-a-net`, `bicycle-with-flowers`, `big-cat-sign`,
+  `bills-of-coming-films`, `bleached-skull`, `block-and-axe`, `blue-lupins`,
+  `boards-and-a-chalk-sign`, `boat-full-of-flowers`, `boat-that-swings-high`,
+  `boulder-and-grasses`, `boulder-with-chalk-marks`, `box-for-tickets`,
+  `box-of-fire-tools`, `box-of-worms`, `box-that-holds-a-trench`,
+  `box-with-a-visitors-book`, `bridge-like-a-bow`, `bridge-of-logs`,
+  `bridge-of-planks`, `bundles-of-planks`, `burnt-tree`, `cafe-pair`,
+  `cage-of-steel-bars`, `cages-of-rock`, `calm-stone-face`, `canyon-gate`,
+  `car-wash-star-sign`, `cars-pressed-flat`, `cart-with-a-pump-handle`,
+  `cart-with-plants`, `castle-of-boards`, `cats-in-a-run`, `chimes-on-a-hook`,
+  `chimney-of-brick`, `container-on-wheels`, `corner-sofa-outdoors`,
+  `covered-slope`, `coyote-brush`, `coyote-den`, `crates-of-oranges`,
+  `cubes-of-liquid`, `cups-that-spin`, `curtain-of-willow`, `dome-for-stars`,
+  `doors-and-windows-waiting`, `ducks-to-hook`, `end-of-the-line`,
+  `fallen-oak-over-a-stream`, `falling-rocks-sign`, `finder-of-lost-coins`,
+  `fire-lookout`, `first-tee`, `flower-pots-on-stairs`,
+  `fountain-of-stacked-slate`, `garden-of-raked-gravel`, `gate-of-dragons`,
+  `giant-boot`, `giant-doughnut`, `giant-hot-dog`, `giant-ice-cream`,
+  `giant-surfer`, `glass-that-measures`, `golden-winner`, `goose-in-a-bonnet`,
+  `great-oil-jar`, `green-to-putt-on`, `ground-that-sprays`, `hands-in-cement`,
+  `hanging-chair-on-a-frame`, `heap-of-clay-pots`, `heap-of-cut-brush`,
+  `heap-of-scrap`, `heap-of-seaweed`, `hitched-dog-cart`, `hopper-for-grain`,
+  `hose-in-a-heap`, `house-of-birds`, `house-of-shade-cloth`, `hut-for-a-mast`,
+  `hut-of-a-signalman`, `hut-of-driftwood`, `hut-on-a-duck-pond`,
+  `hut-with-striped-roof`, `iron-candle-tree`, `jump-for-mountain-bikes`,
+  `kitchen-for-mud`, `kite-and-its-board`, `ladder-and-rail-of-a-pool`,
+  `lamp-mast-of-a-port`, `lamp-that-sweeps-the-sky`, `lemon-in-a-blue-pot`,
+  `lever-of-a-switch`, `lion-on-a-drum`, `long-table-under-vines`,
+  `looker-for-a-coin`, `lounge-net-in-a-frame`, `map-cast-in-bronze`,
+  `mats-to-practise-on`, `mermaid-of-sand`, `mirror-that-bends-you`,
+  `mooring-hands-hut`, `motel-sign`, `mower-that-mows-alone`,
+  `mushrooms-to-hop-on`, `net-to-drive-into`, `newsstand-of-the-world`,
+  `oak-seedling-in-a-tube`, `oil-pump`, `painted-stones-in-a-row`,
+  `pair-of-rockers`, `paving-with-a-sun`, `pen-with-goats`, `pipe-down-a-slope`,
+  `pipes-that-sing`, `planter-in-three-rounds`, `playhouse-with-a-porch`,
+  `pole-of-red-lanterns`, `pond-with-frogs`, `potted-trees-in-rows`,
+  `pump-and-water-run`, `pump-for-concrete`, `quad-of-the-lifeguards`,
+  `rack-of-pipes`, `radio-mast`, `rails-in-a-stack`, `rake-in-the-leaves`,
+  `red-wooden-gate`, `reel-of-film-in-bronze`, `reel-of-water-hose`,
+  `resting-stones`, `ring-the-bell-tower`, `rock-fall-net`, `rocket-to-climb`,
+  `roller-for-a-pool-cover`, `rolls-of-steel`, `rooster-of-scrap`,
+  `rope-swing-tree`, `ropes-as-thick-as-arms`, `roses-in-a-little-fence`,
+  `round-tank-with-stairs`, `row-of-canvas-chairs`, `row-of-little-goals`,
+  `row-of-pinwheels`, `run-for-a-tortoise`, `sails-over-the-sand`,
+  `sand-and-a-rake`, `sandbag-channel`, `seat-by-a-stone-table`,
+  `ship-to-climb`, `shop-front-with-curtains`, `shutters-for-concrete`,
+  `sieve-and-screened-soil`, `sign-for-a-film-crew`, `sign-for-a-graduate`,
+  `sign-of-an-alarm-firm`, `sign-that-says-vote`, `signal-of-a-railway`,
+  `siren-on-a-pole`, `sleepers-in-a-stack`, `slide-round-a-tower`,
+  `small-carousel`, `small-cold-pool`, `small-wind-turbine`,
+  `small-windmill-hole`, `snake-warning-sign`, `space-age-diner-sign`,
+  `spreader-in-its-stand`, `stall-for-a-pony`, `stall-of-paper-stars`,
+  `star-in-the-pavement`, `steps-of-rough-stone`, `sticky-monkey-flowers`,
+  `stone-of-the-summit`, `stone-with-grinding-holes`, `strap-to-walk-on`,
+  `sun-following-panels`, `sunken-seats`, `table-for-water-play`,
+  `table-with-a-flame`, `tables-of-seedlings`, `tall-dry-grass`,
+  `tank-for-helicopters`, `tank-on-a-hill`, `tea-house`,
+  `tent-of-a-fortune-teller`, `tent-of-beans`, `tiled-bench`,
+  `tiled-star-fountain`, `timber-crib-wall`, `tortoise-to-climb`,
+  `tower-of-containers`, `tower-of-stone-roofs`, `tower-of-water-for-a-studio`,
+  `toyon-with-berries`, `truck-that-lifts-containers`, `tube-to-talk-through`,
+  `tunnel-of-film`, `two-tall-silos`, `uphill-steps-of-logs`, `wagon-for-goods`,
+  `wall-half-built`, `wall-of-painted-birds`, `wall-of-running-water`,
+  `water-bike-on-its-trailer`, `water-over-rocks`, `water-slide-of-air`,
+  `way-out-in-a-fire-sign`, `weather-station`, `welder-and-bottles`,
+  `well-head`, `well-with-a-wheel`, `wheel-of-an-old-wagon`,
+  `wheels-of-a-wagon`, `white-road-posts`, `wild-buckwheat`,
+  `wild-cucumber-vine`, `wild-mustard`, `wire-to-ride-on`, `wood-chipper`
 
 The sizes are in `models.md` of the reference pages that `earth-mod reference`
 writes, and the items of the game, which are written the same way, in `items.md`.
@@ -958,6 +1032,34 @@ one carries is `hand-lantern` here.
 |  | In the rooms of children | `bed-like-a-car`, `house-of-blankets`, `small-desk-with-crayons`, `shelf-of-small-dolls`, `ladder-of-growing`, `basket-of-soft-toys`, `lamp-like-a-moon`, `wall-of-drawings`, `climbing-wall-for-a-room` |
 |  | About the house | `chest-at-the-foot-of-a-bed`, `tall-cupboard-of-books`, `corner-for-a-record-player`, `table-for-a-puzzle`, `chair-heaped-with-clothes`, `cabinet-of-curiosities`, `folding-table-with-a-machine` |
 |  | More about the house | `bath-of-plants`, `kitchen-cart`, `sofa-for-a-dog`, `ladder-with-towels`, `gallery-of-small-plates`, `painting-by-the-window`, `wine-and-glasses-on-a-wall` |
+| In the hills | Roads on a slope | `cages-of-rock`, `timber-crib-wall`, `rock-fall-net`, `white-road-posts`, `falling-rocks-sign`, `sandbag-channel`, `covered-slope`, `pipe-down-a-slope`, `uphill-steps-of-logs` |
+|  | Fire and water in the hills | `tank-on-a-hill`, `fire-lookout`, `siren-on-a-pole`, `way-out-in-a-fire-sign`, `box-of-fire-tools`, `tank-for-helicopters`, `heap-of-cut-brush`, `wood-chipper` |
+|  | On hilltops | `radio-mast`, `hut-for-a-mast`, `weather-station`, `oil-pump`, `well-head`, `sun-following-panels`, `small-wind-turbine`, `stone-of-the-summit`, `dome-for-stars` |
+|  | In the canyon | `stone-with-grinding-holes`, `water-over-rocks`, `snake-warning-sign`, `big-cat-sign`, `coyote-den`, `bleached-skull`, `burnt-tree`, `rope-swing-tree`, `fallen-oak-over-a-stream` |
+|  | Wild plants of dry hills | `wild-mustard`, `blue-lupins`, `sticky-monkey-flowers`, `toyon-with-berries`, `wild-buckwheat`, `coyote-brush`, `tall-dry-grass`, `wild-cucumber-vine`, `oak-seedling-in-a-tube` |
+|  | On a walk in the hills | `bridge-of-logs`, `box-with-a-visitors-book`, `looker-for-a-coin`, `steps-of-rough-stone`, `boulder-with-chalk-marks`, `jump-for-mountain-bikes`, `canyon-gate`, `resting-stones`, `map-cast-in-bronze` |
+| Round the house and yard | In a courtyard | `tiled-star-fountain`, `tiled-bench`, `great-oil-jar`, `flower-pots-on-stairs`, `iron-candle-tree`, `arch-of-paper-flowers`, `well-with-a-wheel`, `long-table-under-vines`, `lemon-in-a-blue-pot` |
+|  | To sit and rest outdoors | `corner-sofa-outdoors`, `table-with-a-flame`, `bench-round-a-tree`, `pair-of-rockers`, `hanging-chair-on-a-frame`, `bed-that-swings`, `cafe-pair`, `sunken-seats`, `lounge-net-in-a-frame` |
+|  | Water in the yard | `wall-of-running-water`, `fountain-of-stacked-slate`, `small-cold-pool`, `water-slide-of-air`, `ground-that-sprays`, `bamboo-that-tips`, `pond-with-frogs`, `roller-for-a-pool-cover`, `ladder-and-rail-of-a-pool` |
+|  | To work in the garden | `barrow-of-soil`, `barrel-that-turns-compost`, `heap-of-clay-pots`, `mower-that-mows-alone`, `rake-in-the-leaves`, `hose-in-a-heap`, `berries-under-a-net`, `sieve-and-screened-soil`, `block-and-axe` |
+|  | To play in the yard | `castle-of-boards`, `wire-to-ride-on`, `strap-to-walk-on`, `kitchen-for-mud`, `green-to-putt-on`, `table-for-water-play`, `row-of-little-goals`, `tent-of-beans`, `playhouse-with-a-porch` |
+|  | For a pretty garden | `chimes-on-a-hook`, `ball-of-blue-glass`, `row-of-pinwheels`, `bear-cut-with-a-saw`, `rooster-of-scrap`, `wheel-of-an-old-wagon`, `boat-full-of-flowers`, `bath-full-of-flowers`, `bicycle-with-flowers` |
+|  | Still corners of a garden | `red-wooden-gate`, `bridge-like-a-bow`, `garden-of-raked-gravel`, `tower-of-stone-roofs`, `calm-stone-face`, `balls-of-moss`, `tea-house`, `seat-by-a-stone-table`, `curtain-of-willow` |
+|  | Before the house | `bed-of-cactus-and-gravel`, `boulder-and-grasses`, `sign-that-says-vote`, `sign-for-a-graduate`, `sign-of-an-alarm-firm`, `roses-in-a-little-fence`, `painted-stones-in-a-row`, `goose-in-a-bonnet`, `planter-in-three-rounds` |
+|  | Animals of the house | `pen-with-goats`, `run-for-a-tortoise`, `house-of-birds`, `stall-for-a-pony`, `cats-in-a-run`, `hut-on-a-duck-pond`, `box-of-worms`, `hitched-dog-cart` |
+| Across the wider city | Great signs by the road | `giant-doughnut`, `giant-hot-dog`, `giant-ice-cream`, `arrow-and-bowling-pin`, `motel-sign`, `space-age-diner-sign`, `giant-boot`, `car-wash-star-sign`, `giant-surfer` |
+|  | Out of the films | `star-in-the-pavement`, `hands-in-cement`, `reel-of-film-in-bronze`, `golden-winner`, `box-for-tickets`, `bills-of-coming-films` |
+|  | Where films are made | `lamp-that-sweeps-the-sky`, `sign-for-a-film-crew`, `tower-of-water-for-a-studio`, `row-of-canvas-chairs` |
+|  | Gates and quarters of the city | `gate-of-dragons`, `pole-of-red-lanterns`, `shop-front-with-curtains`, `bell-on-a-bent-post`, `wall-of-painted-birds`, `stall-of-paper-stars`, `lion-on-a-drum`, `newsstand-of-the-world`, `paving-with-a-sun` |
+|  | By the railway | `end-of-the-line`, `signal-of-a-railway`, `lever-of-a-switch`, `cart-with-a-pump-handle`, `sleepers-in-a-stack`, `rails-in-a-stack`, `wheels-of-a-wagon`, `wagon-for-goods`, `hut-of-a-signalman` |
+|  | Works and yards | `round-tank-with-stairs`, `two-tall-silos`, `rack-of-pipes`, `chimney-of-brick`, `belt-and-heap`, `heap-of-scrap`, `cars-pressed-flat`, `rolls-of-steel`, `cubes-of-liquid` |
+|  | At the port | `tower-of-containers`, `container-on-wheels`, `truck-that-lifts-containers`, `hopper-for-grain`, `bundles-of-planks`, `spreader-in-its-stand`, `ropes-as-thick-as-arms`, `lamp-mast-of-a-port`, `mooring-hands-hut` |
+|  | Where something is built | `pump-for-concrete`, `shutters-for-concrete`, `cage-of-steel-bars`, `wall-half-built`, `box-that-holds-a-trench`, `glass-that-measures`, `welder-and-bottles`, `doors-and-windows-waiting`, `bridge-of-planks` |
+|  | Where plants are grown | `potted-trees-in-rows`, `tunnel-of-film`, `house-of-shade-cloth`, `tables-of-seedlings`, `crates-of-oranges`, `reel-of-water-hose`, `bays-of-mulch`, `cart-with-plants` |
+| Play and holidays | New things to play on | `basket-swing`, `ship-to-climb`, `pipes-that-sing`, `tube-to-talk-through`, `pump-and-water-run`, `tortoise-to-climb`, `mushrooms-to-hop-on`, `rocket-to-climb`, `sails-over-the-sand` |
+|  | The fair comes to town | `ring-the-bell-tower`, `cups-that-spin`, `small-carousel`, `boat-that-swings-high`, `mirror-that-bends-you`, `hut-with-striped-roof`, `ducks-to-hook`, `slide-round-a-tower`, `tent-of-a-fortune-teller` |
+|  | More for the beach | `mermaid-of-sand`, `quad-of-the-lifeguards`, `boards-and-a-chalk-sign`, `finder-of-lost-coins`, `hut-of-driftwood`, `water-bike-on-its-trailer`, `kite-and-its-board`, `heap-of-seaweed` |
+|  | On the golf course | `first-tee`, `sand-and-a-rake`, `mats-to-practise-on`, `net-to-drive-into`, `bag-on-its-legs`, `small-windmill-hole` |
 
 ### What the map has
 
@@ -1374,6 +1476,39 @@ with `""` is not shown. Every panel has the title of the mod over it.
 
 `show_board("3 of 5 found")` keeps a line in sight until `show_board("")`, where the
 tasks of missions stand.
+
+### Missions
+
+A mod can bring missions, at most 24. Each stands in a block whose lines are those of a mission
+file after its first line:
+
+```text
+mission lost-kite
+title The lost kite
+start 34.01413 -118.49999 315
+cast bea 34.01420 -118.50008 135 | Bea
+thing kite 34.01500 -118.50100 | the kite
+step talk bea | Talk to Bea.
+say My kite came down by the lifeguard tower.
+answer I will fetch it.
+answer Let it fly.
+then leave
+step take kite | Find the kite.
+step talk bea | Take it to Bea.
+say You have it!
+answer Here it is.
+then flown
+end flown | It is up again before you have turned round.
+do pay 500
+end mission
+```
+
+[Making a mission](missions.md) tells what there is, also how one follows from another and how
+people ring up. What a mission of a mod can hold is what one that a player shares can. It follows
+from missions of the game or of other mods where its `after` line names one, and one with the name
+of a mission that is there already stands in its place. A mission that pays, gives or takes needs
+`may players`, one that changes the weather or the hour `may weather`, and one with an `event`
+`may disasters`.
 
 ### The script
 

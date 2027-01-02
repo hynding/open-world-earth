@@ -8,6 +8,7 @@
 use super::{City, Position, Way, crossing, point};
 use crate::region::RailRule;
 use ow_built::{FittingKind, RoadKind, Standing, Trains};
+use ow_geo::GeoRect;
 
 /// How far before the nearest track a gate stands, measured straight away from the track, in
 /// metres.
@@ -40,8 +41,32 @@ impl City<'_> {
         }
         self.rails
             .iter()
+            .filter(|rule| rule.within.is_none())
             .find(|rule| name.is_some_and(|name| name.contains(rule.named.as_str())))
             .map_or(Some(Trains::None), |rule| rule.trains)
+    }
+
+    /// The parts of a line of track that are not under the ground.
+    pub(super) fn above_ground(
+        &self,
+        line: Vec<Position>,
+        name: Option<&str>,
+    ) -> Vec<Vec<Position>> {
+        let under: Vec<&GeoRect> = (self.rails.iter())
+            .filter(|rule| name.is_some_and(|name| name.contains(rule.named.as_str())))
+            .filter_map(|rule| rule.within.as_ref())
+            .collect();
+        if under.is_empty() {
+            return vec![line];
+        }
+        let is_under = |at: &Position| {
+            let (north, east) = (at.1.to_radians(), at.0.to_radians());
+            under.iter().any(|area| area.contains(north, east))
+        };
+        line.split(is_under)
+            .filter(|part| part.len() > 1)
+            .map(<[Position]>::to_vec)
+            .collect()
     }
 
     /// Has trains run where a line goes on without its name, and where they stop.
@@ -199,7 +224,6 @@ pub(super) mod tests {
     use crate::built::{Row, column};
     use crate::sources::sentinel2::Mosaic;
     use earth_table_parquet::Value;
-    use ow_geo::GeoRect;
 
     pub(in crate::built) fn track(name: Option<&str>, points: &[Position]) -> Row {
         let mut row = segment_at(points);
@@ -223,11 +247,29 @@ pub(super) mod tests {
         let rule = |named: &str, trains: Option<Trains>| RailRule {
             named: named.to_owned(),
             trains,
+            within: None,
         };
         vec![
             rule("Line of 2030", None),
             rule("Coast", Some(Trains::Passengers)),
         ]
+    }
+
+    #[test]
+    fn a_track_is_left_out_where_it_is_under_the_ground() {
+        let scene = Mosaic::new(Vec::new());
+        let bounds = GeoRect::from_degrees(-118.52, 34.04, -118.48, 34.06);
+        let mut city = City::new(bounds, &Cutting, &scene);
+        city.run_on(&[RailRule {
+            named: "Line A".to_owned(),
+            trains: None,
+            within: Some(GeoRect::from_degrees(-118.505, 34.04, -118.495, 34.06)),
+        }]);
+        let places = [-118.515, -118.51, -118.5, -118.49, -118.485];
+        let points: Vec<Position> = places.map(|east| (east, 34.05)).to_vec();
+        city.add_segments(&[track(Some("Line A"), &points)]);
+        let long: Vec<usize> = city.ways.iter().map(|way| way.points.len()).collect();
+        assert_eq!(long, [2, 2]);
     }
 
     #[test]

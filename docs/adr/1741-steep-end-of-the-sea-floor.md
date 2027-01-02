@@ -1,4 +1,6 @@
-# 0040: The modelled sea floor falls away steeply where the land's own data ends
+# 1741: The modelled sea floor falls away steeply where the land's own data ends
+
+This record was numbered 0040 until another was found to have that number too.
 
 Date: 2026-12-29. Status: accepted.
 

@@ -1,5 +1,6 @@
 //! Groups of things that belong together, set out round a place on open grass: a film being
-//! shot, an evening of cinema or a concert in the park, and a course for dogs.
+//! shot, an evening of cinema or a concert in the park, a fair, the first night of a film, a
+//! garden to sit still in, a place to play, and a course for dogs.
 
 use super::picnics::{Plan, bound};
 use super::{City, Position, Row, Shape, area_m2, chance, inside, seed_of, shape, text};
@@ -72,6 +73,66 @@ const DOG_COURSE: &[Part] = &[
     (OutdoorKind::DogDrinkingPost, -7.6, 6.6, 0.0),
 ];
 
+/// A fair that has come to town for a few days.
+const FAIR: &[Part] = &[
+    (OutdoorKind::HutWithStripedRoof, 0.0, -11.0, 180.0),
+    (OutdoorKind::RingTheBellTower, -5.5, -7.0, 60.0),
+    (OutdoorKind::MirrorThatBendsYou, 5.2, -7.6, -60.0),
+    (OutdoorKind::SmallCarousel, 0.0, 0.0, 0.0),
+    (OutdoorKind::CupsThatSpin, -8.5, 1.5, 0.0),
+    (OutdoorKind::BoatThatSwingsHigh, 9.0, 1.5, -90.0),
+    (OutdoorKind::SlideRoundATower, 0.0, 9.0, 180.0),
+    (OutdoorKind::DucksToHook, -6.4, 8.2, 0.0),
+    (OutdoorKind::TentOfAFortuneTeller, 6.6, 9.0, 200.0),
+    (OutdoorKind::StallOfPaperStars, 11.5, -5.5, -70.0),
+    (OutdoorKind::SpunSugarCart, -10.5, -6.0, 70.0),
+    (OutdoorKind::RowOfPinwheels, 2.6, -9.6, 180.0),
+];
+
+/// A garden to sit still in: raked gravel, a low table, a red gate and a tea house.
+const STILL_GARDEN: &[Part] = &[
+    (OutdoorKind::GateOfDragons, 0.0, -13.0, 180.0),
+    (OutdoorKind::RedWoodenGate, 0.0, -9.0, 180.0),
+    (OutdoorKind::GardenOfRakedGravel, -3.4, -2.0, 90.0),
+    (OutdoorKind::BridgeLikeABow, 3.6, -2.6, 20.0),
+    (OutdoorKind::TeaHouse, 0.0, 7.0, 180.0),
+    (OutdoorKind::TowerOfStoneRoofs, -5.6, 2.6, 0.0),
+    (OutdoorKind::CalmStoneFace, 5.6, 2.4, 200.0),
+    (OutdoorKind::BallsOfMoss, -2.6, 1.8, 0.0),
+    (OutdoorKind::BambooThatTips, 2.4, 1.6, 0.0),
+    (OutdoorKind::SeatByAStoneTable, 6.4, -5.6, 0.0),
+    (OutdoorKind::CurtainOfWillow, -7.6, -5.8, 0.0),
+    (OutdoorKind::StoneLantern, 2.4, -6.6, 180.0),
+];
+
+/// The first night of a film: lamps that sweep the sky, its bills, and prizes to be won.
+const PREMIERE: &[Part] = &[
+    (OutdoorKind::GoldenWinner, 0.0, 5.0, 180.0),
+    (OutdoorKind::BillsOfComingFilms, -4.2, 5.4, 170.0),
+    (OutdoorKind::ReelOfFilmInBronze, 4.2, 5.4, 190.0),
+    (OutdoorKind::LampThatSweepsTheSky, -7.4, 0.0, 30.0),
+    (OutdoorKind::LampThatSweepsTheSky, 7.4, 0.0, -30.0),
+    (OutdoorKind::StarInThePavement, -1.2, 2.0, 180.0),
+    (OutdoorKind::StarInThePavement, 1.2, 2.0, 180.0),
+    (OutdoorKind::StarInThePavement, -1.2, -0.4, 180.0),
+    (OutdoorKind::StarInThePavement, 1.2, -0.4, 180.0),
+    (OutdoorKind::HandsInCement, 0.0, -2.8, 180.0),
+    (OutdoorKind::BoxForTickets, -4.6, -4.0, 180.0),
+    (OutdoorKind::RowOfCanvasChairs, 4.6, -4.0, 0.0),
+    (OutdoorKind::SignForAFilmCrew, 2.0, -6.0, 180.0),
+];
+
+/// Sand with pieces to climb on and sails over it.
+const PLAY_SAND: &[Part] = &[
+    (OutdoorKind::SailsOverTheSand, 0.0, 0.0, 0.0),
+    (OutdoorKind::ShipToClimb, 0.0, 6.0, 180.0),
+    (OutdoorKind::RocketToClimb, -6.4, 1.0, 0.0),
+    (OutdoorKind::BasketSwing, 6.4, 1.0, 90.0),
+    (OutdoorKind::MushroomsToHopOn, -4.0, -4.4, 20.0),
+    (OutdoorKind::TortoiseToClimb, 3.6, -4.0, -30.0),
+    (OutdoorKind::PipesThatSing, 0.0, -6.4, 180.0),
+];
+
 /// How many places are tried for the middle of each scene.
 const TRIES: u64 = 60;
 /// The share of a scene's things that must have room for it to be set out at all.
@@ -83,6 +144,15 @@ const SHOOT_SHARE: f64 = 0.35;
 const SHOW_FROM_M2: f64 = 6_000.0;
 const CINEMA_SHARE: f64 = 0.25;
 const STAGE_SHARE: f64 = 0.2;
+/// The same of a fair and a premiere, of which a park has one at most, of a garden to sit still
+/// in, and of a place to play.
+const FAIR_FROM_M2: f64 = 9_000.0;
+const FAIR_SHARE: f64 = 0.3;
+const PREMIERE_SHARE: f64 = 0.15;
+const GARDEN_FROM_M2: f64 = 3_500.0;
+const GARDEN_SHARE: f64 = 0.3;
+const PLAY_FROM_M2: f64 = 4_500.0;
+const PLAY_SHARE: f64 = 0.25;
 /// The smallest dog park that has a course, in square metres.
 const COURSE_FROM_M2: f64 = 500.0;
 
@@ -115,6 +185,17 @@ impl City<'_> {
                 if wide_m2 > SHOW_FROM_M2 && chance(seed, 1) < CINEMA_SHARE + STAGE_SHARE {
                     let is_film = chance(seed, 1) < CINEMA_SHARE;
                     self.set_out(park, if is_film { CINEMA } else { STAGE }, seed ^ 2);
+                }
+                let visits = chance(seed, 5);
+                if wide_m2 > FAIR_FROM_M2 && visits < FAIR_SHARE + PREMIERE_SHARE {
+                    let is_fair = visits < FAIR_SHARE;
+                    self.set_out(park, if is_fair { FAIR } else { PREMIERE }, seed ^ 3);
+                }
+                if wide_m2 > GARDEN_FROM_M2 && chance(seed, 6) < GARDEN_SHARE {
+                    self.set_out(park, STILL_GARDEN, seed ^ 4);
+                }
+                if wide_m2 > PLAY_FROM_M2 && chance(seed, 7) < PLAY_SHARE {
+                    self.set_out(park, PLAY_SAND, seed ^ 5);
                 }
             }
         }
@@ -181,7 +262,9 @@ mod tests {
             let off = (here.0 - middle.0).abs().max((here.1 - middle.1).abs());
             assert!(off < 60.0, "{thing:?}");
         }
-        for scene in [FILM_SHOOT, CINEMA, STAGE, DOG_COURSE] {
+        let all = [FILM_SHOOT, CINEMA, STAGE, DOG_COURSE];
+        let later = [FAIR, STILL_GARDEN, PREMIERE, PLAY_SAND];
+        for scene in all.into_iter().chain(later) {
             for (number, one) in scene.iter().enumerate() {
                 for other in scene.iter().skip(number + 1) {
                     // The narrower way of each is free to be beside the other.

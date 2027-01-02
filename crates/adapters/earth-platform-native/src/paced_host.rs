@@ -101,8 +101,9 @@ mod tests {
             "20 frames at 200 Hz take about 0.1 s, took {total}"
         );
         let reported: f64 = seen.iter().sum();
+        // However long the machine was busy with something else before the first frame.
         assert!(
-            (reported - total).abs() < 0.05,
+            (0.09..=total).contains(&reported),
             "reported {reported}, real {total}"
         );
     }

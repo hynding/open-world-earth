@@ -138,7 +138,7 @@ fn scripts() -> String {
                 it.allows()
             ),
         };
-        let all = HOST_FUNCTIONS.iter().chain(&MOD_FUNCTIONS);
+        let all = HOST_FUNCTIONS.iter().chain(MOD_FUNCTIONS);
         let these = all.filter(|(form, _)| {
             let name = bare(form);
             !OF_SCENARIOS.contains(&name.as_str()) && permission_for(&name) == permission
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn nothing_is_left_out_of_the_pages() {
         let scripts = page("scripts.md");
-        for (form, _) in HOST_FUNCTIONS.iter().chain(&MOD_FUNCTIONS) {
+        for (form, _) in HOST_FUNCTIONS.iter().chain(MOD_FUNCTIONS) {
             let name = form.split('(').next().unwrap();
             let times = scripts.matches(&format!("| `{form}` |")).count();
             assert_eq!(times, usize::from(!OF_SCENARIOS.contains(&name)), "{form}");

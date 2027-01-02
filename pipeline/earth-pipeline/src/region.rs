@@ -278,21 +278,26 @@ impl PierSteps {
 }
 
 /// What a region file says of the railways whose name has some words in it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RailRule {
     /// The words.
     pub named: String,
     /// Which trains run on them; `None` for one that is only planned or is under the ground,
     /// which is left out.
     pub trains: Option<Trains>,
+    /// Where it is left out, for one that is under the ground there and nowhere else.
+    pub within: Option<GeoRect>,
 }
 
 impl RailRule {
     /// Reads what follows one of the keys `trains-on` and `no-track`. The first has a colon
     /// and what runs there after the words.
     fn parse(key: &str, rest: &str) -> Result<Self, String> {
+        let mut within = None;
         let (named, trains) = if key == "no-track" {
-            (rest, None)
+            let (area, named) = shares_area(rest)?;
+            within = area;
+            (named, None)
         } else {
             let (named, what) = rest
                 .split_once(':')
@@ -309,7 +314,30 @@ impl RailRule {
         if named.is_empty() {
             return Err(format!("{key} needs the name of a railway"));
         }
-        Ok(Self { named, trains })
+        Ok(Self {
+            named,
+            trains,
+            within,
+        })
+    }
+}
+
+/// The four numbers a line may begin with that say where it holds, and what follows them.
+fn shares_area(rest: &str) -> Result<(Option<GeoRect>, &str), String> {
+    let mut left = rest.trim_start();
+    let mut sides: Vec<f64> = Vec::new();
+    while let Some((word, more)) = left.split_once(' ') {
+        let Ok(side) = word.parse() else { break };
+        sides.push(side);
+        left = more.trim_start();
+    }
+    match sides[..] {
+        [] => Ok((None, left)),
+        [west, south, east, north] if west < east && south < north => {
+            let within = GeoRect::from_degrees(west, south, east, north);
+            Ok((Some(within), left))
+        }
+        _ => Err("where a track is left out is four numbers: west south east north".into()),
     }
 }
 
@@ -693,7 +721,16 @@ mod tests {
         assert_eq!(first.rails[0].named, "Coast Line");
         assert_eq!(first.rails[0].trains, Some(Trains::Passengers));
         assert_eq!(first.rails[1].trains, None);
-        for bad in ["trains-on Coast Line", "trains-on X: ghosts", "no-track"] {
+        assert_eq!(first.rails[1].within, None);
+        let under = read("no-track -118.3 34.0 -118.2 34.1 Line A").unwrap();
+        assert_eq!(under.rails[0].named, "Line A");
+        assert!(under.rails[0].within.is_some());
+        for bad in [
+            "trains-on Coast Line",
+            "trains-on X: ghosts",
+            "no-track",
+            "no-track -118.3 34.0 Line A",
+        ] {
             assert_eq!(read(bad).unwrap_err().line, 1, "{bad}");
         }
     }

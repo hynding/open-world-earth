@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 /// The name of each mod that ships, with its text: the files of the `mods`
 /// folder.
-pub const SHIPPED: [(&str, &str); 6] = [
+pub const SHIPPED: &[(&str, &str)] = &[
     (
         "skate-plaza",
         include_str!("../../../../mods/skate-plaza.mod"),
@@ -42,7 +42,7 @@ pub const SHIPPED: [(&str, &str); 6] = [
 
 /// The files that those bring: the name of the mod, that of the file, and what
 /// is in it.
-const SHIPPED_FILES: [(&str, &str, &[u8]); 5] = [
+const SHIPPED_FILES: &[(&str, &str, &[u8])] = &[
     (
         "street-organ",
         "organ.glb",
@@ -274,7 +274,7 @@ mod tests {
     fn every_mod_that_ships_is_without_fault() {
         for (name, _) in SHIPPED {
             let it = shipped_mod(name).unwrap();
-            assert_eq!(it.id, name);
+            assert_eq!(it.id, *name);
             let (about, problems) = check_mod(&it, None);
             assert!(problems.is_empty(), "{about}\n{problems:?}");
             let none = |_: &Path| Err(std::io::ErrorKind::NotFound.into());
@@ -416,7 +416,12 @@ mod tests {
             guide[from..].split("```").next().unwrap()
         };
         let head = "mod a\ntitle A\nversion 1\nfor 1\nplace stand stall 34 -118 0\n";
-        let other = format!("{head}{}{}", part("event market"), part("panel prices"));
+        let other = format!(
+            "{head}may players\n{}{}{}",
+            part("event market"),
+            part("panel prices"),
+            part("mission lost-kite")
+        );
         for text in [part("mod night-plaza"), &other] {
             let read = |path: &Path| match path.to_str() {
                 Some("a.mod") => Ok(text.as_bytes().to_vec()),
@@ -430,7 +435,7 @@ mod tests {
     #[test]
     fn the_guide_names_every_function_of_a_script() {
         let guide = include_str!("../../../../docs/modding.md");
-        for (signature, _) in HOST_FUNCTIONS.iter().chain(&MOD_FUNCTIONS) {
+        for (signature, _) in HOST_FUNCTIONS.iter().chain(MOD_FUNCTIONS) {
             let name = signature.split('(').next().unwrap_or_default();
             if OF_SCENARIOS.contains(&name) {
                 continue;

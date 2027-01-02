@@ -249,14 +249,16 @@ mod tests {
         let mut tasks = WorkerTasks::with_threads(1);
         // Holds the only thread while the others are put in line.
         let (go, wait) = channel::<()>();
+        let (begins, begun) = channel::<()>();
         let first = tasks.spawn(
             0.0,
             Box::new(move || {
+                let _ = begins.send(());
                 let _ = wait.recv();
                 Box::new(())
             }),
         );
-        thread::sleep(Duration::from_millis(20));
+        begun.recv().unwrap();
         let low = tasks.spawn(1.0, Box::new(|| Box::new(())));
         let high = tasks.spawn(9.0, Box::new(|| Box::new(())));
         let also_high = tasks.spawn(9.0, Box::new(|| Box::new(())));
