@@ -2071,8 +2071,9 @@ said play-waterspout 'play: a waterspout comes down at' 'sky: a waterspout is in
 # One nearer by throws whoever rides a jet ski into it off.
 sed 's/seconds >= 4 && seconds < 5/seconds >= 17 \&\& seconds < 18/; s/waterspout(900.0)/waterspout(140.0)/' \
     scenarios/what-if-waterspout.scenario > "$out/near-waterspout.scenario"
-play play-waterspout-ski "on a jet ski" --play 34.00962,-118.50085,325 --frame-seconds 0.1 \
+play play-waterspout-ski "diving" --play 34.00922,-118.50125,325 --frame-seconds 0.1 \
     --frames 420 --scenario-file "$out/near-waterspout.scenario" --script '3:+w 155:e 185:+a'
+went_through play-waterspout-ski 'on a jet ski' falling
 said play-waterspout-ski 'play: a waterspout threw a rider off a craft'
 
 step "events: what if there were a tsunami"
