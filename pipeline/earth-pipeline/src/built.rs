@@ -38,6 +38,7 @@ mod shore_things;
 mod styles;
 mod trains;
 mod trams;
+mod trunks;
 pub mod tunnels;
 pub mod waters;
 mod yard_things;
@@ -3424,7 +3425,12 @@ impl<'a> City<'a> {
             }
             for (id, tile) in &mut tiles {
                 let from = wild.get(id).copied().unwrap_or_default();
+                // Where doors are goes by the corners as they are kept, which are rounded.
+                if let Ok(kept) = BuiltTile::decode(&tile.encode()) {
+                    *tile = kept;
+                }
                 avenues::keep_clear_of_posts(tile, from);
+                trunks::keep_ways_free(tile);
                 self.lay_yards(tile);
                 ow_built::add_sun_roofs(tile);
             }
