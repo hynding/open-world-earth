@@ -31,6 +31,7 @@ use stream::{Stream, TlsServer};
 use tungstenite::handshake::MidHandshake;
 use tungstenite::handshake::client::ClientHandshake;
 use tungstenite::handshake::server::{NoCallback, ServerHandshake};
+use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{HandshakeError, Message, WebSocket};
 
 /// The largest message carried, in bytes.
@@ -43,6 +44,14 @@ const CONNECT_SECONDS: u64 = 5;
 const HANDSHAKE_SECONDS: u64 = 10;
 /// The most callers in the middle of the handshake. More wait at the door.
 const MAX_SHAKING: usize = 256;
+/// The most that waits to go out to one client, in bytes. Whoever takes in nothing for so long
+/// that it comes to more is let go.
+const MAX_WAITING_OUT_BYTES: usize = 16 * 1024 * 1024;
+/// How long nothing is heard of a client before the server asks whether it is still there. A
+/// browser answers by itself, also where the page is behind another.
+const ASKED_AFTER: Duration = Duration::from_secs(20);
+/// How long nothing is heard of a client, not even an answer, before it is let go.
+const GONE_AFTER: Duration = Duration::from_secs(60);
 /// The scheme of an encrypted address.
 pub const ENCRYPTED_SCHEME: &str = "wss";
 /// The first byte of a message sent as unreliable.
@@ -138,6 +147,11 @@ struct Link {
     /// Whether the socket took no more when it was last written to, so that
     /// something still waits here to go out.
     is_full: bool,
+    /// When something last arrived, and when the other end was last asked whether it is there.
+    heard: Instant,
+    asked: Instant,
+    /// Why it is over, once too much waits to go out.
+    is_over: Option<String>,
 }
 
 /// What reading a link found.
@@ -150,10 +164,31 @@ enum Read {
 
 impl Link {
     fn new(socket: WebSocket<Stream>) -> Self {
+        let now = Instant::now();
         Self {
             socket,
             is_full: false,
+            heard: now,
+            asked: now,
+            is_over: None,
         }
+    }
+
+    /// Asks the other end whether it is there when nothing has been heard of it for a while,
+    /// after `patience.0`. Says that it is gone when it has not answered either, after
+    /// `patience.1`. A program that has stopped, or a line that has gone dead, says no goodbye.
+    fn is_still_there(&mut self, now: Instant, patience: (Duration, Duration)) -> Read {
+        let quiet = now.saturating_duration_since(self.heard);
+        if quiet >= patience.1 {
+            return Read::Ended(format!("nothing heard for {} s", quiet.as_secs()));
+        }
+        let since_asked = now.saturating_duration_since(self.asked);
+        if quiet >= patience.0 && since_asked >= patience.0 {
+            self.asked = now;
+            // Where it does not go out, the silence goes on.
+            let _ = self.send(Message::Ping(Vec::new().into()));
+        }
+        Read::Idle
     }
 
     /// Queues a message and sends as much as the socket will take. An
@@ -174,14 +209,25 @@ impl Link {
                 Ok(())
             }
             Err(error) if ended(&error) => Err(Unsent::Ended(error.to_string())),
+            Err(error @ tungstenite::Error::WriteBufferFull(_)) => {
+                self.is_over = Some("too much waited to be taken in".to_owned());
+                Err(Unsent::Ended(error.to_string()))
+            }
             Err(error) => Err(Unsent::Failed(error.to_string())),
         }
     }
 
     /// Takes in everything that has arrived, as events from `from`.
     fn read(&mut self, from: PeerId, events: &mut Vec<NetEvent>) -> Read {
+        if let Some(why) = self.is_over.take() {
+            return Read::Ended(why);
+        }
         loop {
-            match self.socket.read() {
+            let read = self.socket.read();
+            if read.is_ok() {
+                self.heard = Instant::now();
+            }
+            match read {
                 Ok(Message::Binary(data)) => {
                     if let Some(event) = unframe(from, &data) {
                         events.push(event);
@@ -278,6 +324,8 @@ pub struct WsServer {
     /// The peers this end has disconnected since the last poll, which
     /// reports them.
     closed: Vec<PeerId>,
+    /// How long nothing is heard of a client before it is asked, and before it is let go.
+    patience: (Duration, Duration),
 }
 
 impl WsServer {
@@ -322,6 +370,7 @@ impl WsServer {
             links: BTreeMap::new(),
             next_peer: 1,
             lag: Lag::new(delay_seconds),
+            patience: (ASKED_AFTER, GONE_AFTER),
         })
     }
 
@@ -369,7 +418,8 @@ impl WsServer {
                 continue;
             };
             let give_up_at = Instant::now() + Duration::from_secs(HANDSHAKE_SECONDS);
-            let result = tungstenite::accept(stream);
+            let bounds = WebSocketConfig::default().max_write_buffer_size(MAX_WAITING_OUT_BYTES);
+            let result = tungstenite::accept_with_config(stream, Some(bounds));
             self.shake(result, give_up_at, events);
         }
         let now = Instant::now();
@@ -389,7 +439,11 @@ impl WsServer {
         // What has arrived.
         let mut ended = Vec::new();
         for (peer, link) in &mut self.links {
-            if let Read::Ended(why) = link.read(*peer, events) {
+            let mut read = link.read(*peer, events);
+            if matches!(read, Read::Idle) {
+                read = link.is_still_there(now, self.patience);
+            }
+            if let Read::Ended(why) = read {
                 ended.push((*peer, why));
             }
         }
@@ -635,6 +689,67 @@ mod tests {
         let server = WsServer::listen("127.0.0.1:0", delay_seconds).unwrap();
         let client = WsClient::connect(&server.address(), delay_seconds).unwrap();
         (server, client)
+    }
+
+    /// A server and a client that have found each other.
+    fn joined() -> (WsServer, WsClient, PeerId) {
+        let (mut server, mut client) = pair(0.0);
+        let began = Instant::now();
+        while (server.peers().is_empty() || client.is_connecting())
+            && began.elapsed() < Duration::from_secs(5)
+        {
+            let _ = server.poll();
+            let _ = client.poll();
+        }
+        let peer = server.peers()[0];
+        (server, client, peer)
+    }
+
+    fn goes(event: &NetEvent) -> Option<&str> {
+        match event {
+            NetEvent::Disconnected(_, why) => Some(why),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn who_says_nothing_but_answers_stays_and_who_does_not_answer_goes() {
+        let (mut server, mut client, peer) = joined();
+        server.patience = (Duration::from_millis(50), Duration::from_millis(600));
+        // It has nothing to say, and only reads, as a page behind another does.
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_millis(1_500) {
+            assert!(!server.poll().iter().any(|event| goes(event).is_some()));
+            let _ = client.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(server.peers(), [peer]);
+        // Its program stops, and the connection stays open.
+        let began = Instant::now();
+        let mut why = None;
+        while why.is_none() && began.elapsed() < Duration::from_secs(10) {
+            let events = server.poll();
+            why = events.iter().find_map(goes).map(str::to_owned);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(why.is_some_and(|why| why.starts_with("nothing heard")));
+        assert!(server.peers().is_empty());
+    }
+
+    #[test]
+    fn who_takes_nothing_in_is_let_go_before_it_costs_much() {
+        let (mut server, _client, peer) = joined();
+        let mut sent = 0;
+        // What the system keeps for a connection comes on top of what waits here.
+        while server
+            .send(peer, Delivery::ReliableOrdered, vec![7; 256 * 1024])
+            .is_ok()
+        {
+            sent += 1;
+            assert!(sent < 400, "{sent} messages wait");
+        }
+        assert!(server.poll().iter().any(|event| goes(event).is_some()));
+        assert!(server.peers().is_empty());
     }
 
     #[test]

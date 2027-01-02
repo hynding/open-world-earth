@@ -3097,6 +3097,7 @@ dependencies = [
  "ow-port-storage",
  "ow-runtime",
  "ow-session",
+ "ow-speed",
 ]
 
 [[package]]

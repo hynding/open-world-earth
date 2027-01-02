@@ -1,0 +1,33 @@
+# What happens near somebody in the busy world of ci/busy.sh: on each line what a moderator
+# would type for one thing, with a semicolon between one and the next.
+quake 4.5
+surge 1.5
+tsunami 3
+blackout 60
+landslide
+bridge
+bridge
+sewer
+main
+gas
+fire 200
+near building 120; pick 1; collapse
+near building 120; pick 2; collapse
+near vehicle 80; pick 1; wreck
+near vehicle 80; pick 2; breakdown
+near vehicle 80; pick 3; flat
+near tree 60; pick 1; fell
+near tree 60; pick 2; burn
+near person 80; pick 1; knock
+near animal 200; pick 1; frighten
+near person 80; pick 2; remove
+weather a storm
+weather rain
+weather fog
+weather a Santa Ana wind
+weather free
+weather free
+hour 7.5
+hour 12
+hour 17
+hour 23
