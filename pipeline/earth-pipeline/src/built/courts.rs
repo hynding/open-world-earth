@@ -33,6 +33,8 @@ const LEFT_OVER_M: f32 = 0.35;
 const OFF_MAP_M: f64 = 4.0;
 /// The smallest court that gets a way in which the map does not have, in square metres.
 const ENTERED_FROM_M2: f64 = 40.0;
+/// A home that the map says no more of is one of flats from so many square metres on.
+const FLATS_FROM_M2: f64 = 450.0;
 /// The longest such a passage is, and how far off its street or path may be, in metres.
 const PASSAGE_MOST_M: f64 = 30.0;
 const STREET_WITHIN_M: f64 = 45.0;
@@ -146,7 +148,7 @@ fn sides(ring: &[Plan]) -> impl Iterator<Item = (Plan, Plan)> + '_ {
 }
 
 /// A place well inside a court: of many looked at, the one farthest from its walls.
-fn middle_of(court: &[Plan]) -> Plan {
+pub(super) fn middle_of(court: &[Plan]) -> Plan {
     let reach = |of: fn(&Plan) -> f64| {
         let low = court.iter().map(of).fold(f64::INFINITY, f64::min);
         let high = court.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
@@ -258,6 +260,7 @@ impl City<'_> {
         self.summary.roads_left_out += self.passages.len() - self.led_under.len();
         self.summary.roads = self.ways.len() + self.under.len();
         self.passages.clear();
+        self.furnish_courts();
     }
 
     /// The ways of the map that lead through a building into one of its courts.
@@ -349,10 +352,12 @@ impl City<'_> {
             .filter(|other| other.building.roof != Roof::Deck)
             .map(|other| self.corners_m(other))
             .collect();
-        let is_entered = matches!(
-            sited.building.purpose,
-            Purpose::Flats | Purpose::School | Purpose::Office | Purpose::Other
-        ) && !self.homes.contains(&index);
+        let is_entered = match sited.building.purpose {
+            Purpose::Flats | Purpose::School | Purpose::Office => true,
+            // A large one that the map only calls a home is one of flats.
+            Purpose::Other => !self.homes.contains(&index) || sited.area_m2 > FLATS_FROM_M2,
+            _ => false,
+        };
         let top_m = sited.building.base_m + sited.building.height_m;
         let through: Vec<Vec<Through>> = courts
             .iter()
@@ -465,6 +470,10 @@ impl City<'_> {
         };
         self.summary.courts_left_out += courts.len() - kept.len();
         self.summary.courts += kept.len();
+        let laid = kept
+            .iter()
+            .filter_map(|number| sited.round.courts.get(*number));
+        let laid: Vec<Vec<Position>> = laid.cloned().collect();
 
         let positions: Vec<Position> = corners.iter().map(|at| self.metric.position(*at)).collect();
         let stands: Vec<f32> = positions.iter().map(|at| self.standing_m(*at)).collect();
@@ -559,6 +568,7 @@ impl City<'_> {
         building.height_m = top_m - base_m;
         building.base_m = base_m;
         building.courts = open;
+        self.open_to_the_sky.extend(laid);
         for way in made {
             self.summary.ways_into_courts += 1;
             if let Some(through) = way.through {
@@ -718,4 +728,117 @@ impl City<'_> {
 
 fn area_of(court: &[Plan]) -> f64 {
     ow_math::polygon::signed_area_m2(court).abs()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::helipads::tests::at;
+    use super::super::{FINEST_LEVEL, tests::Cutting, tests::segment_at};
+    use super::*;
+    use crate::sources::sentinel2::Mosaic;
+    use earth_table_parquet::Value;
+    use ow_built::{BuiltTile, PavedKind};
+    use ow_geo::GeoRect;
+
+    /// A building of 40 m by 40 m round a court, with what its class is.
+    fn round(class: &str, court_m: f64) -> Row {
+        let ring = |half_m: f64| {
+            [
+                at(-half_m, -half_m),
+                at(half_m, -half_m),
+                at(half_m, half_m),
+                at(-half_m, half_m),
+                at(-half_m, -half_m),
+            ]
+        };
+        let mut wkb = vec![1, 3, 0, 0, 0, 2, 0, 0, 0];
+        for ring in [ring(20.0), ring(court_m * 0.5)] {
+            wkb.extend(5_u32.to_le_bytes());
+            for (longitude, latitude) in ring {
+                wkb.extend(longitude.to_le_bytes());
+                wkb.extend(latitude.to_le_bytes());
+            }
+        }
+        vec![
+            ("geometry".to_owned(), Value::Bytes(wkb)),
+            ("class".to_owned(), Value::Text(class.to_owned())),
+            ("height".to_owned(), Value::Float(9.0)),
+        ]
+    }
+
+    /// The finest tiles of a city of one such building, a street 35 m south of its middle, and
+    /// whatever other ways there are.
+    fn built(class: &str, court_m: f64, ways: &[Row]) -> (Vec<BuiltTile>, usize) {
+        let bounds = GeoRect::from_degrees(-118.52, 34.04, -118.48, 34.06);
+        let scene = Mosaic::new(Vec::new());
+        let mut city = City::new(bounds, &Cutting, &scene);
+        city.add_buildings(&[round(class, court_m)]);
+        let mut segments = vec![segment_at(&[at(-90.0, -35.0), at(90.0, -35.0)])];
+        segments.extend(ways.iter().cloned());
+        city.add_segments(&segments);
+        city.open_courts();
+        let bands = city.bands(FINEST_LEVEL);
+        let tiles = bands.iter().flat_map(|rows| city.tiles(FINEST_LEVEL, rows));
+        (tiles.collect(), city.summary().passages_guessed)
+    }
+
+    fn only(tiles: &[BuiltTile]) -> &ow_built::Building {
+        let mut all = tiles.iter().flat_map(|tile| &tile.buildings);
+        all.next().unwrap()
+    }
+
+    #[test]
+    fn flats_round_a_court_have_a_way_in_from_the_street_and_slabs_there() {
+        let (tiles, guessed) = built("apartments", 14.0, &[]);
+        let building = only(&tiles);
+        assert_eq!((building.courts.len(), guessed), (1, 1));
+        let [court] = building.courts[..] else {
+            panic!("one court");
+        };
+        assert!(court.way_m > 2.0 && court.way_m < building.height_m);
+        // The passage is on the side of the street, and a path leads in through it.
+        let south = building.footprint[usize::from(court.into)].latitude_deg;
+        assert!((south - at(0.0, -20.0).1).abs() < 1e-5, "{south}");
+        let paths = tiles.iter().flat_map(|tile| &tile.roads);
+        let paths: Vec<_> = paths.filter(|it| it.kind == RoadKind::Path).collect();
+        assert!(!paths.is_empty());
+        let paved = tiles.iter().flat_map(|tile| &tile.areas);
+        assert_eq!(
+            paved.filter(|it| it.kind == PavedKind::Courtyard).count(),
+            1
+        );
+        assert!(tiles.iter().any(|tile| !tile.standing.is_empty()));
+    }
+
+    #[test]
+    fn the_court_of_a_house_is_open_to_the_sky_and_shut_all_round() {
+        let (tiles, guessed) = built("house", 14.0, &[]);
+        let building = only(&tiles);
+        assert_eq!((building.courts.len(), guessed), (1, 0));
+        assert_eq!(building.courts[0].way_m, 0.0);
+    }
+
+    #[test]
+    fn a_shaft_for_light_is_no_court() {
+        let (tiles, _) = built("apartments", 3.0, &[]);
+        assert!(only(&tiles).courts.is_empty());
+        assert_eq!(only(&tiles).footprint.len(), 4);
+    }
+
+    #[test]
+    fn a_path_of_the_map_that_leads_in_is_the_way_in() {
+        let mut path = segment_at(&[at(-50.0, 2.0), at(0.0, 2.0)]);
+        for (name, value) in &mut path {
+            if name == "class" {
+                *value = Value::Text("footway".to_owned());
+            }
+        }
+        let (tiles, guessed) = built("apartments", 14.0, &[path]);
+        let building = only(&tiles);
+        assert_eq!((building.courts.len(), guessed), (1, 0));
+        let court = building.courts[0];
+        assert!(court.way_m > 2.0);
+        let west = building.footprint[usize::from(court.into)].longitude_deg;
+        assert!((west - at(-20.0, 0.0).0).abs() < 1e-5, "{west}");
+    }
 }

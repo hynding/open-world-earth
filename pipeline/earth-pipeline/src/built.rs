@@ -9,6 +9,7 @@ mod avenues;
 mod barriers;
 mod camber;
 mod car_parks;
+mod court_things;
 mod courts;
 pub mod creeks;
 mod crossroads;
@@ -1120,7 +1121,9 @@ pub struct City<'a> {
     /// open, and which of the ways those are that led into one.
     passages: Vec<Way>,
     led_under: BTreeMap<usize, usize>,
-    /// The trees in them.
+    /// The outlines of the courts that buildings stand round.
+    open_to_the_sky: Vec<Vec<Position>>,
+    /// The trees in the streets that only people on foot use.
     mall_trees: Vec<Tree>,
     standing: Vec<Standing>,
     /// The middles of the helipads, until the buildings are in.
@@ -1191,6 +1194,7 @@ impl<'a> City<'a> {
             malls: Vec::new(),
             passages: Vec::new(),
             led_under: BTreeMap::new(),
+            open_to_the_sky: Vec::new(),
             mall_trees: Vec::new(),
             standing: Vec::new(),
             helipads: Vec::new(),
