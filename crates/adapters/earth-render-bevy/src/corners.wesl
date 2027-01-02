@@ -40,14 +40,16 @@ const STRENGTH: f32 = 2.5;
 const LEAST: f32 = 0.3;
 // From where to where the shade is lost, in metres.
 const LOST: vec2<f32> = vec2<f32>(60.0, 130.0);
-// The distance of what has nothing before it, in metres.
-const ENDLESS: f32 = 1.0e6;
+// The distance of what has nothing before it, in metres, and the most of anything: the shade
+// keeps distances in half a number each, which holds no more than 65,504. What comes of more
+// is for each card to say.
+const ENDLESS: f32 = 6.0e4;
 const TURN: f32 = 6.2831853;
 
 fn away_m(dot_at: vec2<i32>) -> f32 {
     let within = clamp(dot_at, vec2<i32>(0), vec2<i32>(textureDimensions(depths)) - 1);
     let depth = textureLoad(depths, within, 0);
-    return select(ENDLESS, lens.half_view.z / max(depth, 1.0e-9), depth > 1.0e-8);
+    return min(select(ENDLESS, lens.half_view.z / max(depth, 1.0e-9), depth > 1.0e-8), ENDLESS);
 }
 
 // A number from 0 to 1 for each dot, the same every time.
