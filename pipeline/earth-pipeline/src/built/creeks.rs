@@ -44,6 +44,9 @@ pub struct Creek {
     from_m: f64,
     /// The way the water goes, in degrees.
     line: Vec<Position>,
+    /// The rectangle it lies in with the widest pipe beside it. A large region has thousands of
+    /// creeks, each of which is held against every road and building.
+    around: Box2,
 }
 
 /// When a row of the water collection runs and how wide it is, in metres, if it is a
@@ -204,6 +207,7 @@ pub fn creeks(rows: &[Row], bounds: &GeoRect, ground_m: GroundM<'_>) -> Vec<Cree
                 runs,
                 wide_m,
                 from_m: 0.0,
+                around: box_of(&line, &metric, UNDER_WIDE_M),
                 line,
             };
             let is_open = |at: &Position| {
@@ -250,13 +254,16 @@ fn from_line_m(line: &[Position], at: Position, metric: &Metric) -> f64 {
 /// Has each creek run in pipes, which are not seen, where `is_open` says so of its points
 /// against what stands or lies there.
 fn part_all(creeks: &mut Vec<Creek>, extent: &Box2, is_open: &dyn Fn(&Metric, &Position) -> bool) {
+    if !creeks.iter().any(|creek| creek.around.touches(extent)) {
+        return;
+    }
     let mut parted = Vec::with_capacity(creeks.len());
     for creek in creeks.drain(..) {
         let Some(first) = creek.line.first() else {
             continue;
         };
         let metric = Metric::at(*first);
-        if box_of(&creek.line, &metric, UNDER_WIDE_M).touches(extent) {
+        if creek.around.touches(extent) {
             parted.extend(creek.parted(&metric, &|at| is_open(&metric, at)));
         } else {
             parted.push(creek);
@@ -286,12 +293,7 @@ pub fn lead_under(creeks: &mut Vec<Creek>, roads: &[Row]) {
 pub fn keep_out(creeks: &mut Vec<Creek>, buildings: &[Row]) {
     for row in buildings {
         let Some(extent) = row_box(row) else { continue };
-        let is_near = creeks.iter().any(|creek| {
-            creek
-                .line
-                .first()
-                .is_some_and(|at| box_of(&creek.line, &Metric::at(*at), 0.0).touches(&extent))
-        });
+        let is_near = creeks.iter().any(|creek| creek.around.touches(&extent));
         if !is_near {
             continue;
         }
@@ -329,6 +331,7 @@ impl Creek {
                     runs: self.runs,
                     wide_m: self.wide_m,
                     from_m,
+                    around: box_of(&line, metric, UNDER_WIDE_M),
                     line,
                 });
             }

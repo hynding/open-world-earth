@@ -25,6 +25,7 @@ question beforehand. With the first four it asks nothing.
 | --- | --- | --- |
 | Ground heights | USGS 3D Elevation Program, 10 m | The United States |
 | | Copernicus elevation model, 30 m | The rest of the world. It is of the surface, so the ground is rougher, and woods and large buildings are low hills in it |
+| Sea floor | USGS coastal models, 1 m and coarser | Some coasts of the United States. Elsewhere it is modelled from the distance to the shore |
 | Ground colour | Sentinel-2, 10 m, the clearest pictures of 2024 | Everywhere up to 80 degrees north and south |
 | Buildings, streets, names | Overture Maps, release of 18 December 2024 | Everywhere, as far as people have mapped it |
 
@@ -40,9 +41,10 @@ comments.
 | Line | What it says |
 | --- | --- |
 | `bounds WEST SOUTH EAST NORTH` | The area, in degrees |
-| `elevation KIND TILE...` | Ground heights: `usgs-3dep-13` or `copernicus-30m`, and the one-degree tiles |
+| `elevation KIND TILE...` | Ground heights: `usgs-3dep-13` or `copernicus-30m`, and the one-degree tiles. `n35w119@2024-02-07` is a tile as it was published on that day; without a day it is the newest, which changes |
+| `sea-floor usgs-coned MODEL DATE PIXEL_M PREFIX TILE...` | The measured sea floor: a model that NOAA has on AWS, the day of its last survey, how fine a copy is read, and its files |
 | `imagery sentinel-2-l2a PATH DATE` | A picture of the ground. One for each that is needed |
-| `snapshot-before DATE` | Pictures and the map have to be from before that day |
+| `snapshot-before DATE` | Pictures, the map, and heights and sea floors with a day have to be from before that day |
 | `house-styles [WEST SOUTH EAST NORTH] STYLE SHARE ...` | How often houses are in each style, there or everywhere. The first line that holds counts |
 | `block-styles ...` | The same for larger buildings |
 | `trees-on STREET: SPECIES SHARE ...` | What stands along a street |

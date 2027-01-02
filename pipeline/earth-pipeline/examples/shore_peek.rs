@@ -28,7 +28,10 @@ fn peek(arguments: &[String]) -> Result<String, String> {
         longitude + 0.2,
         latitude + 0.2,
     );
-    let tiles = ["n35w119".to_owned(), "n34w119".to_owned()];
+    let tiles = [
+        "n35w119@2024-02-07".to_owned(),
+        "n34w119@2019-09-17".to_owned(),
+    ];
     let elevation = Elevation::load(&tiles, cache, &area).map_err(|error| error.to_string())?;
     let terrarium = Terrarium::new(cache);
     let metres_per_degree = 111_320.0;

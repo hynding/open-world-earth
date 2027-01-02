@@ -12,12 +12,18 @@ bounds -118.600 33.980 -118.440 34.130
 # every source that the fire changed must be dated before this day.
 snapshot-before 2025-01-01
 
-# Ground heights at about 10 m, from the USGS 3D Elevation Program. These
-# are bare-earth heights, which the fire did not change.
-elevation usgs-3dep-13 n35w119 n34w119
+# Ground heights at about 10 m, from the USGS 3D Elevation Program, of the bare earth. Each tile
+# names the day its edition came out. The newest edition of the first has a survey in it that was
+# flown after the fire, and in the hills it is more than 2 m off the survey below in a quarter.
+elevation usgs-3dep-13 n35w119@2024-02-07 n34w119@2019-09-17
 
 # Ground colour at 10 m, from one cloud-free Sentinel-2 scene.
 imagery sentinel-2-l2a 11/S/LT/2024/9/S2A_11SLT_20240904_0_L2A 2024-09-04
+
+# The floor of the bay, from the Coastal National Elevation Database of the USGS, which NOAA
+# publishes: sonar and laser surveys laid together, the newest of them from 2014. Its copy with
+# pixels of 8 m is read, and these files of it reach over the bay from Malibu to Palos Verdes.
+sea-floor usgs-coned CA_Southern_CoNED_DEM_2016_8658 2014-12-31 8 Southern_California_Topobathy_DEM_1m_ B_08 B_09 B_10 C_08 C_09 C_10 D_08 D_09 D_10
 
 # What stands on the ground, as the same program measured it with a laser from the air: the
 # heights and the roofs of buildings, and the trees. This area was flown from 15 October to
@@ -36,8 +42,8 @@ at-most nothing-there 0.005
 at-most roofs-forgotten 0.003
 at-most cover-off 0.20
 at-most trees-low 0.25
-# The ground in the hills is from older surveys than the town, and is steep.
-at-most ground-out 0.30
+at-most ground-out 0.03
+at-most floor-guessed 0.01
 at-most shore-out 0.005
 at-most colours-out 0.20
 
@@ -109,7 +115,7 @@ garden-trees -118.5040 34.0142 -118.4982 34.0183 mexican-fan-palm 45 canary-isla
 garden-trees -118.5085 34.0183 -118.5026 34.0225 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
 garden-trees -118.5160 34.0225 -118.5071 34.0285 mexican-fan-palm 45 canary-island-date-palm 25 blue-gum 30
 garden-trees -118.517 34.031 -118.504 34.052 blue-gum 45 western-sycamore 25 coast-live-oak 30
-garden-trees tree 24 orange-tree 13 olive 9 coast-live-oak 9 italian-cypress 9 jacaranda 6 mexican-fan-palm 6 queen-palm 6 canary-island-pine 5 southern-magnolia 4 blue-gum 4 deodar-cedar 3 western-sycamore 2
+garden-trees tree 18 orange-tree 12 lemon-tree 5 avocado-tree 3 fig-tree 2 peach-tree 2 pomegranate-tree 1 olive 8 coast-live-oak 9 italian-cypress 9 jacaranda 6 mexican-fan-palm 6 queen-palm 6 canary-island-pine 5 southern-magnolia 4 blue-gum 4 deodar-cedar 3 western-sycamore 2
 
 # Caves and rocks that lean over. No map has their shapes, so these are ours: named ones stand
 # where Overture's places have them, and where each cave opens is read from the slopes there.
@@ -128,9 +134,9 @@ cave 34.068400 -118.545500 2.0 2.8 26 0
 # goes in, half its width, its height over the sea, and its length.
 sea-arch 34.039925 -118.563400 10 2.8 3.0 22
 sea-cave 34.039277 -118.578800 0 3.0 2.8 34
-# Low rocks between the tides with pools in them, round both: the middle, how many, and how far
+# Low rocks between the tides with pools in them, on the shore by both: the middle, how many, and how far
 # they lie from there.
-tide-pools 34.039950 -118.563300 14 45
+tide-pools 34.040500 -118.563000 14 45
 tide-pools 34.039400 -118.578700 12 45
 # As the sandstone of the hills is full of hollows, there is one beside a trail every so many
 # metres at the least, where the slope allows it. Where they are is our own draw.

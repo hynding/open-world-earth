@@ -1,0 +1,33 @@
+scenario what-if-dark-quarter
+title What if: one quarter goes dark
+script
+// The power of one quarter fails, a few seconds in. The rest of town keeps it.
+// The server has it fail; this only asks for it, hands out a wrench and watches.
+
+fn start() {
+    say("An ordinary day in town. Watch the lights.");
+}
+
+fn tick(seconds) {
+    if seconds >= 5 && seconds < 6 {
+        if fail_quarter("power") {
+            give("wrench");
+            log("the power of a quarter is asked to fail");
+        }
+    }
+}
+
+fn lights_out() {
+    !power()
+}
+
+fn lights_on() {
+    power()
+}
+
+fn finished() {
+    say("The quarter has its lights again.");
+}
+end script
+step script lights_out | Wait.
+step script lights_on | This quarter is dark and the next is not. Mend it with your wrench, or wait for the crew.

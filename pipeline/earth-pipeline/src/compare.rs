@@ -124,11 +124,12 @@ fn cover_of(tiles: &[BuiltTile], survey: &Survey) -> Cover {
     cover
 }
 
-/// Compares the finest tiles of a town with what was measured and photographed.
+/// Compares the finest tiles of a town with what was measured and photographed. `ground` is what
+/// it stands on, and `bed` is the same with the floor of the sea.
 pub fn compare(
     tiles: &[BuiltTile],
     survey: &Survey,
-    ground: &(dyn Heights + Sync),
+    (ground, bed): (&(dyn Heights + Sync), &(dyn Heights + Sync)),
     scene: &Mosaic,
 ) -> (Comparison, Findings) {
     let (mut comparison, mut findings) = (Comparison::default(), Findings::default());
@@ -182,7 +183,7 @@ pub fn compare(
     comparison.forgotten_m2 = findings.forgotten.iter().map(|(_, area)| area).sum();
 
     compare_trees(tiles, survey, ground, &cover, &mut comparison);
-    compare_ground(survey, ground, &cover, &mut comparison);
+    compare_ground(survey, bed, &cover, &mut comparison);
     compare_colours(tiles, scene, &mut comparison);
     (comparison, findings)
 }
@@ -499,7 +500,7 @@ mod tests {
         });
         (tile.buildings, tile.trees) = (buildings, trees);
         let scene = Mosaic::new(Vec::new());
-        compare(&[tile], &survey(&stands), &Flat, &scene).0
+        compare(&[tile], &survey(&stands), (&Flat, &Flat), &scene).0
     }
 
     #[test]

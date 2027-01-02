@@ -1,0 +1,66 @@
+scenario red-bags-blue-bags
+title Red bags, blue bags
+start 34.01116 -118.49984 300
+cast juno 34.01121 -118.49994 120 | Juno Castellan
+hail Do you want to win something?
+team red | Red
+team blue | Blue
+thing bottle 34.01140 -118.50020 like water | the bottle
+thing cup 34.01160 -118.50050 like coffee | the cup
+thing towel 34.01135 -118.50055 like beach-towel | the old towel
+thing ball 34.01180 -118.50040 like tennis-ball | the flat ball
+thing bucket 34.01165 -118.50010 like sand-bucket | the cracked bucket
+thing hat 34.01100 -118.50030 like sun-hat | the torn hat
+thing bear 34.01085 -118.49995 like toy-bear | the lost bear
+thing wrapper 34.01070 -118.49965 like sandwich | the half sandwich
+thing rope 34.01095 -118.49945 like rope | the wet rope
+thing wood 34.01120 -118.49955 like lumber | the board with nails
+thing torch 34.01060 -118.49930 like torch | the dead torch
+thing peel 34.01145 -118.49972 like fruit | the bag of orange peel
+step talk juno | Talk to Juno.
+say Two bags, two teams, one dirty beach. Every piece is a point.
+say The board with the nails is two. Somebody could step on it!
+say Bring friends, or race the clock.
+answer Hand me a bag.
+answer Not in these shoes.
+then leave
+stage beach
+step tasks | Pick up what was left on the beach.
+task take bottle | Pick up the bottle.
+do score 1
+task take cup | Pick up the cup.
+do score 1
+task take towel | Pick up the old towel.
+do score 1
+task take ball | Pick up the flat ball.
+do score 1
+task take bucket | Pick up the cracked bucket.
+do score 1
+task take hat | Pick up the torn hat.
+do score 1
+task take bear | Pick up the lost bear.
+do score 1
+task take wrapper | Pick up the half sandwich.
+do score 1
+task take rope | Pick up the wet rope.
+do score 1
+task take wood | Pick up the board with nails.
+do score 2
+task take torch | Pick up the dead torch.
+do score 1
+task take peel | Pick up the bag of orange peel.
+do score 1
+way out-of-time wait 240
+step leads red | Juno counts.
+then red-won
+way blue-won leads blue
+stage out-of-time
+step leads red | Time is up. Juno counts what there is.
+then red-won
+way blue-won leads blue
+way level wait 3
+end red-won | Red wins! Blue carries both bags to the bins.
+do pay 1500
+end blue-won | Blue wins! Red carries both bags to the bins.
+do pay 1500
+end level | Nobody wins, says Juno, but the gulls and the sea.

@@ -87,6 +87,8 @@ const OF_BLOCKS: [u8; 6] = [6, 6, 7, 7, 8, 4];
 /// The most of a yard a pixel can hold: what is kept for each is which ground it is, in the
 /// upper four bits, and how much of it, in the lower four.
 const WHOLE: u8 = 15;
+/// How many buildings each thread works out the yards of at once.
+const AT_ONCE: usize = 2_000;
 
 /// How the ground of a pixel lies.
 #[derive(Debug, Clone, Copy, Default)]
@@ -115,13 +117,19 @@ fn pixels_per_degree() -> f64 {
     ((1_i64 << LEVEL) * SIDE) as f64 / 180.0
 }
 
-/// How far a place is from the side between `a` and `b`, in metres, all given in metres.
-pub(super) fn from_side_m(a: (f64, f64), b: (f64, f64), at: (f64, f64)) -> f64 {
+/// How far a place is from the side between `a` and `b`, in square metres, all given in metres.
+fn from_side_m2(a: (f64, f64), b: (f64, f64), at: (f64, f64)) -> f64 {
     let way = (b.0 - a.0, b.1 - a.1);
     let to = (at.0 - a.0, at.1 - a.1);
     let square = (way.0 * way.0 + way.1 * way.1).max(1e-9);
     let share = ((to.0 * way.0 + to.1 * way.1) / square).clamp(0.0, 1.0);
-    (way.0 * share - to.0).hypot(way.1 * share - to.1)
+    let (east, north) = (way.0 * share - to.0, way.1 * share - to.1);
+    east * east + north * north
+}
+
+/// How far a place is from the side between `a` and `b`, in metres, all given in metres.
+pub(super) fn from_side_m(a: (f64, f64), b: (f64, f64), at: (f64, f64)) -> f64 {
+    from_side_m2(a, b, at).sqrt()
 }
 
 /// How far a place is from an outline, in metres, both given in metres.
@@ -129,19 +137,104 @@ fn from_outline_m(outline: &[(f64, f64)], at: (f64, f64)) -> f64 {
     outline
         .iter()
         .zip(outline.iter().cycle().skip(1))
-        .map(|(a, b)| from_side_m(*a, *b, at))
+        .map(|(a, b)| from_side_m2(*a, *b, at))
         .fold(f64::INFINITY, f64::min)
+        .sqrt()
+}
+
+/// Pixels, each with what is kept for it.
+type Pixels = Vec<((i64, i64), u8)>;
+
+/// The yards of a building as the source has it, one for each of its parts.
+fn yards_of(building: &Row) -> Vec<Pixels> {
+    let Some(Shape::Areas(areas)) = shape(building) else {
+        return Vec::new();
+    };
+    let outlines = areas.iter().filter_map(|rings| rings.first());
+    outlines.filter_map(|outline| yard_of(outline)).collect()
+}
+
+/// The pixels of a building's yard, if it is a building.
+fn yard_of(outline: &[Position]) -> Option<Pixels> {
+    let first = outline.first().copied()?;
+    let metric = Metric::at(first);
+    let corners: Vec<(f64, f64)> = outline.iter().map(|at| metric.metres(*at)).collect();
+    let area_m2 = ow_built::signed_area_m2(&corners).abs();
+    if area_m2.is_nan() || area_m2 <= 0.0 {
+        return None;
+    }
+    let draw = chance(seed_of(first), 0x7961_7264);
+    let pick = |of: &[u8]| of.get((draw * of.len() as f64) as usize).copied();
+    let (ground, wide_m, lot) = if area_m2 < HOUSE_M2 {
+        (pick(&OF_HOUSES), HOUSE_YARD_M, pick(&LOTS_OF_HOUSES))
+    } else if area_m2 <= MOST_M2 {
+        (pick(&OF_BLOCKS), BLOCK_YARD_M, pick(&LOTS_OF_BLOCKS))
+    } else {
+        (None, 0.0, pick(&LOTS_OF_BLOCKS))
+    };
+    let lot = lot?;
+    let mut pixels = Vec::new();
+    let reach_m = LOT_M + FADES_M;
+    let scale = pixels_per_degree();
+    let pixel = |at: Position| ((at.0 + 180.0) * scale, (at.1 + 90.0) * scale);
+    let bound = |pick: fn(f64, f64) -> f64, from: f64, sign: f64| {
+        let place = |of: fn(&(f64, f64)) -> f64| corners.iter().map(of).fold(from, pick);
+        pixel(metric.position((
+            place(|at| at.0) + sign * reach_m,
+            place(|at| at.1) + sign * reach_m,
+        )))
+    };
+    let low = bound(f64::min, f64::INFINITY, -1.0);
+    let high = bound(f64::max, f64::NEG_INFINITY, 1.0);
+    for row in low.1.floor() as i64..=high.1.floor() as i64 {
+        for column in low.0.floor() as i64..=high.0.floor() as i64 {
+            let at = (
+                (column as f64 + 0.5) / scale - 180.0,
+                (row as f64 + 0.5) / scale - 90.0,
+            );
+            let far_m = if inside(outline, at) {
+                0.0
+            } else {
+                from_outline_m(&corners, metric.metres(at))
+            };
+            let within = |wide_m: f64, most: u8| {
+                let share = ((wide_m + FADES_M - far_m) / FADES_M).clamp(0.0, 1.0);
+                (share * f64::from(most)).round() as u8
+            };
+            for (ground, share) in [
+                (Some(lot), within(LOT_M, LOT_MOST)),
+                (ground, within(wide_m, WHOLE)),
+            ] {
+                if let Some(ground) = ground.filter(|_| share > 0) {
+                    pixels.push(((column, row), ground << 4 | share));
+                }
+            }
+        }
+    }
+    Some(pixels)
 }
 
 impl Yards {
     /// Adds the yards of buildings as the source has them.
     pub fn add(&mut self, buildings: &[Row]) {
-        for row in buildings {
-            let Some(Shape::Areas(areas)) = shape(row) else {
-                continue;
-            };
-            for outline in areas.iter().filter_map(|rings| rings.first()) {
-                self.add_yard(outline);
+        // They are worked out side by side and kept in their order, for where two are as deep
+        // the first stays. Only so many at once, which is what fits in memory for a city.
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        for some in buildings.chunks(threads * AT_ONCE) {
+            let yards: Vec<Vec<Pixels>> = std::thread::scope(|scope| {
+                let parts: Vec<_> = some
+                    .chunks(AT_ONCE)
+                    .map(|part| scope.spawn(|| part.iter().flat_map(yards_of).collect()))
+                    .collect();
+                let done = parts.into_iter().map(|part| part.join());
+                done.map(|part| part.unwrap_or_else(|gone| std::panic::resume_unwind(gone)))
+                    .collect()
+            });
+            for yard in yards.into_iter().flatten() {
+                self.buildings += 1;
+                for (at, kept) in yard {
+                    self.keep(at, kept);
+                }
             }
         }
     }
@@ -245,66 +338,6 @@ impl Yards {
     /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         self.buildings == 0
-    }
-
-    fn add_yard(&mut self, outline: &[Position]) {
-        let Some(first) = outline.first().copied() else {
-            return;
-        };
-        let metric = Metric::at(first);
-        let corners: Vec<(f64, f64)> = outline.iter().map(|at| metric.metres(*at)).collect();
-        let area_m2 = ow_built::signed_area_m2(&corners).abs();
-        if area_m2.is_nan() || area_m2 <= 0.0 {
-            return;
-        }
-        let draw = chance(seed_of(first), 0x7961_7264);
-        let pick = |of: &[u8]| of.get((draw * of.len() as f64) as usize).copied();
-        let (ground, wide_m, lot) = if area_m2 < HOUSE_M2 {
-            (pick(&OF_HOUSES), HOUSE_YARD_M, pick(&LOTS_OF_HOUSES))
-        } else if area_m2 <= MOST_M2 {
-            (pick(&OF_BLOCKS), BLOCK_YARD_M, pick(&LOTS_OF_BLOCKS))
-        } else {
-            (None, 0.0, pick(&LOTS_OF_BLOCKS))
-        };
-        let Some(lot) = lot else { return };
-        self.buildings += 1;
-        let reach_m = LOT_M + FADES_M;
-        let scale = pixels_per_degree();
-        let pixel = |at: Position| ((at.0 + 180.0) * scale, (at.1 + 90.0) * scale);
-        let bound = |pick: fn(f64, f64) -> f64, from: f64, sign: f64| {
-            let place = |of: fn(&(f64, f64)) -> f64| corners.iter().map(of).fold(from, pick);
-            pixel(metric.position((
-                place(|at| at.0) + sign * reach_m,
-                place(|at| at.1) + sign * reach_m,
-            )))
-        };
-        let low = bound(f64::min, f64::INFINITY, -1.0);
-        let high = bound(f64::max, f64::NEG_INFINITY, 1.0);
-        for row in low.1.floor() as i64..=high.1.floor() as i64 {
-            for column in low.0.floor() as i64..=high.0.floor() as i64 {
-                let at = (
-                    (column as f64 + 0.5) / scale - 180.0,
-                    (row as f64 + 0.5) / scale - 90.0,
-                );
-                let far_m = if inside(outline, at) {
-                    0.0
-                } else {
-                    from_outline_m(&corners, metric.metres(at))
-                };
-                let within = |wide_m: f64, most: u8| {
-                    let share = ((wide_m + FADES_M - far_m) / FADES_M).clamp(0.0, 1.0);
-                    (share * f64::from(most)).round() as u8
-                };
-                for (ground, share) in [
-                    (Some(lot), within(LOT_M, LOT_MOST)),
-                    (ground, within(wide_m, WHOLE)),
-                ] {
-                    if let Some(ground) = ground.filter(|_| share > 0) {
-                        self.keep((column, row), ground << 4 | share);
-                    }
-                }
-            }
-        }
     }
 
     /// Gives a pixel to a yard unless it is deeper in another already.
@@ -471,7 +504,10 @@ mod tests {
             .map(|at| metric.position(at))
             .to_vec();
         let mut yards = Yards::default();
-        yards.add_yard(&outline);
+        yards.buildings += 1;
+        for (at, kept) in yard_of(&outline).unwrap() {
+            yards.keep(at, kept);
+        }
         (yards, id, middle)
     }
 

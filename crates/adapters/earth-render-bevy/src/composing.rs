@@ -394,6 +394,14 @@ pub fn compose(input: &[u8]) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
+    /// Every declaration of a shader, sorted. The library puts shaders together by way of a
+    /// hash map, so the order differs from one time to the next. It means nothing in WGSL.
+    fn declarations(shader: &str) -> Vec<&str> {
+        let mut all: Vec<&str> = shader.trim_end().split("\n\n").collect();
+        all.sort_unstable();
+        all
+    }
+
     #[test]
     fn a_shader_made_beside_the_page_is_the_one_the_page_would_make() {
         let mut shaders = Assets::<Shader>::default();
@@ -450,14 +458,8 @@ mod tests {
             shader.shader_defs.splice(0..0, given.iter().cloned());
             cache.set_shader(handle.id(), shader);
         }
-        // The parts come in any order, which changes from run to run and means nothing.
-        let parts = |text: &str| {
-            let mut parts: Vec<String> = text.trim().split("\n\n").map(str::to_owned).collect();
-            parts.sort();
-            parts
-        };
-        let in_the_page = cache.get(0, whole_kept.id(), &defs).unwrap();
-        assert_eq!(parts(&in_the_page), parts(&made));
+        let by_the_page = cache.get(0, whole_kept.id(), &defs).unwrap();
+        assert_eq!(declarations(&by_the_page), declarations(&made));
         for part in ["-2", "7", "3.0", "0.5"] {
             assert!(made.contains(part), "{part} is not in {made}");
         }

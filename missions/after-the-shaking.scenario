@@ -1,0 +1,57 @@
+scenario after-the-shaking
+title After the shaking
+start 34.04712 -118.52566 110
+cast rhea 34.04708 -118.52557 290 | Rhea Lindqvist
+cast odile 34.04731 -118.52842 100 later | Odile Fontaine
+cast tomas 34.04603 -118.52652 260 later | Tomas Reyes
+thing bag 34.04549 -118.52544 like first-aid-kit | the first aid bag
+sight block 34.047389 -118.526237 8 22 | the old business block
+sight wall 34.04530 -118.52690 3 8 | the wall on Via de la Paz
+object generator standby-generator 34.04703 -118.52707 10 broken | the generator
+object pump pool-pump 34.04494 -118.52756 10 broken | the water pump
+object lights light-tower 34.04550 -118.52636 10 broken | the light tower
+hail Everybody who can walk, over here!
+when wait 150
+do event quake 4.4
+do tell It shakes again. Stand clear of the walls.
+step talk rhea | Talk to Rhea.
+say The ground shook, the power is out, and it may shake again.
+say There is more to do than one of us can. Eight would be good.
+say Call your friends, and share it out. We have ten minutes.
+answer We will see to it.
+do event power-cut 480
+do come odile
+do come tomas
+answer I have to see to my own.
+then leave
+stage village
+step tasks | See to the village.
+task direct 34.047982 -118.526913 8 | Direct the traffic at Sunset Boulevard and Via de la Paz.
+task direct 34.047387 -118.525805 6 | Direct the traffic at Sunset Boulevard and Swarthmore Avenue.
+task repair generator | Mend the generator on Antioch Street.
+task repair pump | Mend the water pump on Bowdoin Street.
+task repair lights | Mend the light tower on Swarthmore Avenue.
+task photo block | Take a picture of the old business block for the engineer.
+task photo wall | Take a picture of the wall on Via de la Paz for the engineer.
+task near tomas 4 15 | Stay with Tomas until he breathes calmly.
+task take bag | Fetch the first aid bag from La Cruz Drive.
+do mark bag
+task near odile 4 15 | Take the first aid bag to Odile on Haverford Avenue.
+need mark bag
+task reach 34.04474 -118.52737 8 | See whether the way to the school is free.
+way some wait 600
+stage gather
+step talk rhea | Go back to Rhea.
+say Eleven things, and every one of them done.
+say It will be a long night all the same.
+answer We stay until it is light.
+do thank rhea
+do pay 3000
+then stayed
+answer Then sleep well, Rhea.
+do pay 3000
+then done
+end stayed | You drink tea from the lid of a pot until the sun is up.
+end done | The lights come back street by street as you walk home.
+end some | Help comes from the city for what was left to do. Nobody was lost.
+do pay 1000

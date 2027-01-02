@@ -5,6 +5,7 @@ use crate::plan::FIRST_DETAILED_LEVEL;
 use crate::sources::overture::{Box2, row_box};
 use ow_geo::{GeoRect, TileId};
 use ow_terrain::{Basin, BasinCorner, BasinKind};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The smallest water that is made, in square metres.
 const LEAST_M2: f64 = 6.0;
@@ -40,6 +41,8 @@ const LARGE_FROM_M2: f64 = 2_000.0;
 /// Water less wide than this share of a tile is left out of it: nobody sees it from as
 /// far as such a tile is drawn. Tiles without the region's detailed heights have none.
 const SEEN_SHARE: f64 = 0.0025;
+/// How wide the squares are in which waters near a building are looked up, in degrees.
+const NEAR_DEG: f64 = 0.001;
 
 /// One water as the map has it, and once it is laid, how high the ground is around it.
 #[derive(Debug, Clone, PartialEq)]
@@ -181,25 +184,52 @@ fn overlap(a: &[Position], b: &[Position]) -> bool {
 /// Leaves out the pools that are in or under one of these buildings, and the ponds that
 /// are wholly in one.
 pub fn keep_open(waters: &mut Vec<Water>, buildings: &[Row]) {
+    // A city has pools by the hundred thousand, so each building is held against those near it.
+    let cells = |extent: &Box2| {
+        let cell = |degrees: f64| (degrees / NEAR_DEG).floor() as i32;
+        let (south, north) = (cell(extent.south), cell(extent.north));
+        (cell(extent.west)..=cell(extent.east))
+            .flat_map(move |x| (south..=north).map(move |y| (x, y)))
+    };
+    let mut near: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    for (index, water) in waters.iter().enumerate() {
+        for cell in cells(&box_of(&water.ring)) {
+            near.entry(cell).or_default().push(index);
+        }
+    }
+    let mut built_over: HashSet<usize> = HashSet::new();
     for row in buildings {
         let Some(extent) = row_box(row) else { continue };
-        if !waters
-            .iter()
-            .any(|water| box_of(&water.ring).touches(&extent))
-        {
+        let beside: BTreeSet<usize> = cells(&extent)
+            .filter_map(|cell| near.get(&cell))
+            .flatten()
+            .copied()
+            .filter(|index| {
+                let water = waters.get(*index);
+                water.is_some_and(|water| box_of(&water.ring).touches(&extent))
+            })
+            .collect();
+        if beside.is_empty() {
             continue;
         }
         let Some(Shape::Areas(areas)) = shape(row) else {
             continue;
         };
         for outline in areas.iter().filter_map(|rings| rings.first()) {
-            waters.retain(|water| match water.kind {
-                // Houses stand by lakes, and boathouses in them.
-                BasinKind::Pond => !water.ring.iter().all(|corner| inside(outline, *corner)),
-                _ => !overlap(outline, &water.ring),
-            });
+            built_over.extend(beside.iter().copied().filter(|index| {
+                waters.get(*index).is_some_and(|water| match water.kind {
+                    // Houses stand by lakes, and boathouses in them.
+                    BasinKind::Pond => water.ring.iter().all(|corner| inside(outline, *corner)),
+                    _ => overlap(outline, &water.ring),
+                })
+            }));
         }
     }
+    let mut index = 0;
+    waters.retain(|_| {
+        index += 1;
+        !built_over.contains(&(index - 1))
+    });
 }
 
 /// Finds how high each water stands from the height of the ground in metres at a latitude
