@@ -4,7 +4,7 @@
 //! way by way, and fails if the later one is slower or takes more memory. Both files are made
 //! with `earth-client --flight FILE --speed-file FILE`, on one machine, by turns.
 //! `earth-speed soak FILE` says whether anything grew in a run of hours that should not,
-//! from what `earth-client --soak HOURS --soak-file FILE` wrote. `earth-speed history FILE...`
+//! from what `earth-client --soak HOURS --soak-file FILE` or `earth-server --soak-file FILE` wrote. `earth-speed history FILE...`
 //! prints one line for each way in each file, to be kept from version to version.
 
 use ow_speed::{Margins, SoakLimits, SoakLog, SpeedRecord, compare, read_records};
@@ -20,13 +20,17 @@ const MEMORY: &str = "memory.megabytes";
 /// The share by which anything may grow over a run of hours.
 const GROWTH: f64 = 0.10;
 /// What may not grow over a run of hours, and how much growth is none, each in its own unit.
-const WATCHED: [(&str, f64); 6] = [
+const WATCHED: &[(&str, f64)] = &[
     (MEMORY, 60.0),
     ("frame.ms", 0.3),
     ("server.entities", 30.0),
     ("terrain.megabytes", 30.0),
     ("built.megabytes", 30.0),
     ("flora.megabytes", 15.0),
+    ("world.bodies", 300.0),
+    ("world.crafts", 20.0),
+    ("world.damage_records", 200.0),
+    ("world.loose_things", 60.0),
 ];
 
 fn records(file: &str) -> Result<Vec<SpeedRecord>, String> {
@@ -71,7 +75,9 @@ fn compared(before: &[SpeedRecord], after: &[SpeedRecord], whole: &str) -> Outco
 fn soaked(log: &SoakLog) -> Outcome {
     let limits = SoakLimits {
         share: GROWTH,
-        watched: WATCHED.map(|(name, room)| (name.to_owned(), room)).into(),
+        watched: (WATCHED.iter())
+            .map(|(name, room)| ((*name).to_owned(), *room))
+            .collect(),
     };
     let grown = log
         .growth(&limits)
