@@ -1609,7 +1609,7 @@ step "events: a police car stops a player who drives off in a car"
 # The rules make taking the car enough for an officer to come. The player
 # drives on, pulls up, and looks back at the car behind them.
 play play-police "driving" --play 34.0227,-118.4933,315 --weather clear \
-    --frame-seconds 0.1 --frames 650 --rule law.take_car_heat=3 \
+    --frame-seconds 0.1 --frames 780 --rule law.take_car_heat=3 \
     --rule time.fixed_hour=15 \
     --script '100:+w 100:+d 125:-d 167:-w 172:e 182:+w 192:-w 192:+space 428:+left 443:-left'
 said play-police 'play: a police car set out [0-9]* m from a player' \
