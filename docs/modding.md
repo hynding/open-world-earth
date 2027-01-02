@@ -1386,6 +1386,7 @@ With `may disasters`:
 | `burst_main()` | bursts a water main under the road near the player; false if the rules have none |
 | `leak_gas()` | has a gas main leak under the road near by; false if none may |
 | `light_gas()` | has gas that leaks catch fire; false if none does |
+| `burn_car()` | has a car near the players catch fire; false if the rules have none |
 
 A script has no files, no network and no clock. A call may take 5,000 steps
 and call 256 of the functions above; lists hold 100 things and text 4,096

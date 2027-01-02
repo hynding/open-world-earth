@@ -2125,6 +2125,13 @@ play play-gas "on foot" --play 34.015460,-118.496450,224 --frame-seconds 0.1 \
     --scenario-file scenarios/what-if-gas-leak.scenario
 said play-gas 'play: a gas main leaks at' 'play: the gas out of a main has caught fire'
 
+step "events: what if a car caught fire"
+play play-car-fire "on foot" --play 34.015460,-118.496450,224 --frame-seconds 0.1 \
+    --frames 700 --weather clear --rule time.fixed_hour=11 \
+    --scenario-file scenarios/what-if-car-fire.scenario
+said play-car-fire 'play: a car begins to smoke at' 'play: a crew closes off' \
+    'play: a fire crew put out a car'
+
 step "events: what if gas had gathered under the road before it was lit"
 # The frame is taken a moment after it goes off, with the cloud over it.
 play play-blast "on foot" --play 34.015460,-118.496450,47 --frame-seconds 0.1 \
