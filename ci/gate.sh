@@ -378,7 +378,7 @@ play play-own-buttons "driving" --play street --frame-seconds 0.1 --frames 200 \
 # with a finger on the button to go, and leans into a bend for a moment.
 play play-tilt "driving" --play street --frame-seconds 0.1 --frames 210 \
     --script '9:tilt=0 10:o 13:3 16:2 19:4 22:0 25:0 28:0 100:+w 100:+d 125:-w 125:-d 128:e
-        135:+finger1@1212,652 145:tilt=5 149:tilt=0'
+        135:+finger1@1212,606 145:tilt=5 149:tilt=0'
 said play-tilt 'play: still driving at .* m further on'
 # From the world as it is looked at from above into the street below, in one run.
 play play-step-in "on foot" --view 34.0145,-118.4965,900,45,-60 --frame-seconds 0.1 --frames 260 \
