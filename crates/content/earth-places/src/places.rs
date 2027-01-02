@@ -903,7 +903,7 @@ const SHORE_AT_DEG: (f64, f64) = (34.009_400, -118.499_200);
 const SHOP_AT_DEG: (f64, f64) = (34.015_460, -118.496_450);
 /// What else there is to do, with what the lists call it and where it is, in degrees north
 /// and east. What is worth going a long way for comes first.
-const OUTINGS_DEG: [(&str, f64, f64); 25] = [
+const OUTINGS_DEG: [(&str, f64, f64); 26] = [
     (
         "Horses to ride at Will Rogers park",
         34.056_560,
@@ -945,6 +945,11 @@ const OUTINGS_DEG: [(&str, f64, f64); 25] = [
         "Juno, who has two teams clean the beach",
         34.011_210,
         -118.499_940,
+    ),
+    (
+        "Greta, who does not want to walk alone",
+        34.022_320,
+        -118.507_770,
     ),
     ("Bram, on a dark corner", 34.016_180, -118.498_880),
     (
@@ -1042,6 +1047,7 @@ pub fn newcomers() -> Newcomers {
                 }
             })
             .collect(),
+        practice: Some(crate::scenarios::PRACTICE.to_owned()),
     }
 }
 

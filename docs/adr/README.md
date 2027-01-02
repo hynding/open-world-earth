@@ -165,4 +165,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1560](1560-trees-leave-walls-and-ways-free.md) | Trees leave walls and ways free |
 | [1600](1600-soil-and-rock-are-those-of-the-park-service-map.md) | Soil and rock are those of the National Park Service's geologic map |
 | [1650](1650-courtyards-get-a-way-in.md) | Courtyards come from the map and most get a way in |
+| [1660](1660-the-practice-field-is-at-the-airport.md) | The practice field is at the airport |
 | [1670](1670-eelgrass-beds-are-named-by-hand.md) | The beds of eelgrass are named by hand |
