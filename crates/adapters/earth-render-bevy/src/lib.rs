@@ -18,6 +18,7 @@ mod composing;
 mod config;
 mod corners;
 mod film;
+mod finish;
 mod grain;
 mod host;
 mod input;
