@@ -32,6 +32,7 @@ use earth_pipeline::region::Region;
 use earth_pipeline::seafloor::{SeaFloor, WithFloor};
 use earth_pipeline::sources::coned::{self, MeasuredFloor};
 use earth_pipeline::sources::copernicus;
+use earth_pipeline::sources::geology;
 use earth_pipeline::sources::land_cover::{self, LandCover};
 use earth_pipeline::sources::lidar;
 use earth_pipeline::sources::natural_earth::NaturalEarth;
@@ -116,6 +117,7 @@ struct Chosen {
     records: Vec<SourceRecord>,
     sea_floor: Option<coned::Chosen>,
     survey: Option<lidar::Chosen>,
+    geology: Option<geology::Chosen>,
     overture: Option<Overture>,
     natural_earth: Option<NaturalEarth>,
     /// Whether the colours of the world's land are wanted.
@@ -192,6 +194,17 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
             Some(survey)
         }
     };
+    let geology = match &region.geology {
+        None => None,
+        Some(source) if source.kind != geology::KIND => {
+            return Err(format!("geology source {} is not supported", source.kind));
+        }
+        Some(source) => {
+            let geology = geology::Chosen::parse(&source.arguments)?;
+            records.push(geology.record());
+            Some(geology)
+        }
+    };
     let overture = match &region.built {
         None => None,
         Some(built) => {
@@ -249,6 +262,7 @@ fn choose_sources(region: &Region, cache: &Path) -> Result<Chosen, String> {
         records,
         sea_floor,
         survey,
+        geology,
         overture,
         natural_earth,
         has_land_cover,
@@ -472,6 +486,17 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         }
         _ => None,
     };
+    let geology = match &chosen.geology {
+        Some(map) => {
+            say("reading what lies below the surface");
+            fetch_all(&[map.download(&cache)]).map_err(|error| error.to_string())?;
+            let map = map.load(&cache, &region.bounds)?;
+            let mapped = map.mapped_share() * 100.0;
+            say(&format!("  {mapped:.0} in 100 of the region were mapped"));
+            Some(map)
+        }
+        None => None,
+    };
     let sources = Sources {
         elevation,
         land_cover,
@@ -484,6 +509,7 @@ fn build(options: &HashMap<String, String>) -> Result<(), String> {
         rocks,
         creeks,
         yards,
+        geology,
     };
 
     say(&format!("building on {threads} threads"));

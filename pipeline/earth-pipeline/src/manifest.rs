@@ -59,8 +59,10 @@ pub fn problems(region: &Region, sources: &[SourceRecord]) -> Vec<String> {
         }
         // Dates are YYYY-MM-DD, which compare correctly as text. All but
         // the heights and the colours of the rest of the world show what the fire changed.
-        if let (Some(limit), "elevation" | "imagery" | "built" | "sea floor" | "survey") =
-            (&region.snapshot_before, source.layer.as_str())
+        if let (
+            Some(limit),
+            "elevation" | "imagery" | "built" | "sea floor" | "survey" | "geology",
+        ) = (&region.snapshot_before, source.layer.as_str())
         {
             match &source.date {
                 Some(date) if date.as_str() < limit.as_str() => {}

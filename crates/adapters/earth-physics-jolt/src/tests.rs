@@ -12,12 +12,7 @@ use ow_runtime::play::check::{
     check_escalator, check_far_rescue, check_fares, check_felling, check_fence,
     check_fence_by_hand, check_fetch, check_film, check_finds_together, check_fire, check_fishing,
     check_fixtures, check_flats, check_flats_together, check_flowers, check_followed_in,
-    check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_groups, check_halls,
-    check_handover, check_haul, check_haulout, check_heavy_helicopter, check_helicopter,
-    check_hitch, check_home, check_horse, check_hurt, check_hydrant, check_ice_cream,
-    check_indoors, check_inspect, check_jet, check_jet_ski, check_jobs, check_jump,
-    check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot,
-    check_landmark, check_laps, check_large_collapse, check_law, check_left_at_work, check_lift,
+        check_garage, check_garden_wall, check_gas, check_gear, check_golf, check_groups, check_halls, check_handover, check_haul, check_haulout, check_heavy_helicopter, check_helicopter, check_hitch, check_home, check_horse, check_hurt, check_hydrant, check_ice_cream, check_indoors, check_inspect, check_jet, check_jet_ski, check_jobs, check_jump, check_junctions, check_kerb, check_knock, check_ladder, check_lamp, check_lamp_shot, check_landmark, check_laps, check_large_collapse, check_law, check_left_at_work, check_lift, check_ground_below,
     check_lines, check_low, check_machine_workers, check_machines, check_mail, check_manners,
     check_market, check_medics, check_meters, check_missions, check_nature, check_occasions,
     check_off_road, check_onlookers, check_orchard, check_paddleboard, check_parking, check_parts,
@@ -771,6 +766,12 @@ fn parking_at_a_meter_is_paid_for() {
 fn coins_go_into_fountains() {
     let report = check_wishes(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
     assert_eq!(report.wishes.sunk, 4, "{report:?}");
+}
+
+#[test]
+fn sand_is_dug_sooner_than_clay_and_rock_stops_a_spade() {
+    let report = check_ground_below(|| Box::new(JoltPhysics::new().unwrap())).unwrap();
+    assert!(report.sand > report.clay, "{report:?}");
 }
 
 #[test]
