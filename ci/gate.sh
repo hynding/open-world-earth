@@ -1873,7 +1873,7 @@ said play-bars 'play: a player took hold of the bars'
 
 step "events: down a manhole and along the storm drain"
 # The player lifts the cover they stand by, climbs down and walks on toward the next.
-play play-drain "in a storm drain" --play 34.0156479,-118.4942988,-43 --weather clear \
+play play-drain "in a storm drain" --play 34.0067275,-118.4911278,138 --weather clear \
     --frame-seconds 0.1 --frames 190 --rule time.fixed_hour=12 \
     --rule traffic.parked_share=0 --script '100:e 150:+w'
 said play-drain 'play: a player climbed down into a storm drain at '
