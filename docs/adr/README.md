@@ -160,4 +160,5 @@ and the runtime are in open-world's `docs/adr/`.
 | [1460](1460-the-sea-floor-is-as-it-was-measured.md) | The floor of the sea is as it was measured, from the coastal model of the USGS |
 | [1461](1461-heights-are-named-by-their-day.md) | Files of heights are named by their day, from before the fire; downtown is as a laser measured it |
 | [1470](1470-gardens-have-fruit-trees-of-seven-kinds.md) | Gardens have fruit trees of seven kinds |
+| [1520](1520-the-server-runs-experiments-on-several-cores.md) | The server runs experiments, each run on a core of its own |
 | [1540](1540-schools-hospitals-cemeteries-and-the-airport-are-furnished.md) | Schools, hospitals, cemeteries and the airport are furnished |

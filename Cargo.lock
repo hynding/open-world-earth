@@ -3424,6 +3424,7 @@ dependencies = [
  "earth-composition",
  "earth-geodata-pack",
  "earth-net-tungstenite",
+ "earth-places",
  "earth-platform-native",
  "ow-port-net",
  "ow-port-platform",
@@ -6126,6 +6127,7 @@ version = "0.1.0"
 source = "git+https://github.com/hynding/open-world?rev=227dd8f2582d0d7f803e39e79cbcfcf184dffdab#227dd8f2582d0d7f803e39e79cbcfcf184dffdab"
 dependencies = [
  "ow-games",
+ "ow-geo",
  "ow-rules",
  "ow-weather",
 ]

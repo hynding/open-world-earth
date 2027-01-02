@@ -1,0 +1,22 @@
+experiment dark-signals
+title Santa Monica Boulevard with the traffic signals out
+about The power fails and the signals with it. How many vehicles still get along the
+about boulevard, and how long does the junction with 4th Street hold them up?
+start 34.01665 -118.49462 225
+watch 34.014890 -118.497060
+watch 34.017960 -118.493280
+hour 17.5
+rule traffic.density 2
+settles 120
+lasts 420
+every 60
+runs 8
+do outage power-cut 600 from -120
+vary do outage off on
+line before_it vehicles 34.015987 -118.495567 34.016103 -118.495703
+line boulevard vehicles 34.016752 -118.494622 34.016868 -118.494758
+trip past_4th before_it boulevard
+trip back_past_4th boulevard before_it
+area junction vehicles 34.01643 -118.49516 60
+area around vehicles 34.01643 -118.49516 200
+tally junctions_crossed

@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 earth-composition.workspace = true
+earth-places.workspace = true
 earth-platform-native.workspace = true
 earth-net-tungstenite.workspace = true
 earth-geodata-pack.workspace = true
