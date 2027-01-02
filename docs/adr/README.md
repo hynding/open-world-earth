@@ -155,3 +155,4 @@ and the runtime are in open-world's `docs/adr/`.
 | [1370](1370-car-parks-freeways-and-wild-land-are-furnished.md) | Car parks, gas stations, freeways and wild land are furnished, and scenes are set in parks |
 | [1460](1460-the-sea-floor-is-as-it-was-measured.md) | The floor of the sea is as it was measured, from the coastal model of the USGS |
 | [1461](1461-heights-are-named-by-their-day.md) | Files of heights are named by their day, from before the fire; downtown is as a laser measured it |
+| [1570](1570-a-large-survey-is-kept-on-disk-and-used-part-by-part.md) | A large survey is kept on disk and used part by part; greater Los Angeles is as a laser measured it |
